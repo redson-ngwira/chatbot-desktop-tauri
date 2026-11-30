@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { ChatApp, EphemeralChat } from '@workspace/chat-ui';
+import { ChatApp, EphemeralChat, onFolderRequest, publishFolderResult } from '@workspace/chat-ui';
 import CodeWorkspace from '../code/CodeWorkspace';
 import { callAPI } from '../runtime';
 import MenuBar, { type HostSurface, type NativeAction } from './MenuBar';
@@ -15,6 +16,16 @@ export default function HostApp() {
       .then((session) => setModel(session.models?.[0] ?? ''))
       .catch(() => undefined);
   }, []);
+
+  useEffect(
+    () =>
+      onFolderRequest((requestId) => {
+        void invoke<string | null>('pick_folder')
+          .then((path) => publishFolderResult({ requestId, path: path ?? '' }))
+          .catch(() => publishFolderResult({ requestId, path: '' }));
+      }),
+    [],
+  );
 
   async function onNative(action: NativeAction) {
     if (action === 'fullscreen') {

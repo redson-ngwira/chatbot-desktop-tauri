@@ -6,4 +6,5 @@ export { default as EphemeralChat } from './features/chat/ephemeral/EphemeralCha
 
 export { configureMapTiles } from './shared/lib/mapConfig';
 export { dispatchHostAction, subscribeHostActions, type HostAction } from './shared/lib/hostActions';
+export { canPickFolder, requestFolder, onFolderRequest, publishFolderResult, type FolderResult } from './shared/lib/folderPicker';
 export type { MapTileConfig } from './shared/lib/mapConfig';

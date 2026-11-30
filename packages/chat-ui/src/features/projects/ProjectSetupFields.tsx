@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Folder, Plus, X } from 'lucide-react';
+import { ChevronDown, Folder, Plus, X } from 'lucide-react';
+import { canPickFolder, requestFolder } from '../../shared/lib/folderPicker';
 
 export type ProjectSetup = {
   folders: string[];
@@ -19,63 +20,69 @@ export default function ProjectSetupFields({
   const [memoryMode, setMemoryMode] = useState<'default' | 'project-only'>(
     initial?.memoryMode ?? 'default',
   );
-  const [draft, setDraft] = useState('');
+  const [picking, setPicking] = useState(false);
+  const native = canPickFolder();
 
   function publish(nextFolders: string[], nextMode: 'default' | 'project-only') {
     onChange?.({ folders: nextFolders, memoryMode: nextMode });
   }
 
-  function addFolder() {
-    const value = draft.trim();
+  function add(path: string) {
+    const value = path.trim();
     if (!value || folders.includes(value)) return;
     const next = [...folders, value];
     setFolders(next);
-    setDraft('');
     publish(next, memoryMode);
   }
 
+  async function pick() {
+    if (disabled || picking) return;
+    setPicking(true);
+    try {
+      const path = await requestFolder();
+      if (path) add(path);
+    } finally {
+      setPicking(false);
+    }
+  }
+
   return (
-    <fieldset className="project-setup-fields" disabled={disabled}>
-      <legend>Source folders</legend>
-      <div className="project-source-folders">
-        {folders.map((folder) => (
-          <span key={folder}>
-            <Folder size={14} /> {folder}
-            <button
-              type="button"
-              aria-label={`Remove ${folder}`}
-              onClick={() => {
-                const next = folders.filter((item) => item !== folder);
-                setFolders(next);
-                publish(next, memoryMode);
-              }}
-            >
-              <X size={12} />
-            </button>
-          </span>
-        ))}
-        <label>
-          <input
-            aria-label="Add a source folder"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                addFolder();
-              }
-            }}
-            placeholder="Add a folder path"
-          />
-          <button type="button" onClick={addFolder} aria-label="Add folder">
-            <Plus size={14} />
-          </button>
-        </label>
-      </div>
-      <p className="field-help">
-        Local folder access needs the desktop host and backend project-folder support.
-      </p>
+    <fieldset className="project-setup-fields" disabled={disabled || picking}>
       <legend>Memory</legend>
+      {native && (
+        <div className="project-source-section">
+          <legend>Source folders</legend>
+          <div className="project-source-folders">
+            {folders.map((folder) => (
+              <span key={folder}>
+                <Folder size={14} /> {folder}
+                <button
+                  type="button"
+                  aria-label={`Remove ${folder}`}
+                  onClick={() => {
+                    const next = folders.filter((item) => item !== folder);
+                    setFolders(next);
+                    publish(next, memoryMode);
+                  }}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+            <div className="project-picker-box">
+              <span className="project-picker-label">
+                Add a folder on this computer <ChevronDown size={14} />
+              </span>
+              <button type="button" onClick={() => void pick()} disabled={picking}>
+                <Plus size={14} /> {picking ? 'Choosing…' : 'Add'}
+              </button>
+            </div>
+          </div>
+          <p className="field-help">
+            Folders are read from this computer. Project folder persistence needs backend support.
+          </p>
+        </div>
+      )}
       <div className="project-memory-modes">
         <label>
           <input

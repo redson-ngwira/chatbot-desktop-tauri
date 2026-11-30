@@ -1,6 +1,7 @@
 mod api;
 mod code;
 mod cookies;
+mod folders;
 
 pub fn run() {
     tauri::Builder::default()
@@ -10,6 +11,7 @@ pub fn run() {
             api::commands::api_request,
             api::commands::cancel_request,
             api::commands::save_file,
+            folders::pick_folder,
             code::changes::code_stage_write,
             code::changes::code_stage_edit,
             code::changes::code_changes,

@@ -540,3 +540,30 @@
     grid-template-columns: 1fr;
   }
 }
+.project-picker-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  padding: 14px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+.project-picker-label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.project-picker-box button {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 9px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
