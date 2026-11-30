@@ -20,7 +20,6 @@ interface Props {
   projectId?: string;
   empty: boolean;
   workMode: boolean;
-  onWorkMode: (value: boolean) => void;
   theme: Theme;
   exportChat: () => void;
   onFind: () => void;
@@ -42,7 +41,6 @@ export default function Topbar({
   projectId,
   empty,
   workMode,
-  onWorkMode,
   theme,
   exportChat,
   onFind,
@@ -89,26 +87,6 @@ export default function Topbar({
           />
         )}
       </div>
-      {session?.user && !current && !isNativeClient() && (
-        <div className="chat-mode-switch" role="group" aria-label="Conversation mode">
-          <button
-            type="button"
-            disabled={busy}
-            aria-pressed={!workMode}
-            onClick={() => onWorkMode(false)}
-          >
-            Chat
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            aria-pressed={workMode}
-            onClick={() => onWorkMode(true)}
-          >
-            Work
-          </button>
-        </div>
-      )}
       <div className="topbar-right">
         <button
           className="icon-button mobile-new-chat"

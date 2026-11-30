@@ -1,0 +1,123 @@
+.host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #fff;
+  color: #1c1c1c;
+  font: 13px/1.5 system-ui, sans-serif;
+}
+
+.host-menu-bar {
+  display: flex;
+  gap: 2px;
+  height: 30px;
+  padding: 0 10px;
+  border-bottom: 1px solid #e6e6e6;
+  background: #fafafa;
+  flex-shrink: 0;
+}
+
+.host-menu-wrap {
+  position: relative;
+}
+
+.host-menu-wrap > button {
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 9px;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+}
+
+.host-menu-wrap > button:hover,
+.host-menu-wrap > button[aria-expanded='true'] {
+  background: #e8e8e8;
+}
+
+.host-menu {
+  position: absolute;
+  z-index: 50;
+  top: 26px;
+  left: 0;
+  min-width: 240px;
+  padding: 5px;
+  border: 1px solid #dcdcdc;
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 14%);
+}
+
+.host-menu button {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #1c1c1c;
+  text-align: left;
+  font-size: 12px;
+}
+
+.host-menu button:hover:not(:disabled) {
+  background: #f1f1f1;
+}
+
+.host-menu button:disabled {
+  opacity: 0.42;
+}
+
+.host-menu em {
+  color: #888;
+  font-size: 11px;
+  font-style: normal;
+}
+
+.host-header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px;
+  border-bottom: 1px solid #e6e6e6;
+  flex-shrink: 0;
+}
+
+.host-header button {
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.host-content {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.host-content > .app,
+.host-content > .code-workspace,
+.host-content > .ephemeral-chat {
+  height: 100%;
+}
+
+@media (prefers-color-scheme: dark) {
+  .host {
+    background: #141414;
+    color: #ededed;
+  }
+
+  .host-menu-bar {
+    background: #1b1b1b;
+    border-color: #303030;
+  }
+
+  .host-menu-wrap > button:hover,
+  .host-menu-wrap > button[aria-expanded='true'] {
+    background: #2b2b2b;
+  }
+}

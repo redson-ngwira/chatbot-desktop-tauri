@@ -33,6 +33,9 @@ export interface CommandContext {
   model: string;
   onModel: (model: string) => void;
   onProjects: () => void;
+  projects?: { id: string; name: string }[];
+  projectId?: string;
+  onProject?: (id: string) => void;
   onSettings: () => void;
   canGenerateFiles: boolean;
 }

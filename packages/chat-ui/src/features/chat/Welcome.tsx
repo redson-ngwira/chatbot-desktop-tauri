@@ -8,6 +8,8 @@ export default function Welcome({
   onImage,
   onSearch,
   workMode = false,
+  canSwitchMode = false,
+  onWorkMode,
 }: {
   children: ReactNode;
   name?: string;
@@ -15,6 +17,8 @@ export default function Welcome({
   onImage?: () => void;
   onSearch?: () => void;
   workMode?: boolean;
+  canSwitchMode?: boolean;
+  onWorkMode?: (value: boolean) => void;
 }) {
   const firstName = name?.trim().split(/\s+/)[0];
   return (
@@ -22,12 +26,22 @@ export default function Welcome({
       className={workMode ? 'welcome work-welcome' : 'welcome'}
       aria-labelledby="welcome-heading"
     >
+      {canSwitchMode && onWorkMode && (
+        <div className="chat-mode-switch welcome-mode-switch" role="group" aria-label="Conversation mode">
+          <button type="button" aria-pressed={!workMode} onClick={() => onWorkMode(false)}>
+            Chat
+          </button>
+          <button type="button" aria-pressed={workMode} onClick={() => onWorkMode(true)}>
+            Work
+          </button>
+        </div>
+      )}
       <div className="welcome-brand" aria-hidden="true">
         <BrandMark size={44} decorative />
       </div>
       <h1 id="welcome-heading">
         {workMode
-          ? 'What would you like to get done?'
+          ? 'What should we work on?'
           : firstName
             ? `What’s on your mind, ${firstName}?`
             : 'Talk it through.'}

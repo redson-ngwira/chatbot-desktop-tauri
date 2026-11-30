@@ -59,6 +59,7 @@ export default function Composer({
   workControls,
   workApproval,
   modelControl,
+  workProgress,
 }: {
   messages?: Message[];
   commandContext?: CommandContext;
@@ -100,6 +101,7 @@ export default function Composer({
   workControls?: ReactNode;
   workApproval?: ReactNode;
   modelControl?: ReactNode;
+  workProgress?: ReactNode;
 }) {
   const text = useRef<HTMLTextAreaElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -210,6 +212,7 @@ export default function Composer({
           </div>,
           drop.root,
         )}
+      {workProgress}
       <form
         ref={form}
         className={`composer ${workMode ? 'composer-work' : ''} ${busy ? 'composer-busy' : ''}`}
@@ -299,6 +302,10 @@ export default function Composer({
               onMemory={setDisableMemory}
               onHistory={!workMode && canUpload && mode !== 'image' ? setSearchHistory : undefined}
               searchHistory={searchHistory}
+              projects={commandContext?.projects}
+              projectId={commandContext?.projectId}
+              onProject={commandContext?.onProject}
+              onNewProject={commandContext?.onProjects}
             />
             {workApproval}
             {webSearch && canSearch && (

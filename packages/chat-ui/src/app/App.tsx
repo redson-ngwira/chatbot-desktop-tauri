@@ -39,8 +39,10 @@ import { useChat } from '../features/chat/useChat';
 import { useWorkRun } from '../features/chat/useWorkRun';
 import WorkResources from '../features/chat/WorkResources';
 import WorkRunStatus from '../features/chat/WorkRunStatus';
+import WorkComposerProgress from '../features/chat/WorkComposerProgress';
 import { projectRuleFromPrompt } from '../features/chat/workIntent';
 import { isNativeClient } from '../shared/lib/client';
+import { subscribeHostActions } from '../shared/lib/hostActions';
 import Sidebar from '../features/conversations/Sidebar';
 import ResponsiveNavigation from '../features/conversations/ResponsiveNavigation';
 import type { ConversationActionHandlers } from '../features/conversations/ConversationActionItems';
@@ -199,6 +201,7 @@ function App() {
     setSettingsStart(undefined);
     setDialog('settings');
   }, []);
+
   const onAccountNavigate = useCallback(
     (destination: AccountDestination) => {
       if (!dialog) dialogReturnFocus.current = document.activeElement as HTMLElement | null;
@@ -347,6 +350,16 @@ function App() {
     openConversation,
     startNewChat: startChatDraft,
   });
+  useEffect(
+    () =>
+      subscribeHostActions((action) => {
+        if (action === 'new-chat') newChat();
+        if (action === 'find') setFindOpen(true);
+        if (action === 'toggle-sidebar') setSidebar((value) => !value);
+        if (action === 'settings') onSettings();
+      }),
+    [newChat, onSettings],
+  );
   const currentID = useRef(current?.id);
   currentID.current = current?.id;
   const work = useWorkRun(
@@ -822,6 +835,11 @@ function App() {
       model,
       onModel: setModel,
       onProjects: () => (session?.user ? onProjects() : onAuth()),
+      projects: session?.user
+        ? projects.items.map((project) => ({ id: project.id, name: project.name }))
+        : undefined,
+      projectId: projectID,
+      onProject: (id: string) => setProjectID(id),
       onSettings,
       canGenerateFiles: !!session?.capabilities?.fileGeneration,
     },
@@ -975,6 +993,11 @@ function App() {
               />
             )
           }
+          workProgress={
+            workMode && (work.pending || work.run || work.error) ? (
+              <WorkComposerProgress run={work.run} pending={work.pending} error={work.error} />
+            ) : undefined
+          }
           workControls={
             workMode && (
               <WorkComposerOptions
@@ -1108,7 +1131,6 @@ function App() {
           projectId={projectID}
           empty={empty}
           workMode={workMode}
-          onWorkMode={chooseWork}
           theme={theme}
           exportChat={exportChat}
           onFind={() => setFindOpen((v) => !v)}
@@ -1161,6 +1183,8 @@ function App() {
               <Welcome
                 name={session?.user?.name}
                 workMode={!!session.user && workMode}
+                canSwitchMode={!!session.user}
+                onWorkMode={chooseWork}
                 onImage={
                   !!session.user && !voiceOpen && composerFeatures.canImage
                     ? () => {

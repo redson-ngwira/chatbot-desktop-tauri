@@ -1,5 +1,5 @@
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
-import { Bookmark, Check, Globe, Image, Library, Plus, Puzzle, Upload } from 'lucide-react';
+import { Bookmark, Check, Folder, Globe, Image, Library, Plus, Puzzle, Upload } from 'lucide-react';
 
 export default function ComposerTools({
   disabled,
@@ -15,6 +15,10 @@ export default function ComposerTools({
   onMemory,
   onHistory,
   searchHistory,
+  projects,
+  projectId,
+  onProject,
+  onNewProject,
 }: {
   disabled: boolean;
   canAttach: boolean;
@@ -29,6 +33,10 @@ export default function ComposerTools({
   onMemory: (disabled: boolean) => void;
   onHistory?: (search: boolean) => void;
   searchHistory: boolean;
+  projects?: { id: string; name: string }[];
+  projectId?: string;
+  onProject?: (id: string) => void;
+  onNewProject?: () => void;
 }) {
   return (
     <Dropdown.Root>
@@ -53,6 +61,41 @@ export default function ComposerTools({
           <Dropdown.Item className="workspace-menu-item" disabled={!canAttach} onSelect={onAttach}>
             <Upload size={16} /> Upload files
           </Dropdown.Item>
+          {projects && onProject && (
+            <Dropdown.Sub>
+              <Dropdown.SubTrigger className="workspace-menu-item">
+                <Folder size={16} /> Add to project
+              </Dropdown.SubTrigger>
+              <Dropdown.Portal>
+                <Dropdown.SubContent
+                  className="workspace-menu composer-tools-menu"
+                  sideOffset={6}
+                  collisionPadding={12}
+                >
+                  <Dropdown.Item className="workspace-menu-item" onSelect={() => onProject('')}>
+                    No project {!projectId && <Check size={14} className="composer-menu-check" />}
+                  </Dropdown.Item>
+                  {projects.map((project) => (
+                    <Dropdown.Item
+                      key={project.id}
+                      className="workspace-menu-item"
+                      onSelect={() => onProject(project.id)}
+                    >
+                      {project.name}
+                      {projectId === project.id && (
+                        <Check size={14} className="composer-menu-check" />
+                      )}
+                    </Dropdown.Item>
+                  ))}
+                  {onNewProject && (
+                    <Dropdown.Item className="workspace-menu-item" onSelect={onNewProject}>
+                      New project
+                    </Dropdown.Item>
+                  )}
+                </Dropdown.SubContent>
+              </Dropdown.Portal>
+            </Dropdown.Sub>
+          )}
           {onLibrary && (
             <Dropdown.Item
               className="workspace-menu-item"

@@ -3,6 +3,21 @@
   padding: 24px 24px 72px;
   margin: auto 0;
 }
+.welcome .welcome-mode-switch {
+  margin: 0 auto 22px;
+  min-width: 156px;
+  background: var(--hover);
+  border: 0;
+}
+.welcome .welcome-mode-switch button {
+  flex: 1;
+  font-weight: 400;
+}
+.welcome .welcome-mode-switch button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px #0000000a;
+}
 .welcome h1 {
   text-align: center;
   font-size: 32px;
