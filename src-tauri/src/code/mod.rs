@@ -1,5 +1,6 @@
 pub(crate) mod changes;
 pub(crate) mod files;
+pub(crate) mod git;
 mod paths;
 mod state;
 #[cfg(test)]

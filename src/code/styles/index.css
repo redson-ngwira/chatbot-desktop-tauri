@@ -1,6 +1,8 @@
-@import './base.css';
+@import './tokens.css';
+@import './layout.css';
+@import './sidebar.css';
+@import './chat.css';
+@import './composer.css';
 @import './files.css';
-@import './main.css';
-@import './changes.css';
-@import './task.css';
+@import './review.css';
 @import './responsive.css';

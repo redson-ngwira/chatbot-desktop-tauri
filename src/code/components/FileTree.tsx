@@ -1,64 +1,79 @@
+import { ChevronDown, ChevronRight, File, Folder, Search } from 'lucide-react';
 import type { FileEntry } from '../types';
 
 interface Props {
-  directory: string;
   entries: FileEntry[];
-  query: string;
-  searchResult: string;
-  onQuery: (value: string) => void;
-  onDirectory: (path: string) => void;
-  onFile: (path: string) => void;
-  onSearch: () => void;
+  filter: string;
+  active: string;
+  onFilter: (value: string) => void;
+  onOpen: (path: string) => void;
 }
 
-export default function FileTree({
-  directory,
-  entries,
-  query,
-  searchResult,
-  onQuery,
-  onDirectory,
-  onFile,
-  onSearch,
-}: Props) {
-  const parts = directory.split('/').filter(Boolean);
+function badge(path: string): string {
+  const extension = path.split('.').pop()?.toLowerCase() ?? '';
+  const known: Record<string, string> = {
+    ts: 'TS',
+    tsx: 'TS',
+    js: 'JS',
+    jsx: 'JS',
+    css: '#',
+    json: '{}',
+    md: 'M↓',
+    py: 'PY',
+    rs: 'RS',
+    go: 'GO',
+  };
+  return known[extension] ?? '';
+}
+
+export default function FileTree({ entries, filter, active, onFilter, onOpen }: Props) {
+  const visible = filter
+    ? entries.filter((entry) => entry.path.toLowerCase().includes(filter.toLowerCase()))
+    : entries;
   return (
-    <aside className="code-files">
-      <div className="code-crumbs">
-        <button onClick={() => onDirectory('')}>Root</button>
-        {parts.map((part, index) => (
-          <span key={`${part}-${index}`}>
-            /{' '}
-            <button onClick={() => onDirectory(parts.slice(0, index + 1).join('/'))}>
-              {part}
-            </button>
-          </span>
-        ))}
-      </div>
-      <ul>
-        {entries.map((entry) => (
-          <li key={entry.path}>
-            <button
-              onClick={() => {
-                if (entry.directory) onDirectory(entry.path);
-                else onFile(entry.path);
-              }}
-            >
-              {entry.directory ? `${entry.path.split('/').pop()}/` : entry.path.split('/').pop()}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <div className="code-search">
+    <aside className="code-file-tree">
+      <label className="code-filter">
+        <Search size={14} />
         <input
-          aria-label="Search source"
-          value={query}
-          onChange={(event) => onQuery(event.target.value)}
-          placeholder="Search text"
+          aria-label="Filter files"
+          value={filter}
+          onChange={(event) => onFilter(event.target.value)}
+          placeholder="Filter files..."
         />
-        <button onClick={onSearch}>Search</button>
-      </div>
-      {searchResult && <pre className="code-search-result">{searchResult}</pre>}
+      </label>
+      <ul>
+        {visible.map((entry) => {
+          const depth = entry.path.split('/').length - 1;
+          return (
+            <li key={entry.path}>
+              <button
+                className={entry.path === active ? 'is-active' : ''}
+                style={{ paddingLeft: 8 + depth * 12 }}
+                onClick={() => {
+                  if (!entry.directory) onOpen(entry.path);
+                }}
+              >
+                {entry.directory ? (
+                  <>
+                    <ChevronRight size={13} /> <Folder size={13} />
+                  </>
+                ) : (
+                  <>
+                    <span className="code-file-badge">{badge(entry.path)}</span>
+                    <File size={13} />
+                  </>
+                )}
+                <span>{entry.path.split('/').pop()}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {visible.length === 0 && (
+        <p className="code-tree-empty">
+          {filter ? 'No matching files.' : 'Open a project to browse files.'}
+        </p>
+      )}
     </aside>
   );
 }

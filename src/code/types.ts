@@ -31,3 +31,33 @@ export type CodeEvent =
   | { type: 'text'; text: string }
   | { type: 'done' }
   | { type: 'error'; message: string };
+
+export interface GitFile {
+  path: string;
+  status: string;
+  additions: number;
+  deletions: number;
+  patch: string;
+}
+
+export interface GitSummary {
+  branch: string;
+  upstream: string;
+  additions: number;
+  deletions: number;
+  files: GitFile[];
+}
+
+export type ApprovalChoice = 'yes' | 'always' | 'no' | 'skip';
+
+export interface ApprovalRequest {
+  call: ToolCall;
+  prompt: string;
+  detail: string;
+  options: string[];
+}
+
+export interface EditorTab {
+  path: string;
+  label: string;
+}

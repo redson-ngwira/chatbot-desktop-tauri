@@ -1,0 +1,123 @@
+.code-sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 12px 10px;
+  border-right: 1px solid var(--code-line);
+  background: var(--code-soft);
+}
+
+.code-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 12px;
+}
+
+.code-brand {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: none;
+  font-weight: 650;
+  padding: 2px;
+}
+
+.code-sidebar-icons {
+  display: flex;
+  gap: 12px;
+  color: var(--code-muted);
+}
+
+.code-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.code-nav button,
+.code-sidebar-foot button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 7px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  text-align: left;
+}
+
+.code-nav button:hover,
+.code-sidebar-foot button:hover {
+  background: var(--code-line);
+}
+
+.code-side-section {
+  margin-top: 18px;
+}
+
+.code-side-label {
+  padding: 0 7px 5px;
+  color: var(--code-muted);
+  font-size: 11px;
+}
+
+.code-project {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 7px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  text-align: left;
+}
+
+.code-project span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-session {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin: 2px 0 0 24px;
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: var(--code-line);
+  font-size: 12px;
+}
+
+.code-awaiting {
+  border-radius: 8px;
+  padding: 1px 7px;
+  background: #dff0d8;
+  color: #24562a;
+  font-size: 10px;
+  font-style: normal;
+}
+
+.code-side-more {
+  border: 0;
+  background: none;
+  color: var(--code-muted);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+}
+
+.code-sidebar-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: auto;
+  border-top: 1px solid var(--code-line);
+  padding-top: 8px;
+}

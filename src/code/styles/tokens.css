@@ -1,0 +1,39 @@
+.code-workspace {
+  --code-bg: #fff;
+  --code-panel: #fff;
+  --code-soft: #f7f7f7;
+  --code-line: #e6e6e6;
+  --code-text: #1c1c1c;
+  --code-muted: #777;
+  --code-accent: #111;
+  --code-add: #e8f4e5;
+  --code-remove: #fdeaea;
+  --code-code-font: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+
+  display: grid;
+  grid-template-columns: 250px minmax(320px, 1fr) minmax(380px, 1.25fr);
+  height: 100%;
+  box-sizing: border-box;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font: 13px/1.5 system-ui, -apple-system, sans-serif;
+}
+
+.code-workspace button,
+.code-workspace input,
+.code-workspace textarea,
+.code-workspace select {
+  font: inherit;
+  color: inherit;
+}
+
+.code-workspace button {
+  cursor: pointer;
+}
+
+.code-workspace button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* Code mode intentionally uses the neutral light reference palette. */

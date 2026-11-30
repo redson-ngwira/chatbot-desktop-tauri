@@ -20,6 +20,7 @@ pub fn run() {
             code::files::code_list_files,
             code::files::code_read_file,
             code::files::code_search_files,
+            code::git::code_git_status,
             code::tools::code_tool,
         ])
         .run(tauri::generate_context!())
