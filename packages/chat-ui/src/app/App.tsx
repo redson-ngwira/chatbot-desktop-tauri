@@ -357,8 +357,17 @@ function App() {
         if (action === 'find') setFindOpen(true);
         if (action === 'toggle-sidebar') setSidebar((value) => !value);
         if (action === 'settings') onSettings();
+        if (action === 'back') history.back();
+        if (action === 'forward') history.forward();
+        if (action === 'previous-chat' || action === 'next-chat') {
+          if (!chats.length) return;
+          const index = chats.findIndex((chat) => chat.id === current?.id);
+          const step = action === 'next-chat' ? 1 : -1;
+          const target = chats[(index + step + chats.length) % chats.length];
+          if (target) void openChat(target.id);
+        }
       }),
-    [newChat, onSettings],
+    [chats, current?.id, newChat, onSettings, openChat],
   );
   const currentID = useRef(current?.id);
   currentID.current = current?.id;

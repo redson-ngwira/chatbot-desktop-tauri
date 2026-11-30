@@ -3,7 +3,11 @@ export type HostAction =
   | 'temporary-chat'
   | 'find'
   | 'toggle-sidebar'
-  | 'settings';
+  | 'settings'
+  | 'previous-chat'
+  | 'next-chat'
+  | 'back'
+  | 'forward';
 
 const EVENT = 'redchats:host-action';
 

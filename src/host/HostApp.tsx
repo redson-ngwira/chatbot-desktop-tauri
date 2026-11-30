@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ChatApp, EphemeralChat } from '@workspace/chat-ui';
 import CodeWorkspace from '../code/CodeWorkspace';
 import { callAPI } from '../runtime';
-import MenuBar, { type HostSurface } from './MenuBar';
+import MenuBar, { type HostSurface, type NativeAction } from './MenuBar';
 import './styles.css';
 
 export default function HostApp() {
@@ -15,9 +16,22 @@ export default function HostApp() {
       .catch(() => undefined);
   }, []);
 
+  async function onNative(action: NativeAction) {
+    if (action === 'fullscreen') {
+      const window = getCurrentWindow();
+      await window.setFullscreen(!(await window.isFullscreen()));
+      return;
+    }
+    const root = document.documentElement;
+    const current = Number.parseFloat(root.style.zoom || '1');
+    const next =
+      action === 'zoom-reset' ? 1 : action === 'zoom-in' ? current + 0.1 : Math.max(0.6, current - 0.1);
+    root.style.zoom = String(Number(next.toFixed(2)));
+  }
+
   return (
     <div className="host">
-      <MenuBar onSurface={setSurface} />
+      <MenuBar onSurface={setSurface} onNative={(action) => void onNative(action)} />
       {surface !== 'chat' && (
         <header className="host-header">
           <button onClick={() => setSurface('chat')}>← Chat</button>
