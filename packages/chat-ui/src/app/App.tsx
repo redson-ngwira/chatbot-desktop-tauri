@@ -1140,6 +1140,7 @@ function App() {
           projectId={projectID}
           empty={empty}
           workMode={workMode}
+          onWorkMode={chooseWork}
           theme={theme}
           exportChat={exportChat}
           onFind={() => setFindOpen((v) => !v)}
@@ -1192,8 +1193,6 @@ function App() {
               <Welcome
                 name={session?.user?.name}
                 workMode={!!session.user && workMode}
-                canSwitchMode={!!session.user}
-                onWorkMode={chooseWork}
                 onImage={
                   !!session.user && !voiceOpen && composerFeatures.canImage
                     ? () => {
