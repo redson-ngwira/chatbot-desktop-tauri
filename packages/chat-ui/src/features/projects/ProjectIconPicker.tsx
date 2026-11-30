@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Box,
   Briefcase,
@@ -50,10 +50,27 @@ export default function ProjectIconPicker({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const root = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
   const Current = ICONS.find((item) => item.name === icon)?.Icon ?? Folder;
   const visible = ICONS.filter((item) => item.name.includes(query.trim().toLowerCase()));
   return (
-    <div className="project-icon-picker">
+    <div className="project-icon-picker" ref={root}>
       <button
         type="button"
         className="project-icon-trigger"
