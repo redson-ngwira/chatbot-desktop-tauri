@@ -8,6 +8,7 @@ import ProjectFiles from './ProjectFiles';
 import ProjectComposer, { type ProjectStart } from './ProjectComposer';
 import ProjectChats from './ProjectChats';
 import ProjectDirectory from './ProjectDirectory';
+import ProjectOutputs from './ProjectOutputs';
 import './projects.css';
 export default function ProjectsWorkspace({
   state,
@@ -149,7 +150,10 @@ export default function ProjectsWorkspace({
                   ))}
                 </nav>
                 {tab === 'chats' && (
-                  <ProjectChats key={project.id} id={project.id} busy={busy} onOpen={onOpen} />
+                  <div className="project-chats-layout">
+                    <ProjectChats key={project.id} id={project.id} busy={busy} onOpen={onOpen} />
+                    <ProjectOutputs />
+                  </div>
                 )}
                 {tab === 'files' && (
                   <ProjectFiles
@@ -229,6 +233,10 @@ export default function ProjectsWorkspace({
             busy={busy}
             onCreate={() => setCreating(true)}
             onOpen={open}
+            onEdit={(projectId) => {
+              open(projectId);
+              setTab('settings');
+            }}
           />
         )}
       </div>

@@ -2,18 +2,21 @@ import { useState } from 'react';
 import { Check, Folder } from 'lucide-react';
 import { workspace } from '../../shared/graphql/workspace';
 import { projectChanged, type ProjectDetails } from './state';
+import ProjectSetupFields, { type ProjectSetup } from './ProjectSetupFields';
 export default function ProjectEditor({
   project,
   userId,
   onSaved,
   disabled,
   onWorking,
+  onSetup,
 }: {
   project?: ProjectDetails;
   userId: string;
   onSaved: (p: ProjectDetails) => void;
   disabled: boolean;
   onWorking?: (working: boolean) => void;
+  onSetup?: (setup: ProjectSetup) => void;
 }) {
   const [name, setName] = useState(project?.name ?? '');
   const [description, setDescription] = useState(project?.description ?? '');
@@ -21,6 +24,7 @@ export default function ProjectEditor({
   const [color, setColor] = useState(project?.color ?? 'slate');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [setup, setSetup] = useState<ProjectSetup>({ folders: [], memoryMode: 'default' });
   return (
     <form
       className="form-stack"
@@ -29,6 +33,7 @@ export default function ProjectEditor({
         if (saving || disabled) return;
         setSaving(true);
         onWorking?.(true);
+        onSetup?.(setup);
         setError('');
         void workspace
           .saveProject({
@@ -63,6 +68,7 @@ export default function ProjectEditor({
           placeholder="Name your project"
         />
       </label>
+      <ProjectSetupFields disabled={saving || disabled} onChange={setSetup} />
       <fieldset className="project-color-picker" disabled={saving || disabled}>
         <legend>Folder color</legend>
         <div>
