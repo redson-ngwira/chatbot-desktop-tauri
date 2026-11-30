@@ -1,0 +1,14 @@
+@media (max-width: 900px) {
+  .code-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+  }
+
+  .code-files,
+  .code-main,
+  .code-task {
+    border-right: 0;
+    border-bottom: 1px solid #e2e2e2;
+    max-height: 260px;
+  }
+}

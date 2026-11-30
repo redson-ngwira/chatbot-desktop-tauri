@@ -1,0 +1,200 @@
+.visual-response {
+  margin: 1.4rem 0;
+  min-width: 0;
+  color: inherit;
+}
+.visual-content {
+  display: grid;
+  gap: 1rem;
+}
+.visual-content > h3 {
+  font-size: 1.12rem;
+  font-weight: 600;
+  margin: 0;
+  letter-spacing: -0.025em;
+}
+.visual-block {
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border-radius: 14px;
+  padding: 1rem;
+  min-width: 0;
+  overflow: hidden;
+}
+.visual-block h4 {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+.visual-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.65rem;
+}
+.visual-filter {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.8rem;
+  margin: 0.6rem 0;
+  flex-wrap: wrap;
+}
+.visual-filter input {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 8px;
+  padding: 0.5rem 0.65rem;
+  max-width: 100%;
+  min-width: 0;
+}
+.visual-table-scroll {
+  overflow: auto;
+  max-height: 32rem;
+  border-radius: 7px;
+}
+.visual-table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  text-align: left;
+}
+.visual-table-scroll th,
+.visual-table-scroll td {
+  padding: 0.65rem 0.75rem;
+  vertical-align: top;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 11%, transparent);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 7rem;
+  max-width: 24rem;
+}
+.visual-table-scroll th {
+  font-weight: 600;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.visual-table-scroll th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.visual-table-web {
+  padding: 0;
+  border-radius: 9px;
+}
+.visual-table-web .visual-toolbar {
+  margin: 0;
+  padding: 8px 8px 8px 12px;
+}
+.visual-table-web .visual-filter {
+  position: relative;
+  width: min(280px, calc(100% - 24px));
+  margin: 0 12px 10px;
+  color: var(--muted);
+}
+.visual-table-web .visual-filter > svg {
+  position: absolute;
+  left: 8px;
+  pointer-events: none;
+}
+.visual-table-web .visual-filter input {
+  width: 100%;
+  padding-left: 28px;
+  color: var(--text);
+}
+.visual-table-web .visual-table-scroll {
+  border-radius: 0;
+  border-block: 1px solid var(--border);
+}
+.visual-table-web .visual-table-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--code);
+}
+.visual-table-web .visual-table-scroll th button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 24px;
+}
+.visual-table-web .visual-table-scroll th svg {
+  flex-shrink: 0;
+}
+.visual-table-web .table-sort-indicator {
+  color: var(--muted);
+}
+.visual-table-web > :is(.visual-caption, .field-help) {
+  margin: 0;
+  padding: 8px 12px;
+}
+.visual-comparison td:first-child {
+  font-weight: 600;
+}
+.visual-caption {
+  font-size: 0.7rem;
+  opacity: 0.65;
+  margin: 0.65rem 0 0;
+}
+.visual-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+}
+.visual-metrics > div {
+  padding: 0.85rem;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.visual-metrics dt {
+  font-size: 0.8rem;
+  opacity: 0.75;
+  overflow-wrap: anywhere;
+}
+.visual-metrics dd {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin: 0.4rem 0 0;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.visual-data,
+.visual-fallback {
+  font-size: 0.8rem;
+  margin-top: 0.75rem;
+}
+.visual-data summary,
+.visual-fallback summary {
+  cursor: pointer;
+  opacity: 0.75;
+}
+.visual-data pre,
+.visual-fallback pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  line-height: 1.7;
+  max-height: 30rem;
+  overflow: auto;
+}
+.visual-response :focus-visible {
+  outline: 2px solid #5b78b4;
+  outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .visual-block {
+    padding: 0.8rem;
+    border-radius: 11px;
+  }
+}

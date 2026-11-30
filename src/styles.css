@@ -1,0 +1,40 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: #fff;
+}
+
+.code-launch {
+  position: fixed;
+  right: 16px;
+  bottom: 92px;
+  z-index: 20;
+  border: 1px solid #c9c9c9;
+  border-radius: 999px;
+  background: #fff;
+  color: #222;
+  font: 600 12px system-ui, sans-serif;
+  padding: 6px 12px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+}
+
+@media (prefers-color-scheme: dark) {
+  .code-launch {
+    background: #232323;
+    color: #f0f0f0;
+    border-color: #444;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    background: #141414;
+  }
+}

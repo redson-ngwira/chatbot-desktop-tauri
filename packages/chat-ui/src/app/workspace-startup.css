@@ -1,0 +1,29 @@
+.workspace-startup {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 24px;
+}
+.workspace-startup-brand {
+  position: absolute;
+  inset: 16px auto auto 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.workspace-startup-status {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  max-width: 320px;
+  text-align: center;
+}
+.workspace-startup-status p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}

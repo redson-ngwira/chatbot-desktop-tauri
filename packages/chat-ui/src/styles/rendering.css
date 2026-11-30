@@ -1,0 +1,294 @@
+.markdown-table {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 3px 13px;
+  background: var(--code);
+  color: var(--muted);
+  font-size: 10px;
+}
+.table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  max-width: 100%;
+}
+.markdown-table th,
+.markdown-table td {
+  min-width: 100px;
+  max-width: 420px;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.markdown-table th {
+  position: sticky;
+  top: 0;
+}
+.markdown-table td:first-child,
+.markdown-table th:first-child {
+  border-left: 0;
+}
+.markdown-table td:last-child,
+.markdown-table th:last-child {
+  border-right: 0;
+}
+.markdown-table tr:last-child td {
+  border-bottom: 0;
+}
+.markdown-table-web .table-toolbar {
+  min-height: 40px;
+  gap: 8px;
+  padding: 4px 8px 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  background: transparent;
+  border-top: 1px solid var(--border);
+}
+.markdown-table-web .code-controls .icon-button,
+.visual-table-web .visual-toolbar .icon-button {
+  display: inline-flex;
+  width: auto;
+  min-height: 32px;
+  gap: 6px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.markdown-table-web .table-scroll {
+  max-height: 28rem;
+}
+.markdown .markdown-table-web :is(th, td) {
+  padding: 9px 12px;
+  border-inline: 0;
+}
+.markdown-table-web th {
+  z-index: 1;
+}
+.table-action-error {
+  display: block;
+  padding: 4px 12px 8px;
+  color: var(--error);
+}
+.markdown .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 8px 2px;
+  max-width: 100%;
+}
+.markdown .katex {
+  font-size: 1.08em;
+}
+.markdown .katex-error {
+  color: var(--muted) !important;
+  white-space: pre-wrap;
+  font-family: ui-monospace, monospace;
+}
+.markdown .citation-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  margin: 0 3px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--code);
+  border: 1px solid var(--border);
+  font: 600 11px/1 inherit;
+  text-decoration: none;
+  vertical-align: baseline;
+}
+.table-scroll:focus-visible,
+.code-block pre:focus-visible,
+.citation-link:focus-visible {
+  outline: 2px solid var(--muted);
+  outline-offset: -2px;
+}
+.code-block,
+.assistant-message,
+.markdown {
+  min-width: 0;
+  max-width: 100%;
+}
+.code-toolbar > span {
+  overflow-wrap: anywhere;
+}
+.file-text-preview {
+  padding: 0 13px 12px;
+  font-size: 12px;
+}
+.file-text-preview summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.file-text-preview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 280px;
+  overflow: auto;
+  margin: 10px 0 0;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--code);
+  font-size: 11px;
+}
+
+.inline-chat-image {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 14px 0;
+}
+.inline-chat-image > button {
+  display: block;
+  padding: 0;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--surface);
+  cursor: zoom-in;
+}
+.inline-chat-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 440px;
+  object-fit: contain;
+}
+.inline-image-caption {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.inline-chat-image > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.inline-image-lightbox > img {
+  display: block;
+  max-width: 100%;
+  max-height: 70dvh;
+  margin: auto;
+  object-fit: contain;
+}
+.inline-image-lightbox > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 16px;
+  font-size: 13px;
+}
+
+.source-peek {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 16px 0 8px;
+}
+.response-source-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin: 12px 0 2px;
+  padding: 7px 10px;
+  min-height: 44px;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+}
+.response-source-summary:hover {
+  background: var(--hover);
+}
+.response-source-summary > svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.response-source-summary > span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.response-source-summary strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+.response-source-summary > span > span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-peek > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: min(220px, 100%);
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.source-peek > button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.source-peek > button > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-initial {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* Let the answer and the data carry the visual weight. */
+.markdown .markdown-table-web {
+  border-color: var(--border);
+  border-radius: 8px;
+  box-shadow: none;
+}
+.markdown .markdown-table-web th {
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.86em;
+  font-weight: 600;
+}
+.markdown .markdown-table-web td {
+  border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.markdown .markdown-table-web tbody tr:nth-child(even) {
+  background: var(--sidebar);
+}
+.markdown .markdown-table-web .table-toolbar {
+  min-height: 34px;
+  padding-block: 2px;
+}
+.markdown .katex-display {
+  max-width: 100%;
+  overflow: auto hidden;
+  padding-block: 0.35em;
+}

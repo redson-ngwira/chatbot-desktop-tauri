@@ -1,0 +1,144 @@
+.place-map {
+  border: 1px solid var(--border, #e5e5e5);
+  border-radius: 15px;
+  overflow: hidden;
+  min-width: 0;
+  background: var(--bg, #fff);
+}
+.place-map > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0.85rem;
+  gap: 1rem;
+}
+.place-map h3 {
+  font-size: 1rem;
+  margin: 0;
+  font-weight: 600;
+}
+.place-map-view {
+  height: 350px;
+  position: relative;
+  background: color-mix(in srgb, #558588 10%, transparent);
+}
+.place-map-canvas,
+.leaflet-map-host {
+  height: 100%;
+  width: 100%;
+}
+.leaflet-map-host {
+  z-index: 0;
+  font-family: inherit;
+}
+.map-load-message {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  right: 0.5rem;
+  z-index: 1;
+  padding: 0.5rem;
+  background: var(--bg, #fff);
+  border-radius: 6px;
+  font-size: 0.75rem;
+}
+.place-map-marker {
+  border: 0;
+  background: none;
+}
+.place-map-marker > span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #4169e1;
+  color: white;
+  box-shadow: 0 1px 5px #0004;
+  font: 600 13px sans-serif;
+}
+.place-map-marker.selected > span {
+  background: #202020;
+}
+.place-map-cards {
+  display: flex;
+  gap: 0.65rem;
+  list-style: none;
+  padding: 0.75rem;
+  margin: 0;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+}
+.place-map-cards li {
+  flex: 0 0 255px;
+  border: 1px solid var(--border, #e5e5e5);
+  border-radius: 12px;
+  padding: 0.6rem;
+}
+.place-map-cards li.selected {
+  border-color: #4169e1;
+}
+.place-map-cards button {
+  display: flex;
+  gap: 0.55rem;
+  align-items: start;
+  width: 100%;
+  background: none;
+  border: 0;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.place-map-cards img {
+  width: 55px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+.place-map-cards button > span {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.place-map-cards strong {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.place-map-cards small {
+  font-size: 0.7rem;
+  display: flex;
+  gap: 0.2rem;
+  align-items: center;
+}
+.place-map-cards a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.7rem;
+  margin-top: 0.4rem;
+}
+.map-snapshot-note {
+  font-size: 0.7rem;
+  color: var(--muted, #777);
+  margin: 0;
+  padding: 0.4rem 0.85rem 0.7rem;
+}
+.place-map:fullscreen {
+  border-radius: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+.place-map:fullscreen .place-map-view {
+  flex: 1;
+  min-height: 60vh;
+}
+@media (max-width: 600px) {
+  .place-map-view {
+    height: 300px;
+  }
+}

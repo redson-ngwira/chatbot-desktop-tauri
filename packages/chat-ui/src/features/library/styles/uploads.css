@@ -1,0 +1,94 @@
+.library-upload-tray {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 95;
+  width: min(380px, calc(100vw - 32px));
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 4px 18px #00000012;
+  font-size: 13px;
+  overflow: hidden;
+}
+.library-upload-tray header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px 10px 16px;
+}
+.library-upload-tray header > span:first-child {
+  flex: 1;
+}
+.library-upload-tray .icon-button {
+  width: 26px;
+  height: 26px;
+}
+.library-upload-count {
+  font-size: 11px;
+  color: var(--muted);
+}
+.library-upload-tray ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 250px;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+}
+.library-upload-tray li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.library-upload-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--muted);
+}
+.library-upload-icon.saved {
+  color: #248656;
+}
+.library-upload-icon.failed {
+  color: var(--error);
+}
+.library-upload-tray li > div {
+  flex: 1;
+  min-width: 0;
+}
+.library-upload-tray strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.library-upload-tray li div > span {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.library-upload-tray progress {
+  display: block;
+  width: 100%;
+  height: 3px;
+  margin-top: 6px;
+  accent-color: var(--text);
+}
+.library-upload-tray footer {
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.library-upload-tray footer button {
+  color: var(--muted);
+  padding: 4px 0;
+}

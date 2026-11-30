@@ -1,0 +1,61 @@
+.code-files {
+  min-width: 0;
+  overflow: auto;
+  padding: 10px;
+  border-right: 1px solid #e2e2e2;
+}
+
+.code-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.code-files ul {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+
+.code-files li button,
+.code-crumbs button {
+  display: block;
+  width: 100%;
+  padding: 3px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.code-crumbs button {
+  display: inline;
+  width: auto;
+}
+
+.code-files li button:hover,
+.code-crumbs button:hover {
+  background: #eee;
+}
+
+.code-search {
+  display: flex;
+  gap: 4px;
+}
+
+.code-search input {
+  min-width: 0;
+  flex: 1;
+}
+
+.code-search-result {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.4;
+}

@@ -1,0 +1,116 @@
+# Redchats Desktop (Tauri)
+
+A Tauri 2 desktop client for the Redchats Go API. This is a **new, independent repository** next to
+`desktop/`. The existing GPUI client in `desktop/` is not modified by work here.
+
+The webview UI is the website's shared React package, copied verbatim into `packages/chat-ui`.
+Next.js itself is **not** bundled: the website's `App.tsx`, features, styles, GraphQL client and
+`ClientRuntime` adapter are framework-agnostic, so a Vite build renders the same `ChatApp` in the
+Tauri webview. Rust owns the host adapter: HTTP proxying with a persisted cookie jar, SSE streaming,
+multipart uploads, request cancellation and native file saving.
+
+## Layout
+
+```text
+packages/chat-ui/       Verbatim snapshot of website/packages/chat-ui (do not edit here first)
+src/                    Vite host: mounts ChatApp, configures the Tauri ClientRuntime
+  runtime.ts            ClientRuntime over Tauri IPC + typed API helper
+  code/                 Native Code workspace React UI
+src-tauri/              Rust Tauri application and API bridge
+  src/api.rs            api_request / cancel_request / save_file commands
+  src/cookies.rs        Scoped on-disk cookie jar shared by all requests
+  src/code.rs           Scoped local file tools, staged edits, approval and undo
+  src/lib.rs            Builder and command registration
+```
+
+`packages/chat-ui` is a snapshot, not a live link. To adopt website UI changes, copy the directory
+again from `../website/packages/chat-ui` and re-run the checks below. Keep edits to shared UI in the
+website repo so the two clients do not drift silently.
+
+## Run
+
+Requires Node 24, Rust 1.92+ and the Tauri 2 Linux development libraries (WebKit2GTK 4.1,
+JavaScriptCoreGTK 4.1, libsoup 3.0, GTK 3).
+
+```sh
+npm install
+npm run dev          # Vite dev server on 127.0.0.1:5174
+npm run tauri dev    # Tauri window pointed at that dev server
+```
+
+For a production build:
+
+```sh
+npm run build        # typecheck + static assets in dist/
+npm run tauri build  # bundles the Rust app with dist/ embedded
+```
+
+`REDCHATS_API_ORIGIN` sets the Go API origin. It defaults to the deployed backend,
+`https://redchat-api.onrender.com` — the same origin the existing GPUI client uses. Override it in
+the environment before `npm run tauri dev`/`build` for a local backend at `http://127.0.0.1:8088`.
+The Rust side reads it at startup. Only HTTPS or loopback HTTP is accepted; a local backend needs
+`COOKIE_SECURE=false` for the session cookie. The Render free-tier service may take about 15 seconds
+to wake from cold start, so the first request can be slow.
+
+## How the bridge works
+
+`src/runtime.ts` implements the `ClientRuntime` interface exported by `chat-ui`:
+
+- `request(path, options)` is forwarded to the Rust `api_request` command. The result is rebuilt as
+  a browser `Response` with a `ReadableStream`, so `api()`, GraphQL, SSE generation, private media
+  previews and downloads use the same code as the website.
+- Request bodies (JSON, text, `FormData` uploads, blobs) are base64-encoded for IPC. `FormData` is
+  serialized in the webview with an explicit multipart boundary and the matching `Content-Type`.
+- `AbortSignal` cancels the Rust task through `cancel_request`; streaming responses stop on cancel.
+- The Rust client strips browser-only headers (`Origin`, `Sec-Fetch-*`, `Host`,
+  `Content-Length`, hop-by-hop headers) because it is the trusted client, not a browser page. It
+  never follows redirects, so a session cookie cannot leak to another host.
+- `save_file` opens a native save dialog and writes downloads to disk (256 MiB ceiling).
+- Session cookies stay in the Rust cookie jar and never enter the webview JavaScript. They are
+  scoped by `Path`, expire using `Max-Age`/`Expires`, and are persisted with mode `0600` to
+  `cookies.json` in the app data directory. Cancellation is registered before the request is
+  dispatched, so an early Stop cannot leave a running generation behind.
+
+## Scope and limitations
+
+This repository delivers the shared chat/Work UI running in a Tauri window with a real API bridge,
+plus a native Code workspace (the **Code** button or Ctrl/Cmd+Shift+C). Code opens a user-chosen
+folder and exposes scoped `list_files`, `read_file`, `search_files`, `write_file` and `edit_file`
+tools to a tool-capable model through `POST /api/agent/turn`. Writes and edits are staged, shown as
+a before/after diff, and written only after approval; applied edits can be undone. Paths are
+constrained to the chosen folder, with symlinks, absolute paths, parent traversal, hidden/credential
+paths and dependency trees rejected. Files are limited to 64 KiB UTF-8 text.
+
+Code does **not** yet run commands or the GPUI client's Bubblewrap syntax/format checks, and its
+undo history is process-local (20 or fewer staged edits is enforced only by normal use, not by the
+host). The host sends an empty `X-Redchats-Local-Checks` header, so the model is not told about
+checks it cannot run. Google sign-in and plugin OAuth navigate to the backend's configured
+website origin; the callback sets the cookie in the browser, not in this app's Rust jar, so that
+flow still belongs to the website. Native-mode uploads do not report byte progress (the shared UI
+disables that path when a `ClientRuntime` is configured). Bodies and response chunks cross IPC as
+base64 strings, which is fine for normal chats and 8 MiB attachments but is not ideal for very large
+exports. Tauri's webview cannot run Next.js Route Handlers; `/api` traffic is proxied in Rust instead.
+
+A restrictive CSP is configured in `src-tauri/tauri.conf.json`; Tauri adds its own IPC nonces at
+build time. Remote images, map tiles and audio remain allowed because the shared UI renders them.
+
+Work and Scheduled tasks need an always-on backend worker. For local use, run the API with
+`WORK_PROCESS=all`.
+
+## Verification
+
+```sh
+npm install
+npm run build                                   # TypeScript + Vite static build
+cargo test --manifest-path src-tauri/Cargo.toml # cookie scope/expiry and Code path/atomic-write tests
+cargo check --manifest-path src-tauri/Cargo.toml
+npm run tauri -- build --debug --no-bundle      # full frontend + Rust integration build
+npm run ui:sync                                 # re-copy website/packages/chat-ui after UI edits
+```
+
+Verified in this workspace: the frontend build, 5 Rust unit tests, the full debug Tauri build, and
+a launch on the existing X display that created a window without crashing. The deployed backend at
+`https://redchat-api.onrender.com` answered `/api/health` with HTTP 200 (about 13 s cold start).
+No live login, streaming generation, upload or OAuth flow was exercised, so provider availability,
+session creation against a real backend and sign-in remain unverified here. Browser/Playwright suites in `website/` exercise the website
+host, not this Tauri host. No provider credits are spent by these checks.

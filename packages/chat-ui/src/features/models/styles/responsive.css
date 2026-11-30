@@ -1,0 +1,105 @@
+@media (max-width: 760px) {
+  .modal-backdrop.model-browser-backdrop {
+    padding: 0;
+    align-items: stretch;
+  }
+  .modal.model-browser-dialog {
+    width: 100vw;
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    padding: max(18px, env(safe-area-inset-top)) 20px max(4px, env(safe-area-inset-bottom));
+  }
+  .model-browser-dialog > header h2 {
+    font-size: 24px;
+  }
+  .model-browser-dialog .model-browser-intro {
+    font-size: 14px;
+    margin-bottom: 16px;
+  }
+  .model-browser-dialog .model-browser-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .model-browser-dialog .model-browser-providers {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .model-browser-providers nav {
+    display: flex;
+    gap: 5px;
+    margin: 0;
+  }
+  .model-browser-providers nav button {
+    flex: 1;
+    justify-content: center;
+    padding: 10px 6px;
+    font-size: 14px;
+  }
+  .model-browser-providers .model-mobile-provider {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    text-align: left;
+  }
+  .model-browser-providers .model-provider-controls {
+    display: none;
+  }
+  .model-browser-providers[data-expanded='true'] .model-provider-controls {
+    display: flex;
+    gap: 8px;
+  }
+  .model-provider-controls .model-provider-list {
+    max-height: 160px;
+    min-height: 0;
+  }
+  .model-browser-dialog .model-browser-main {
+    padding: 14px 0 0;
+  }
+  .model-browser-dialog .model-browser-select {
+    min-height: 112px;
+    padding: 14px 44px 14px 12px;
+  }
+  .model-browser-dialog .model-browser-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .model-browser-dialog .model-browser-bottom {
+    font-size: 12px;
+    align-items: center;
+  }
+  .model-browser-dialog .model-browser-bottom > span {
+    max-width: 52%;
+  }
+  .model-browser-dialog .model-browser-filters {
+    padding: 10px 0;
+  }
+}
+@media (max-width: 760px) {
+  .model-browser-dialog .model-browser-layout {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+@media (max-height: 560px) {
+  .model-browser-dialog .model-browser-intro,
+  .model-browser-dialog .model-browser-bottom {
+    display: none;
+  }
+  .model-browser-dialog .model-browser-providers nav {
+    display: none;
+  }
+  .modal.model-browser-dialog {
+    padding-top: 12px;
+  }
+  .model-browser-dialog .model-browser-filters {
+    padding-block: 6px;
+  }
+}

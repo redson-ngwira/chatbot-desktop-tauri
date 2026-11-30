@@ -1,0 +1,200 @@
+@import './inline-quiz.css';
+@import './map.css';
+.topic-cards {
+  display: grid;
+  gap: 0.85rem;
+}
+.topic-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+.topic-thumbnail {
+  flex-shrink: 0;
+  width: 80px;
+  height: 80px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border, #e5e5e5);
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+.topic-thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.topic-card > div {
+  min-width: 0;
+}
+.discovery-title {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.discovery-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.topic-card p {
+  font-size: 0.85rem;
+  line-height: 1.6;
+  margin: 0.3rem 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.topic-card a,
+.video-copy a {
+  display: inline-flex;
+  gap: 0.3rem;
+  align-items: center;
+  font-size: 0.75rem;
+  text-underline-offset: 3px;
+}
+.video-cards h3 {
+  font-size: 1rem;
+  margin: 0 0 1rem;
+  font-weight: 600;
+}
+.video-cards ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.video-cards li {
+  display: flex;
+  gap: 0.85rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--border, #e5e5e5);
+}
+.video-cards li:first-child {
+  padding-top: 0;
+}
+.video-cards li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.video-thumbnail {
+  position: relative;
+  border: 0;
+  border-radius: 13px;
+  padding: 0;
+  overflow: hidden;
+  width: 144px;
+  height: 106px;
+  flex-shrink: 0;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+.video-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.video-duration {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  border-radius: 3px;
+  color: white;
+  background: #202020b0;
+  font-size: 0.65rem;
+  padding: 0.1rem 0.25rem;
+}
+.video-play-icon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #202020b0;
+  color: white;
+}
+.video-copy {
+  min-width: 0;
+}
+.video-copy small {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--muted, #777);
+  margin-top: 0.2rem;
+}
+.video-copy p {
+  margin: 0.35rem 0 0.5rem;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (max-width: 600px) {
+  .video-thumbnail {
+    width: 105px;
+    height: 82px;
+  }
+  .video-cards li {
+    gap: 0.65rem;
+  }
+  .topic-thumbnail {
+    width: 64px;
+    height: 64px;
+  }
+}
+
+.topic-cards {
+  gap: 20px;
+}
+.topic-card {
+  gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.topic-card:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.topic-thumbnail {
+  width: 112px;
+  height: 112px;
+  border-radius: 16px;
+}
+.topic-card .discovery-title {
+  font-size: 16px;
+  line-height: 1.5;
+}
+.topic-card p {
+  font-size: 16px;
+  line-height: 1.6;
+  margin: 6px 0;
+}
+.topic-card a {
+  font-size: 15px;
+}
+@media (max-width: 430px) {
+  .topic-thumbnail {
+    width: 84px;
+    height: 84px;
+  }
+  .topic-card p {
+    font-size: 14px;
+  }
+  .topic-card a {
+    font-size: 13px;
+  }
+}

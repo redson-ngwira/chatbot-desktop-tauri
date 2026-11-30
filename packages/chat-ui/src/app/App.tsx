@@ -1,0 +1,1461 @@
+import { useChatNavigation } from './navigation/useChatNavigation';
+import LibraryScreen from './LibraryScreen';
+import { usePlugins } from '../features/plugins/state';
+import { usablePlugin } from '../features/plugins/connectionStatus';
+import PluginPicker, { SelectedPlugins } from '../features/plugins/PluginPicker';
+import PluginActions from '../features/plugins/PluginActions';
+import '../features/plugins/plugins.css';
+import '../features/chat/work-side-chat.css';
+import { useWorkspaceRoute } from './navigation/useWorkspaceRoute';
+import SpeechPlayer from '../features/voice/SpeechPlayer';
+import { stopPlayback } from '../features/voice/playback';
+import { closeActiveVoice } from '../features/voice/session';
+import { useVoiceOptions } from '../features/voice/useVoiceOptions';
+import { authResultMessages } from '../features/auth/options';
+import DetailPanelHost from '../features/chat/details/DetailPanelHost';
+import { dismissDetail } from '../features/chat/details/store';
+import type { Kind } from '../features/library/types';
+import { useLibraryActions } from '../features/library/useLibraryActions';
+import { useSkills, type SkillSummary } from '../features/skills/state';
+import SkillSelection from '../features/skills/SkillSelection';
+import { skillDraftEvent, type SkillDraftReview } from '../features/skills/SkillDraftCard';
+import { useProjects } from '../features/projects/state';
+import { useProjectSync } from '../features/projects/useProjectSync';
+import ProjectContextBanner from '../features/projects/ProjectContextBanner';
+import ArchivedNotice from '../features/history/ArchivedNotice';
+import { useHistorySync } from '../features/history/useHistorySync';
+import { useConversationActions } from '../features/conversations/useConversationActions';
+import { useSession } from '../features/auth/useSession';
+import ConversationView from '../features/chat/ConversationView';
+import { exportConversation } from '../features/chat/exportConversation';
+import Findbar from '../features/chat/Findbar';
+import WorkspaceDialogs from './WorkspaceDialogs';
+import type { Dialog } from './WorkspaceDialogs';
+import type { AccountDestination } from '../features/account/types';
+import type { SettingsPage } from '../features/settings/types';
+import type { HelpPage } from '../features/help/types';
+import type { SearchHit } from '../features/search/useConversationSearch';
+import { useChat } from '../features/chat/useChat';
+import { useWorkRun } from '../features/chat/useWorkRun';
+import WorkResources from '../features/chat/WorkResources';
+import WorkRunStatus from '../features/chat/WorkRunStatus';
+import { projectRuleFromPrompt } from '../features/chat/workIntent';
+import { isNativeClient } from '../shared/lib/client';
+import Sidebar from '../features/conversations/Sidebar';
+import ResponsiveNavigation from '../features/conversations/ResponsiveNavigation';
+import type { ConversationActionHandlers } from '../features/conversations/ConversationActionItems';
+import { useConversationTitles } from '../features/conversations/useConversationTitles';
+import { useConversationList } from '../features/conversations/useConversationList';
+import { useTheme } from '../features/settings/useTheme';
+import { useAccountPreferences } from '../features/settings/useAccountPreferences';
+import Welcome from '../features/chat/Welcome';
+import Topbar from './Topbar';
+import EphemeralChat from '../features/chat/ephemeral/EphemeralChat';
+import WorkComposerOptions, { WorkApproval } from './WorkComposerOptions';
+import ModelPicker from './ModelPicker';
+import { usePreferredModel } from '../features/models/usePreferredModel';
+import { useBrowserSearchDraft } from './navigation/useBrowserSearchDraft';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, LoaderCircle, X } from 'lucide-react';
+import { api, post, modelLabel } from '../shared/lib/api';
+import { libraryAPI } from '../shared/graphql/library';
+import { isCreationMode, type Message, type User, type CreationMode } from '../shared/types';
+import Composer from '../features/chat/Composer';
+import { usePresentationFollowUp } from '../features/chat/presentation/usePresentationFollowUp';
+import WorkspaceStartup from './WorkspaceStartup';
+
+const PluginsWorkspace = lazy(() => import('../features/plugins/PluginsWorkspace'));
+const VoiceDock = lazy(() => import('../features/voice/VoiceDock'));
+const WorkSideChat = lazy(() => import('../features/chat/WorkSideChat'));
+const WorkPlan = lazy(() => import('../features/chat/WorkPlan'));
+const WorkProjectRule = lazy(() => import('../features/projects/WorkProjectRule'));
+
+function App() {
+  const route = useWorkspaceRoute();
+  const { theme, setTheme } = useTheme();
+  const [mode, setMode] = useState<CreationMode>('chat');
+  const [sideConversationId, setSideConversationId] = useState('');
+  const [ruleDraft, setRuleDraft] = useState<{
+    projectId: string;
+    original: string;
+    rule: string;
+  }>();
+  const [reviewWorkPlan, setReviewWorkPlan] = useState(false);
+  const [retrySources, setRetrySources] = useState<{
+    projectId: string;
+    fileIds: string[];
+    includeInstructions: boolean;
+  }>();
+  const [linkedRun, setLinkedRun] = useState(() =>
+    typeof location === 'undefined' ? '' : (new URLSearchParams(location.search).get('run') ?? ''),
+  );
+  const sideButton = useRef<HTMLButtonElement>(null);
+  const [workDraft, setWorkDraft] = useState(
+    () =>
+      typeof location !== 'undefined' &&
+      new URLSearchParams(location.search).get('mode') === 'work',
+  );
+  const [webSearch, setWebSearch] = useState(false);
+  const [searchHistory, setSearchHistory] = useState(true);
+  const [disableMemory, setDisableMemory] = useState(false);
+  const [selectedMessage, setSelectedMessage] = useState<Message | null>(null);
+  const [findOpen, setFindOpen] = useState(false);
+  const [searchTarget, setSearchTarget] = useState<{ chat: string; message: string } | null>(null);
+  const [findText, setFindText] = useState('');
+  const [findIndex, setFindIndex] = useState(0);
+  const [model, setModel] = useState('');
+  const { session, setSession, bootError, boot, refreshModels } = useSession(setModel);
+  const voiceOptions = useVoiceOptions(session?.user?.id);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const voiceOpenRef = useRef(false);
+  const endVoice = useCallback(() => {
+    voiceOpenRef.current = false;
+    setVoiceOpen(false);
+    void closeActiveVoice();
+  }, []);
+  const [projectID, setProjectID] = useState('');
+  const [libraryKind, setLibraryKind] = useState<Kind>('all');
+  const [projectsStart, setProjectsStart] = useState<string>();
+  const [projectCreate, setProjectCreate] = useState(false);
+  const skills = useSkills(session?.user?.id);
+  const plugins = usePlugins(session?.user?.id);
+  const [skillsPick, setSkillsPick] = useState(false);
+  const [skillDraftReview, setSkillDraftReview] = useState<SkillDraftReview>();
+  const projects = useProjects(session?.user?.id);
+  const account = useAccountPreferences(session?.user?.id, setTheme);
+  const [sidebar, setSidebar] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [dialog, setDialog] = useState<Dialog>(() =>
+    new URLSearchParams(location.search).has('settings') ? 'settings' : null,
+  );
+  const [settingsStart, setSettingsStart] = useState<SettingsPage | undefined>();
+  const [helpStart, setHelpStart] = useState<HelpPage>('help');
+  const [menu, setMenu] = useState<string | null>(null);
+  const onSidebarChange = useCallback((open: boolean) => {
+    setSidebar(open);
+    if (!open) setMenu(null);
+  }, []);
+  const [toast, setToast] = useState('');
+  const [away, setAway] = useState(false);
+  const bottom = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const notify = useCallback((message: string) => setToast(message), []);
+  const {
+    chats,
+    setChats,
+    hasMore,
+    loadingMore,
+    refreshChats,
+    loadMore,
+    clear: clearConversations,
+  } = useConversationList(session?.user?.id, notify);
+  const dialogReturnFocus = useRef<HTMLElement | null>(null);
+  const onSearch = useCallback(() => {
+    if (!session) return;
+    dialogReturnFocus.current = document.activeElement as HTMLElement | null;
+    setDialog(session.user ? 'search' : 'auth');
+  }, [session]);
+  const closeDialog = useCallback(() => {
+    setDialog(null);
+    const previous = dialogReturnFocus.current;
+    dialogReturnFocus.current = null;
+    if (previous)
+      requestAnimationFrame(() => {
+        if (previous.isConnected) previous.focus();
+      });
+  }, []);
+  const onNavigate = useCallback(() => {
+    setSideConversationId('');
+    setRuleDraft(undefined);
+    setReviewWorkPlan(false);
+    setRetrySources(undefined);
+    route.leave();
+    endVoice();
+    setSearchHistory(true);
+    dialogReturnFocus.current = null;
+    setSidebar(false);
+    setMenu(null);
+    setAway(false);
+    setSearchTarget(null);
+    setFindOpen(false);
+    setFindText('');
+    setDialog(null);
+  }, [endVoice, route.leave]);
+  const onFollow = useCallback(() => {
+    stick.current = true;
+    setAway(false);
+    setMenu(null);
+  }, []);
+  const onAuth = useCallback(() => {
+    if (session && !session.user) setDialog('auth');
+  }, [session]);
+  const onSessionExpired = useCallback(async () => {
+    const next = await boot();
+    if (next && !next.user) notify('Your session expired. Sign in to continue.');
+  }, [boot, notify]);
+  const onSettings = useCallback(() => {
+    dialogReturnFocus.current = document.activeElement as HTMLElement | null;
+    setSettingsStart(undefined);
+    setDialog('settings');
+  }, []);
+  const onAccountNavigate = useCallback(
+    (destination: AccountDestination) => {
+      if (!dialog) dialogReturnFocus.current = document.activeElement as HTMLElement | null;
+      setMenu(null);
+      if (destination === 'profile') {
+        setDialog('profile');
+        return;
+      }
+      if (['help', 'shortcuts', 'report', 'about'].includes(destination)) {
+        setHelpStart(destination as HelpPage);
+        setDialog('help');
+        return;
+      }
+      setSettingsStart(destination as SettingsPage);
+      setDialog('settings');
+    },
+    [dialog],
+  );
+  const {
+    current,
+    setCurrent,
+    messages,
+    setMessages,
+    draft,
+    setDraft,
+    files,
+    setFiles,
+    busy,
+    loadingChat,
+    streamError,
+    setStreamError,
+    trimmed,
+    openChat: openConversation,
+    newChat: startNewChat,
+    send,
+    branch,
+    stop,
+  } = useChat({
+    onPluginSelection: plugins.restore,
+    pluginIds: plugins.selected,
+    disablePlugins: plugins.paused,
+    selectedSkills: skills.selected,
+    disableSkills: skills.automaticPaused,
+    onSkills: skills.select,
+    projectID,
+    onProject: setProjectID,
+    session,
+    preferredModel: account.preferences.defaultModel,
+    model,
+    setModel,
+    mode,
+    webSearch,
+    searchHistory,
+    disableMemory,
+    notify,
+    refreshChats,
+    onNavigate,
+    onFollow,
+    onAuth,
+    onSessionExpired,
+    onSettings,
+  });
+  useBrowserSearchDraft(setDraft);
+  useEffect(() => {
+    if (!session?.user || location.pathname !== '/' || !linkedRun) return;
+    const controller = new AbortController();
+    void api<{ conversationId: string }>(`/work/runs/${encodeURIComponent(linkedRun)}`, {
+      signal: controller.signal,
+    })
+      .then(({ conversationId }) => {
+        if (!controller.signal.aborted && conversationId && location.pathname === '/') {
+          const params = new URLSearchParams({ mode: 'work', run: linkedRun });
+          location.replace(`/c/${encodeURIComponent(conversationId)}?${params}`);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) notify('Could not open that Work run.');
+      });
+    return () => controller.abort();
+  }, [session?.user?.id, linkedRun]);
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('schedule') !== 'draft') return;
+    const url = new URL(location.href);
+    url.searchParams.delete('schedule');
+    history.replaceState(history.state, '', url.pathname + url.search);
+    setDraft('Help me set up a recurring schedule. Ask what should happen and when it should run.');
+  }, [setDraft]);
+  useEffect(() => {
+    if (!current?.id || loadingChat || !session?.user) return;
+    const url = new URL(location.href);
+    const retry = url.searchParams.get('retry');
+    if (!retry) return;
+    const controller = new AbortController();
+    async function restore() {
+      const restored = await api<{
+        conversationId: string;
+        content: string;
+        model: string;
+        mode: string;
+        fileIds: string[];
+        projectSources: typeof retrySources;
+        reviewPlan: boolean;
+        requiresReview: boolean;
+      }>(`/work/runs/${encodeURIComponent(retry ?? '')}/retry-draft`, {
+        signal: controller.signal,
+      });
+      if (restored.conversationId !== current?.id) return;
+      const results = await Promise.allSettled(savedFiles(restored.fileIds));
+      if (controller.signal.aborted) return;
+      const available = results.flatMap((result) =>
+        result.status === 'fulfilled' ? [result.value.file] : [],
+      );
+      setFiles(available);
+      setDraft(restored.content);
+      setMode(isCreationMode(restored.mode) ? restored.mode : 'chat');
+      if (session?.models.includes(restored.model)) setModel(restored.model);
+      setRetrySources(restored.projectSources ?? undefined);
+      setReviewWorkPlan(restored.reviewPlan);
+      const notes = ['Review the restored task before running it again.'];
+      if (available.length !== results.length)
+        notes.push('Some original attachments are no longer available.');
+      if (restored.requiresReview) notes.push('Review which plugins and skills to use.');
+      notify(notes.join(' '));
+      url.searchParams.delete('retry');
+      history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+      requestAnimationFrame(() => window.dispatchEvent(new Event('chat:focus')));
+    }
+    function savedFiles(ids: string[]) {
+      return ids.map((id) => libraryAPI.file(id, 0, controller.signal));
+    }
+    void restore().catch((err) => {
+      if (!controller.signal.aborted)
+        notify(err instanceof Error ? err.message : 'Could not restore the task.');
+    });
+    return () => controller.abort();
+  }, [current?.id, loadingChat, session?.user?.id]);
+  const startChatDraft = useCallback(() => {
+    setWorkDraft(false);
+    startNewChat();
+  }, [startNewChat]);
+  const { openChat, newChat } = useChatNavigation({
+    route,
+    userId: session?.user?.id,
+    currentId: current?.id,
+    busy,
+    openConversation,
+    startNewChat: startChatDraft,
+  });
+  const currentID = useRef(current?.id);
+  currentID.current = current?.id;
+  const work = useWorkRun(
+    current?.id ?? '',
+    !isNativeClient() && !!session?.user,
+    (chat) => {
+      if (busy || currentID.current !== chat.conversation.id) return;
+      setCurrent(chat.conversation);
+      setMessages(chat.messages);
+      void refreshChats();
+    },
+    linkedRun,
+  );
+  const workMode = current ? !!work.run : workDraft;
+  const workBusy = work.pending || work.running;
+
+  useEffect(() => {
+    if (!current || !work.run || location.pathname !== `/c/${current.id}`) return;
+    const url = new URL(location.href);
+    if (url.searchParams.get('mode') === 'work') return;
+    url.searchParams.set('mode', 'work');
+    history.replaceState(history.state, '', url.pathname + url.search);
+  }, [current?.id, work.run?.id]);
+  usePresentationFollowUp({
+    conversationId: current?.id,
+    blocked:
+      workMode ||
+      workBusy ||
+      busy ||
+      loadingChat ||
+      work.checking ||
+      !!dialog ||
+      voiceOpen ||
+      !!draft.trim() ||
+      files.length > 0 ||
+      !!current?.archived ||
+      !session?.user ||
+      !session?.configured,
+    send,
+  });
+  function chooseWork(value: boolean) {
+    if (current || loadingChat || workBusy) return;
+    if (!value) {
+      setSideConversationId('');
+      setRetrySources(undefined);
+    }
+    setRuleDraft(undefined);
+    setReviewWorkPlan(false);
+    setWorkDraft(value);
+    setMode('chat');
+    const url = new URL(location.href);
+    if (value) url.searchParams.set('mode', 'work');
+    else url.searchParams.delete('mode');
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+  }
+
+  async function submitWork() {
+    if (!session?.user || !session.configured || !model || loadingChat || busy || workBusy) return;
+    const content = draft.trim();
+    if (!content && !files.length) return;
+    const rule = !files.length && projectRuleFromPrompt(content);
+    if (rule) {
+      if (!projectID) {
+        notify('Choose a project to save a rule for future work.');
+        return;
+      }
+      setRuleDraft({ projectId: projectID, original: draft, rule });
+      return;
+    }
+    try {
+      const next = await work.start({
+        content,
+        model,
+        attachments: files,
+        projectId: projectID,
+        reviewPlan: reviewWorkPlan,
+        mode: mode === 'chat' ? undefined : mode,
+        projectSources: retrySources?.projectId === projectID ? retrySources : undefined,
+        pluginIds: plugins.paused ? [] : plugins.selected,
+        automaticApps: !plugins.paused,
+        disableApps: plugins.paused,
+        skillIds: skills.selected.filter((skill) => !skill.automatic).map((skill) => skill.id),
+        webSearch:
+          mode !== 'image' &&
+          webSearch &&
+          (session.modelCatalog?.find((item) => item.id === model)?.webSearch ??
+            !!session.capabilities?.webSearch),
+      });
+      if (!next || currentID.current !== current?.id) return;
+      setDraft('');
+      setFiles([]);
+      setReviewWorkPlan(false);
+      setRetrySources(undefined);
+      setLinkedRun('');
+      const url = new URL(location.href);
+      if (url.searchParams.has('run')) {
+        url.searchParams.delete('run');
+        history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+      }
+      onFollow();
+      if (!current) void openChat(next.conversationId);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Couldn’t start Work.');
+    }
+  }
+  const { target, setTarget, title, setTitle, mutationBusy, pin, archive, mutate } =
+    useConversationActions({
+      current,
+      setCurrent,
+      setChats,
+      newChat,
+      notify,
+      onClose: closeDialog,
+    });
+  useConversationTitles(session?.user?.id, chats, current, setChats, setCurrent);
+  useHistorySync({
+    userID: session?.user?.id,
+    current,
+    setCurrent,
+    refreshChats,
+    onDeleted: newChat,
+  });
+  const onLibraryPicker = useCallback((kind: Kind = 'all') => {
+    dialogReturnFocus.current = document.activeElement as HTMLElement | null;
+    setLibraryKind(kind);
+    setMenu(null);
+    setDialog('library');
+  }, []);
+  const onLibrary = useCallback(
+    (kind: Kind = 'all') =>
+      route.navigate(() => {
+        endVoice();
+        setDialog(null);
+        setMenu(null);
+        setSidebar(false);
+        route.openLibrary(kind);
+      }),
+    [route.navigate, route.openLibrary, endVoice],
+  );
+  const { onLibrarySource, onLibraryCreate, onLibraryAttach } = useLibraryActions({
+    busy,
+    loadingChat,
+    files,
+    setFiles,
+    newChat,
+    setMode,
+    openChat,
+    closeDialog: () => {
+      closeDialog();
+      route.leave();
+    },
+    notify,
+    onTarget: (chat, message) => setSearchTarget({ chat, message }),
+    onHistory: (message) => {
+      setSelectedMessage(message);
+      setDialog('history');
+    },
+  });
+  const onPlugins = useCallback(
+    () =>
+      route.navigate(() => {
+        endVoice();
+        setDialog(null);
+        setMenu(null);
+        setSidebar(false);
+        route.openPlugins();
+      }),
+    [route.navigate, route.openPlugins, endVoice],
+  );
+  const usePlugin = (id: string, command?: string) => {
+    plugins.select([id]);
+    setMode('chat');
+    route.leave();
+    if (command) setDraft(command + draft);
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLTextAreaElement>('.app > main:not([hidden]) textarea')?.focus(),
+    );
+  };
+  const onSkills = useCallback((picking = false) => {
+    dialogReturnFocus.current = document.activeElement as HTMLElement | null;
+    setSkillsPick(picking);
+    setSkillDraftReview(undefined);
+    setMenu(null);
+    setDialog('skills');
+  }, []);
+  useEffect(() => {
+    if (!session?.user) return;
+    const review = (event: Event) => {
+      if (dialog) return;
+      if (busy || workBusy) {
+        notify('Finish the current response before opening this skill.');
+        return;
+      }
+      dialogReturnFocus.current = document.activeElement as HTMLElement | null;
+      setSkillDraftReview((event as CustomEvent<SkillDraftReview>).detail);
+      setSkillsPick(false);
+      setDialog('skills');
+    };
+    window.addEventListener(skillDraftEvent, review);
+    return () => window.removeEventListener(skillDraftEvent, review);
+  }, [session?.user, busy, workBusy, dialog, notify]);
+  const onCreateSkillWithChat = () => {
+    if (busy || workBusy) return;
+    newChat();
+    setWorkDraft(false);
+    setMode('chat');
+    setDraft(
+      'Help me create a reusable skill. Ask what workflow I want to repeat and what the result should look like. Once we agree, draft it in a single fenced Markdown code block. Start with YAML front matter containing a lowercase hyphenated name and a description, then write the instructions. Let me review the draft before saving.',
+    );
+  };
+  const onSkillChat = (skill: SkillSummary) => {
+    if (busy) return;
+    newChat();
+    skills.select([skill]);
+    setMode(
+      skill.slug === 'word-documents' ? 'docx' : skill.slug === 'spreadsheets' ? 'xlsx' : 'chat',
+    );
+    if (skill.slug === 'skill-creator')
+      setDraft('Help me create a reusable skill. Start by asking what I want it to do.');
+  };
+  const onProjects = useCallback((id?: string, creating = false) => {
+    if (!dialogReturnFocus.current?.isConnected)
+      dialogReturnFocus.current = document.activeElement as HTMLElement | null;
+    setProjectsStart(id);
+    setProjectCreate(creating);
+    setMenu(null);
+    setDialog('projects');
+  }, []);
+  const onProjectChat = (id: string, input: { prompt: string; work: boolean }) => {
+    if (busy || workBusy || loadingChat) return false;
+    if (!session?.configured || !model) {
+      notify('Choose an available model before starting a project conversation.');
+      return false;
+    }
+    if (draft.trim() || files.length) {
+      notify('Send or clear your current draft before starting a project conversation.');
+      return false;
+    }
+    newChat();
+    setModel(model);
+    setProjectID(id);
+    setWorkDraft(input.work);
+    setMode('chat');
+    setDraft(input.prompt);
+    if (!input.work) {
+      void send(false, {
+        freshProject: id,
+        content: input.prompt,
+        mode: 'chat',
+        attachments: [],
+        skills: [],
+        plugins: [],
+        pluginsPaused: true,
+      });
+    }
+    return true;
+  };
+  useProjectSync({
+    userId: session?.user?.id,
+    current,
+    setCurrent,
+    projectId: projectID,
+    setProjectId: setProjectID,
+    refreshChats,
+  });
+  useEffect(() => {
+    setProjectID('');
+    setSearchHistory(true);
+  }, [session?.user?.id]);
+  const { chooseModel, savingModel } = usePreferredModel({
+    session,
+    account,
+    hasConversation: !!current,
+    busy,
+    setModel,
+    notify,
+  });
+  const closeVoice = useCallback(() => {
+    stop();
+    setDialog(null);
+  }, [stop]);
+  useEffect(() => {
+    if (dialog) endVoice();
+  }, [dialog, endVoice]);
+  useEffect(() => {
+    stopPlayback();
+    endVoice();
+  }, [session?.user?.id, endVoice]);
+  useEffect(() => {
+    if (!session) return;
+    const url = new URL(location.href);
+    const result = url.searchParams.get('auth');
+    if (!result) return;
+    url.searchParams.delete('auth');
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+    notify(authResultMessages[result] || 'Sign-in could not be completed.');
+    if (result === 'verified') {
+      setSettingsStart('security');
+      setDialog('settings');
+    } else if (result !== 'success' && !session.user) setDialog('auth');
+  }, [notify, session]);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(''), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  useEffect(() => {
+    if (!route.active && !route.pluginsActive && stick.current)
+      bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
+  }, [messages, busy]);
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      if (dialog || route.active || route.pluginsActive) return;
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        onSearch();
+      }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        newChat();
+      }
+      if (e.key === 'Escape') {
+        setSidebar(false);
+        setMenu(null);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [newChat, dialog, onSearch]);
+  async function openSearchHit(hit: SearchHit) {
+    if (busy) return;
+    await openChat(hit.conversation.id);
+    if (hit.messageId) setSearchTarget({ chat: hit.conversation.id, message: hit.messageId });
+  }
+  useEffect(() => {
+    if (loadingChat || !searchTarget || current?.id !== searchTarget.chat) return;
+    stick.current = false;
+    const element = document.getElementById(`message-${searchTarget.message}`);
+    if (element) {
+      element.scrollIntoView({ block: 'center', behavior: 'instant' });
+    }
+  }, [searchTarget, current?.id, loadingChat, messages]);
+  function onUser(user: User) {
+    setSession((s) => (s ? { ...s, user } : s));
+  }
+  async function logout() {
+    if (busy) return;
+    await closeActiveVoice();
+    endVoice();
+    stopPlayback();
+    try {
+      await api('/auth/logout', post({}));
+      setSession((s) => (s ? { ...s, user: null } : s));
+      clearConversations();
+      newChat();
+      setDialog(null);
+      notify('You’re signed out.');
+    } catch (e) {
+      notify((e as Error).message);
+    }
+  }
+  function exportChat() {
+    if (!current) return;
+    exportConversation(current, messages);
+    notify('Conversation exported.');
+  }
+  const empty = messages.length === 0 && !workBusy;
+  const matches = useMemo(
+    () =>
+      findText.trim()
+        ? messages.filter((m) => m.content.toLowerCase().includes(findText.trim().toLowerCase()))
+        : [],
+    [messages, findText],
+  );
+  useEffect(() => {
+    if (!findOpen || !matches.length) return;
+    const selected = matches[Math.min(findIndex, matches.length - 1)];
+    stick.current = false;
+    document
+      .getElementById(`message-${selected.id}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [matches, findIndex, findOpen]);
+  function jumpToMatch(index: number) {
+    if (matches.length) setFindIndex((index + matches.length) % matches.length);
+  }
+  useEffect(() => {
+    dismissDetail();
+  }, [current?.id, session?.user?.id]);
+  useEffect(() => {
+    const show = () => {
+      if (dialog === 'history') setDialog(null);
+    };
+    window.addEventListener('chat:open-details', show);
+    return () => window.removeEventListener('chat:open-details', show);
+  }, [dialog]);
+  const conversationActions: ConversationActionHandlers = {
+    onPin: (chat) => {
+      setMenu(null);
+      void pin(chat);
+    },
+    onArchive: (chat) => {
+      setMenu(null);
+      void archive(chat);
+    },
+    onMove: (chat) => {
+      setTarget(chat);
+      setDialog('move-project');
+      setMenu(null);
+    },
+    onRename: (chat) => {
+      setTarget(chat);
+      setTitle(chat.title);
+      setDialog('rename');
+      setMenu(null);
+    },
+    onDelete: (chat) => {
+      setTarget(chat);
+      setDialog('delete');
+      setMenu(null);
+    },
+  };
+  const composerCanUseTools = session?.modelCatalog?.find((m) => m.id === model)?.tools !== false;
+  const composerFeatures = {
+    commandContext: {
+      plugins: plugins.installed.filter(usablePlugin).map((p) => ({
+        id: p.id,
+        slug: p.manifest.slug,
+        name: p.manifest.name,
+        description: p.manifest.description,
+        skills: p.manifest.skills,
+      })),
+      onPlugins,
+      onSelectPlugin: (id: string) => {
+        if (!composerCanUseTools) {
+          notify('Select a model with tool support to use this app.');
+          return false;
+        }
+        if (plugins.selected.includes(id)) {
+          if (plugins.paused) plugins.pause(false);
+          return true;
+        }
+        if (plugins.selected.length >= 3) {
+          notify('Choose up to three plugins for a response.');
+          return false;
+        }
+        plugins.select([...plugins.selected, id]);
+        setMode('chat');
+        return true;
+      },
+      skills: skills.items,
+      selectedSkills: skills.selected,
+      skillsLoading: skills.loading,
+      skillsError: skills.error,
+      onSelectSkill: (skill: import('../shared/types').SkillUse) => {
+        if (skills.selected.some((selected) => selected.id === skill.id)) return true;
+        if (skills.selected.length >= 3) {
+          notify('Remove one selected skill before adding another.');
+          return false;
+        }
+        skills.select([...skills.selected, skill]);
+        return true;
+      },
+      models: (session?.models ?? []).map((id) => {
+        const info = session?.modelCatalog?.find((entry) => entry.id === id);
+        return {
+          id,
+          label: info?.label && info.label !== id ? info.label : modelLabel(id),
+          configured: info?.configured !== false,
+          vision: info?.vision,
+        };
+      }),
+      model,
+      onModel: setModel,
+      onProjects: () => (session?.user ? onProjects() : onAuth()),
+      onSettings,
+      canGenerateFiles: !!session?.capabilities?.fileGeneration,
+    },
+    canInteract: composerCanUseTools,
+    onPlugins:
+      session?.user && plugins.supported
+        ? () => {
+            dialogReturnFocus.current = document.activeElement as HTMLElement | null;
+            setDialog('plugin-picker');
+          }
+        : undefined,
+    pluginsSlot: session?.user ? <SelectedPlugins state={plugins} busy={busy || workBusy} /> : null,
+    onSkills: () => (session?.user ? onSkills(true) : onAuth()),
+    onLibrary: () => (session?.user ? onLibraryPicker() : onAuth()),
+    skillsSlot: (
+      <SkillSelection
+        state={skills}
+        disabled={busy || loadingChat}
+        automaticSupported={
+          session?.modelCatalog?.find((item) => item.id === model)?.tools !== false
+        }
+        onOpen={() => onSkills(true)}
+      />
+    ),
+    sendWithEnter: account.preferences.sendWithEnter,
+    setDisableMemory,
+    searchHistory,
+    setSearchHistory,
+    webSearch,
+    disableMemory: disableMemory || !!projectID,
+    memoryLocked: !!projectID,
+    setWebSearch,
+    canSearch:
+      session?.modelCatalog?.find((m) => m.id === model)?.webSearch ??
+      !!session?.capabilities?.webSearch,
+    canPDF:
+      session?.modelCatalog?.find((item) => item.id === model)?.pdf ?? !!session?.capabilities?.pdf,
+    maxImages: session?.modelCatalog?.find((item) => item.id === model)?.maxImages ?? 20,
+    canVision:
+      session?.modelCatalog?.find((item) => item.id === model)?.vision ??
+      !!session?.capabilities?.images,
+    canUpload: !!session?.user,
+    onLogin: onAuth,
+    mode,
+    setMode,
+    canImage: !!session?.capabilities?.imageGeneration,
+    canTranscribe: voiceOptions.dictation,
+    canVoice: !workMode && !workBusy && (voiceOptions.realtime || voiceOptions.standard),
+    onVoice: () => {
+      if (!session?.user) {
+        onAuth();
+        return;
+      }
+      voiceOpenRef.current = true;
+      setVoiceOpen(true);
+    },
+    onDictate: () => setDialog('dictate' as const),
+  };
+  const voiceDock = (
+    <Suspense
+      fallback={
+        <div className="voice-dock" role="status">
+          Opening voice…
+        </div>
+      }
+    >
+      <VoiceDock
+        conversation={current}
+        model={model}
+        projectId={projectID}
+        disableMemory={disableMemory}
+        onEnd={endVoice}
+        onWork={(text) => {
+          endVoice();
+          newChat();
+          setWorkDraft(true);
+          setDraft(text);
+          notify('Review the task in Work before starting it.');
+          requestAnimationFrame(() => window.dispatchEvent(new Event('chat:focus')));
+        }}
+        onStopTurn={stop}
+        onTurn={(text) =>
+          send(false, { content: text, attachments: [], mode: 'chat', voice: true })
+        }
+        onConversation={(conversation) => {
+          if (!voiceOpenRef.current) return;
+          currentID.current = conversation.id;
+          setCurrent(conversation);
+          history.replaceState(null, '', `#${conversation.id}`);
+          void refreshChats();
+        }}
+        onSaved={(conversation, saved) => {
+          if (currentID.current !== conversation.id) return;
+          setCurrent(conversation);
+          setMessages((previous) => {
+            const byID = new Map(previous.map((message) => [message.id, message]));
+            saved.forEach((message) => byID.set(message.id, message));
+            return [...byID.values()].sort((a, b) => a.createdAt - b.createdAt);
+          });
+          void refreshChats();
+        }}
+      />
+    </Suspense>
+  );
+  const composer =
+    session && !session.user ? (
+      <EphemeralChat mode="guest" onLogin={onAuth} />
+    ) : work.checking ? (
+      <p className="loading-chat" role="status">
+        {work.error || 'Opening composer…'}
+      </p>
+    ) : current?.archived ? (
+      <ArchivedNotice key={current.id} id={current.id} />
+    ) : (
+      <>
+        {projectID && !workMode && (
+          <ProjectContextBanner
+            name={projects.items.find((p) => p.id === projectID)?.name}
+            busy={busy}
+            onOpen={() => onProjects(projectID)}
+            onLeave={!current ? newChat : undefined}
+          />
+        )}
+        <Composer
+          {...composerFeatures}
+          key={`${session?.user?.id ?? 'guest'}:${current?.id ?? 'new-chat'}`}
+          messages={messages}
+          draft={draft}
+          setDraft={setDraft}
+          files={files}
+          setFiles={setFiles}
+          busy={busy || workBusy}
+          workMode={workMode}
+          workApproval={
+            workMode && (
+              <WorkApproval
+                review={reviewWorkPlan}
+                onReview={setReviewWorkPlan}
+                disabled={busy || workBusy}
+              />
+            )
+          }
+          modelControl={
+            workMode && (
+              <ModelPicker
+                session={session}
+                model={model}
+                disabled={busy || workBusy || savingModel}
+                onChange={(value) => void chooseModel(value)}
+                onRefresh={refreshModels}
+              />
+            )
+          }
+          workControls={
+            workMode && (
+              <WorkComposerOptions
+                disabled={busy || workBusy}
+                projectId={projectID}
+                projects={current ? undefined : projects.items}
+                onProject={setProjectID}
+                onNewProject={() => onProjects(undefined, true)}
+                files={files}
+                onFile={onLibraryAttach}
+                onLibrary={session?.user ? onLibraryPicker : undefined}
+                apps={
+                  session?.user && plugins.supported
+                    ? plugins.installed
+                        .filter(usablePlugin)
+                        .map((plugin) => ({ id: plugin.id, name: plugin.manifest.name }))
+                    : undefined
+                }
+                selectedApps={plugins.selected}
+                onApp={(id) => {
+                  if (!composerCanUseTools) {
+                    notify('Choose a model with tool support to use apps.');
+                    return;
+                  }
+                  if (plugins.selected.includes(id))
+                    plugins.select(plugins.selected.filter((item) => item !== id));
+                  else if (plugins.selected.length < 8) plugins.select([...plugins.selected, id]);
+                  else notify('Choose up to eight apps.');
+                }}
+                onApps={onPlugins}
+              />
+            )
+          }
+          onSend={() => void (workMode ? submitWork() : send())}
+          onStop={() => (workBusy ? void work.stop() : stop())}
+          onError={notify}
+        />
+      </>
+    );
+  if (!session) return <WorkspaceStartup error={bootError} retry={() => void boot()} />;
+
+  const chatWork =
+    work.pending || work.run || (workMode && work.error)
+      ? {
+          assistantId: work.run?.assistantId,
+          panel: (
+            <WorkRunStatus
+              pending={work.pending}
+              run={work.run}
+              error={work.error}
+              sideButton={sideButton}
+              sideOpen={!!current && sideConversationId === current.id}
+              onSide={() =>
+                setSideConversationId((open) =>
+                  current && open === current.id ? '' : (current?.id ?? ''),
+                )
+              }
+            >
+              {work.run?.planPhase && (
+                <div className="chat-work-plan">
+                  <Suspense fallback={<p role="status">Loading plan…</p>}>
+                    <WorkPlan key={work.run.id} run={work.run} onControl={work.refresh} />
+                  </Suspense>
+                </div>
+              )}
+            </WorkRunStatus>
+          ),
+        }
+      : undefined;
+
+  return (
+    <div className={`app ${collapsed ? 'sidebar-collapsed' : ''}`}>
+      <DetailPanelHost hidden={!!dialog || route.active || route.pluginsActive} />
+      <ResponsiveNavigation open={sidebar} dialogOpen={!!dialog} onOpenChange={onSidebarChange}>
+        <Sidebar
+          libraryActive={
+            route.active ? (route.library.filters.kind === 'images' ? 'images' : 'all') : undefined
+          }
+          onLibrary={onLibrary}
+          onSkills={() => onSkills()}
+          onPlugins={onPlugins}
+          pluginsActive={route.pluginsActive}
+          projects={projects}
+          onProjects={onProjects}
+          onCreateProject={() => onProjects(undefined, true)}
+          onMove={conversationActions.onMove}
+          sidebar={sidebar}
+          dialogOpen={!!dialog}
+          busy={busy || voiceOpen}
+          session={session}
+          chats={chats}
+          current={current}
+          onSearch={onSearch}
+          menu={menu}
+          setMenu={setMenu}
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          newChat={newChat}
+          openChat={openChat}
+          archive={conversationActions.onArchive}
+          pin={conversationActions.onPin}
+          loadMore={loadMore}
+          logout={logout}
+          onCollapse={() => {
+            setCollapsed(true);
+            setSidebar(false);
+          }}
+          onSettings={onSettings}
+          onAccountNavigate={onAccountNavigate}
+          onLogin={onAuth}
+          onRename={conversationActions.onRename}
+          onDelete={conversationActions.onDelete}
+        />
+      </ResponsiveNavigation>
+      <main
+        className={`main ${empty ? 'empty-main' : ''}`}
+        hidden={route.active || route.pluginsActive}
+        inert={!!dialog || !!ruleDraft || route.active || route.pluginsActive}
+      >
+        <Topbar
+          onRefreshModels={refreshModels}
+          session={session}
+          messages={messages}
+          actions={conversationActions}
+          onNewChat={newChat}
+          model={model}
+          setModel={(value) => void chooseModel(value)}
+          savingModel={savingModel}
+          busy={busy || voiceOpen || workBusy}
+          current={current}
+          projectId={projectID}
+          empty={empty}
+          workMode={workMode}
+          onWorkMode={chooseWork}
+          theme={theme}
+          exportChat={exportChat}
+          onFind={() => setFindOpen((v) => !v)}
+          onOpenSidebar={() => {
+            setCollapsed(false);
+            setSidebar(true);
+          }}
+          onSettings={onSettings}
+          onTheme={() =>
+            (() => {
+              const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+              setTheme(next);
+              if (session?.user)
+                void account
+                  .save({ ...account.preferences, theme: next })
+                  .catch((error) => notify(error.message));
+            })()
+          }
+        />
+        {findOpen && !empty && (
+          <Findbar
+            text={findText}
+            onText={(text) => {
+              setFindText(text);
+              setFindIndex(0);
+            }}
+            index={findIndex}
+            count={matches.length}
+            onJump={jumpToMatch}
+            onClose={() => setFindOpen(false)}
+          />
+        )}
+        <div className="work-conversation-layout">
+          <div
+            className={`workspace ${empty ? 'welcome-workspace' : ''}`}
+            ref={scroller}
+            onScroll={() => {
+              const el = scroller.current!;
+              const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+              stick.current = near;
+              setAway(!near);
+            }}
+          >
+            {loadingChat ? (
+              <div className="loading-chat" role="status">
+                <LoaderCircle size={24} className="spin" />
+                <span>Opening your conversation…</span>
+              </div>
+            ) : empty ? (
+              <Welcome
+                name={session?.user?.name}
+                workMode={!!session.user && workMode}
+                onImage={
+                  !!session.user && !voiceOpen && composerFeatures.canImage
+                    ? () => {
+                        setMode('chat');
+                        if (!draft.trim()) setDraft('Create an image of ');
+                        window.dispatchEvent(new Event('chat:focus'));
+                      }
+                    : undefined
+                }
+                onSearch={
+                  !!session.user && !voiceOpen && composerFeatures.canSearch
+                    ? () => {
+                        setMode('chat');
+                        setWebSearch(true);
+                        window.dispatchEvent(new Event('chat:focus'));
+                      }
+                    : undefined
+                }
+                onPrompt={(prompt) => {
+                  setDraft(prompt);
+                  window.dispatchEvent(new Event('chat:focus'));
+                }}
+              >
+                {voiceOpen ? null : composer}
+              </Welcome>
+            ) : (
+              <ConversationView
+                conversationId={current?.id}
+                messages={messages}
+                readOnly={!!current?.archived}
+                busy={busy || workBusy || work.checking}
+                chatStreaming={busy}
+                work={chatWork}
+                trimmed={trimmed}
+                canSpeak={!!session?.capabilities?.speech}
+                highlightedID={
+                  findOpen
+                    ? matches[Math.min(findIndex, matches.length - 1)]?.id
+                    : searchTarget?.chat === current?.id
+                      ? searchTarget?.message
+                      : undefined
+                }
+                onRetry={workMode || work.checking ? undefined : () => void send(true)}
+                onEdit={(message) => {
+                  setSelectedMessage(message);
+                  setDialog('edit');
+                }}
+                onHistory={(message) => {
+                  setSelectedMessage(message);
+                  setDialog('history');
+                }}
+                onFork={(message) => void branch(message).catch((e) => notify(e.message))}
+                onContinue={
+                  work.checking
+                    ? undefined
+                    : () => {
+                        const content =
+                          'Continue your previous response from where it stopped. Avoid repeating what you already wrote.';
+                        if (workMode) {
+                          setDraft(content);
+                          requestAnimationFrame(() =>
+                            window.dispatchEvent(new Event('chat:focus')),
+                          );
+                        } else {
+                          void send(false, { content });
+                        }
+                      }
+                }
+              />
+            )}
+            <div ref={bottom}>
+              {empty && chatWork?.panel}
+              <PluginActions
+                userId={session?.user?.id}
+                conversationId={current?.id}
+                busy={busy || workBusy}
+                onUse={(action) => {
+                  if (
+                    plugins.installed.some(
+                      (plugin) => plugin.id === action.pluginId && usablePlugin(plugin),
+                    )
+                  ) {
+                    plugins.select([
+                      action.pluginId,
+                      ...plugins.selected.filter((id) => id !== action.pluginId),
+                    ]);
+                  }
+                  setMode('chat');
+                  setDraft(
+                    `Use the confirmed result of plugin action ${action.id} to continue the task.`,
+                  );
+                  requestAnimationFrame(() =>
+                    document
+                      .querySelector<HTMLTextAreaElement>('.app > main:not([hidden]) textarea')
+                      ?.focus(),
+                  );
+                }}
+              />
+            </div>
+          </div>
+          {workMode && current && !loadingChat && (
+            <WorkResources key={current.id} messages={messages} />
+          )}
+        </div>
+        {streamError && (
+          <div className="stream-error" role="alert">
+            <span>{streamError}</span>
+            <button
+              className="icon-button"
+              aria-label="Dismiss error"
+              onClick={() => setStreamError('')}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
+        {(!empty || voiceOpen) && (
+          <div className="bottom-composer">
+            {away && (
+              <button
+                className="jump-bottom"
+                aria-label="Scroll to latest message"
+                onClick={() => {
+                  stick.current = true;
+                  bottom.current?.scrollIntoView({ behavior: 'smooth' });
+                }}
+              >
+                <ArrowDown size={17} />
+              </button>
+            )}
+            {voiceOpen ? voiceDock : composer}
+          </div>
+        )}
+      </main>
+      {ruleDraft && session?.user && (
+        <Suspense fallback={null}>
+          <WorkProjectRule
+            projectId={ruleDraft.projectId}
+            userId={session.user.id}
+            initialRule={ruleDraft.rule}
+            onClose={() => setRuleDraft(undefined)}
+            onSaved={() => {
+              setDraft((currentDraft) => (currentDraft === ruleDraft.original ? '' : currentDraft));
+              setRuleDraft(undefined);
+              notify('Project rule saved.');
+            }}
+          />
+        </Suspense>
+      )}
+      {session?.user &&
+        current?.id === sideConversationId &&
+        model &&
+        !route.active &&
+        !route.pluginsActive && (
+          <Suspense fallback={null}>
+            <WorkSideChat
+              key={sideConversationId}
+              conversationId={sideConversationId}
+              model={model}
+              onClose={() => {
+                setSideConversationId('');
+                sideButton.current?.focus();
+              }}
+            />
+          </Suspense>
+        )}
+      <LibraryScreen
+        route={route}
+        session={session}
+        busy={busy}
+        dialogOpen={!!dialog}
+        onCreate={onLibraryCreate}
+        onSource={onLibrarySource}
+        onAttach={onLibraryAttach}
+        onProject={onProjects}
+        onLogin={onAuth}
+        onSidebar={() => {
+          setCollapsed(false);
+          setSidebar(true);
+        }}
+      />
+      {route.pluginsVisited && (
+        <div
+          className="plugins-screen-host"
+          hidden={!route.pluginsActive}
+          inert={!!dialog || !route.pluginsActive}
+        >
+          {session?.user ? (
+            <Suspense
+              fallback={
+                <p className="plugins-empty" role="status">
+                  Opening plugins…
+                </p>
+              }
+            >
+              <PluginsWorkspace
+                key={session.user.id}
+                state={plugins}
+                busy={busy}
+                onSidebar={() => {
+                  setCollapsed(false);
+                  setSidebar(true);
+                }}
+                onClose={route.leave}
+                onSkills={() => onSkills()}
+                onUse={usePlugin}
+              />
+            </Suspense>
+          ) : (
+            <main className="plugins-empty">
+              <h1>Apps</h1>
+              <p>Sign in to install workflows and connect your tools.</p>
+              <button className="primary-button" onClick={onAuth}>
+                Sign in
+              </button>
+              <button onClick={route.leave}>Back to chat</button>
+            </main>
+          )}
+        </div>
+      )}
+      <SpeechPlayer />
+      {toast && (
+        <div className="toast" role="status">
+          <span>{toast}</span>
+          <button
+            className="icon-button"
+            aria-label="Dismiss notification"
+            onClick={() => setToast('')}
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+      <WorkspaceDialogs
+        libraryKind={libraryKind}
+        onLibrary={onLibraryPicker}
+        onLibrarySource={onLibrarySource}
+        onLibraryCreate={onLibraryCreate}
+        onLibraryAttach={onLibraryAttach}
+        onProjectOpen={onProjects}
+        skills={skills}
+        skillsPick={skillsPick}
+        skillDraftReview={skillDraftReview}
+        onCreateSkillWithChat={onCreateSkillWithChat}
+        onSkillChat={onSkillChat}
+        projects={projects}
+        projectsStart={projectsStart}
+        projectCreate={projectCreate}
+        onProjectChat={onProjectChat}
+        settingsStart={settingsStart}
+        helpStart={helpStart}
+        onAccountNavigate={onAccountNavigate}
+        onSearchOpen={openSearchHit}
+        newChat={newChat}
+        openChat={openChat}
+        dialog={dialog}
+        setDialog={setDialog}
+        selectedMessage={selectedMessage}
+        current={current}
+        messages={messages}
+        busy={busy}
+        session={session}
+        account={account}
+        onDeleted={() => {
+          setSession((value) => (value ? { ...value, user: null } : value));
+          clearConversations();
+          newChat();
+          setDialog(null);
+          notify('Your account has been deleted.');
+        }}
+        theme={theme}
+        setTheme={setTheme}
+        closeVoice={closeVoice}
+        closeDialog={closeDialog}
+        setDraft={setDraft}
+        branch={branch}
+        setMessages={setMessages}
+        notify={notify}
+        onUser={onUser}
+        target={target}
+        title={title}
+        setTitle={setTitle}
+        mutationBusy={mutationBusy}
+        mutate={() => mutate(dialog === 'delete' ? 'delete' : 'rename')}
+      />
+      {dialog === 'plugin-picker' && session.user && (
+        <PluginPicker
+          state={plugins}
+          busy={busy || workBusy}
+          canUse={composerFeatures.canInteract}
+          onClose={closeDialog}
+          onManage={onPlugins}
+        />
+      )}
+    </div>
+  );
+}
+export default App;

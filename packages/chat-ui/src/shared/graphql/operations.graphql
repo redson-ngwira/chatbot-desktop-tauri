@@ -1,0 +1,516 @@
+fragment UserFields on User {
+  id
+  name
+  email
+  instructions
+}
+fragment ConversationFields on Conversation {
+  projectId
+  archived
+  archivedAt
+  titleStatus
+  titleRevision
+  id
+  title
+  model
+  pinned
+  updatedAt
+}
+fragment AttachmentFields on Attachment {
+  id
+  name
+  mime
+  size
+  content
+}
+fragment MetaFields on MessageMeta {
+ work { outcome steps { tool status durationMs cached } }
+ pluginDraft
+ pluginIds
+ pluginsPaused
+  imageGeneration {
+    state
+    prompt
+    provider
+    model
+    width
+    height
+    startedAt
+    durationMs
+    error
+  }
+  fallbackFrom
+  routeAttempts
+  images {
+    id
+    url
+    sourceUrl
+    title
+    attribution
+    license
+  }
+  presentation {
+    version
+    data
+  }
+  skills {
+    id
+    name
+    slug
+    automatic
+    resources
+    revision
+  }
+  memoryJobId
+  memoryIds
+  provider
+  searchProvider
+  searchStatus
+  citations {
+    url
+    startIndex
+    endIndex
+  }
+  mode
+  webSearch
+  actualModel
+  inputTokens
+  outputTokens
+  durationMs
+  firstTokenMs
+  finishReason
+  sources {
+    url
+    title
+    snippet
+    publisher
+    date
+  }
+}
+fragment MessageFields on Message {
+  id
+  role
+  content
+  status
+  model
+  createdAt
+  versionCount
+  attachments {
+    ...AttachmentFields
+  }
+  meta {
+    ...MetaFields
+  }
+}
+query Session {
+  session {
+    user {
+      ...UserFields
+    }
+    configured
+    models
+    modelCatalog {
+      discoveryState
+      discovered
+      providerLabel
+      description
+      contextWindow
+      maxOutputTokens
+      unavailableReason
+      maxImages
+      tools
+      id
+      label
+      provider
+      vision
+      pdf
+      webSearch
+      configured
+    }
+    registration
+    capabilities {
+      webSearch
+      pdf
+      images
+      office
+      fileGeneration
+      imageGeneration
+      transcription
+      speech
+    }
+  }
+}
+query Conversations($search: String!, $limit: Int!, $offset: Int!) {
+  conversations(search: $search, limit: $limit, offset: $offset) {
+    ...ConversationFields
+  }
+}
+query Conversation($id: ID!) {
+  conversation(id: $id) {
+    conversation {
+      ...ConversationFields
+    }
+    messages {
+      ...MessageFields
+    }
+  }
+}
+query Files {
+  files {
+    ...AttachmentFields
+  }
+}
+query ResponseVersions($conversationId: ID!, $messageId: ID!) {
+  responseVersions(conversationId: $conversationId, messageId: $messageId) {
+    id
+    content
+    status
+    model
+    createdAt
+    current
+    attachments {
+      ...AttachmentFields
+    }
+    meta {
+      ...MetaFields
+    }
+  }
+}
+mutation CreateConversation($model: String!, $projectId: ID) {
+  createConversation(model: $model, projectId: $projectId) {
+    ...ConversationFields
+  }
+}
+mutation UpdateConversation($id: ID!, $title: String, $pinned: Boolean) {
+  updateConversation(id: $id, title: $title, pinned: $pinned) {
+    ...ConversationFields
+  }
+}
+mutation DeleteConversation($id: ID!) {
+  deleteConversation(id: $id)
+}
+mutation UpdateProfile($name: String!, $instructions: String!) {
+  updateProfile(name: $name, instructions: $instructions) {
+    ...UserFields
+  }
+}
+mutation DeleteFile($id: ID!) {
+  deleteFile(id: $id)
+}
+mutation ForkConversation($id: ID!, $messageId: ID!, $content: String) {
+  forkConversation(id: $id, messageId: $messageId, content: $content) {
+    conversation {
+      ...ConversationFields
+    }
+    messages {
+      ...MessageFields
+    }
+  }
+}
+mutation RestoreResponse($conversationId: ID!, $messageId: ID!, $versionId: ID!) {
+  restoreResponse(conversationId: $conversationId, messageId: $messageId, versionId: $versionId) {
+    ...MessageFields
+  }
+}
+
+fragment MemoryFields on Memory {
+  origin
+  id
+  content
+  category
+  sourceMessageId
+  createdAt
+  updatedAt
+}
+query MemoryState {
+  memory {
+    automatic
+    enabled
+    items {
+      ...MemoryFields
+    }
+  }
+}
+mutation SetMemoryEnabled($enabled: Boolean!) {
+  setMemoryEnabled(enabled: $enabled)
+}
+mutation SaveMemory($id: ID, $content: String!, $category: String!, $sourceMessageId: ID) {
+  saveMemory(id: $id, content: $content, category: $category, sourceMessageId: $sourceMessageId) {
+    ...MemoryFields
+  }
+}
+mutation DeleteMemory($id: ID!) {
+  deleteMemory(id: $id)
+}
+mutation ClearMemory {
+  clearMemory
+}
+
+mutation SetAutomaticMemory($automatic: Boolean!) {
+  setAutomaticMemory(automatic: $automatic)
+}
+query MemoryJob($id: ID!) {
+  memoryJob(id: $id) {
+    id
+    status
+    changed
+  }
+}
+
+query ConversationTitles($ids: [ID!]!) {
+  conversationTitles(ids: $ids) {
+    ...ConversationFields
+  }
+}
+
+fragment AccountPreferenceFields on AccountPreferences {
+  theme
+  textSize
+  sendWithEnter
+  defaultModel
+  responseLanguage
+}
+query AccountPreferences {
+  accountPreferences {
+    ...AccountPreferenceFields
+  }
+}
+mutation SaveAccountPreferences($input: AccountPreferencesInput!) {
+  saveAccountPreferences(input: $input) {
+    ...AccountPreferenceFields
+  }
+}
+query AccountStats {
+  accountStats {
+    conversations
+    messages
+    files
+    fileBytes
+    memories
+  }
+}
+
+query SearchConversations(
+  $scope: String!
+  $text: String!
+  $pinned: Boolean!
+  $limit: Int!
+  $offset: Int!
+) {
+  searchConversations(scope: $scope, text: $text, pinned: $pinned, limit: $limit, offset: $offset) {
+    results {
+      conversation {
+        ...ConversationFields
+      }
+      excerpt
+      messageId
+      openedAt
+    }
+    hasMore
+  }
+}
+mutation RecordConversationOpened($id: ID!) {
+  recordConversationOpened(id: $id)
+}
+
+query ConversationHistoryStats {
+  conversationHistoryStats {
+    active
+    archived
+    total
+  }
+}
+mutation ManageConversationHistory($input: ConversationHistoryInput!) {
+  manageConversationHistory(input: $input) {
+    affected
+    userId
+  }
+}
+
+fragment ProjectSummary on Project {
+  id
+  name
+  description
+  color
+  revision
+  createdAt
+  updatedAt
+  conversationCount
+  fileCount
+}
+query Projects {
+  projects {
+    ...ProjectSummary
+  }
+}
+query Project($id: ID!) {
+  project(id: $id) {
+    ...ProjectSummary
+    instructions
+    files {
+      ...AttachmentFields
+    }
+  }
+}
+query ProjectConversations($id: ID!, $search: String!, $limit: Int!, $offset: Int!) {
+  projectConversations(id: $id, search: $search, limit: $limit, offset: $offset) {
+    ...ConversationFields
+  }
+}
+mutation SaveProject($input: ProjectInput!) {
+  saveProject(input: $input) {
+    ...ProjectSummary
+    instructions
+    files {
+      ...AttachmentFields
+    }
+  }
+}
+mutation DeleteProject($id: ID!, $confirmation: String!) {
+  deleteProject(id: $id, confirmation: $confirmation)
+}
+mutation SetProjectFile($projectId: ID!, $fileId: ID!, $linked: Boolean!) {
+  setProjectFile(projectId: $projectId, fileId: $fileId, linked: $linked)
+}
+mutation AssignConversationProject($id: ID!, $projectId: ID) {
+  assignConversationProject(id: $id, projectId: $projectId)
+}
+
+fragment SkillSummary on Skill {
+  id
+  name
+  slug
+  description
+  automatic
+  resourceCount
+  enabled
+  revision
+  createdAt
+  updatedAt
+}
+fragment SkillTemplateFields on SkillTemplate {
+  id
+  name
+  slug
+  description
+  instructions
+}
+query Skills {
+  skills {
+    ...SkillSummary
+  }
+}
+query Skill($id: ID!) {
+  skill(id: $id) {
+    ...SkillSummary
+    resources {
+      path
+      content
+    }
+    instructions
+  }
+}
+query SkillTemplates {
+  skillTemplates {
+    ...SkillTemplateFields
+  }
+}
+mutation SaveSkill($input: SkillInput!) {
+  saveSkill(input: $input) {
+    ...SkillSummary
+    resources {
+      path
+      content
+    }
+    instructions
+  }
+}
+mutation DeleteSkill($id: ID!, $revision: Int!) {
+  deleteSkill(id: $id, revision: $revision)
+}
+mutation PreviewSkillImport($filename: String!, $data: String!) {
+  previewSkillImport(filename: $filename, data: $data) {
+    draft {
+      ...SkillTemplateFields
+    }
+    warnings
+    resources {
+      path
+      content
+    }
+  }
+}
+
+fragment LibraryFileFields on LibraryFile {
+  id
+  name
+  mime
+  size
+  createdAt
+  origin
+  starred
+  revision
+  references
+  projects
+}
+fragment LibrarySourceFields on LibrarySource {
+  conversationId
+  title
+  messageId
+  versionId
+  role
+  archived
+  createdAt
+}
+query Library($input: LibraryFilter!) {
+  library(input: $input) {
+    items {
+      ...LibraryFileFields
+    }
+    hasMore
+    cursor
+  }
+}
+query LibraryFile($id: ID!, $sourceOffset: Int!) {
+  libraryFile(id: $id, sourceOffset: $sourceOffset) {
+    file {
+      ...LibraryFileFields
+    }
+    sources {
+      ...LibrarySourceFields
+    }
+    projects {
+      id
+      name
+    }
+    hasMoreSources
+  }
+}
+query LibraryStats {
+  libraryStats {
+    count
+    bytes
+    generated
+    images
+    starred
+    maxFiles
+    maxBytes
+  }
+}
+mutation UpdateLibraryFile($input: LibraryPatch!) {
+  updateLibraryFile(input: $input) {
+    ...LibraryFileFields
+  }
+}
+
+query SkillPackage($id: ID!, $revision: Int!) {
+  skillPackage(id: $id, revision: $revision) {
+    filename
+    data
+  }
+}
+
+query LibraryFolders { libraryFolders { id name revision createdAt count } }
+mutation SaveLibraryFolder($id: ID!, $name: String!, $revision: Int!) { saveLibraryFolder(id:$id,name:$name,revision:$revision) { id name revision createdAt count } }
+mutation DeleteLibraryFolder($id: ID!, $revision: Int!) { deleteLibraryFolder(id:$id,revision:$revision) }
+mutation MoveLibraryFile($id: ID!, $folderId: ID!, $revision: Int!) { moveLibraryFile(id:$id,folderId:$folderId,revision:$revision) { ...LibraryFileFields } }

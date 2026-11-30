@@ -1,0 +1,110 @@
+.response-image-section {
+  margin: 0 0 20px;
+}
+.response-image-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.response-image-heading > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.response-image-heading > button {
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.response-image-heading > button:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.visual-gallery.search-image-strip {
+  grid-template-columns: 1.5fr 1fr 1fr;
+  grid-template-rows: minmax(0, 1fr);
+  height: clamp(108px, 23vw, 200px);
+  aspect-ratio: auto;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+.visual-gallery.search-image-strip.two {
+  grid-template-columns: 1.3fr 1fr;
+}
+.visual-gallery.search-image-strip.single {
+  grid-template-columns: minmax(0, 420px);
+}
+.search-image-strip .visual-image {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.search-image-strip.single .visual-image img {
+  object-fit: contain;
+}
+.search-image-strip .visual-image:focus-visible {
+  position: relative;
+  z-index: 2;
+}
+.modal.search-gallery-dialog {
+  width: 860px;
+  padding: clamp(12px, 3vw, 22px);
+}
+.search-gallery-dialog > header h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.search-gallery-dialog .gallery-lightbox > img {
+  max-height: 57dvh;
+  border-radius: 6px;
+}
+.search-gallery-dialog .gallery-navigation > a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gallery-image-title {
+  margin: 12px 0 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.gallery-preview-error {
+  padding: 36px 0;
+  text-align: center;
+  color: var(--muted);
+}
+.gallery-thumbnail-strip {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 4px;
+  overflow-x: auto;
+}
+.gallery-thumbnail-strip > button {
+  flex: 0 0 56px;
+  height: 42px;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.gallery-thumbnail-strip > button[aria-current='true'] {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+.gallery-thumbnail-strip img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (max-width: 600px) {
+  .search-image-strip .gallery-tile:not(:first-child) .image-source-badge {
+    display: none;
+  }
+}

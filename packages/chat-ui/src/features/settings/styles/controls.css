@@ -1,0 +1,222 @@
+.settings-panel {
+  padding-bottom: 32px;
+  margin-bottom: 32px;
+  border-bottom: 1px solid var(--border);
+}
+.settings-panel:last-child {
+  border-bottom: 0;
+  margin-bottom: 0;
+}
+.settings-panel h2 {
+  font-size: 16px;
+  font-weight: 550;
+  line-height: 1.5;
+  margin-bottom: 8px;
+}
+.settings-description {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.75;
+  margin: 0 0 20px;
+  max-width: 660px;
+}
+.settings-fields {
+  padding: 0;
+  border: 0;
+  margin: 0 0 20px;
+  min-width: 0;
+}
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border);
+}
+.setting-row:last-child {
+  border-bottom: 0;
+}
+.setting-row > div:first-child {
+  min-width: 0;
+}
+.setting-row strong {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+.setting-row p {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--muted);
+  margin: 4px 0 0;
+  max-width: 390px;
+}
+.setting-control {
+  max-width: 50%;
+  flex-shrink: 0;
+}
+.setting-control select,
+.setting-control input:not([type='checkbox']) {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  max-width: 100%;
+  min-height: 38px;
+  width: 210px;
+}
+.settings-switch {
+  appearance: none;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--hover);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.15s;
+  vertical-align: middle;
+}
+.settings-switch:before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.15s;
+}
+.settings-switch:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.settings-switch:checked:before {
+  background: var(--accent-ink);
+  transform: translateX(16px);
+}
+.settings-success {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text);
+  margin: 14px 0;
+}
+.settings-workspace .form-error {
+  font-size: 13px;
+  margin-block: 14px;
+}
+.settings-workspace .primary-button,
+.settings-workspace .secondary-button,
+.settings-workspace .danger-button {
+  font-size: 13px;
+  font-weight: 500;
+}
+.settings-workspace .primary-button.small,
+.settings-workspace .secondary-button.small,
+.settings-workspace .danger-button.small {
+  width: max-content;
+  max-width: 100%;
+  padding: 10px 14px;
+  min-height: 38px;
+  margin-top: 8px;
+}
+.settings-workspace .form-stack label {
+  font-size: 13px;
+  font-weight: 500;
+}
+.settings-workspace .form-stack input,
+.settings-workspace .form-stack textarea {
+  font-size: 14px;
+}
+.settings-workspace .field-help {
+  font-size: 12px;
+  line-height: 1.7;
+}
+.settings-workspace .settings-section {
+  padding: 0 0 28px;
+  margin: 0 0 28px;
+  border-top: 0;
+}
+.settings-workspace .settings-section > h3 {
+  font-size: 16px;
+  font-weight: 550;
+}
+.settings-workspace .memory-settings {
+  font-size: 13px;
+}
+.settings-workspace .memory-toggle,
+.settings-workspace .memory-list p {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.settings-workspace .memory-list {
+  max-height: none;
+}
+.settings-files .file-library {
+  max-height: none;
+}
+.settings-files .library-file strong {
+  font-size: 13px;
+}
+.settings-files .library-file small {
+  font-size: 12px;
+}
+.settings-loading {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+.settings-load-error p {
+  color: var(--error);
+  font-size: 13px;
+  line-height: 1.7;
+  margin-bottom: 16px;
+}
+.settings-signin {
+  max-width: 420px;
+  padding-top: 24px;
+}
+.settings-signin h3 {
+  font-size: 22px;
+  font-weight: 500;
+  margin-bottom: 12px;
+}
+.settings-signin p {
+  color: var(--muted);
+  line-height: 1.8;
+  margin-bottom: 24px;
+}
+.settings-model-list {
+  display: flex;
+  flex-direction: column;
+}
+.settings-model-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.settings-model-list > div > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--muted);
+}

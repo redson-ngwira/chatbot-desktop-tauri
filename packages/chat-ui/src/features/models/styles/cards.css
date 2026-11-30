@@ -1,0 +1,115 @@
+.model-browser-options {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 5px;
+}
+.model-browser-option {
+  display: flex;
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: 11px;
+}
+.model-browser-option:hover {
+  background: var(--hover);
+}
+.model-browser-option.is-selected {
+  background: var(--brand-soft);
+  border-color: var(--active);
+}
+.model-browser-select {
+  padding: 13px 46px 13px 13px;
+  text-align: left;
+  width: 100%;
+  border-radius: inherit;
+}
+.model-option-copy {
+  min-width: 0;
+  display: block;
+}
+.model-option-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+}
+.model-option-heading strong {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.is-selected .model-option-heading {
+  color: var(--brand-ink);
+}
+.model-option-copy > small {
+  color: var(--muted);
+  font-size: 12px;
+  display: block;
+  margin-top: 2px;
+}
+.model-option-copy > p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+  margin-top: 5px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.model-option-capabilities {
+  display: flex;
+  gap: 5px 10px;
+  flex-wrap: wrap;
+  margin-top: 7px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.model-favorite-button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+.model-favorite-button[aria-pressed='true'] {
+  color: var(--brand-ink);
+}
+.model-browser-empty {
+  padding: 30px 12px;
+}
+.model-browser-empty h3 {
+  font-size: 19px;
+  font-weight: 550;
+}
+.model-browser-empty p {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 8px 0 18px;
+}
+
+.model-browser-dialog .model-browser-select {
+  min-height: 132px;
+  padding: 17px 46px 17px 16px;
+}
+.model-browser-dialog .model-option-heading strong {
+  font-size: 18px;
+}
+.model-browser-dialog .model-option-copy > p {
+  font-size: 15px;
+}
+.model-browser-dialog .model-browser-options {
+  gap: 10px;
+}
+.model-browser-dialog .model-browser-option {
+  border-color: var(--border);
+}
+.model-browser-dialog .model-browser-option.is-selected {
+  border-color: var(--brand);
+}
+@media (min-width: 1100px) {
+  .model-browser-dialog .model-browser-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

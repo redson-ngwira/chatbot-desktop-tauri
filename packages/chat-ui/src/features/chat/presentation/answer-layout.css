@@ -1,0 +1,142 @@
+.visual-choice-form {
+  margin: 24px 0;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+}
+.visual-choice-form h3 {
+  margin: 0 0 20px;
+  font-size: 1.12em;
+  font-weight: 600;
+}
+.visual-choice-form fieldset {
+  min-width: 0;
+  margin: 0 0 22px;
+  padding: 0;
+  border: 0;
+}
+.visual-choice-form legend {
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+.visual-choice-form label {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 7px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.visual-choice-form label.selected {
+  background: var(--hover);
+  border-color: currentColor;
+}
+.visual-choice-form input {
+  flex: 0 0 auto;
+  accent-color: var(--accent, #3567d4);
+}
+.visual-choice-form fieldset:disabled label {
+  cursor: default;
+}
+.visual-choice-form .field-help {
+  margin: 12px 0 0;
+}
+.visual-choice-form label:focus-within {
+  outline: 2px solid var(--accent, #3567d4);
+  outline-offset: 2px;
+}
+.visual-image {
+  position: relative;
+}
+.visual-image > .image-source-badge {
+  position: absolute;
+  z-index: 1;
+  left: 10px;
+  bottom: 10px;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 14px;
+  padding: 4px 9px;
+  color: #fff;
+  background: rgb(0 0 0 / 72%);
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.answer-bar-chart {
+  margin: 16px 0 0;
+}
+.answer-bar-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  font-family: inherit;
+}
+.chart-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.chart-gridline {
+  stroke: var(--border);
+  stroke-dasharray: 3 4;
+}
+.chart-baseline {
+  stroke: currentColor;
+  opacity: 0.4;
+}
+.chart-tick {
+  fill: currentColor;
+  opacity: 0.75;
+  font-size: 12px;
+}
+.chart-value {
+  fill: currentColor;
+  font-size: 12px;
+  font-weight: 600;
+}
+.chart-column {
+  fill: #4b7bd5;
+}
+.chart-column.negative {
+  fill: #bd6b54;
+}
+.chart-unit {
+  font-size: 12px;
+  margin: 0 0 4px;
+  opacity: 0.75;
+}
+.chart-data {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.chart-data summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.chart-data table {
+  margin-top: 12px;
+  border-collapse: collapse;
+  width: 100%;
+}
+.chart-data th,
+.chart-data td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.chart-data caption {
+  padding: 8px;
+  text-align: start;
+}
+@media (max-width: 600px) {
+  .visual-choice-form {
+    padding: 16px;
+  }
+}

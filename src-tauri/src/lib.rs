@@ -1,0 +1,27 @@
+mod api;
+mod code;
+mod cookies;
+
+pub fn run() {
+    tauri::Builder::default()
+        .manage(api::AppState::new())
+        .manage(code::CodeStore::default())
+        .invoke_handler(tauri::generate_handler![
+            api::commands::api_request,
+            api::commands::cancel_request,
+            api::commands::save_file,
+            code::changes::code_stage_write,
+            code::changes::code_stage_edit,
+            code::changes::code_changes,
+            code::changes::code_review,
+            code::changes::code_undo,
+            code::files::code_open_folder,
+            code::files::code_root,
+            code::files::code_list_files,
+            code::files::code_read_file,
+            code::files::code_search_files,
+            code::tools::code_tool,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Redchats desktop");
+}

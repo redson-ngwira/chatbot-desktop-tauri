@@ -1,0 +1,222 @@
+/* Voice belongs to the conversation, with one clear microphone and exit. */
+.voice-dock {
+  width: 100%;
+  max-width: var(--chat-column);
+  margin: 0 auto;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 4px 24px #00000005;
+  text-align: left;
+}
+.voice-dock-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.voice-dock-header > div {
+  flex: 1;
+  min-width: 0;
+}
+.voice-dock-header strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 500;
+}
+.voice-dock-header small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.voice-indicator {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+.voice-indicator.listening {
+  box-shadow: 0 0 0 5px var(--hover);
+}
+.voice-indicator.speaking {
+  animation: voice-breathe 1.4s ease-in-out infinite;
+}
+.voice-indicator.error,
+.voice-indicator.muted {
+  background: var(--hover);
+  color: var(--muted);
+}
+.voice-end {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--error);
+  background: var(--error-bg);
+}
+.voice-end:hover {
+  opacity: 0.8;
+}
+.voice-captions {
+  max-height: min(240px, 30dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 18px 0 4px;
+  padding-right: 8px;
+}
+.voice-captions p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0 0 14px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.voice-captions p span {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+.voice-dock-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding-top: 16px;
+}
+.voice-dock-controls .icon-button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--sidebar);
+}
+.voice-dock-controls .voice-muted {
+  color: var(--error);
+  background: var(--error-bg);
+}
+.voice-interrupt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 20px;
+  background: var(--hover);
+  font-size: 12px;
+}
+.voice-text-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.voice-text-input input {
+  width: 0;
+  flex: 1;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--bg);
+}
+.voice-error {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 12px;
+}
+.voice-error p {
+  margin: 0 0 6px;
+}
+.voice-error button + button {
+  margin-left: 12px;
+}
+.dictation-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 100px;
+}
+.speech-player {
+  position: fixed;
+  z-index: 80;
+  right: 20px;
+  top: 70px;
+  width: min(420px, calc(100vw - 32px));
+  padding: 10px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 8px 32px #00000012;
+}
+.speech-player-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+.speech-player-controls {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.speech-player-controls input {
+  flex: 1;
+  width: 40px;
+  min-width: 30px;
+  accent-color: var(--text);
+}
+.speech-player-controls select {
+  padding: 5px 2px;
+  border: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+.speech-time {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.speech-player p {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--error);
+}
+.history-group-label {
+  padding: 16px 12px 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+@keyframes voice-breathe {
+  50% {
+    transform: scale(0.82);
+    opacity: 0.65;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-indicator.speaking {
+    animation: none;
+  }
+}
+@media (max-width: 600px) {
+  .voice-dock {
+    padding: 16px;
+    border-radius: 20px;
+  }
+  .speech-player {
+    right: 12px;
+    top: 62px;
+    width: calc(100vw - 24px);
+  }
+}

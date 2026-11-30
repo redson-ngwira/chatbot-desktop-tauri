@@ -1,0 +1,6 @@
+/* Model catalogue styles live beside their feature. */
+@import '../features/models/styles/trigger.css';
+@import '../features/models/styles/layout.css';
+@import '../features/models/styles/providers.css';
+@import '../features/models/styles/cards.css';
+@import '../features/models/styles/responsive.css';

@@ -1,0 +1,174 @@
+.work-context {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 3px 7px 0;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.work-context-location {
+  display: inline-flex;
+  margin-inline-start: auto;
+  padding-inline: 6px;
+  color: var(--muted);
+}
+.work-picker {
+  position: relative;
+  min-width: 0;
+}
+.work-picker-trigger {
+  display: inline-flex;
+  min-height: 29px;
+  max-width: 148px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.work-picker-trigger span,
+.work-picker-list button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.work-picker-trigger:hover,
+.work-picker-trigger[aria-expanded='true'] {
+  background: var(--hover);
+}
+.work-picker-panel {
+  position: absolute;
+  z-index: 45;
+  inset-inline-start: 0;
+  bottom: calc(100% + 7px);
+  width: min(248px, calc(100vw - 34px));
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 14%);
+}
+.empty-main .work-context .work-picker-panel {
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+.work-picker-search,
+.work-picker-list button,
+.work-picker-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  min-height: 30px;
+  text-align: start;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.work-picker-panel svg {
+  flex: none;
+}
+.work-picker-search {
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+.work-picker-search input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  border: 0;
+}
+.work-picker-list {
+  max-height: min(228px, 32vh);
+  overflow-y: auto;
+}
+.work-picker-list p {
+  color: var(--muted);
+  padding: 7px 8px;
+  margin: 0;
+}
+.work-picker-list button:hover,
+.work-picker-footer:hover {
+  background: var(--hover);
+}
+.work-picker-footer svg:last-child {
+  margin-inline-start: auto;
+}
+@media (max-width: 560px) {
+  .work-context {
+    position: relative;
+  }
+  .work-context .work-picker {
+    position: static;
+  }
+  .work-context .work-picker-panel {
+    inset-inline-start: 0;
+  }
+  .work-picker-trigger {
+    max-width: 106px;
+  }
+}
+
+.composer-wrap form.composer.composer-work {
+  padding: 6px 7px;
+  border-radius: 17px;
+}
+.composer-work .composer-controls-start,
+.composer-work .composer-controls-end {
+  min-width: 0;
+  gap: 3px;
+}
+.composer-work .composer-controls-end {
+  justify-content: flex-end;
+}
+.composer-work .model-trigger {
+  gap: 5px;
+  min-height: 30px;
+  max-width: min(31vw, 170px);
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.composer-work .model-trigger > svg:first-child {
+  display: none;
+}
+.composer-work .model-trigger-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.composer-wrap .composer .icon-button.tools-trigger,
+.composer-wrap .composer .voice-launch,
+.composer-wrap .composer .send-button {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+}
+.composer-tools-menu {
+  min-width: 186px;
+}
+.composer-menu-check {
+  margin-inline-start: auto;
+}
+.composer-search-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 26px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--active);
+  color: var(--brand-ink);
+}
+@media (max-width: 395px) {
+  .composer-work .composer-controls-start .work-picker-trigger > span {
+    display: none;
+  }
+}

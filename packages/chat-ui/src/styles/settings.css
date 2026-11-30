@@ -1,0 +1,5 @@
+/* Settings styles remain with their owning feature. */
+@import '../features/settings/styles/layout.css';
+@import '../features/settings/styles/controls.css';
+@import '../features/settings/styles/pages.css';
+@import '../features/settings/styles/responsive.css';

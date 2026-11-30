@@ -1,0 +1,304 @@
+.account-menu-container {
+  position: relative;
+  width: 100%;
+}
+.account-menu-trigger {
+  width: 100%;
+  padding: 9px 10px;
+  min-height: 52px;
+}
+.account-menu-trigger > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.account-menu-trigger > svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.account-menu-trigger[aria-expanded='true'] {
+  background: var(--hover);
+}
+.account-popup {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: min(320px, calc(100vw - 32px));
+  max-height: calc(100dvh - 100px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  padding: 8px;
+  box-shadow: 0 12px 40px #0002;
+  z-index: 55;
+}
+.account-popup button[role='menuitem'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.account-popup button[role='menuitem']:hover,
+.account-popup button[role='menuitem']:focus-visible {
+  background: var(--hover);
+  outline: 2px solid transparent;
+}
+.account-popup button[role='menuitem']:focus-visible {
+  outline-color: var(--focus);
+  outline-offset: -2px;
+}
+.account-popup button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.account-popup [role='separator'] {
+  height: 1px;
+  background: var(--border);
+  margin: 7px 10px;
+}
+.account-popup-identity > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.account-popup strong,
+.account-popup small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+  font-weight: 400;
+}
+.account-popup small {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.account-menu-chevron {
+  margin-left: auto;
+}
+.account-popup-current {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px;
+}
+.account-popup-current > svg {
+  margin-top: 2px;
+  color: var(--muted);
+}
+.account-menu-note {
+  padding: 4px 12px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 0;
+}
+.modal:has(.profile-overview) {
+  width: min(800px, calc(100vw - 32px));
+}
+.profile-overview {
+  padding: 4px 8px;
+}
+.profile-privacy {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+  font-size: 11px;
+  color: var(--muted);
+}
+.profile-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: var(--user);
+  border: 1px solid var(--border);
+  font-size: 30px;
+  margin: 24px auto 14px;
+}
+.profile-name {
+  text-align: center;
+  font-size: 23px;
+  font-weight: 500;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.profile-email,
+.profile-member {
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.profile-edit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 16px auto;
+}
+.profile-overview > .form-stack {
+  max-width: 380px;
+  margin: 20px auto;
+}
+.profile-statistics,
+.profile-streaks {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 16px 0;
+  margin: 24px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.profile-statistics > div,
+.profile-streaks > div {
+  text-align: center;
+  padding: 0 8px;
+}
+.profile-statistics > div + div,
+.profile-streaks > div + div {
+  border-left: 1px solid var(--border);
+}
+.profile-overview dt {
+  font-size: 11px;
+  color: var(--muted);
+}
+.profile-overview dd {
+  font-size: 19px;
+  margin: 8px 0 0;
+}
+.profile-streaks {
+  grid-template-columns: repeat(3, 1fr);
+  border: 0;
+  margin: 10px 0;
+}
+.profile-streaks dd {
+  font-size: 15px;
+}
+.profile-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  font-size: 13px;
+  margin: 30px 0;
+  color: var(--muted);
+}
+.profile-activity {
+  margin: 28px 0 12px;
+}
+.profile-activity h3 {
+  font-size: 15px;
+  font-weight: 500;
+  margin: 0;
+}
+.profile-activity p,
+.profile-activity summary {
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.profile-calendar-scroll {
+  overflow-x: auto;
+  padding: 8px 0;
+}
+.profile-calendar {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, 10px);
+  grid-auto-columns: 10px;
+  gap: 3px;
+  width: max-content;
+}
+.profile-calendar span,
+.profile-activity-legend i {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--hover);
+}
+.profile-calendar [data-level='1'],
+.profile-activity-legend [data-level='1'] {
+  background: #aebbcf;
+}
+.profile-calendar [data-level='2'],
+.profile-activity-legend [data-level='2'] {
+  background: #7c96bc;
+}
+.profile-calendar [data-level='3'],
+.profile-activity-legend [data-level='3'] {
+  background: #4b76ae;
+}
+.profile-calendar [data-level='4'],
+.profile-activity-legend [data-level='4'] {
+  background: #28578e;
+}
+.profile-activity-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 10px;
+  margin: 8px 0;
+}
+.profile-activity-list {
+  list-style: none;
+  padding: 0;
+  max-height: 180px;
+  overflow: auto;
+}
+.profile-activity-list li {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.profile-manage {
+  display: block;
+  margin: 24px auto 0;
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .profile-overview {
+    padding: 0;
+  }
+  .profile-statistics {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 18px 0;
+  }
+  .profile-statistics > div:nth-child(3) {
+    border-left: 0;
+  }
+  .profile-streaks {
+    gap: 10px;
+  }
+  .profile-streaks > div {
+    padding: 0;
+  }
+  .profile-streaks > div + div {
+    border: 0;
+  }
+  .profile-privacy {
+    font-size: 10px;
+  }
+}

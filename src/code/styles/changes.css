@@ -1,0 +1,33 @@
+.code-changes {
+  flex: 1;
+  overflow: auto;
+}
+
+.code-empty {
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.code-change {
+  border-top: 1px solid #e6e6e6;
+  padding: 6px 0;
+  font-size: 12px;
+}
+
+.code-change header {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.code-change pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.code-change-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}

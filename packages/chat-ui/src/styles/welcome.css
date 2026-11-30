@@ -1,0 +1,47 @@
+.welcome {
+  width: min(100%, var(--chat-column));
+  padding: 24px 24px 72px;
+  margin: auto 0;
+}
+.welcome h1 {
+  text-align: center;
+  font-size: 32px;
+  line-height: 1.3;
+  letter-spacing: -0.65px;
+  font-weight: 500;
+}
+.welcome-brand {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 18px;
+}
+.welcome-composer {
+  margin-top: 34px;
+}
+.welcome-composer .composer-disclaimer {
+  display: none;
+}
+.starters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
+}
+.starter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.3;
+  text-align: left;
+}
+.starter:hover {
+  background: var(--hover);
+  color: var(--text);
+}

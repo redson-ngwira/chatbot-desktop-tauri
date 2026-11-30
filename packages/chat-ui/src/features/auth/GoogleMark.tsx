@@ -1,0 +1,14 @@
+// Official Google Identity asset, preserved unchanged.
+// https://developers.google.com/static/identity/images/g-logo.png
+export default function GoogleMark() {
+  return (
+    <img
+      className="google-mark"
+      src="/auth/google-g.png"
+      width={20}
+      height={20}
+      alt=""
+      aria-hidden="true"
+    />
+  );
+}

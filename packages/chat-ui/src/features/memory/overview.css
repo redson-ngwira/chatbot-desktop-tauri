@@ -1,0 +1,45 @@
+.memory-overview {
+  margin: 24px 0;
+}
+.memory-overview header h3 {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 550;
+  letter-spacing: -0.35px;
+}
+.memory-overview header p {
+  color: var(--muted);
+  line-height: 1.6;
+  max-width: 64ch;
+  margin: 10px 0 22px;
+}
+.memory-overview-group {
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+  margin-top: 22px;
+}
+.memory-overview-group h4 {
+  margin: 0 0 10px;
+  font-size: 17px;
+  font-weight: 550;
+}
+.memory-overview-group ul {
+  padding-left: 20px;
+  margin: 0;
+}
+.memory-overview-group li {
+  padding: 5px 0;
+  font-size: 16px;
+  line-height: 1.6;
+  max-width: 70ch;
+}
+.memory-review-tools > summary {
+  cursor: pointer;
+  font-size: 14px;
+  padding: 12px 0;
+  color: var(--muted);
+}
+.memory-review-tools[open] > summary {
+  color: var(--text);
+  margin-bottom: 12px;
+}

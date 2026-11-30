@@ -1,0 +1,17 @@
+.model-browser-trigger {
+  gap: 10px;
+  padding: 5px 10px 5px 6px;
+}
+.model-browser-trigger .model-trigger-name {
+  color: var(--text);
+  font-weight: 600;
+}
+.model-browser-trigger > svg {
+  flex: none;
+}
+.model-unavailable-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}

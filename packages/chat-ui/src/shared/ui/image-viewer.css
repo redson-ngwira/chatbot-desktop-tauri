@@ -1,0 +1,23 @@
+.image-viewer-details {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(640px, calc(100% - 40px));
+  max-height: 30vh;
+  overflow: auto;
+  padding: 10px 16px;
+  border-radius: 12px;
+  color: white;
+  background: rgb(20 20 20/0.8);
+  font-size: 13px;
+  text-align: left;
+}
+.image-viewer-details summary {
+  cursor: pointer;
+}
+.image-viewer-details p {
+  margin-top: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

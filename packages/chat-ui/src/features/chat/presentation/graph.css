@@ -1,0 +1,196 @@
+.graph-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--border, #e5e5e5);
+}
+.graph-heading h3,
+.visual-image-section > h3,
+.visual-steps > h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0;
+}
+.graph-layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 0.9fr) minmax(0, 1.2fr);
+  min-height: 22rem;
+}
+.graph-expressions {
+  padding: 0.85rem;
+  border-right: 1px solid var(--border, #e5e5e5);
+  background: color-mix(in srgb, currentColor 3%, transparent);
+  min-width: 0;
+}
+.graph-expressions ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.graph-expressions li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.curve-dot {
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-right: 0.2rem;
+}
+.curve-expression {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.curve-expression > span {
+  display: block;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+.curve-expression code {
+  display: block;
+  font: inherit;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+}
+.graph-add {
+  display: flex;
+  align-items: end;
+  gap: 0.3rem;
+  margin-top: 1.3rem;
+}
+.graph-add label {
+  display: grid;
+  gap: 0.35rem;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.75rem;
+}
+.graph-add input,
+.graph-probe input {
+  border: 1px solid var(--border, #ddd);
+  border-radius: 7px;
+  color: inherit;
+  background: var(--bg, #fff);
+  padding: 0.5rem;
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+}
+.graph-help {
+  font-size: 0.7rem;
+  line-height: 1.5;
+  opacity: 0.7;
+  margin: 0.7rem 0 0;
+}
+.graph-plot {
+  min-width: 0;
+  position: relative;
+}
+.graph-canvas-wrap {
+  position: relative;
+  height: 100%;
+  min-height: 22rem;
+}
+.graph-host {
+  position: absolute;
+  inset: 0;
+  touch-action: pan-y;
+}
+.graph-host svg {
+  display: block;
+}
+.graph-host .JXGtext {
+  color: var(--text, #202020) !important;
+  font-family: inherit !important;
+}
+.graph-controls {
+  display: flex;
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  border-radius: 8px;
+  border: 1px solid var(--border, #ddd);
+  background: var(--bg, #fff);
+  gap: 0.15rem;
+  padding: 0.15rem;
+  z-index: 2;
+}
+.graph-controls button {
+  min-width: 30px;
+  min-height: 30px;
+}
+.graph-loading,
+.graph-error {
+  padding: 1rem;
+  font-size: 0.85rem;
+  position: relative;
+  z-index: 1;
+}
+.graph-probe {
+  border-top: 1px solid var(--border, #e5e5e5);
+  padding: 0.65rem 1rem;
+  font-size: 0.75rem;
+}
+.graph-probe label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.graph-probe input {
+  width: 10rem;
+}
+.graph-probe ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+.graph-probe strong {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.visual-function:fullscreen {
+  display: flex;
+  flex-direction: column;
+  padding: 1rem;
+  border-radius: 0;
+  overflow: auto;
+}
+.visual-function:fullscreen .graph-layout {
+  flex: 1;
+  min-height: 65vh;
+}
+
+.graph-host text {
+  fill: var(--text, #202020);
+}
+
+.curve-edit {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: text;
+  font: inherit;
+}
+.graph-cancel-edit {
+  border: 0;
+  padding: 0.3rem 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.7rem;
+  text-decoration: underline;
+  cursor: pointer;
+}

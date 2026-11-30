@@ -1,0 +1,38 @@
+.response-work {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 10px 0 20px;
+  max-width: 62ch;
+}
+.response-work summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  cursor: pointer;
+  padding: 8px 0;
+}
+.response-work summary > span {
+  font-size: 12px;
+}
+.response-work ol {
+  list-style: none;
+  padding: 8px 0 8px 12px;
+  margin: 0;
+  border-left: 1px solid var(--border);
+}
+.response-work li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 0;
+}
+.response-work li > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.response-work li small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+}

@@ -1,0 +1,118 @@
+.quiz-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.75rem;
+  color: var(--muted, #777);
+  padding: 1rem 1.2rem 0.3rem;
+}
+.quiz-question-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem 1.2rem;
+}
+.quiz-prompt {
+  font-size: 1rem;
+  font-weight: 500;
+}
+.quiz-prompt .markdown > :first-child,
+.quiz-prompt .markdown > :last-child {
+  margin: 0;
+}
+.quiz-options {
+  border: 0;
+  padding: 0.25rem 1rem 1rem;
+  margin: 0;
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.quiz-option {
+  display: flex;
+  gap: 0.9rem;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 0.6rem 0.7rem;
+  cursor: pointer;
+  position: relative;
+}
+.quiz-option:hover {
+  background: color-mix(in srgb, currentColor 3%, transparent);
+}
+.quiz-option.selected {
+  border-color: #4169e1;
+  background: color-mix(in srgb, #4169e1 6%, transparent);
+}
+.quiz-option.correct {
+  border-color: #008f69;
+  background: color-mix(in srgb, #008f69 7%, transparent);
+}
+.quiz-option.incorrect {
+  border-color: #b35c46;
+}
+.quiz-option input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.quiz-option:has(input:focus-visible) {
+  outline: 2px solid #4169e1;
+  outline-offset: 2px;
+}
+.quiz-option > span:nth-last-of-type(1) {
+  min-width: 0;
+}
+.quiz-option .markdown p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+.quiz-letter {
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--border, #ddd);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-size: 0.8rem;
+}
+.quiz-feedback,
+.quiz-hint {
+  margin: 0 1.2rem 1rem;
+  padding: 0.8rem 1rem;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  font-size: 0.85rem;
+}
+.quiz-feedback .markdown p:last-child,
+.quiz-hint .markdown p:last-child {
+  margin-bottom: 0;
+}
+.quiz-footer {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  padding: 0.5rem 1.2rem 1rem;
+}
+.quiz-footer > span {
+  flex: 1;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+.quiz-results {
+  padding: 1.5rem;
+}
+.quiz-results h4 {
+  margin: 0 0 0.5rem;
+  font-size: 1.35rem;
+}
+.quiz-results p {
+  font-size: 0.9rem;
+}
+.quiz-results button {
+  margin: 0.4rem 0.6rem 0 0;
+}

@@ -1,0 +1,208 @@
+import { useEffect, useState } from 'react';
+import { ArrowLeft, PanelLeftOpen, Settings2 } from 'lucide-react';
+import { pluginAPI } from './api';
+import PluginDetails from './PluginDetails';
+import PluginDirectory from './PluginDirectory';
+import PluginSettings from './PluginSettings';
+import PluginOAuthNotice, { readPluginOAuthResult } from './PluginOAuthNotice';
+import type { PluginsState } from './state';
+import type { Plugin, PluginManifest } from './types';
+import './plugins.css';
+
+export default function PluginsWorkspace({
+  state,
+  busy,
+  onSidebar,
+  onClose,
+  onSkills,
+  onUse,
+}: {
+  state: PluginsState;
+  busy: boolean;
+  onSidebar: () => void;
+  onClose: () => void;
+  onSkills: () => void;
+  onUse: (id: string, command?: string) => void;
+}) {
+  const [view, setView] = useState<'discover' | 'installed' | 'settings'>('discover');
+  const [detail, setDetail] = useState<PluginManifest | null>(null);
+  const [pending, setPending] = useState<Plugin | null>(null);
+  const [connecting, setConnecting] = useState('');
+  const [query, setQuery] = useState('');
+  const [error, setError] = useState('');
+  const [callback, setCallback] = useState(readPluginOAuthResult);
+  const [requestedApp, setRequestedApp] = useState(() =>
+    new URLSearchParams(location.search).get('app'),
+  );
+  const installed = detail
+    ? (state.installed.find((p) => p.manifest.slug === detail.slug) ??
+      (pending?.manifest.slug === detail.slug ? pending : undefined))
+    : undefined;
+  const callbackManifest = state.installed.find(
+    (plugin) => plugin.id === (callback?.pluginId || requestedApp),
+  )?.manifest;
+
+  function clearCallback() {
+    if (!callback && !requestedApp) return;
+    const url = new URL(location.href);
+    url.searchParams.delete('connection');
+    url.searchParams.delete('plugin');
+    url.searchParams.delete('app');
+    history.replaceState(history.state, '', url);
+    setCallback(null);
+    setRequestedApp(null);
+  }
+
+  useEffect(() => {
+    if (!callbackManifest) return;
+    setView('installed');
+    setDetail(callbackManifest);
+  }, [callbackManifest]);
+
+  const connectionNotice = callback && (
+    <PluginOAuthNotice result={callback} onDismiss={clearCallback} />
+  );
+
+  function open(manifest: PluginManifest) {
+    clearCallback();
+    setError('');
+    setDetail(manifest);
+  }
+
+  function navigate(next: typeof view) {
+    setView(next);
+    setDetail(null);
+    setPending(null);
+    setError('');
+    setQuery('');
+    clearCallback();
+  }
+
+  async function connect(manifest: PluginManifest) {
+    if (busy || connecting || !manifest.connector?.toolkit) return;
+    const setupProblem = state.connectionSetup?.[manifest.connector.endpoint];
+    if (!state.credentialsReady || setupProblem) {
+      setError(setupProblem || 'Account connections are temporarily unavailable.');
+      return;
+    }
+    const existing = state.installed.find((p) => p.manifest.slug === manifest.slug);
+    if (existing?.connection?.status === 'connected') {
+      open(manifest);
+      return;
+    }
+    setConnecting(manifest.slug);
+    open(manifest);
+    try {
+      const plugin = existing ?? (await pluginAPI.install(manifest.slug));
+      setPending(plugin);
+      state.reload();
+      if (manifest.connector.auth === 'oauth') {
+        const { authorizationUrl } = await pluginAPI.oauth(plugin.id);
+        location.assign(authorizationUrl);
+      }
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not connect this app.');
+    } finally {
+      setConnecting('');
+    }
+  }
+
+  function goBack() {
+    setDetail(null);
+    setPending(null);
+    setError('');
+    clearCallback();
+  }
+
+  return (
+    <main className="plugins-screen-host">
+      <header className="plugins-global-header">
+        <div>
+          <button
+            className="icon-button sidebar-open-button"
+            aria-label="Open sidebar"
+            onClick={onSidebar}
+          >
+            <PanelLeftOpen size={19} />
+          </button>
+          <nav aria-label="Customization">
+            <button
+              aria-current={view !== 'settings' ? 'page' : undefined}
+              onClick={() => navigate('discover')}
+            >
+              Apps
+            </button>
+            <button onClick={onSkills}>Skills</button>
+          </nav>
+        </div>
+        <button
+          className="icon-button"
+          aria-label="App settings"
+          title="App settings"
+          onClick={() => navigate('settings')}
+        >
+          <Settings2 size={17} />
+        </button>
+      </header>
+      <div className="plugins-scroll">
+        <div className="plugin-directory-content">
+          {!state.supported ? (
+            <section className="plugins-empty">
+              <h1>Apps</h1>
+              <p>Apps are unavailable.</p>
+            </section>
+          ) : detail ? (
+            <PluginDetails
+              key={detail.slug}
+              detail={installed?.manifest ?? detail}
+              catalogEntry={!!installed?.published || !!detail.connector?.toolkit}
+              installed={installed}
+              ready={state.credentialsReady}
+              setupProblem={
+                detail.connector ? state.connectionSetup?.[detail.connector.endpoint] : undefined
+              }
+              busy={busy || !!connecting}
+              onChanged={state.reload}
+              onConnect={() => void connect(detail)}
+              onBack={goBack}
+              onUse={onUse}
+              connectionNotice={installed?.id === callback?.pluginId ? connectionNotice : null}
+            />
+          ) : view === 'settings' ? (
+            <PluginSettings state={state} onOpen={open} onBrowse={() => navigate('discover')} />
+          ) : (
+            <PluginDirectory
+              state={state}
+              view={view}
+              onOpen={open}
+              onView={navigate}
+              query={query}
+              onQuery={setQuery}
+              onConnect={(manifest) => void connect(manifest)}
+              busy={busy || !!connecting}
+            />
+          )}
+          {callback &&
+            !callbackManifest &&
+            (!callback.pluginId || !state.loading) &&
+            connectionNotice}
+          {(error || state.error) && (
+            <p className="form-error" role="alert">
+              {error || state.error}{' '}
+              {state.error && <button onClick={state.reload}>Refresh</button>}
+            </p>
+          )}
+          {connecting && (
+            <p className="plugin-help" role="status">
+              Connecting…
+            </p>
+          )}
+          <button className="plugin-back-chat plugin-page-back" onClick={onClose}>
+            <ArrowLeft size={14} />
+            Back to chat
+          </button>
+        </div>
+      </div>
+    </main>
+  );
+}

@@ -1,0 +1,130 @@
+import * as Dropdown from '@radix-ui/react-dropdown-menu';
+import { Bookmark, Check, Globe, Image, Library, Plus, Puzzle, Upload } from 'lucide-react';
+
+export default function ComposerTools({
+  disabled,
+  canAttach,
+  onAttach,
+  onLibrary,
+  onApps,
+  onImage,
+  onSearch,
+  searching,
+  memoryLocked,
+  disableMemory,
+  onMemory,
+  onHistory,
+  searchHistory,
+}: {
+  disabled: boolean;
+  canAttach: boolean;
+  onAttach: () => void;
+  onLibrary?: () => void;
+  onApps?: () => void;
+  onImage?: () => void;
+  onSearch?: () => void;
+  searching: boolean;
+  memoryLocked: boolean;
+  disableMemory: boolean;
+  onMemory: (disabled: boolean) => void;
+  onHistory?: (search: boolean) => void;
+  searchHistory: boolean;
+}) {
+  return (
+    <Dropdown.Root>
+      <Dropdown.Trigger asChild>
+        <button
+          type="button"
+          className="icon-button tools-trigger"
+          aria-label="Add files and tools"
+          title="Add files and tools"
+          disabled={disabled}
+        >
+          <Plus size={19} aria-hidden />
+        </button>
+      </Dropdown.Trigger>
+      <Dropdown.Portal>
+        <Dropdown.Content
+          className="workspace-menu composer-tools-menu"
+          align="start"
+          sideOffset={7}
+          collisionPadding={12}
+        >
+          <Dropdown.Item className="workspace-menu-item" disabled={!canAttach} onSelect={onAttach}>
+            <Upload size={16} /> Upload files
+          </Dropdown.Item>
+          {onLibrary && (
+            <Dropdown.Item
+              className="workspace-menu-item"
+              disabled={!canAttach}
+              onSelect={onLibrary}
+            >
+              <Library size={16} /> Add from Library
+            </Dropdown.Item>
+          )}
+          {onImage && (
+            <Dropdown.Item className="workspace-menu-item" onSelect={onImage}>
+              <Image size={16} /> Create image
+            </Dropdown.Item>
+          )}
+          {onSearch && (
+            <Dropdown.CheckboxItem
+              className="workspace-menu-item"
+              checked={searching}
+              onCheckedChange={onSearch}
+            >
+              <Globe size={16} /> Web search
+              <Dropdown.ItemIndicator className="composer-menu-check">
+                <Check size={14} />
+              </Dropdown.ItemIndicator>
+            </Dropdown.CheckboxItem>
+          )}
+          {onApps && (
+            <Dropdown.Item className="workspace-menu-item" onSelect={onApps}>
+              <Puzzle size={16} /> Apps
+            </Dropdown.Item>
+          )}
+          {onHistory && !memoryLocked && (
+            <>
+              <Dropdown.Separator className="workspace-menu-separator" />
+              <Dropdown.Sub>
+                <Dropdown.SubTrigger className="workspace-menu-item">
+                  <Bookmark size={16} /> Memory
+                </Dropdown.SubTrigger>
+                <Dropdown.Portal>
+                  <Dropdown.SubContent
+                    className="workspace-menu composer-tools-menu"
+                    sideOffset={6}
+                    collisionPadding={12}
+                  >
+                    <Dropdown.CheckboxItem
+                      className="workspace-menu-item"
+                      checked={!disableMemory}
+                      onCheckedChange={(enabled) => onMemory(!enabled)}
+                    >
+                      Use memory{' '}
+                      <Dropdown.ItemIndicator className="composer-menu-check">
+                        <Check size={14} />
+                      </Dropdown.ItemIndicator>
+                    </Dropdown.CheckboxItem>
+                    <Dropdown.CheckboxItem
+                      className="workspace-menu-item"
+                      disabled={disableMemory}
+                      checked={searchHistory && !disableMemory}
+                      onCheckedChange={onHistory}
+                    >
+                      Reference past chats{' '}
+                      <Dropdown.ItemIndicator className="composer-menu-check">
+                        <Check size={14} />
+                      </Dropdown.ItemIndicator>
+                    </Dropdown.CheckboxItem>
+                  </Dropdown.SubContent>
+                </Dropdown.Portal>
+              </Dropdown.Sub>
+            </>
+          )}
+        </Dropdown.Content>
+      </Dropdown.Portal>
+    </Dropdown.Root>
+  );
+}

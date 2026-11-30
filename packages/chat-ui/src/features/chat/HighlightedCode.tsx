@@ -1,0 +1,145 @@
+import { useMemo, useState } from 'react';
+import { Check, Copy, Download, WrapText } from 'lucide-react';
+import hljs from 'highlight.js/lib/core';
+import javascript from 'highlight.js/lib/languages/javascript';
+import typescript from 'highlight.js/lib/languages/typescript';
+import python from 'highlight.js/lib/languages/python';
+import go from 'highlight.js/lib/languages/go';
+import rust from 'highlight.js/lib/languages/rust';
+import json from 'highlight.js/lib/languages/json';
+import bash from 'highlight.js/lib/languages/bash';
+import css from 'highlight.js/lib/languages/css';
+import xml from 'highlight.js/lib/languages/xml';
+import sql from 'highlight.js/lib/languages/sql';
+import yaml from 'highlight.js/lib/languages/yaml';
+import java from 'highlight.js/lib/languages/java';
+import cpp from 'highlight.js/lib/languages/cpp';
+import markdown from 'highlight.js/lib/languages/markdown';
+import { downloadText } from '../../shared/lib/api';
+for (const [name, grammar] of Object.entries({
+  javascript,
+  typescript,
+  python,
+  go,
+  rust,
+  json,
+  bash,
+  css,
+  xml,
+  sql,
+  yaml,
+  java,
+  cpp,
+  markdown,
+}))
+  hljs.registerLanguage(name, grammar);
+const aliases: Record<string, string> = {
+  js: 'javascript',
+  jsx: 'javascript',
+  ts: 'typescript',
+  tsx: 'typescript',
+  py: 'python',
+  sh: 'bash',
+  shell: 'bash',
+  html: 'xml',
+  svg: 'xml',
+  yml: 'yaml',
+  rs: 'rust',
+  c: 'cpp',
+  md: 'markdown',
+};
+const extensions: Record<string, string> = {
+  javascript: 'js',
+  typescript: 'ts',
+  python: 'py',
+  bash: 'sh',
+  xml: 'html',
+  yaml: 'yml',
+  rust: 'rs',
+  markdown: 'md',
+  cpp: 'cpp',
+};
+export default function HighlightedCode({
+  text,
+  language,
+  streaming = false,
+}: {
+  text: string;
+  language: string;
+  streaming?: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState('');
+  const [wrap, setWrap] = useState(false);
+  const lang = aliases[language.toLowerCase()] || language.toLowerCase();
+  const html = useMemo(() => {
+    if (streaming || text.length > 100000 || !hljs.getLanguage(lang)) return null;
+    try {
+      return hljs.highlight(text, { language: lang, ignoreIllegals: true }).value;
+    } catch {
+      return null;
+    }
+  }, [text, lang, streaming]);
+  return (
+    <div className="code-block">
+      <div className="code-toolbar">
+        <span>
+          {language || 'Plain text'}
+          {streaming && ' · Receiving code…'}
+        </span>
+        <div className="code-controls">
+          <button
+            className="icon-button"
+            aria-label="Wrap code"
+            aria-pressed={wrap}
+            onClick={() => setWrap(!wrap)}
+          >
+            <WrapText size={14} />
+          </button>
+          <button
+            className="icon-button"
+            aria-label="Download code"
+            disabled={streaming}
+            onClick={() =>
+              downloadText(
+                `snippet.${extensions[lang] || (/^[a-z0-9]+$/.test(lang) ? lang : 'txt')}`,
+                text,
+                'text/plain',
+              )
+            }
+          >
+            <Download size={14} />
+          </button>
+          <button
+            className="icon-button"
+            aria-label={copied ? 'Code copied' : 'Copy code'}
+            disabled={streaming}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(text);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1800);
+              } catch {
+                setError('Select code to copy');
+              }
+            }}
+          >
+            {copied ? <Check size={14} /> : <Copy size={14} />}
+          </button>
+        </div>
+      </div>
+      {error && <small role="status">{error}</small>}
+      <pre
+        className={wrap ? 'code-wrap' : ''}
+        tabIndex={0}
+        aria-label={`${language || 'Plain text'} code`}
+      >
+        {html === null ? (
+          <code>{text}</code>
+        ) : (
+          <code className={`hljs language-${lang}`} dangerouslySetInnerHTML={{ __html: html }} />
+        )}
+      </pre>
+    </div>
+  );
+}

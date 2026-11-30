@@ -1,0 +1,186 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import { X, ExternalLink, Download } from 'lucide-react';
+import { detailStore, closeDetail } from './store';
+import { SourceDetails, SourceList } from './SourceDetails';
+import VideoDetails from './VideoDetails';
+import PlaceDetails from './PlaceDetails';
+import MarkdownContent from '../rendering/MarkdownContent';
+import DocumentPreview from '../../library/DocumentPreview';
+import DownloadLink from '../../../shared/ui/DownloadLink';
+import './details.css';
+export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }) {
+  const detail = useSyncExternalStore(
+      detailStore.subscribe,
+      detailStore.snapshot,
+      detailStore.serverSnapshot,
+    ),
+    root = useRef<HTMLElement>(null);
+  const [mobile, setMobile] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1100px)').matches,
+  );
+  const open = !!detail && !hidden;
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 1100px)'),
+      change = () => setMobile(media.matches);
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    document.documentElement.dataset.chatDetails = 'open';
+    const app = document.querySelector<HTMLElement>('.app'),
+      wasInert = app?.inert ?? false;
+    if (mobile && app) app.inert = true;
+    const panel = root.current;
+    panel?.focus();
+    const key = (event: KeyboardEvent) => {
+      if (panel?.querySelector('dialog[open]')) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeDetail();
+      }
+      if (event.key === 'Tab' && mobile && panel) {
+        const items = [
+          ...panel.querySelectorAll<HTMLElement>(
+            'button:not(:disabled),a[href],iframe,[tabindex="0"]',
+          ),
+        ];
+        const first = items[0],
+          last = items.at(-1);
+        if (
+          event.shiftKey &&
+          (document.activeElement === first || document.activeElement === panel)
+        ) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', key);
+    return () => {
+      delete document.documentElement.dataset.chatDetails;
+      if (mobile && app) app.inert = wasInert;
+      document.removeEventListener('keydown', key);
+    };
+  }, [open, mobile]);
+  useEffect(() => () => closeDetail(), []);
+  useEffect(() => {
+    if (open) {
+      root.current?.focus();
+      const body = root.current?.querySelector<HTMLElement>('.detail-body');
+      if (body) body.scrollTop = 0;
+    }
+  }, [detail, open]);
+  if (!detail || !open) return null;
+  const title =
+    detail.kind === 'document'
+      ? detail.file.name
+      : detail.kind === 'sources'
+        ? 'Sources'
+      : detail.kind === 'source'
+        ? 'Source details'
+        : detail.kind === 'topic'
+          ? 'About this topic'
+          : detail.kind === 'video'
+            ? 'Video details'
+            : 'Place details';
+  return createPortal(
+    <>
+      {mobile && (
+        <button
+          type="button"
+          className="detail-scrim"
+          aria-label="Close details"
+          onClick={closeDetail}
+        />
+      )}
+      <aside
+        ref={root}
+        className={`detail-panel ${detail.kind === 'document' ? 'detail-document' : ''}${
+          detail.kind === 'document' && detail.file.mime?.includes('presentationml') ? ' detail-presentation' : ''
+        }`}
+        role={mobile ? 'dialog' : 'complementary'}
+        aria-modal={mobile || undefined}
+        aria-label={title}
+        tabIndex={-1}
+      >
+        <header>
+          <h2>{title}</h2>
+          <div className="detail-header-actions">
+            {detail.kind === 'document' && (
+              <DownloadLink
+                className="icon-button"
+                href={`/api/uploads/${detail.file.id}`}
+                download={detail.file.name}
+                aria-label={`Download ${detail.file.name}`}
+              >
+                <Download size={17} />
+              </DownloadLink>
+            )}
+            <button type="button" className="icon-button" aria-label="Close details" onClick={closeDetail}>
+              <X size={19} />
+            </button>
+          </div>
+        </header>
+        <div
+          className="detail-body"
+          key={
+            detail.kind === 'document'
+              ? detail.file.id
+              : detail.kind === 'video'
+              ? detail.video.id
+              : detail.kind === 'place'
+                ? detail.place.id
+                : detail.kind === 'source'
+                  ? detail.source.url
+                  : detail.kind === 'topic'
+                    ? detail.topic.source.url + detail.topic.title
+                    : title
+          }
+        >
+          {detail.kind === 'document' ? (
+            <DocumentPreview id={detail.file.id} />
+          ) : detail.kind === 'sources' ? (
+            <SourceList sources={detail.sources} />
+          ) : detail.kind === 'source' ? (
+            <SourceDetails source={detail.source} related={detail.related} />
+          ) : detail.kind === 'video' ? (
+            <VideoDetails video={detail.video} />
+          ) : detail.kind === 'place' ? (
+            <PlaceDetails place={detail.place} />
+          ) : (
+            <>
+              {detail.topic.image && (
+                <img
+                  className="detail-hero"
+                  src={detail.topic.image.url}
+                  alt={detail.topic.image.title}
+                  referrerPolicy="no-referrer"
+                />
+              )}
+              <h3>{detail.topic.title}</h3>
+              <h4>AI overview</h4>
+              <MarkdownContent content={detail.topic.description} />
+              <a
+                className="detail-outbound"
+                href={detail.topic.source.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Visit source
+                <ExternalLink size={14} />
+              </a>
+              <hr />
+              <SourceDetails source={detail.topic.source} />
+            </>
+          )}
+        </div>
+      </aside>
+    </>,
+    document.body,
+  );
+}

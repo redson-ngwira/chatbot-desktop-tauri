@@ -1,0 +1,59 @@
+.chat-work-plan {
+  margin-block-start: 12px;
+}
+
+.chat-work-plan .work-plan {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 14px;
+}
+
+.chat-work-plan .work-plan summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.chat-work-plan .work-plan-step-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chat-work-plan .work-plan-steps {
+  padding-inline-start: 22px;
+}
+
+.chat-work-plan .work-plan-form,
+.chat-work-plan .work-field {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+}
+
+.chat-work-plan textarea {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.chat-work-plan .work-primary,
+.chat-work-plan .work-text-action {
+  justify-self: start;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+}
+
+.chat-work-plan .work-muted {
+  color: var(--muted);
+}
+.chat-work-plan .work-plan-notes p {
+  white-space: pre-wrap;
+}
