@@ -1,9 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChatApp } from '@workspace/chat-ui';
 import CodeWorkspace from '../code/CodeWorkspace';
+import { subscribeTransportErrors } from '../runtime/diagnostics';
 
 export default function DesktopApp() {
   const [code, setCode] = useState(() => new URLSearchParams(location.search).has('code'));
+  const [transportError, setTransportError] = useState('');
+
+  useEffect(() => subscribeTransportErrors(setTransportError), []);
+
+  useEffect(() => {
+    if (!transportError) return;
+    const timer = setTimeout(() => setTransportError(''), 8000);
+    return () => clearTimeout(timer);
+  }, [transportError]);
 
   useEffect(() => {
     const open = () => setCode(true);
@@ -34,6 +44,14 @@ export default function DesktopApp() {
   return (
     <>
       <ChatApp />
+      {transportError && (
+        <div className="transport-error" role="alert">
+          <span>Backend: {transportError}</span>
+          <button onClick={() => setTransportError('')} aria-label="Dismiss backend error">
+            ×
+          </button>
+        </div>
+      )}
       <button
         className="code-launch"
         onClick={() => setCode(true)}

@@ -10,6 +10,46 @@ body {
   background: #fff;
 }
 
+.transport-error {
+  position: fixed;
+  left: 50%;
+  top: 8px;
+  z-index: 30;
+  transform: translateX(-50%);
+  max-width: min(90vw, 720px);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 11px;
+  border: 1px solid #e4b7b7;
+  border-radius: 6px;
+  background: #fff3f3;
+  color: #7d1d1d;
+  font: 12px system-ui, sans-serif;
+}
+
+.transport-error span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transport-error button {
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .transport-error {
+    background: #3a1e1e;
+    color: #ffd7d7;
+    border-color: #7a3a3a;
+  }
+}
+
 .code-launch {
   position: fixed;
   right: 16px;

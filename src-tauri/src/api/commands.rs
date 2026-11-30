@@ -87,7 +87,8 @@ pub async fn api_request(
 
 #[tauri::command]
 pub async fn cancel_request(state: State<'_, AppState>, request_id: String) -> Result<(), String> {
-    if let Some(entry) = state.active.lock().await.get_mut(&request_id) {
+    // Remove first: an aborted task cannot run its own cleanup.
+    if let Some(mut entry) = state.active.lock().await.remove(&request_id) {
         entry.cancel();
     }
     Ok(())

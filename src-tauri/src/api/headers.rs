@@ -35,6 +35,12 @@ pub(crate) async fn outgoing(
         };
         result.insert(name, value);
     }
+    // reqwest is built without decompression features here; ask the origin for
+    // plain bytes so no compressed body is handed to the webview as JSON.
+    result.insert(
+        reqwest::header::ACCEPT_ENCODING,
+        HeaderValue::from_static("identity"),
+    );
     if let Some(cookie) = crate::cookies::header(jar, path).await {
         if let Ok(value) = HeaderValue::from_str(&cookie) {
             result.insert(COOKIE, value);
@@ -51,7 +57,11 @@ pub(crate) fn response_headers(headers: &HeaderMap) -> Vec<(String, String)> {
         let name = name.as_str();
         if matches!(
             name,
-            "content-length" | "transfer-encoding" | "connection" | "set-cookie"
+            "content-length"
+                | "content-encoding"
+                | "transfer-encoding"
+                | "connection"
+                | "set-cookie"
         ) {
             continue;
         }

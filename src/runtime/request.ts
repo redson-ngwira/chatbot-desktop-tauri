@@ -1,6 +1,14 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { abortError, type ApiEvent, type Status } from './events';
 import { encodeBody, fromBase64 } from './encoding';
+import { newId } from './id';
+import { notifyTransportError } from './diagnostics';
+import {
+  isRetryableError,
+  isRetryableResponse,
+  retryCount,
+  waitBeforeRetry,
+} from './retry';
 
 const STRIP = [
   'content-length',
@@ -16,8 +24,8 @@ const STRIP = [
 
 const EMPTY_BODY = new Set([204, 205, 304]);
 
-export async function request(path: string, options: RequestInit = {}): Promise<Response> {
-  const requestId = crypto.randomUUID();
+async function attempt(path: string, options: RequestInit = {}): Promise<Response> {
+  const requestId = newId();
   const headers = new Headers(options.headers);
   for (const name of STRIP) headers.delete(name);
   const body = await encodeBody(options.body, headers);
@@ -109,6 +117,7 @@ export async function request(path: string, options: RequestInit = {}): Promise<
         }
         break;
       case 'error':
+        notifyTransportError(event.message);
         fail(new Error(event.message));
         break;
     }
@@ -121,7 +130,41 @@ export async function request(path: string, options: RequestInit = {}): Promise<
     headers: Array.from(headers.entries()),
     body,
     channel,
-  }).catch((error: unknown) => fail(error instanceof Error ? error : new Error(String(error))));
+  }).catch((error: unknown) => {
+    const failure = error instanceof Error ? error : new Error(String(error));
+    notifyTransportError(failure.message);
+    fail(failure);
+  });
 
   return response;
+}
+
+// A Render free-tier cold start can return an HTML page or a 5xx response.
+// Retry idempotent GraphQL reads before the UI collapses them into a generic
+// "couldn't connect" error.
+export async function request(path: string, options: RequestInit = {}): Promise<Response> {
+  const maximum = retryCount(path);
+  let lastError: unknown;
+  for (let index = 0; index < maximum; index += 1) {
+    try {
+      const response = await attempt(path, options);
+      if (index < maximum - 1 && isRetryableResponse(response, path)) {
+        void response.body?.cancel().catch(() => undefined);
+        if (await waitBeforeRetry(index, options.signal ?? undefined)) continue;
+      }
+      return response;
+    } catch (error) {
+      lastError = error;
+      if (
+        index < maximum - 1 &&
+        isRetryableError(error) &&
+        !options.signal?.aborted &&
+        (await waitBeforeRetry(index, options.signal ?? undefined))
+      ) {
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw lastError;
 }
