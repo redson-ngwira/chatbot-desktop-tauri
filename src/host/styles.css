@@ -105,19 +105,4 @@
   height: 100%;
 }
 
-@media (prefers-color-scheme: dark) {
-  .host {
-    background: #141414;
-    color: #ededed;
-  }
-
-  .host-menu-bar {
-    background: #1b1b1b;
-    border-color: #303030;
-  }
-
-  .host-menu-wrap > button:hover,
-  .host-menu-wrap > button[aria-expanded='true'] {
-    background: #2b2b2b;
-  }
-}
+/* The native menu bar deliberately stays in the neutral light palette. */
