@@ -36,7 +36,9 @@ export default function PluginsWorkspace({
   onSkillUse?: (skill: SkillSummary) => void;
   onCreateWithChat?: () => void;
 }) {
-  const [view, setView] = useState<'discover' | 'installed' | 'settings' | 'skills'>('discover');
+  const [view, setView] = useState<'discover' | 'installed' | 'settings' | 'skills'>(() =>
+    new URLSearchParams(location.search).get('tab') === 'skills' ? 'skills' : 'discover',
+  );
   const [detail, setDetail] = useState<PluginManifest | null>(null);
   const [pending, setPending] = useState<Plugin | null>(null);
   const [connecting, setConnecting] = useState('');

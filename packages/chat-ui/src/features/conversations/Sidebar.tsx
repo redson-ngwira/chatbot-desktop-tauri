@@ -153,10 +153,6 @@ export default function Sidebar({
             <NavigationGlyph name="library" size={18} />
             <span>Library</span>
           </button>
-          <button className="settings-nav" onClick={onSkills}>
-            <NavigationGlyph name="library" size={18} />
-            <span>Skills</span>
-          </button>
           <button
             className="settings-nav"
             onClick={onPlugins}
