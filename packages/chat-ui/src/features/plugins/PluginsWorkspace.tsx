@@ -5,6 +5,8 @@ import PluginDetails from './PluginDetails';
 import PluginDirectory from './PluginDirectory';
 import PluginSettings from './PluginSettings';
 import PluginOAuthNotice, { readPluginOAuthResult } from './PluginOAuthNotice';
+import SkillsWorkspace from '../skills/SkillsWorkspace';
+import type { SkillsState, SkillSummary } from '../skills/state';
 import type { PluginsState } from './state';
 import type { Plugin, PluginManifest } from './types';
 import './plugins.css';
@@ -16,6 +18,11 @@ export default function PluginsWorkspace({
   onClose,
   onSkills,
   onUse,
+  skills,
+  skillsBusy = false,
+  userId = '',
+  onSkillUse,
+  onCreateWithChat,
 }: {
   state: PluginsState;
   busy: boolean;
@@ -23,8 +30,13 @@ export default function PluginsWorkspace({
   onClose: () => void;
   onSkills: () => void;
   onUse: (id: string, command?: string) => void;
+  skills?: SkillsState;
+  skillsBusy?: boolean;
+  userId?: string;
+  onSkillUse?: (skill: SkillSummary) => void;
+  onCreateWithChat?: () => void;
 }) {
-  const [view, setView] = useState<'discover' | 'installed' | 'settings'>('discover');
+  const [view, setView] = useState<'discover' | 'installed' | 'settings' | 'skills'>('discover');
   const [detail, setDetail] = useState<PluginManifest | null>(null);
   const [pending, setPending] = useState<Plugin | null>(null);
   const [connecting, setConnecting] = useState('');
@@ -107,6 +119,10 @@ export default function PluginsWorkspace({
     }
   }
 
+  function viewDirectory(next: 'discover' | 'installed') {
+    navigate(next);
+  }
+
   function goBack() {
     setDetail(null);
     setPending(null);
@@ -132,7 +148,12 @@ export default function PluginsWorkspace({
             >
               Apps
             </button>
-            <button onClick={onSkills}>Skills</button>
+            <button
+              aria-current={view === 'skills' ? 'page' : undefined}
+              onClick={() => (skills ? navigate('skills') : onSkills())}
+            >
+              Skills
+            </button>
           </nav>
         </div>
         <button
@@ -170,12 +191,26 @@ export default function PluginsWorkspace({
             />
           ) : view === 'settings' ? (
             <PluginSettings state={state} onOpen={open} onBrowse={() => navigate('discover')} />
+          ) : view === 'skills' && skills ? (
+            <SkillsWorkspace
+              state={skills}
+              userId={userId}
+              busy={skillsBusy}
+              picking={false}
+              onClose={() => navigate('discover')}
+              onUse={(skill) => onSkillUse?.(skill)}
+              onCreateWithChat={() => {
+                onCreateWithChat?.();
+                navigate('discover');
+              }}
+              inline
+            />
           ) : (
             <PluginDirectory
               state={state}
-              view={view}
+              view={view === 'installed' ? 'installed' : 'discover'}
               onOpen={open}
-              onView={navigate}
+              onView={viewDirectory}
               query={query}
               onQuery={setQuery}
               onConnect={(manifest) => void connect(manifest)}

@@ -17,6 +17,7 @@ export default function SkillsWorkspace({
   onUse,
   onCreateWithChat,
   initialReview,
+  inline = false,
 }: {
   state: SkillsState;
   userId: string;
@@ -26,6 +27,7 @@ export default function SkillsWorkspace({
   onUse: (skill: SkillSummary) => void;
   onCreateWithChat: () => void;
   initialReview?: SkillDraftReview;
+  inline?: boolean;
 }) {
   const {
     page,
@@ -55,24 +57,18 @@ export default function SkillsWorkspace({
     back,
     edit,
   } = useSkillWorkspace(onClose, initialReview);
-  return (
-    <Modal
-      wide
-      className="skills-modal"
-      title={
-        page === 'new'
-          ? 'New skill'
-          : page === 'import'
-            ? 'Import skill'
-            : page === 'edit'
-              ? (skill?.name ?? 'Skill')
-              : picking
-                ? 'Choose skills'
-                : 'Skills'
-      }
-      onClose={close}
-    >
-      <div className="skills-workspace">
+  const title =
+    page === 'new'
+      ? 'New skill'
+      : page === 'import'
+        ? 'Import skill'
+        : page === 'edit'
+          ? (skill?.name ?? 'Skill')
+          : picking
+            ? 'Choose skills'
+            : 'Skills';
+  const body = (
+    <div className="skills-workspace">
         {discard && (
           <section className="skill-discard" role="alert">
             <strong>Discard unsaved changes?</strong>
@@ -223,7 +219,12 @@ export default function SkillsWorkspace({
             </footer>
           )}
         </div>
-      </div>
+    </div>
+  );
+  if (inline) return <section className="skills-page">{body}</section>;
+  return (
+    <Modal wide className="skills-modal" title={title} onClose={close}>
+      {body}
     </Modal>
   );
 }

@@ -1400,6 +1400,11 @@ function App() {
                 onClose={route.leave}
                 onSkills={() => onSkills()}
                 onUse={usePlugin}
+                skills={skills}
+                skillsBusy={busy}
+                userId={session.user.id}
+                onSkillUse={(skill) => skills.select([skill])}
+                onCreateWithChat={onCreateSkillWithChat}
               />
             </Suspense>
           ) : (

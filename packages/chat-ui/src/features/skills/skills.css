@@ -451,3 +451,14 @@
     gap: 6px;
   }
 }
+
+.skills-page {
+  width: min(100%, 960px);
+  margin: 0 auto;
+  padding: 8px 0 48px;
+}
+.skills-page .skills-workspace {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+}
