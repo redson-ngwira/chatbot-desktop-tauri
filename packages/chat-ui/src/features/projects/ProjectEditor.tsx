@@ -3,6 +3,7 @@ import { Check, Folder } from 'lucide-react';
 import { workspace } from '../../shared/graphql/workspace';
 import { projectChanged, type ProjectDetails } from './state';
 import ProjectSetupFields, { type ProjectSetup } from './ProjectSetupFields';
+import ProjectIconPicker from './ProjectIconPicker';
 export default function ProjectEditor({
   project,
   userId,
@@ -25,6 +26,7 @@ export default function ProjectEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [setup, setSetup] = useState<ProjectSetup>({ folders: [], memoryMode: 'default' });
+  const [icon, setIcon] = useState('folder');
   return (
     <form
       className="form-stack"
@@ -33,7 +35,7 @@ export default function ProjectEditor({
         if (saving || disabled) return;
         setSaving(true);
         onWorking?.(true);
-        onSetup?.(setup);
+        onSetup?.({ ...setup, icon, color });
         setError('');
         void workspace
           .saveProject({
@@ -57,18 +59,34 @@ export default function ProjectEditor({
     >
       <label>
         Project name
-        <input
-          data-autofocus
-          autoFocus
-          required
-          maxLength={100}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          disabled={saving || disabled}
-          placeholder="Name your project"
-        />
+        <div className="project-name-field">
+          <ProjectIconPicker
+            icon={icon}
+            color={color}
+            disabled={saving || disabled}
+            onChange={(nextIcon, nextColor) => {
+              setIcon(nextIcon);
+              setColor(nextColor);
+            }}
+          />
+          <input
+            data-autofocus
+            autoFocus
+            required
+            maxLength={100}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={saving || disabled}
+            placeholder="Name your project"
+          />
+        </div>
       </label>
-      <ProjectSetupFields disabled={saving || disabled} onChange={setSetup} />
+      <ProjectSetupFields
+        disabled={saving || disabled}
+        onChange={(patch) => setSetup((previous) => ({ ...previous, ...patch }))}
+      />
+      {project && (
+        <>
       <fieldset className="project-color-picker" disabled={saving || disabled}>
         <legend>Folder color</legend>
         <div>
@@ -99,6 +117,8 @@ export default function ProjectEditor({
           placeholder="What are you working on?"
         />
       </label>
+        </>
+      )}
       {project && (
         <>
           <label>

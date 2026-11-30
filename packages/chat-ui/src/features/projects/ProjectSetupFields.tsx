@@ -1,11 +1,24 @@
 import { useState } from 'react';
-import { ChevronDown, Folder, Plus, X } from 'lucide-react';
+import { Check, ChevronDown, Folder, Monitor, Plus, X } from 'lucide-react';
 import { canPickFolder, requestFolder } from '../../shared/lib/folderPicker';
 
 export type ProjectSetup = {
   folders: string[];
   memoryMode: 'default' | 'project-only';
+  icon?: string;
+  color?: string;
 };
+
+const MEMORY = {
+  default: {
+    label: 'Default memory',
+    detail: 'This project can access memory from outside chats, and vice versa.',
+  },
+  'project-only': {
+    label: 'Project-only memory',
+    detail: 'This project can only access its own memory. It is hidden from outside chats.',
+  },
+} as const;
 
 export default function ProjectSetupFields({
   disabled,
@@ -14,13 +27,15 @@ export default function ProjectSetupFields({
 }: {
   disabled: boolean;
   initial?: ProjectSetup;
-  onChange?: (setup: ProjectSetup) => void;
+  onChange?: (setup: Partial<ProjectSetup>) => void;
 }) {
   const [folders, setFolders] = useState<string[]>(initial?.folders ?? []);
   const [memoryMode, setMemoryMode] = useState<'default' | 'project-only'>(
     initial?.memoryMode ?? 'default',
   );
   const [picking, setPicking] = useState(false);
+  const [folderMenu, setFolderMenu] = useState(false);
+  const [memoryOpen, setMemoryOpen] = useState(false);
   const native = canPickFolder();
 
   function publish(nextFolders: string[], nextMode: 'default' | 'project-only') {
@@ -37,6 +52,7 @@ export default function ProjectSetupFields({
 
   async function pick() {
     if (disabled || picking) return;
+    setFolderMenu(false);
     setPicking(true);
     try {
       const path = await requestFolder();
@@ -47,11 +63,10 @@ export default function ProjectSetupFields({
   }
 
   return (
-    <fieldset className="project-setup-fields" disabled={disabled || picking}>
-      <legend>Memory</legend>
+    <div className="project-setup-fields">
       {native && (
         <div className="project-source-section">
-          <legend>Source folders</legend>
+          <span className="project-field-label">Source folders</span>
           <div className="project-source-folders">
             {folders.map((folder) => (
               <span key={folder}>
@@ -59,6 +74,7 @@ export default function ProjectSetupFields({
                 <button
                   type="button"
                   aria-label={`Remove ${folder}`}
+                  disabled={disabled}
                   onClick={() => {
                     const next = folders.filter((item) => item !== folder);
                     setFolders(next);
@@ -70,51 +86,63 @@ export default function ProjectSetupFields({
               </span>
             ))}
             <div className="project-picker-box">
-              <span className="project-picker-label">
+              <button
+                type="button"
+                className="project-source-select"
+                disabled={disabled}
+                onClick={() => setFolderMenu(!folderMenu)}
+              >
                 Add a folder on this computer <ChevronDown size={14} />
-              </span>
-              <button type="button" onClick={() => void pick()} disabled={picking}>
+              </button>
+              {folderMenu && (
+                <div className="project-source-menu">
+                  <button type="button" onClick={() => void pick()}>
+                    <Monitor size={14} /> This computer <Check size={13} />
+                  </button>
+                  <button type="button" disabled>
+                    Remote devices
+                  </button>
+                  <p>No connected remotes</p>
+                  <button type="button" disabled>
+                    <Plus size={13} /> Add remote
+                  </button>
+                </div>
+              )}
+              <button type="button" className="project-source-add" disabled={disabled || picking} onClick={() => void pick()}>
                 <Plus size={14} /> {picking ? 'Choosing…' : 'Add'}
               </button>
             </div>
           </div>
-          <p className="field-help">
-            Folders are read from this computer. Project folder persistence needs backend support.
-          </p>
         </div>
       )}
-      <div className="project-memory-modes">
-        <label>
-          <input
-            type="radio"
-            name="project-memory-mode"
-            checked={memoryMode === 'default'}
-            onChange={() => {
-              setMemoryMode('default');
-              publish(folders, 'default');
-            }}
-          />
-          <span>
-            <strong>Default memory</strong>
-            <small>Project chats can use memory from outside this project, and vice versa.</small>
-          </span>
-        </label>
-        <label>
-          <input
-            type="radio"
-            name="project-memory-mode"
-            checked={memoryMode === 'project-only'}
-            onChange={() => {
-              setMemoryMode('project-only');
-              publish(folders, 'project-only');
-            }}
-          />
-          <span>
-            <strong>Project-only memory</strong>
-            <small>This project uses only its own chats and files. Stored separately.</small>
-          </span>
-        </label>
+      <p className="project-info-note">
+        Projects keep chats, files, and custom instructions in one place. Use them for ongoing work,
+        or just to keep things tidy.
+      </p>
+      <div className="project-memory-select">
+        <button type="button" disabled={disabled} onClick={() => setMemoryOpen(!memoryOpen)}>
+          {MEMORY[memoryMode].label} <ChevronDown size={14} />
+        </button>
+        {memoryOpen && (
+          <div className="project-memory-menu">
+            {(['default', 'project-only'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => {
+                  setMemoryMode(mode);
+                  publish(folders, mode);
+                  setMemoryOpen(false);
+                }}
+              >
+                <strong>{MEMORY[mode].label}</strong>
+                <small>{MEMORY[mode].detail}</small>
+                {memoryMode === mode && <Check size={14} />}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-    </fieldset>
+    </div>
   );
 }
