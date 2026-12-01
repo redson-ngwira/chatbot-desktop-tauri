@@ -68,7 +68,8 @@ export default function FileViewer({
     return () => controller.abort();
   }, [id]);
 
-  const media = useFileURL(id ? `/api/uploads/${id}/inline` : '');
+  const media = useFileURL(id ? `/api/uploads/${id}` : '');
+  const pdfMedia = useFileURL(id ? `/api/uploads/${id}/inline` : '');
   const slides = preview?.slides ?? [];
 
   useEffect(() => {
@@ -162,7 +163,7 @@ export default function FileViewer({
           ) : preview?.sheets?.length ? (
             <WorkbookPreview sheets={preview.sheets} />
           ) : file.mime === 'application/pdf' && media.url ? (
-            <PdfPreview url={media.url} />
+            <PdfPreview url={pdfMedia.url || media.url} />
           ) : file.mime.startsWith('image/') && media.url ? (
             <ImageTools
               fileId={file.id}
