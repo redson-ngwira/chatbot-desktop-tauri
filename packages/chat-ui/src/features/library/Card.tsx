@@ -1,7 +1,11 @@
 import { useFileURL } from '../../shared/ui/PrivateMedia';
 import FileMenu from './FileMenu';
-import { iconFor, toneFor } from './fileIcons';
-import type { LibraryFile } from '../library/types';
+import FileTypeIcon, { fileKind } from './FileTypeIcon';
+import type { LibraryFile } from './types';
+
+function modified(timestamp: number) {
+  return new Date(timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
 
 export default function Card({
   file,
@@ -19,32 +23,29 @@ export default function Card({
   onError?: (error: string) => void;
 }) {
   const media = useFileURL(`/api/uploads/${file.id}`);
-  const Icon = iconFor(file);
-  const tone = toneFor(file);
-  const isImage = tone === 'image';
+  const kind = fileKind(file);
+  const isImage = kind === 'image';
+  const menu = <FileMenu file={file} userId={userId} busy={busy} onError={onError} />;
   return (
-    <article className={`libnew-card libnew-${tone}`}>
+    <article className={`libnew-card libnew-${kind}${showSource ? ' show-source' : ''}`}>
       {!isImage && (
         <div className="libnew-card-head">
-          <Icon size={14} />
-          <button className="libnew-card-name" onClick={onOpen} title={file.name}>{file.name}</button>
-          <FileMenu file={file} userId={userId} busy={busy} onError={onError} />
+          <button className="libnew-card-name" onClick={onOpen} title={file.name}>
+            {file.name}
+          </button>
+          <span className="libnew-card-menu-slot">{menu}</span>
         </div>
       )}
       <button className="libnew-card-visual" onClick={onOpen} aria-label={`Open ${file.name}`}>
         {isImage && media.url ? (
-          <img src={media.url} alt={file.name} />
+          <img src={media.url} alt="" />
         ) : (
-          <Icon size={54} strokeWidth={1.3} />
+          <FileTypeIcon file={file} size={54} />
         )}
-        <span className="libnew-checkbox" />
-        {isImage && (
-          <span className="libnew-image-menu">
-            <FileMenu file={file} userId={userId} busy={busy} onError={onError} />
-          </span>
-        )}
+        {isImage && <span className="libnew-image-menu">{menu}</span>}
         {showSource && <span className="libnew-source-badge">G</span>}
-        <span className="libnew-date">{new Date(file.createdAt).toLocaleDateString()}</span>
+        {!isImage && <span className="libnew-card-foot">Modified {modified(file.createdAt)}</span>}
+        <span className="libnew-checkbox" />
       </button>
     </article>
   );

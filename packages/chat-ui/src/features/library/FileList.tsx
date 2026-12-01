@@ -1,4 +1,4 @@
-import { iconFor, toneFor } from './fileIcons';
+import FileTypeIcon from './FileTypeIcon';
 import FileMenu from './FileMenu';
 import type { LibraryFile } from '../library/types';
 
@@ -31,14 +31,12 @@ export default function FileList({
         <span aria-label="Actions" />
       </div>
       {files.map((file) => {
-        const Icon = iconFor(file);
-        const tone = toneFor(file);
         return (
           <div className="libnew-list-row" role="row" key={file.id}>
             <span className="libnew-list-check" role="cell" />
             <button role="cell" className="libnew-list-name" onClick={() => onOpen(file.id)}>
-              <span className={`libnew-list-icon libnew-${tone}`}>
-                <Icon size={17} />
+              <span className="libnew-list-icon">
+                <FileTypeIcon file={file} size={20} />
               </span>
               {file.name}
             </button>
