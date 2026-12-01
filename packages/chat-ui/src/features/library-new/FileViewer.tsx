@@ -1,0 +1,178 @@
+import { useEffect, useState } from 'react';
+import { ArrowUp, Check, ChevronDown, Download, FileText, GripVertical, History, Info, Mic, MoreVertical, Play, Plus, Share2, SlidersHorizontal, Star, X } from 'lucide-react';
+import { api } from '../../shared/lib/api';
+import DownloadLink from '../../shared/ui/DownloadLink';
+import { useFileURL } from '../../shared/ui/PrivateMedia';
+import { libraryAPI } from '../../shared/graphql/library';
+import { useLibraryDetail } from '../library/useLibraryDetail';
+import type { Attachment } from '../../shared/types';
+import type { LibrarySource } from '../library/types';
+import './viewer.css';
+
+type Slide = { title: string; lines?: string[] };
+type Preview = { kind: string; text?: string; slides?: Slide[]; truncated: boolean };
+
+export default function FileViewer({
+  id,
+  onClose,
+  onAttach,
+  onSource,
+}: {
+  id: string;
+  onClose: () => void;
+  onAttach?: (file: Attachment) => void;
+  onSource?: (source: LibrarySource) => void;
+}) {
+  const state = useLibraryDetail(id);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [menu, setMenu] = useState('');
+  const [zoom, setZoom] = useState('Fit');
+  const [slide, setSlide] = useState(0);
+  const file = state.data?.file;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void api<Preview>(`/uploads/${id}/preview`, { signal: controller.signal })
+      .then((value) => { if (!controller.signal.aborted) setPreview(value); })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [id]);
+
+  const media = useFileURL(id ? `/api/uploads/${id}` : '');
+  if (!file) return <p role="status">Opening file…</p>;
+  const slides = preview?.slides ?? [];
+
+  async function favorite() {
+    const current = state.data?.file;
+    if (!current) return;
+    try {
+      const updated = await libraryAPI.update({ id: current.id, revision: current.revision, starred: !current.starred });
+      state.setData((previous) => (previous ? { ...previous, file: updated } : previous));
+    } catch { /* keep previous state */ }
+    setMenu('');
+  }
+
+  return (
+    <div className="viewer-root">
+      <header className="viewer-top">
+        <div className="viewer-title-wrap">
+          <button className="viewer-title" onClick={() => setMenu(menu === 'file' ? '' : 'file')}>
+            {file.name} <ChevronDown size={14} />
+          </button>
+          {menu === 'file' && (
+            <div className="viewer-menu">
+              <div className="viewer-file-id"><strong>{file.name}</strong><small>Library</small></div>
+              <button onClick={() => setMenu('')}><Info size={15} /> File info</button>
+              <button onClick={() => void favorite()}><Star size={15} /> {file.starred ? 'Remove from Favorites' : 'Add to Favorites'}</button>
+              <button onClick={() => setMenu('versions')}><History size={15} /> Version history</button>
+            </div>
+          )}
+        </div>
+        <div className="viewer-actions">
+          <button className="viewer-icon" disabled aria-label="Comment"><Star size={16} /></button>
+          <div className="viewer-menu-wrap">
+            <button className="viewer-pill" onClick={() => setMenu(menu === 'zoom' ? '' : 'zoom')}>{zoom} <ChevronDown size={13} /></button>
+            {menu === 'zoom' && (
+              <div className="viewer-menu viewer-zoom-menu">
+                {['25%', '50%', '100%', '200%', 'Fit'].map((value) => (
+                  <button key={value} onClick={() => { setZoom(value); setMenu(''); }}>{value} {zoom === value && <Check size={13} />}</button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="viewer-menu-wrap">
+            <button className="viewer-pill" onClick={() => setMenu(menu === 'present' ? '' : 'present')}><Play size={14} /> Present <ChevronDown size={13} /></button>
+            {menu === 'present' && (
+              <div className="viewer-menu viewer-present-menu">
+                <button disabled><strong>Present</strong><small>One view for your audience, without notes</small></button>
+                <button disabled><strong>Present with notes</strong><small>One view for sharing, another for your notes</small></button>
+              </div>
+            )}
+          </div>
+          <DownloadLink className="viewer-icon" href={`/api/uploads/${file.id}`} download={file.name} aria-label="Download"><Download size={16} /></DownloadLink>
+          <button className="viewer-icon" disabled aria-label="Share"><Share2 size={16} /></button>
+          <button className="viewer-icon" onClick={onClose} aria-label="Close"><X size={18} /></button>
+        </div>
+      </header>
+      <div className="viewer-body">
+        {slides.length > 0 && (
+          <aside className="viewer-filmstrip">
+            <div className="viewer-film-head"><span>{slides.length} slides</span><span>▦</span></div>
+            {slides.map((item, index) => (
+              <button key={index} className={slide === index ? 'is-active' : ''} onClick={() => setSlide(index)}>
+                <small>{index + 1}</small>
+                <span>{item.title}</span>
+              </button>
+            ))}
+          </aside>
+        )}
+        <div className="viewer-stage">
+          {slides.length > 0 ? (
+            <div className="viewer-slide">
+              <small className="viewer-slide-label">{String(slide + 1).padStart(2, '0')} / EXAMPLE</small>
+              <h2>{slides[slide]?.title}</h2>
+              {slides[slide]?.lines?.map((line, index) => <p key={index}>{line}</p>)}
+            </div>
+          ) : file.mime.startsWith('image/') && media.url ? (
+            <img className="viewer-image" src={media.url} alt={file.name} />
+          ) : preview?.text ? (
+            <pre className="viewer-text">{preview.text}</pre>
+          ) : (
+            <div className="viewer-unavailable">
+              <FileTextIcon />
+              <h3>Preview not available</h3>
+              <p>{file.name}</p>
+              <p>This file type can be downloaded or attached to ChatGPT.</p>
+              <DownloadLink href={`/api/uploads/${file.id}`} download={file.name}>Download file</DownloadLink>
+            </div>
+          )}
+        </div>
+        <aside className="viewer-info">
+          {menu === 'versions' ? (
+            <div><button onClick={() => setMenu('')}>← File info</button><h3>Version history</h3><p>Revision {file.revision}</p><p>Older versions need backend support.</p></div>
+          ) : (
+            <>
+              <h3>File info</h3>
+              <p className="viewer-info-name">{file.name}</p>
+              <p className="viewer-info-path">Library /</p>
+              <dl className="viewer-meta">
+                <dt>Type</dt><dd>{file.mime.split('/').pop()}</dd>
+                <dt>Size</dt><dd>{(file.size / 1024).toFixed(1)} kB</dd>
+                <dt>Added</dt><dd>{new Date(file.createdAt).toLocaleString()}</dd>
+              </dl>
+              <div className="viewer-actions-column">
+                <DownloadLink href={`/api/uploads/${file.id}`} download={file.name}>Download</DownloadLink>
+                <button disabled>Share</button>
+                <button disabled onClick={() => onAttach?.({ id: file.id, name: file.name, mime: file.mime, size: file.size })}>Use in chat</button>
+                <button disabled>Favorite</button>
+              </div>
+              <h4>Related chats</h4>
+              <button disabled onClick={() => state.data?.sources[0] && onSource?.(state.data.sources[0])}>
+                {state.data?.sources[0]?.title ?? 'No related chats'}
+              </button>
+              <h4>Your access</h4><p>Owner</p>
+            </>
+          )}
+        </aside>
+      </div>
+      <div className="viewer-composer">
+        <div className="viewer-composer-top">
+          <button disabled aria-label="Move"><GripVertical size={15} /></button>
+          <span>New chat</span>
+          <button disabled aria-label="Options"><MoreVertical size={15} /></button>
+        </div>
+        <div className="viewer-composer-bottom">
+          <button disabled aria-label="Add"><Plus size={16} /></button>
+          <input disabled placeholder="Ask about this file" aria-label="Ask about this file" />
+          <button disabled aria-label="Settings"><SlidersHorizontal size={15} /></button>
+          <button disabled aria-label="Dictate"><Mic size={15} /></button>
+          <button className="viewer-send" disabled aria-label="Send"><ArrowUp size={15} /></button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FileTextIcon() {
+  return <FileText size={32} strokeWidth={1.4} />;
+}

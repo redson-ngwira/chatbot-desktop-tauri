@@ -1,20 +1,17 @@
-import { lazy, Suspense } from 'react';
-import { LoaderCircle } from 'lucide-react';
+import LibraryHome from '../features/library-new/LibraryHome';
+import FileViewer from '../features/library-new/FileViewer';
 import type { Attachment, CreationMode, Session } from '../shared/types';
 import type { LibrarySource } from '../features/library/types';
 import type { useWorkspaceRoute } from './navigation/useWorkspaceRoute';
-const LibraryWorkspace = lazy(() => import('../features/library/LibraryWorkspace'));
+
 export default function LibraryScreen({
   route,
   session,
-  busy,
   dialogOpen,
   onCreate,
   onSource,
   onAttach,
-  onProject,
   onLogin,
-  onSidebar,
 }: {
   route: ReturnType<typeof useWorkspaceRoute>;
   session: Session;
@@ -28,51 +25,54 @@ export default function LibraryScreen({
   onSidebar: () => void;
 }) {
   if (!route.visited) return null;
+  const fileId = route.library.fileId;
   return (
     <main
       className="library-screen-host"
       hidden={!route.active}
       inert={dialogOpen || !route.active}
     >
-      {session?.user ? (
-        <Suspense
-          fallback={
-            <div className="library-screen-loading" role="status">
-              <LoaderCircle className="spin" size={22} />
-              Opening your library…
-            </div>
-          }
-        >
-          <LibraryWorkspace
-            key={session.user.id}
-            userId={session.user.id}
-            busy={busy}
-            initialKind={route.library.filters.kind}
-            canImage={!!session.capabilities?.imageGeneration}
-            onClose={route.leave}
-            onCreate={onCreate}
-            onSource={onSource}
-            onAttach={onAttach}
-            onProject={onProject}
-            page={{
-              active: route.active,
-              location: route.library,
-              onLocation: route.update,
-              onFile: route.openFile,
-              onGuard: route.registerGuard,
-              onSidebar,
-            }}
-          />
-        </Suspense>
-      ) : (
+      {!session?.user ? (
         <section className="library-signin">
           <h1>Library</h1>
           <p>Sign in to see your files and images.</p>
-          <button className="primary-button" onClick={onLogin}>
-            Sign in
-          </button>
+          <button className="primary-button" onClick={onLogin}>Sign in</button>
           <button onClick={route.leave}>Back to chat</button>
         </section>
+      ) : fileId ? (
+        <FileViewer
+          id={fileId}
+          onClose={() => route.openFile(null)}
+          onAttach={onAttach}
+          onSource={onSource}
+        />
+      ) : (
+        <LibraryHome
+          userId={session.user.id}
+          filter={{
+            kind: route.library.filters.kind,
+            starred: route.library.filters.starred,
+            origin: route.library.filters.origin,
+            sort: route.library.filters.sort,
+            search: route.library.filters.search,
+          }}
+          onFilter={(filters) =>
+            route.update({
+              ...route.library,
+              filters: {
+                ...route.library.filters,
+                kind: filters.kind as typeof route.library.filters.kind,
+                starred: filters.starred,
+                origin: filters.origin as typeof route.library.filters.origin,
+                sort: filters.sort as typeof route.library.filters.sort,
+                search: filters.search,
+              },
+            })
+          }
+          onOpen={(id) => route.openFile(id)}
+          onUpload={() => undefined}
+          onCreate={onCreate}
+        />
       )}
     </main>
   );

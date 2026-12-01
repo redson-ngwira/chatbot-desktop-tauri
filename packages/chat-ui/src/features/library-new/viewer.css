@@ -1,0 +1,131 @@
+.viewer-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--surface, #fff);
+  color: var(--text, #1c1c1c);
+  font: 13px/1.5 system-ui, -apple-system, sans-serif;
+}
+.viewer-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  height: 52px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--border, #e6e6e6);
+  flex-shrink: 0;
+}
+.viewer-title-wrap, .viewer-menu-wrap { position: relative; }
+.viewer-title {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 5px 12px;
+  border: 1px solid var(--border, #e6e6e6);
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.viewer-actions { display: flex; gap: 8px; align-items: center; }
+.viewer-icon {
+  width: 32px; height: 32px;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border, #e6e6e6); border-radius: 50%;
+  background: none; color: inherit; text-decoration: none;
+}
+.viewer-pill {
+  display: flex; gap: 5px; align-items: center;
+  padding: 5px 10px;
+  border: 1px solid var(--border, #e6e6e6); border-radius: 999px;
+  background: none; color: inherit; cursor: pointer; font-size: 12px;
+}
+.viewer-menu {
+  position: absolute; z-index: 40; top: 38px; left: 0;
+  min-width: 230px; padding: 6px;
+  border: 1px solid var(--border, #e6e6e6); border-radius: 9px;
+  background: var(--surface, #fff); box-shadow: 0 12px 30px rgb(0 0 0 / 14%);
+}
+.viewer-menu-wrap .viewer-menu { left: auto; right: 0; }
+.viewer-menu button, .viewer-menu a {
+  display: flex; gap: 8px; align-items: center;
+  width: 100%; padding: 7px 8px; border: 0; border-radius: 5px;
+  background: none; color: #1c1c1c; text-align: left; text-decoration: none;
+  font-size: 12px; cursor: pointer;
+}
+.viewer-file-id {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 6px 8px 10px; margin-bottom: 4px;
+  border-bottom: 1px solid var(--border, #e6e6e6);
+}
+.viewer-file-id small { color: var(--muted, #777); }
+.viewer-present-menu button { flex-direction: column; align-items: flex-start; gap: 2px; }
+.viewer-present-menu small { color: var(--muted, #777); }
+.viewer-body { display: flex; flex: 1; min-height: 0; }
+.viewer-filmstrip {
+  width: 150px; overflow: auto; padding: 12px; flex-shrink: 0;
+  border-right: 1px solid var(--border, #e6e6e6);
+}
+.viewer-film-head { display: flex; justify-content: space-between; margin-bottom: 10px; color: var(--muted, #777); font-size: 12px; }
+.viewer-filmstrip button {
+  display: flex; gap: 8px; align-items: center; width: 100%;
+  padding: 8px; margin-bottom: 6px; border: 1px solid var(--border, #e6e6e6);
+  border-radius: 8px; background: none; color: inherit; text-align: left; font-size: 11px;
+}
+.viewer-filmstrip button.is-active { border-color: #4f7cff; background: var(--hover, #f3f6ff); }
+.viewer-stage {
+  flex: 1; min-width: 0; overflow: auto; padding: 28px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--hover, #fafafa);
+}
+.viewer-slide {
+  width: min(100%, 900px); aspect-ratio: 16/9; padding: 48px;
+  border-radius: 6px; background: #111827; color: #fff; box-shadow: 0 10px 30px rgb(0 0 0 / 15%);
+}
+.viewer-slide-label { color: #22d3ee; letter-spacing: .08em; }
+.viewer-slide h2 { margin: 18px 0; font-size: 38px; }
+.viewer-slide p { color: #cbd5e1; }
+.viewer-image { max-width: 100%; max-height: 100%; object-fit: contain; }
+.viewer-text { width: min(100%, 820px); white-space: pre-wrap; overflow-wrap: anywhere; }
+.viewer-unavailable { display: flex; flex-direction: column; gap: 8px; align-items: center; color: var(--muted, #777); text-align: center; }
+.viewer-unavailable h3 { margin: 0; color: var(--text, #1c1c1c); font-weight: 500; }
+.viewer-unavailable a {
+  margin-top: 8px; padding: 6px 12px; border: 1px solid var(--border, #e6e6e6);
+  border-radius: 999px; color: inherit; text-decoration: none;
+}
+.viewer-info { width: 300px; overflow: auto; padding: 18px; flex-shrink: 0; border-left: 1px solid var(--border, #e6e6e6); }
+.viewer-info h3 { margin: 0 0 14px; font-size: 15px; }
+.viewer-info h4 { margin: 20px 0 8px; color: var(--muted, #777); font-weight: 400; }
+.viewer-info-name { margin: 0 0 2px; overflow-wrap: anywhere; }
+.viewer-info-path { margin: 0 0 16px; color: var(--muted, #777); font-size: 12px; }
+.viewer-meta { display: grid; grid-template-columns: 90px 1fr; gap: 10px; margin: 0; }
+.viewer-meta dt { color: var(--muted, #777); }
+.viewer-meta dd { margin: 0; }
+.viewer-actions-column { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0; }
+.viewer-actions-column a, .viewer-actions-column button {
+  padding: 6px 10px; border: 1px solid var(--border, #e6e6e6); border-radius: 8px;
+  background: none; color: inherit; text-decoration: none; cursor: pointer;
+}
+.viewer-composer {
+  position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 20;
+  width: min(850px, 75vw); padding: 6px 10px 8px;
+  border: 1px solid var(--border, #e6e6e6); border-radius: 18px;
+  background: var(--surface, #fff); box-shadow: 0 8px 28px rgb(0 0 0 / 12%);
+}
+.viewer-composer-top, .viewer-composer-bottom { display: flex; gap: 6px; align-items: center; }
+.viewer-composer-top { min-height: 26px; color: var(--muted, #777); font-size: 12px; }
+.viewer-composer-top > button:last-child { margin-left: auto; }
+.viewer-composer-bottom { min-height: 30px; padding-top: 4px; border-top: 1px solid var(--border, #e6e6e6); }
+.viewer-composer input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: inherit; }
+.viewer-composer button {
+  width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 6px; background: none; color: var(--muted, #777);
+}
+.viewer-composer .viewer-send { width: 28px; height: 28px; border-radius: 50%; background: #111; color: #fff; opacity: .45; }
+@media (max-width: 1100px) { .viewer-filmstrip, .viewer-info { display: none; } }
