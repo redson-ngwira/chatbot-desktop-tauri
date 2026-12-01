@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, FileText, Grid2X2, Image, List, MoreHorizontal, Music, Search, Sheet, SlidersHorizontal, Upload } from 'lucide-react';
 import { libraryAPI } from '../../shared/graphql/library';
+import { clientFetch } from '../../shared/lib/client';
 import { useFileURL } from '../../shared/ui/PrivateMedia';
 import DownloadLink from '../../shared/ui/DownloadLink';
 import type { CreationMode } from '../../shared/types';
@@ -65,45 +66,77 @@ export default function LibraryHome({
   filter,
   onFilter,
   onOpen,
-  onUpload,
   onCreate,
 }: {
   userId: string;
   filter: Filter;
   onFilter: (value: Filter) => void;
   onOpen: (id: string) => void;
-  onUpload: () => void;
   onCreate: (mode: CreationMode) => void;
 }) {
   const [items, setItems] = useState<LibraryFile[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [layout, setLayout] = useState<'grid' | 'list'>('grid');
   const [tab, setTab] = useState<Tab>('suggested');
   const [filterMenu, setFilterMenu] = useState(false);
   const [newMenu, setNewMenu] = useState(false);
+  const uploadInput = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void libraryAPI
-      .list(
+  async function load(signal?: AbortSignal) {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await libraryAPI.list(
         {
           kind: tab === 'images' ? 'images' : 'all',
           starred: tab === 'favorites',
           origin: 'all',
           sort: 'newest',
           search: query,
-          limit: 100,
+          limit: 24,
           after: '',
           folderId: '',
         },
-        controller.signal,
-      )
-      .then((result) => {
-        if (!controller.signal.aborted) setItems(result.items);
-      })
-      .catch(() => undefined);
+        signal,
+      );
+      if (!signal?.aborted) setItems(result.items);
+    } catch (failure) {
+      if (!signal?.aborted) {
+        setItems([]);
+        setError(failure instanceof Error ? failure.message : 'Could not load the library.');
+      }
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal);
     return () => controller.abort();
   }, [tab, query, userId]);
+
+  async function upload(files: FileList | null) {
+    if (!files?.length) return;
+    setError('');
+    for (const file of Array.from(files)) {
+      const form = new FormData();
+      form.append('file', file);
+      try {
+        const response = await clientFetch('/api/uploads', { method: 'POST', body: form });
+        if (!response.ok) {
+          const body = (await response.json().catch(() => ({}))) as { error?: string };
+          throw new Error(body.error || `Upload failed (${response.status}).`);
+        }
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : 'Upload failed.');
+        break;
+      }
+    }
+    await load();
+  }
 
   const visible = useMemo(() => items, [items]);
 
@@ -139,7 +172,7 @@ export default function LibraryHome({
             <button className="libnew-new" onClick={() => setNewMenu(!newMenu)}>New <ChevronDown size={14} /></button>
             {newMenu && (
               <div className="libnew-menu libnew-new-menu">
-                <button onClick={onUpload}><Upload size={15} /> Upload files</button>
+                <button onClick={() => uploadInput.current?.click()}><Upload size={15} /> Upload files</button>
                 <button onClick={() => onCreate('docx')}>Document</button>
                 <button onClick={() => onCreate('xlsx')}>Spreadsheet</button>
                 <button onClick={() => onCreate('pptx')}>PowerPoint presentation</button>
@@ -155,6 +188,24 @@ export default function LibraryHome({
           <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => selectTab(id)}>{label}</button>
         ))}
       </nav>
+      <input
+        ref={uploadInput}
+        type="file"
+        multiple
+        hidden
+        aria-label="Upload files"
+        onChange={(event) => {
+          void upload(event.target.files);
+          event.target.value = '';
+        }}
+      />
+      {loading && <p role="status">Loading library…</p>}
+      {error && (
+        <p className="form-error" role="alert">
+          {error} <button onClick={() => void load()}>Retry</button>
+        </p>
+      )}
+      {!loading && !error && !visible.length && <p role="status">No files yet.</p>}
       <div className={`libnew-grid libnew-${layout}`}>
         {visible.map((file) => (
           <Card key={file.id} file={file} onOpen={() => onOpen(file.id)} />

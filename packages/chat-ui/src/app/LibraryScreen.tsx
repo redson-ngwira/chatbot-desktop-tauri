@@ -70,7 +70,6 @@ export default function LibraryScreen({
             })
           }
           onOpen={(id) => route.openFile(id)}
-          onUpload={() => undefined}
           onCreate={onCreate}
         />
       )}
