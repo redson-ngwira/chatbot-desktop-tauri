@@ -1,5 +1,5 @@
-import LibraryHome from '../features/library-new/LibraryHome';
-import FileViewer from '../features/library-new/FileViewer';
+import LibraryHome from '../features/library/LibraryHome';
+import FileViewer from '../features/library/FileViewer';
 import type { Attachment, CreationMode, Session } from '../shared/types';
 import type { LibrarySource } from '../features/library/types';
 import type { useWorkspaceRoute } from './navigation/useWorkspaceRoute';

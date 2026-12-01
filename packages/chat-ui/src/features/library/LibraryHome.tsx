@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, FileArchive, FileText, Grid2X2, Image, List, MoreHorizontal, Music, Presentation, Search, Sheet, SlidersHorizontal, Upload } from 'lucide-react';
+import { ChevronDown, FileText, Folder, Grid2X2, Image, List, Plug, Presentation as PresentationIcon, Search, SlidersHorizontal, Upload } from 'lucide-react';
 import { libraryAPI } from '../../shared/graphql/library';
 import { clientFetch } from '../../shared/lib/client';
 import FilterMenu from './FilterMenu';
 import Folders from './Folders';
 import { GridSkeleton, ListSkeleton } from './Skeletons';
-import { useFileURL } from '../../shared/ui/PrivateMedia';
-import DownloadLink from '../../shared/ui/DownloadLink';
+import Card from './Card';
+import FileList from './FileList';
 import type { CreationMode } from '../../shared/types';
 import type { LibraryFile } from '../library/types';
-import './library.css';
+import './library-home.css';
 
 type Tab = 'suggested' | 'favorites' | 'folders' | 'images' | 'all';
 type Filter = { kind: string; starred: boolean; origin: string; sort: string; search: string };
@@ -21,68 +21,6 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'images', label: 'Images' },
   { id: 'all', label: 'All' },
 ];
-
-function iconFor(file: LibraryFile) {
-  if (file.mime.startsWith('audio/')) return Music;
-  if (file.mime.startsWith('image/')) return Image;
-  if (file.mime.includes('spreadsheet')) return Sheet;
-  if (file.mime.includes('presentation')) return Presentation;
-  if (file.mime === 'application/zip') return FileArchive;
-  return FileText;
-}
-
-function toneFor(file: LibraryFile) {
-  if (file.mime === 'application/pdf') return 'pdf';
-  if (file.mime.includes('presentation')) return 'presentation';
-  if (file.mime.includes('spreadsheet')) return 'spreadsheet';
-  if (file.mime.startsWith('image/')) return 'image';
-  if (file.mime.startsWith('audio/')) return 'audio';
-  return 'file';
-}
-
-function Card({ file, onOpen }: { file: LibraryFile; onOpen: () => void }) {
-  const media = useFileURL(`/api/uploads/${file.id}`);
-  const [menu, setMenu] = useState(false);
-  const Icon = iconFor(file);
-  const tone = toneFor(file);
-  const isImage = tone === 'image';
-  return (
-    <article className={`libnew-card libnew-${tone}`}>
-      {!isImage && (
-        <div className="libnew-card-head">
-          <Icon size={14} />
-          <button className="libnew-card-name" onClick={onOpen} title={file.name}>{file.name}</button>
-          <button aria-label={`Options for ${file.name}`} onClick={() => setMenu(!menu)}>
-            <MoreHorizontal size={16} />
-          </button>
-        </div>
-      )}
-      <button className="libnew-card-visual" onClick={onOpen} aria-label={`Open ${file.name}`}>
-        {isImage && media.url ? (
-          <img src={media.url} alt={file.name} />
-        ) : (
-          <Icon size={54} strokeWidth={1.3} />
-        )}
-        <span className="libnew-checkbox" />
-        {isImage && (
-          <span className="libnew-image-menu" onClick={(event) => { event.stopPropagation(); setMenu(!menu); }}>
-            <MoreHorizontal size={16} />
-          </span>
-        )}
-      </button>
-      {menu && isImage && (
-        <div className="libnew-card-menu" onMouseLeave={() => setMenu(false)}>
-          <button disabled>Share</button>
-          <button disabled>Rename</button>
-          <DownloadLink href={`/api/uploads/${file.id}`} download={file.name}>Download</DownloadLink>
-          <button disabled>Add to Favorites</button>
-          <button disabled>Move to folder</button>
-          <button className="danger" disabled>Delete</button>
-        </div>
-      )}
-    </article>
-  );
-}
 
 export default function LibraryHome({
   userId,
@@ -211,11 +149,16 @@ export default function LibraryHome({
             <button className="libnew-new" onClick={() => setNewMenu(!newMenu)}>New <ChevronDown size={14} /></button>
             {newMenu && (
               <div className="libnew-menu libnew-new-menu">
+                <span className="libnew-menu-label">Create new</span>
+                <button onClick={() => onCreate('markdown')}><FileText size={15} /> Note</button>
+                <button onClick={() => onCreate('image')}><Image size={15} /> Image</button>
+                <button onClick={() => onCreate('docx')}><FileText size={15} /> Document</button>
+                <button onClick={() => onCreate('xlsx')}><Grid2X2 size={15} /> Spreadsheet</button>
+                <button onClick={() => onCreate('pptx')}><PresentationIcon size={15} /> Presentation</button>
+                <button disabled><Folder size={15} /> Folder</button>
+                <span className="libnew-menu-sep" />
                 <button onClick={() => uploadInput.current?.click()}><Upload size={15} /> Upload files</button>
-                <button onClick={() => onCreate('docx')}>Document</button>
-                <button onClick={() => onCreate('xlsx')}>Spreadsheet</button>
-                <button onClick={() => onCreate('pptx')}>PowerPoint presentation</button>
-                <button onClick={() => onCreate('image')}>Image</button>
+                <button disabled><Plug size={15} /> Connect a plugin</button>
               </div>
             )}
           </div>
@@ -238,7 +181,7 @@ export default function LibraryHome({
           event.target.value = '';
         }}
       />
-      {(tab === 'folders' || tab === 'images') && <Folders />}
+      {tab === 'folders' && <Folders files={visible} onOpen={onOpen} />}
       {loading ? (
         layout === 'grid' ? <GridSkeleton /> : <ListSkeleton />
       ) : (
@@ -249,11 +192,15 @@ export default function LibraryHome({
             </p>
           )}
           {!error && !visible.length && <p role="status">No files yet.</p>}
-          <div className={`libnew-grid libnew-${layout}`}>
-            {visible.map((file) => (
-              <Card key={file.id} file={file} onOpen={() => onOpen(file.id)} />
-            ))}
-          </div>
+          {layout === 'grid' ? (
+            <div className="libnew-grid">
+              {visible.map((file) => (
+                <Card key={file.id} file={file} onOpen={() => onOpen(file.id)} />
+              ))}
+            </div>
+          ) : (
+            <FileList files={visible} onOpen={onOpen} />
+          )}
         </>
       )}
     </div>
