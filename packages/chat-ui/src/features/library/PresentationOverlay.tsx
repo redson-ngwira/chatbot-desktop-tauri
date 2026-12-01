@@ -71,7 +71,7 @@ export default function PresentationOverlay({
             </section>
             <section>
               <span className="present-label">Speaker notes</span>
-              <p>No speaker notes for this slide</p>
+              <p>{slides[current]?.notes || 'No speaker notes for this slide'}</p>
             </section>
           </div>
           <div className="present-thumbs">

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
-import { ArrowRight, Download, MoreHorizontal, Pencil, Star, Trash2 } from 'lucide-react';
+import { ArrowRight, Download, Link2, MoreHorizontal, Pencil, Star, Trash2 } from 'lucide-react';
 import Modal from '../../shared/ui/Modal';
 import DownloadLink from '../../shared/ui/DownloadLink';
 import { libraryAPI } from '../../shared/graphql/library';
@@ -20,7 +20,7 @@ export default function LibraryFileMenu({
   busy: boolean;
   onError: (error: string) => void;
 }) {
-  const [dialog, setDialog] = useState<'rename' | 'move' | 'delete' | null>(null),
+  const [dialog, setDialog] = useState<'rename' | 'move' | 'delete' | 'share' | null>(null),
     [name, setName] = useState(file.name),
     [folder, setFolder] = useState('__choose__'),
     [working, setWorking] = useState(false),
@@ -69,6 +69,10 @@ export default function LibraryFileMenu({
               if (dialog) event.preventDefault();
             }}
           >
+            <Dropdown.Item onSelect={() => setDialog('share')}>
+              <Link2 size={16} />
+              Share
+            </Dropdown.Item>
             <Dropdown.Item
               onSelect={() => {
                 setName(file.name);
@@ -113,7 +117,8 @@ export default function LibraryFileMenu({
           </Dropdown.Content>
         </Dropdown.Portal>
       </Dropdown.Root>
-      {dialog &&
+      {dialog === 'share' && createPortal(<FileShareDialog file={file} onClose={close} />, document.body)}
+      {dialog && dialog !== 'share' &&
         createPortal(
           <Modal
             title={
@@ -199,6 +204,7 @@ export default function LibraryFileMenu({
   );
 }
 import { hasServerFeature } from '../../shared/lib/client';
+import FileShareDialog from './FileShareDialog';
 function FolderMenuItem({ onSelect }: { onSelect: () => void }) {
   return hasServerFeature('library-folders') ? (
     <Dropdown.Item onSelect={onSelect}>

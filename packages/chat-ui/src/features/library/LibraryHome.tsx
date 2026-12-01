@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, FileText, Folder, Grid2X2, Image, List, Plug, Presentation as PresentationIcon, Search, SlidersHorizontal, Upload } from 'lucide-react';
 import { libraryAPI } from '../../shared/graphql/library';
+import { subscribeLibrary } from './events';
 import { clientFetch } from '../../shared/lib/client';
 import FilterMenu from './FilterMenu';
 import Folders from './Folders';
@@ -80,6 +81,8 @@ export default function LibraryHome({
     void load(controller.signal);
     return () => controller.abort();
   }, [tab, query, userId, origin]);
+
+  useEffect(() => subscribeLibrary(userId, () => void load()), [userId]);
 
   async function upload(files: FileList | null) {
     if (!files?.length) return;
@@ -181,7 +184,15 @@ export default function LibraryHome({
           event.target.value = '';
         }}
       />
-      {tab === 'folders' && <Folders files={visible} onOpen={onOpen} />}
+      {tab === 'folders' && (
+        <Folders
+          files={visible}
+          onOpen={onOpen}
+          userId={userId}
+          busy={loading}
+          onError={setError}
+        />
+      )}
       {loading ? (
         layout === 'grid' ? <GridSkeleton /> : <ListSkeleton />
       ) : (
@@ -195,11 +206,24 @@ export default function LibraryHome({
           {layout === 'grid' ? (
             <div className="libnew-grid">
               {visible.map((file) => (
-                <Card key={file.id} file={file} onOpen={() => onOpen(file.id)} />
+                <Card
+                  key={file.id}
+                  file={file}
+                  onOpen={() => onOpen(file.id)}
+                  userId={userId}
+                  busy={loading}
+                  onError={setError}
+                />
               ))}
             </div>
           ) : (
-            <FileList files={visible} onOpen={onOpen} />
+            <FileList
+              files={visible}
+              onOpen={onOpen}
+              userId={userId}
+              busy={loading}
+              onError={setError}
+            />
           )}
         </>
       )}

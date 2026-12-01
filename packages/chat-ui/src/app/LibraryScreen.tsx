@@ -45,6 +45,7 @@ export default function LibraryScreen({
           onClose={() => route.openFile(null)}
           onAttach={onAttach}
           onSource={onSource}
+          onOpenFile={(nextId) => route.openFile(nextId)}
         />
       ) : (
         <LibraryHome

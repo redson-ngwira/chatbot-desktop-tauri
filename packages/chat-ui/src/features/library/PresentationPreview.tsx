@@ -14,6 +14,7 @@ type SlideLine = {
 export type Slide = {
   title: string;
   lines: string[];
+  notes?: string;
   canvas?: {
     width: number;
     height: number;

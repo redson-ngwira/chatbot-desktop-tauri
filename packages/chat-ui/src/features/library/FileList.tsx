@@ -12,9 +12,15 @@ function ago(timestamp: number) {
 export default function FileList({
   files,
   onOpen,
+  userId,
+  busy = false,
+  onError,
 }: {
   files: LibraryFile[];
   onOpen: (id: string) => void;
+  userId: string;
+  busy?: boolean;
+  onError?: (error: string) => void;
 }) {
   return (
     <div className="libnew-list" role="table" aria-label="Files">
@@ -37,7 +43,9 @@ export default function FileList({
               {file.name}
             </button>
             <span role="cell" className="libnew-list-activity">{ago(file.createdAt)}</span>
-            <span role="cell"><FileMenu file={file} /></span>
+            <span role="cell">
+              <FileMenu file={file} userId={userId} busy={busy} onError={onError} />
+            </span>
           </div>
         );
       })}
