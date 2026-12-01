@@ -17,6 +17,7 @@ import VersionHistory from './VersionHistory';
 import FileShareDialog from './FileShareDialog';
 import { libraryChanged } from './events';
 import ImageTools from './ImageTools';
+import MoveFileDialog from './MoveFileDialog';
 import type { Attachment } from '../../shared/types';
 import type { LibrarySource } from '../library/types';
 import './viewer.css';
@@ -32,12 +33,14 @@ type Preview = {
 
 export default function FileViewer({
   id,
+  userId,
   onClose,
   onAttach,
   onSource,
   onOpenFile,
 }: {
   id: string;
+  userId: string;
   onClose: () => void;
   onAttach?: (file: Attachment) => void;
   onSource?: (source: LibrarySource) => void;
@@ -50,6 +53,7 @@ export default function FileViewer({
   const [shareOpen, setShareOpen] = useState(false);
   const [question, setQuestion] = useState('');
   const [imageError, setImageError] = useState('');
+  const [moveOpen, setMoveOpen] = useState(false);
   const [zoom, setZoom] = useState('Fit');
   const [slide, setSlide] = useState(0);
   const [present, setPresent] = useState<'audience' | 'notes' | null>(null);
@@ -132,7 +136,7 @@ export default function FileViewer({
             </div>
           )}
           <DownloadLink className="viewer-icon" href={`/api/uploads/${file.id}`} download={file.name} aria-label="Download"><Download size={16} /></DownloadLink>
-          <button className="viewer-icon" disabled aria-label="Share"><Share2 size={16} /></button>
+          <button className="viewer-icon" aria-label="Share" onClick={() => setShareOpen(true)}><Share2 size={16} /></button>
           <button className="viewer-icon" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
       </header>
@@ -245,9 +249,17 @@ export default function FileViewer({
       </div>
       <div className="viewer-composer">
         <div className="viewer-composer-top">
-          <button disabled aria-label="Move"><GripVertical size={15} /></button>
+          <button aria-label="Move to folder" title="Move to folder" onClick={() => setMoveOpen(true)}>
+            <GripVertical size={15} />
+          </button>
           <span>New chat</span>
-          <button disabled aria-label="Options"><MoreVertical size={15} /></button>
+          <button
+            aria-label="Options"
+            title="File options"
+            onClick={() => { setInfoOpen(true); setMenu(''); }}
+          >
+            <MoreVertical size={15} />
+          </button>
         </div>
         <form
           className="viewer-composer-bottom"
@@ -306,6 +318,9 @@ export default function FileViewer({
       </div>
       {shareOpen && file && (
         <FileShareDialog file={file} onClose={() => setShareOpen(false)} />
+      )}
+      {moveOpen && file && (
+        <MoveFileDialog file={file} userId={userId} onClose={() => setMoveOpen(false)} />
       )}
       {present && slides.length > 0 && (
         <PresentationOverlay

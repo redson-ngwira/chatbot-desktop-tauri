@@ -213,7 +213,7 @@ function FolderMenuItem({ onSelect }: { onSelect: () => void }) {
     </Dropdown.Item>
   ) : null;
 }
-function FolderDestination({
+export function FolderDestination({
   userId,
   value,
   onChange,

@@ -42,6 +42,7 @@ export default function LibraryScreen({
       ) : fileId ? (
         <FileViewer
           id={fileId}
+          userId={session.user.id}
           onClose={() => route.openFile(null)}
           onAttach={onAttach}
           onSource={onSource}
