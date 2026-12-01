@@ -197,3 +197,19 @@
 .libnew-list { columns: 1; }
 .libnew-list .libnew-card { display: flex; align-items: center; }
 .libnew-list .libnew-card-visual { width: 64px; min-height: 64px; }
+.libnew-image-menu {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 88%);
+  color: #1c1c1c;
+  opacity: 0;
+}
+.libnew-card:hover .libnew-image-menu { opacity: 1; }
+.libnew-card:has(.libnew-image-menu) .libnew-card-menu { top: 34px; right: 8px; }

@@ -30,33 +30,41 @@ function Card({ file, onOpen }: { file: LibraryFile; onOpen: () => void }) {
   const media = useFileURL(`/api/uploads/${file.id}`);
   const [menu, setMenu] = useState(false);
   const Icon = iconFor(file);
+  const isImage = file.mime.startsWith('image/');
   return (
     <article className="libnew-card">
-      <div className="libnew-card-head">
-        <Icon size={14} />
-        <button className="libnew-card-name" onClick={onOpen} title={file.name}>{file.name}</button>
-        <button aria-label={`Options for ${file.name}`} onClick={() => setMenu(!menu)}>
-          <MoreHorizontal size={16} />
-        </button>
-        {menu && (
-          <div className="libnew-card-menu" onMouseLeave={() => setMenu(false)}>
-            <button disabled>Share</button>
-            <button disabled>Rename</button>
-            <DownloadLink href={`/api/uploads/${file.id}`} download={file.name}>Download</DownloadLink>
-            <button disabled>Add to Favorites</button>
-            <button disabled>Move to folder</button>
-            <button className="danger" disabled>Delete</button>
-          </div>
-        )}
-      </div>
+      {!isImage && (
+        <div className="libnew-card-head">
+          <Icon size={14} />
+          <button className="libnew-card-name" onClick={onOpen} title={file.name}>{file.name}</button>
+          <button aria-label={`Options for ${file.name}`} onClick={() => setMenu(!menu)}>
+            <MoreHorizontal size={16} />
+          </button>
+        </div>
+      )}
       <button className="libnew-card-visual" onClick={onOpen} aria-label={`Open ${file.name}`}>
-        {file.mime.startsWith('image/') && media.url ? (
+        {isImage && media.url ? (
           <img src={media.url} alt={file.name} />
         ) : (
           <Icon size={54} strokeWidth={1.3} />
         )}
         <span className="libnew-checkbox" />
+        {isImage && (
+          <span className="libnew-image-menu" onClick={(event) => { event.stopPropagation(); setMenu(!menu); }}>
+            <MoreHorizontal size={16} />
+          </span>
+        )}
       </button>
+      {menu && isImage && (
+        <div className="libnew-card-menu" onMouseLeave={() => setMenu(false)}>
+          <button disabled>Share</button>
+          <button disabled>Rename</button>
+          <DownloadLink href={`/api/uploads/${file.id}`} download={file.name}>Download</DownloadLink>
+          <button disabled>Add to Favorites</button>
+          <button disabled>Move to folder</button>
+          <button className="danger" disabled>Delete</button>
+        </div>
+      )}
     </article>
   );
 }
