@@ -1,16 +1,26 @@
 import { useEffect, useState } from 'react';
-import { ArrowUp, Check, ChevronDown, Download, FileText, GripVertical, History, Info, Mic, MoreVertical, Play, Plus, Share2, SlidersHorizontal, Star, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, Download, Eraser, FileText, GripVertical, History, Info, Maximize2, MessageSquare, Mic, MoreVertical, PenLine, Play, Plus, Scissors, Share2, SlidersHorizontal, Star, X } from 'lucide-react';
 import { api } from '../../shared/lib/api';
 import DownloadLink from '../../shared/ui/DownloadLink';
 import { useFileURL } from '../../shared/ui/PrivateMedia';
 import { libraryAPI } from '../../shared/graphql/library';
 import { useLibraryDetail } from '../library/useLibraryDetail';
+import MarkdownContent from '../chat/rendering/MarkdownContent';
+import WordPreview, { type WordBlock } from '../library/WordPreview';
+import WorkbookPreview, { type WorkbookSheet } from '../library/WorkbookPreview';
+import { SlideSurface, type Slide } from '../library/PresentationPreview';
 import type { Attachment } from '../../shared/types';
 import type { LibrarySource } from '../library/types';
 import './viewer.css';
 
-type Slide = { title: string; lines?: string[] };
-type Preview = { kind: string; text?: string; slides?: Slide[]; truncated: boolean };
+type Preview = {
+  kind: string;
+  text?: string;
+  slides?: Slide[];
+  pages?: WordBlock[][];
+  sheets?: WorkbookSheet[];
+  truncated: boolean;
+};
 
 export default function FileViewer({
   id,
@@ -108,13 +118,25 @@ export default function FileViewer({
         )}
         <div className="viewer-stage">
           {slides.length > 0 ? (
-            <div className="viewer-slide">
-              <small className="viewer-slide-label">{String(slide + 1).padStart(2, '0')} / EXAMPLE</small>
-              <h2>{slides[slide]?.title}</h2>
-              {slides[slide]?.lines?.map((line, index) => <p key={index}>{line}</p>)}
-            </div>
+            <SlideSurface slide={slides[slide] ?? slides[0]} />
+          ) : preview?.pages?.some((page) => page.length) ? (
+            <WordPreview pages={preview.pages} />
+          ) : preview?.sheets?.length ? (
+            <WorkbookPreview sheets={preview.sheets} />
           ) : file.mime.startsWith('image/') && media.url ? (
-            <img className="viewer-image" src={media.url} alt={file.name} />
+            <div className="viewer-image-wrap">
+              <img className="viewer-image" src={media.url} alt={file.name} />
+              <div className="viewer-image-tools">
+                <button disabled aria-label="Move"><GripVertical size={14} /></button>
+                <button disabled><PenLine size={14} /> Markup</button>
+                <button disabled><MessageSquare size={14} /> Comment</button>
+                <button disabled><Scissors size={14} /> Remove BG</button>
+                <button disabled><Eraser size={14} /> Erase</button>
+                <button disabled><Maximize2 size={14} /> Resize</button>
+              </div>
+            </div>
+          ) : preview?.kind === 'markdown' ? (
+            <MarkdownContent content={preview.text ?? ''} />
           ) : preview?.text ? (
             <pre className="viewer-text">{preview.text}</pre>
           ) : (

@@ -33,7 +33,7 @@ export type Slide = {
   };
 };
 
-function SlideSurface({ slide, thumbnail = false }: { slide: Slide; thumbnail?: boolean }) {
+export function SlideSurface({ slide, thumbnail = false }: { slide: Slide; thumbnail?: boolean }) {
   const canvas = slide.canvas;
   if (!canvas?.elements.length) {
     return (
