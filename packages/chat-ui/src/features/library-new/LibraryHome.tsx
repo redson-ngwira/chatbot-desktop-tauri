@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, FileText, Grid2X2, Image, List, MoreHorizontal, Music, Search, Sheet, SlidersHorizontal, Upload } from 'lucide-react';
+import { ChevronDown, FileArchive, FileText, Grid2X2, Image, List, MoreHorizontal, Music, Presentation, Search, Sheet, SlidersHorizontal, Upload } from 'lucide-react';
 import { libraryAPI } from '../../shared/graphql/library';
 import { clientFetch } from '../../shared/lib/client';
+import FilterMenu from './FilterMenu';
+import Folders from './Folders';
+import { GridSkeleton, ListSkeleton } from './Skeletons';
 import { useFileURL } from '../../shared/ui/PrivateMedia';
 import DownloadLink from '../../shared/ui/DownloadLink';
 import type { CreationMode } from '../../shared/types';
@@ -21,18 +24,30 @@ const TABS: { id: Tab; label: string }[] = [
 
 function iconFor(file: LibraryFile) {
   if (file.mime.startsWith('audio/')) return Music;
-  if (file.mime.includes('spreadsheet')) return Sheet;
   if (file.mime.startsWith('image/')) return Image;
+  if (file.mime.includes('spreadsheet')) return Sheet;
+  if (file.mime.includes('presentation')) return Presentation;
+  if (file.mime === 'application/zip') return FileArchive;
   return FileText;
+}
+
+function toneFor(file: LibraryFile) {
+  if (file.mime === 'application/pdf') return 'pdf';
+  if (file.mime.includes('presentation')) return 'presentation';
+  if (file.mime.includes('spreadsheet')) return 'spreadsheet';
+  if (file.mime.startsWith('image/')) return 'image';
+  if (file.mime.startsWith('audio/')) return 'audio';
+  return 'file';
 }
 
 function Card({ file, onOpen }: { file: LibraryFile; onOpen: () => void }) {
   const media = useFileURL(`/api/uploads/${file.id}`);
   const [menu, setMenu] = useState(false);
   const Icon = iconFor(file);
-  const isImage = file.mime.startsWith('image/');
+  const tone = toneFor(file);
+  const isImage = tone === 'image';
   return (
-    <article className="libnew-card">
+    <article className={`libnew-card libnew-${tone}`}>
       {!isImage && (
         <div className="libnew-card-head">
           <Icon size={14} />
@@ -90,6 +105,8 @@ export default function LibraryHome({
   const [tab, setTab] = useState<Tab>('suggested');
   const [filterMenu, setFilterMenu] = useState(false);
   const [newMenu, setNewMenu] = useState(false);
+  const [fileKind, setFileKind] = useState('all');
+  const [origin, setOrigin] = useState('all');
   const uploadInput = useRef<HTMLInputElement>(null);
 
   async function load(signal?: AbortSignal) {
@@ -98,9 +115,9 @@ export default function LibraryHome({
     try {
       const result = await libraryAPI.list(
         {
-          kind: tab === 'images' ? 'images' : 'all',
+          kind: 'all',
           starred: tab === 'favorites',
-          origin: 'all',
+          origin,
           sort: 'newest',
           search: query,
           limit: 24,
@@ -124,7 +141,7 @@ export default function LibraryHome({
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();
-  }, [tab, query, userId]);
+  }, [tab, query, userId, origin]);
 
   async function upload(files: FileList | null) {
     if (!files?.length) return;
@@ -146,7 +163,20 @@ export default function LibraryHome({
     await load();
   }
 
-  const visible = useMemo(() => items, [items]);
+  const visible = useMemo(
+    () =>
+      items.filter((file) => {
+        if (tab === 'images' && !file.mime.startsWith('image/')) return false;
+        if (fileKind === 'images') return file.mime.startsWith('image/');
+        if (fileKind === 'documents')
+          return file.mime.includes('wordprocessing') || file.mime.startsWith('text/') || file.mime === 'application/json';
+        if (fileKind === 'spreadsheets') return file.mime.includes('spreadsheet');
+        if (fileKind === 'presentations') return file.mime.includes('presentation');
+        if (fileKind === 'pdfs') return file.mime === 'application/pdf';
+        return true;
+      }),
+    [items, tab, fileKind],
+  );
 
   function selectTab(next: Tab) {
     setTab(next);
@@ -162,11 +192,12 @@ export default function LibraryHome({
             <SlidersHorizontal size={17} />
           </button>
           {filterMenu && (
-            <div className="libnew-menu">
-              {['All sources', 'Generated', 'Uploaded'].map((label) => (
-                <button key={label}>{label} {label === 'All sources' && <Check size={13} />}</button>
-              ))}
-            </div>
+            <FilterMenu
+              kind={fileKind}
+              origin={origin}
+              onKind={setFileKind}
+              onOrigin={setOrigin}
+            />
           )}
           <div className="libnew-layout">
             <button aria-label="Grid view" className={layout === 'grid' ? 'is-active' : ''} onClick={() => setLayout('grid')}><Grid2X2 size={17} /></button>
@@ -207,18 +238,24 @@ export default function LibraryHome({
           event.target.value = '';
         }}
       />
-      {loading && <p role="status">Loading library…</p>}
-      {error && (
-        <p className="form-error" role="alert">
-          {error} <button onClick={() => void load()}>Retry</button>
-        </p>
+      {(tab === 'folders' || tab === 'images') && <Folders />}
+      {loading ? (
+        layout === 'grid' ? <GridSkeleton /> : <ListSkeleton />
+      ) : (
+        <>
+          {error && (
+            <p className="form-error" role="alert">
+              {error} <button onClick={() => void load()}>Retry</button>
+            </p>
+          )}
+          {!error && !visible.length && <p role="status">No files yet.</p>}
+          <div className={`libnew-grid libnew-${layout}`}>
+            {visible.map((file) => (
+              <Card key={file.id} file={file} onOpen={() => onOpen(file.id)} />
+            ))}
+          </div>
+        </>
       )}
-      {!loading && !error && !visible.length && <p role="status">No files yet.</p>}
-      <div className={`libnew-grid libnew-${layout}`}>
-        {visible.map((file) => (
-          <Card key={file.id} file={file} onOpen={() => onOpen(file.id)} />
-        ))}
-      </div>
     </div>
   );
 }
