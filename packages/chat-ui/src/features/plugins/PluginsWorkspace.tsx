@@ -3,6 +3,7 @@ import { ArrowLeft, PanelLeftOpen, Settings2 } from 'lucide-react';
 import { pluginAPI } from './api';
 import { isNativeClient, openClientAppConnection } from '../../shared/lib/client';
 import PluginDetails from './PluginDetails';
+import CatalogAppDetails from './CatalogAppDetails';
 import PluginDirectory from './PluginDirectory';
 import PluginSettings from './PluginSettings';
 import PluginOAuthNotice, { readPluginOAuthResult } from './PluginOAuthNotice';
@@ -41,6 +42,7 @@ export default function PluginsWorkspace({
     new URLSearchParams(location.search).get('tab') === 'skills' ? 'skills' : 'discover',
   );
   const [detail, setDetail] = useState<PluginManifest | null>(null);
+  const [appSettings, setAppSettings] = useState(false);
   const [pending, setPending] = useState<Plugin | null>(null);
   const [browserConnection, setBrowserConnection] = useState('');
   const [connecting, setConnecting] = useState('');
@@ -105,11 +107,13 @@ export default function PluginsWorkspace({
     clearCallback();
     setError('');
     setDetail(manifest);
+    setAppSettings(false);
   }
 
   function navigate(next: typeof view) {
     setView(next);
     setDetail(null);
+    setAppSettings(false);
     setPending(null);
     setError('');
     setQuery('');
@@ -120,6 +124,7 @@ export default function PluginsWorkspace({
     if (busy || connecting || !manifest.connector?.toolkit) return;
     const setupProblem = state.connectionSetup?.[manifest.connector.endpoint];
     if (!state.credentialsReady || setupProblem) {
+      open(manifest);
       setError(setupProblem || 'Account connections are temporarily unavailable.');
       return;
     }
@@ -129,11 +134,12 @@ export default function PluginsWorkspace({
       return;
     }
     setConnecting(manifest.slug);
-    open(manifest);
+    setError('');
     try {
       const plugin = existing ?? (await pluginAPI.install(manifest.slug));
       setPending(plugin);
       state.reload();
+      if (manifest.connector.auth !== 'oauth' || isNativeClient()) open(manifest);
       if (manifest.connector.auth === 'oauth') {
         if (isNativeClient()) await startBrowserConnection(plugin.id);
         else {
@@ -142,6 +148,7 @@ export default function PluginsWorkspace({
         }
       }
     } catch (failure) {
+      open(manifest);
       setError(failure instanceof Error ? failure.message : 'Could not connect this app.');
     } finally {
       setConnecting('');
@@ -154,6 +161,7 @@ export default function PluginsWorkspace({
 
   function goBack() {
     setDetail(null);
+    setAppSettings(false);
     setPending(null);
     setError('');
     clearCallback();
@@ -172,7 +180,7 @@ export default function PluginsWorkspace({
           </button>
           <nav aria-label="Customization">
             <button
-              aria-current={view !== 'settings' ? 'page' : undefined}
+              aria-current={view === 'discover' || view === 'installed' ? 'page' : undefined}
               onClick={() => navigate('discover')}
             >
               Apps
@@ -201,6 +209,24 @@ export default function PluginsWorkspace({
               <h1>Apps</h1>
               <p>Apps are unavailable.</p>
             </section>
+          ) : detail?.connector?.toolkit ? (
+            <CatalogAppDetails
+              key={detail.slug}
+              manifest={installed?.manifest ?? detail}
+              plugin={installed}
+              settings={appSettings}
+              ready={state.credentialsReady}
+              setupProblem={state.connectionSetup?.[detail.connector.endpoint]}
+              busy={busy || !!connecting}
+              browserPending={installed?.id === browserConnection}
+              onBack={goBack}
+              onSettings={setAppSettings}
+              onChanged={state.reload}
+              onBrowserConnect={isNativeClient() ? startBrowserConnection : undefined}
+              onConnect={() => void connect(detail)}
+              onUse={onUse}
+              notice={installed?.id === callback?.pluginId ? connectionNotice : null}
+            />
           ) : detail ? (
             <PluginDetails
               key={detail.slug}
@@ -221,7 +247,14 @@ export default function PluginsWorkspace({
               connectionNotice={installed?.id === callback?.pluginId ? connectionNotice : null}
             />
           ) : view === 'settings' ? (
-            <PluginSettings state={state} onOpen={open} onBrowse={() => navigate('discover')} />
+            <PluginSettings
+              state={state}
+              onOpen={(manifest) => {
+                open(manifest);
+                setAppSettings(!!manifest.connector?.toolkit);
+              }}
+              onBrowse={() => navigate('discover')}
+            />
           ) : view === 'skills' && skills ? (
             <SkillsWorkspace
               state={skills}

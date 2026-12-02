@@ -105,10 +105,10 @@ export default function PluginDirectory({
       <div className="app-directory-filter-bar">
         <nav className="app-directory-collections" aria-label="App collection">
           <button type="button" aria-pressed={publicView} onClick={() => selectView('discover')}>
-            Public
+            Browse
           </button>
           <button type="button" aria-pressed={!publicView} onClick={() => selectView('installed')}>
-            Personal
+            Your apps
           </button>
         </nav>
         {categories.length > 1 && (

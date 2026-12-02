@@ -10,6 +10,7 @@ export default function PluginConnection({
   onChanged,
   onBrowserConnect,
   browserPending,
+  compact = false,
 }: {
   plugin: Plugin;
   ready: boolean;
@@ -17,6 +18,7 @@ export default function PluginConnection({
   onChanged: () => void;
   onBrowserConnect?: (id: string) => Promise<void>;
   browserPending?: boolean;
+  compact?: boolean;
 }) {
   const [token, setToken] = useState(''),
     [query, setQuery] = useState(''),
@@ -68,23 +70,14 @@ export default function PluginConnection({
             · {connector.toolkit ? 'Composio' : new URL(connector.endpoint).hostname}
           </p>
         </div>
-        {connected && (
-          <button
-            className="icon-button"
-            title="Refresh tools"
-            aria-label="Refresh connected tools"
-            disabled={working}
-            onClick={() => void run(() => pluginAPI.refresh(plugin.id))}
-          >
-            <RefreshCw size={17} />
-          </button>
-        )}
       </header>
-      <p className="plugin-help">
-        {connector.toolkit
-          ? 'Choose which tools Redchats can use. Every Composio tool call requires your approval.'
-          : 'Choose which tools Redchats can use. Actions that change anything on this service require approval.'}
-      </p>
+      {!compact && (
+        <p className="plugin-help">
+          {connector.toolkit
+            ? 'Every Composio tool call requires your approval.'
+            : 'Actions that change anything on this service require approval.'}
+        </p>
+      )}
       {plugin.connection?.error && (
         <p className="plugin-help" role="status">
           {plugin.connection.error}
@@ -170,7 +163,13 @@ export default function PluginConnection({
           </form>
         )
       ) : (
-        <>
+        <details className="plugin-tool-settings" open={compact ? undefined : true}>
+          <summary>Tool permissions</summary>
+          <p className="plugin-help">
+            {connector.toolkit
+              ? 'Every Composio tool call requires your approval.'
+              : 'Actions that change anything on this service require approval.'}
+          </p>
           <div className="integration-permission-heading">
             <h3>Choose tools</h3>
             <p>
@@ -280,6 +279,14 @@ export default function PluginConnection({
             <button
               className="secondary-button"
               disabled={working}
+              onClick={() => void run(() => pluginAPI.refresh(plugin.id))}
+            >
+              <RefreshCw size={15} aria-hidden />
+              Refresh tools
+            </button>
+            <button
+              className="secondary-button"
+              disabled={working}
               onClick={() => setConfirm(!confirm)}
             >
               <Unplug size={15} />
@@ -309,7 +316,7 @@ export default function PluginConnection({
               </button>
             </div>
           )}
-        </>
+        </details>
       )}
       {error && (
         <p className="form-error" role="alert">

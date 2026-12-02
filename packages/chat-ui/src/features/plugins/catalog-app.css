@@ -1,0 +1,144 @@
+.catalog-app {
+  max-width: 690px;
+  margin-inline: auto;
+}
+
+.catalog-app .plugin-back {
+  min-height: 32px;
+  margin-bottom: 20px;
+}
+
+.catalog-app-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.catalog-app-header > div:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.catalog-app-header h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 550;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.catalog-app-header p,
+.catalog-app-description {
+  color: var(--muted);
+  line-height: 1.55;
+  margin: 3px 0 0;
+}
+
+.catalog-app-header p {
+  font-size: 12px;
+}
+
+.catalog-app-description {
+  margin-bottom: 18px;
+}
+
+.catalog-app-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.catalog-app-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.catalog-app-connected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-block: 15px;
+  border-block-start: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.catalog-app-connected svg {
+  color: var(--brand-ink);
+}
+
+.catalog-app-connected button {
+  margin-inline-start: auto;
+  color: var(--muted);
+  text-decoration: underline;
+}
+
+.catalog-app .plugin-connection {
+  padding-top: 15px;
+  margin-bottom: 12px;
+}
+
+.catalog-app-info,
+.catalog-app .plugin-tool-settings {
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.catalog-app-info summary,
+.catalog-app .plugin-tool-settings summary {
+  padding-block: 14px;
+  cursor: pointer;
+}
+
+.catalog-app-info dl {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+
+.catalog-app-info dl div {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) 2fr;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.catalog-app-info dt {
+  color: var(--muted);
+}
+
+.catalog-app-info dd {
+  margin: 0;
+}
+
+.catalog-app-setting {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+}
+
+.catalog-app-remove {
+  color: var(--error);
+  padding: 14px 0;
+}
+
+.catalog-app-remove:hover {
+  text-decoration: underline;
+}
+
+.catalog-app-confirm {
+  padding-block: 12px;
+}
+
+.catalog-app-confirm p {
+  margin: 0 0 12px;
+}
+
+.catalog-app-confirm button + button {
+  margin-inline-start: 8px;
+}

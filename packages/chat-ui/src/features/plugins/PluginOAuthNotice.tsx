@@ -1,8 +1,7 @@
 import { X } from 'lucide-react';
 
 const messages = {
-  connected:
-    'Account connected. You can now use this app in chat. Manage its tool permissions below.',
+  connected: 'Account connected.',
   denied: 'Account access was declined. You can connect again when you’re ready.',
   expired: 'The sign-in request expired. Start the connection again.',
   'verifier-required':

@@ -42,7 +42,7 @@ export default function PluginDirectoryRows({
                 <span className="app-directory-copy">
                   <strong>{manifest.name}</strong>
                   <span>{manifest.description}</span>
-                  {(installed || problem) && (
+                  {(problem || (installed && installed.connection?.status !== 'connected')) && (
                     <small className={`app-directory-state is-${status.tone}`}>
                       {status.label}
                     </small>
