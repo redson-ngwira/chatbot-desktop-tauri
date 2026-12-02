@@ -6,7 +6,13 @@ use super::paths::{MAX_FILE_BYTES, excluded, resolve, root_of, snapshot, text};
 use super::state::{CodeStore, FileEntry};
 
 #[tauri::command]
-pub async fn code_open_folder(state: State<'_, CodeStore>) -> Result<Option<String>, String> {
+pub async fn code_open_folder(
+    state: State<'_, CodeStore>,
+    account_id: String,
+) -> Result<Option<String>, String> {
+    if account_id.is_empty() {
+        return Err("Sign in before opening a Code folder.".into());
+    }
     let Some(folder) = rfd::AsyncFileDialog::new()
         .set_title("Choose a Code project folder")
         .pick_folder()
@@ -23,24 +29,30 @@ pub async fn code_open_folder(state: State<'_, CodeStore>) -> Result<Option<Stri
         return Err("Choose a project folder, not your home directory.".into());
     }
     let mut state = state.lock().await;
-    if state.root.as_ref() != Some(&root) {
+    if state.root.as_ref() != Some(&root) || state.account_id != account_id {
         if state.changes.values().any(|change| !change.applied) {
             return Err("Review or discard staged edits before switching folders.".into());
         }
         state.root = Some(root.clone());
+        state.account_id = account_id;
         state.changes.clear();
     }
     Ok(Some(root.to_string_lossy().into_owned()))
 }
 
 #[tauri::command]
-pub async fn code_root(state: State<'_, CodeStore>) -> Result<Option<String>, String> {
+pub async fn code_root(
+    state: State<'_, CodeStore>,
+    account_id: String,
+) -> Result<Option<String>, String> {
+    let state = state.lock().await;
+    if account_id.is_empty() || state.account_id != account_id {
+        return Ok(None);
+    }
     Ok(state
-        .lock()
-        .await
         .root
         .as_ref()
-        .map(|path| path.to_string_lossy().to_string()))
+        .map(|path| path.to_string_lossy().into_owned()))
 }
 
 #[tauri::command]

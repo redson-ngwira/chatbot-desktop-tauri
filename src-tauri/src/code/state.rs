@@ -33,6 +33,7 @@ pub(crate) struct StagedChange {
 #[derive(Default)]
 pub struct CodeState {
     pub(crate) root: Option<PathBuf>,
+    pub(crate) account_id: String,
     pub(crate) changes: HashMap<String, StagedChange>,
 }
 

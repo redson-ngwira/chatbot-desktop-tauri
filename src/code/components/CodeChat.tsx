@@ -46,6 +46,11 @@ export default function CodeChat({ project, branch, session, folderReady }: Prop
           />
         )}
       </div>
+      {session.storageError && (
+        <p className="code-task-storage-error" role="alert">
+          {session.storageError}
+        </p>
+      )}
       <Composer
         project={project}
         branch={branch}

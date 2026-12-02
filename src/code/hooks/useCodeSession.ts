@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { callAPI } from '../../runtime';
 import { buildApproval, needsApproval, runTool } from '../api';
+import { settleInterruptedTurns } from '../taskHistory';
+import { useCodeTaskHistory } from './useCodeTaskHistory';
 import type { ApprovalChoice, ApprovalRequest, Turn } from '../types';
 
 const MAX_ROUNDS = 12;
@@ -14,11 +16,23 @@ interface Answer {
   reason: string;
 }
 
-export function useCodeSession(onChanged: () => void, onError: (value: string) => void) {
-  const [models, setModels] = useState<string[]>([]);
-  const [model, setModel] = useState('');
-  const [messages, setMessages] = useState<Turn[]>([]);
-  const [draft, setDraft] = useState('');
+const emptyTurns: Turn[] = [];
+
+export function useCodeSession(
+  scope: string,
+  models: string[],
+  onChanged: () => void,
+  onError: (value: string) => void,
+) {
+  const history = useCodeTaskHistory(scope);
+  const { editTask } = history;
+  const savedModel = history.task?.model;
+  const model = savedModel && models.includes(savedModel) ? savedModel : models[0] || '';
+  const draft = history.task?.draft ?? '';
+  const messages = history.task?.turns ?? emptyTurns;
+  const setDraft = (value: string) => editTask(() => ({ draft: value }));
+  const setModel = (value: string) => editTask(() => ({ model: value }));
+  const setMessages = useCallback((turns: Turn[]) => editTask(() => ({ turns })), [editTask]);
   const [busy, setBusy] = useState(false);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
   const [autoApprove, setAutoApproveState] = useState(false);
@@ -39,19 +53,23 @@ export function useCodeSession(onChanged: () => void, onError: (value: string) =
   }, []);
 
   useEffect(() => {
-    void callAPI<{
-      models?: string[];
-      modelCatalog?: { id: string; tools?: boolean }[];
-    }>('/session')
-      .then((session) => {
-        const usable = (session.models ?? []).filter(
-          (id) => session.modelCatalog?.find((item) => item.id === id)?.tools !== false,
-        );
-        setModels(usable);
-        if (usable.length) setModel(usable[0]);
-      })
-      .catch((error: unknown) => onError(message(error)));
-  }, [onError]);
+    const accountChanged = () => stop();
+    window.addEventListener('redchats:account-changed', accountChanged);
+    return () => {
+      window.removeEventListener('redchats:account-changed', accountChanged);
+      active.current?.abort();
+      resolver.current?.({ choice: 'skip', reason: '' });
+    };
+  }, [stop]);
+
+  useEffect(() => {
+    setAutoApprove(false);
+    return () => {
+      active.current?.abort();
+      resolver.current?.({ choice: 'skip', reason: '' });
+      resolver.current = null;
+    };
+  }, [scope]);
 
   const ask = useCallback(
     (request: ApprovalRequest): Promise<Answer> =>
@@ -133,20 +151,19 @@ export function useCodeSession(onChanged: () => void, onError: (value: string) =
       onChanged();
       await runLoop(next, round + 1, signal);
     },
-    [ask, model, onChanged, onError],
+    [ask, model, onChanged, onError, setMessages],
   );
 
   const send = useCallback(async () => {
     const prompt = draft.trim();
-    if (!prompt || !model || active.current) return;
+    if (!prompt || !model || !history.ready || active.current) return;
     const controller = new AbortController();
     active.current = controller;
     const transcript: Turn[] = [
       ...messages,
       { role: 'user', content: prompt, calls: [], toolId: '' },
     ];
-    setMessages(transcript);
-    setDraft('');
+    editTask(() => ({ turns: transcript, draft: '', model }));
     setBusy(true);
     try {
       onError('');
@@ -155,42 +172,39 @@ export function useCodeSession(onChanged: () => void, onError: (value: string) =
       if (!controller.signal.aborted) onError(message(error));
     } finally {
       if (controller.signal.aborted) {
-        setMessages((current) => {
-          let pending = current.length - 1;
-          while (pending >= 0 && current[pending].role === 'tool') pending--;
-          const calls = current[pending]?.calls ?? [];
-          const completed = new Set(current.slice(pending + 1).map((turn) => turn.toolId));
-          return [
-            ...current,
-            ...calls
-              .filter((call) => !completed.has(call.id))
-              .map((call): Turn => ({
-                role: 'tool',
-                content: 'Task stopped before this tool ran.',
-                toolId: call.id,
-                failed: true,
-              })),
-          ];
-        });
+        editTask((task) => ({
+          turns: settleInterruptedTurns(task.turns, 'Task stopped before this tool ran.'),
+        }));
       }
       active.current = null;
+      setApprovals([]);
       onChanged();
       setBusy(false);
     }
-  }, [draft, messages, model, onChanged, onError, runLoop]);
+  }, [draft, editTask, history.ready, messages, model, onChanged, onError, runLoop]);
 
   function reset() {
     if (active.current) return;
-    setMessages([]);
-    setDraft('');
-    setApprovals([]);
-    setBusy(false);
+    history.startTask(model);
     setAutoApprove(false);
+    onError('');
+  }
+
+  function openTask(id: string) {
+    if (active.current) return;
+    history.openTask(id);
+    setAutoApprove(false);
+    onError('');
   }
 
   return {
     models,
     model,
+    ready: history.ready,
+    tasks: history.tasks,
+    taskId: history.task?.id,
+    storageError: history.storageError,
+    openTask,
     setModel,
     messages,
     draft,

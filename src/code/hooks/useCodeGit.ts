@@ -1,22 +1,39 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { gitStatus } from '../api';
 import type { GitSummary } from '../types';
 
-export function useCodeGit() {
-  const [summary, setSummary] = useState<GitSummary | null>(null);
-  const [error, setError] = useState('');
+export function useCodeGit(scope: string) {
+  const [result, setResult] = useState<{
+    scope: string;
+    summary: GitSummary | null;
+    error: string;
+  }>();
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
-  const refresh = useCallback(() => {
+  useEffect(() => {
+    if (!scope) return;
+    let current = true;
     void gitStatus()
-      .then((value) => {
-        setSummary(value);
-        setError('');
+      .then((summary) => {
+        if (current) setResult({ scope, summary, error: '' });
       })
       .catch((failure: unknown) => {
-        setSummary(null);
-        setError(failure instanceof Error ? failure.message : String(failure));
+        if (current)
+          setResult({
+            scope,
+            summary: null,
+            error: failure instanceof Error ? failure.message : String(failure),
+          });
       });
-  }, []);
+    return () => {
+      current = false;
+    };
+  }, [scope, revision]);
 
-  return { summary, error, refresh };
+  return {
+    summary: result?.scope === scope ? result.summary : null,
+    error: result?.scope === scope ? result.error : '',
+    refresh,
+  };
 }

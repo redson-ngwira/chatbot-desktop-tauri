@@ -6,8 +6,9 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function useCodeFiles(onError: (value: string) => void) {
-  const [root, setRoot] = useState('');
+export function useCodeFiles(accountId: string, onError: (value: string) => void) {
+  const [folder, setFolder] = useState({ owner: '', path: '' });
+  const root = folder.owner === accountId ? folder.path : '';
   const [opening, setOpening] = useState(false);
   const listing = useRef(0);
   const [directory, setDirectory] = useState('');
@@ -32,22 +33,38 @@ export function useCodeFiles(onError: (value: string) => void) {
   );
 
   useEffect(() => {
-    void invoke<string | null>('code_root')
+    listing.current++;
+    setEntries([]);
+    setTabs([]);
+    setDirectory('');
+    setActiveTab('');
+    setContent('');
+    setFilter('');
+    if (!accountId) return;
+    let current = true;
+    void invoke<string | null>('code_root', { accountId })
       .then((value) => {
-        setRoot(value ?? '');
+        if (!current) return;
+        setFolder({ owner: accountId, path: value ?? '' });
         if (value) refreshEntries('');
       })
-      .catch((error: unknown) => onError(message(error)));
-  }, [onError, refreshEntries]);
+      .catch((error: unknown) => {
+        if (current) onError(message(error));
+      });
+    return () => {
+      current = false;
+    };
+  }, [accountId, onError, refreshEntries]);
 
   async function openFolder() {
+    if (!accountId) return false;
     setOpening(true);
     try {
-      const folder = await invoke<string | null>('code_open_folder');
+      const folder = await invoke<string | null>('code_open_folder', { accountId });
       if (!folder || folder === root) return false;
       setEntries([]);
       setFilter('');
-      setRoot(folder);
+      setFolder({ owner: accountId, path: folder });
       setDirectory('');
       setTabs([]);
       setActiveTab('');
@@ -113,12 +130,12 @@ export function useCodeFiles(onError: (value: string) => void) {
     root,
     opening,
     directory,
-    entries,
+    entries: root ? entries : [],
     filter,
     setFilter,
-    tabs,
-    activeTab,
-    content,
+    tabs: root ? tabs : [],
+    activeTab: root ? activeTab : '',
+    content: root ? content : '',
     openFolder,
     navigate,
     refreshEntries,

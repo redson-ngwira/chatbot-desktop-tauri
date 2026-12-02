@@ -1,0 +1,95 @@
+import type { Turn } from './types';
+
+export interface CodeTask {
+  id: string;
+  draft: string;
+  model: string;
+  turns: Turn[];
+  updatedAt: number;
+}
+
+export interface TaskHistory {
+  activeId: string;
+  tasks: CodeTask[];
+}
+
+const prefix = 'redchats:code-tasks:v1:';
+
+export function taskScope(accountId: string, root: string) {
+  return accountId && root ? prefix + JSON.stringify([accountId, root]) : '';
+}
+
+export function newTask(model = ''): CodeTask {
+  return { id: crypto.randomUUID(), draft: '', model, turns: [], updatedAt: Date.now() };
+}
+
+export function taskTitle(task: CodeTask) {
+  const prompt = task.turns.find((turn) => turn.role === 'user')?.content || task.draft;
+  return prompt.trim().replace(/\s+/g, ' ').slice(0, 72) || 'Untitled task';
+}
+
+export function settleInterruptedTurns(turns: Turn[], reason: string): Turn[] {
+  let tail = turns.length - 1;
+  while (tail >= 0 && turns[tail].role === 'tool') tail--;
+  const calls = turns[tail]?.calls ?? [];
+  if (!calls.length) return turns;
+
+  const settled = new Set(turns.slice(tail + 1).map((turn) => turn.toolId));
+  const interrupted = calls
+    .filter((call) => !settled.has(call.id))
+    .map((call): Turn => ({ role: 'tool', content: reason, toolId: call.id, failed: true }));
+  return interrupted.length ? [...turns, ...interrupted] : turns;
+}
+
+function isTask(value: unknown): value is CodeTask {
+  if (!value || typeof value !== 'object') return false;
+  const task = value as Partial<CodeTask>;
+  return (
+    typeof task.id === 'string' &&
+    typeof task.draft === 'string' &&
+    typeof task.model === 'string' &&
+    typeof task.updatedAt === 'number' &&
+    Array.isArray(task.turns) &&
+    task.turns.every(
+      (turn) =>
+        turn &&
+        typeof turn.role === 'string' &&
+        typeof turn.content === 'string' &&
+        (turn.calls === undefined ||
+          (Array.isArray(turn.calls) &&
+            turn.calls.every(
+              (call) =>
+                call &&
+                typeof call.id === 'string' &&
+                typeof call.name === 'string' &&
+                typeof call.arguments === 'string',
+            ))),
+    )
+  );
+}
+
+export function readHistory(scope: string): TaskHistory {
+  const raw = localStorage.getItem(scope);
+  if (!raw) return { activeId: '', tasks: [] };
+
+  const saved = JSON.parse(raw) as Partial<TaskHistory>;
+  if (!saved || !Array.isArray(saved.tasks) || !saved.tasks.every(isTask)) {
+    throw new Error('Saved coding tasks could not be read.');
+  }
+
+  const tasks = saved.tasks.map((task) => ({
+    ...task,
+    turns: settleInterruptedTurns(
+      task.turns,
+      'The previous session ended before this tool result was saved. Review the workspace before retrying.',
+    ),
+  }));
+  return {
+    activeId: tasks.find((task) => task.id === saved.activeId)?.id ?? tasks[0]?.id ?? '',
+    tasks,
+  };
+}
+
+export function writeHistory(scope: string, history: TaskHistory) {
+  localStorage.setItem(scope, JSON.stringify(history));
+}

@@ -44,6 +44,7 @@ export default function Composer({
       <div className="code-composer">
         <textarea
           aria-label="Coding task"
+          disabled={!folderReady}
           value={draft}
           onChange={(event) => onDraft(event.target.value)}
           onKeyDown={(event) => {
@@ -69,7 +70,7 @@ export default function Composer({
             className={`code-mode-button${autoApprove ? ' is-active' : ''}`}
             type="button"
             aria-pressed={autoApprove}
-            disabled={busy}
+            disabled={busy || !folderReady}
             onClick={() => onAutoApprove(!autoApprove)}
           >
             <ShieldCheck size={15} /> Allow staging edits

@@ -95,6 +95,17 @@ build time. Remote images, map tiles and audio remain allowed because the shared
 Work and Scheduled tasks need an always-on backend worker. For local use, run the API with
 `WORK_PROCESS=all`.
 
+## Saved coding tasks
+
+Code keeps task drafts, transcripts, and model choices in this device's webview storage, separately
+for each signed-in account and selected project folder. Reopen the same folder after restarting
+Redchats to pick up a saved task. If a model has become unavailable, Code uses an available model
+with tool support.
+
+A stopped or interrupted task can be reopened for review and a follow-up. Pending approvals are
+not replayed after restart. Staged edits and undo history are held in the running desktop process.
+Review or discard staged edits before changing folders or accounts.
+
 ## Verification
 
 ```sh

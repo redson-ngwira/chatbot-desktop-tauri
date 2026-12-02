@@ -121,3 +121,30 @@
   border-top: 1px solid var(--code-line);
   padding-top: 8px;
 }
+
+.code-task-history {
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  padding-block: 8px;
+}
+
+.code-task-history ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.code-task-history .code-session {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.code-task-history .code-session:hover,
+.code-task-history .code-session[aria-current='true'] {
+  background: var(--code-line);
+}

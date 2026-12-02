@@ -19,7 +19,13 @@ async function saveFile(name: string, data: Blob): Promise<void> {
 }
 
 export const tauriRuntime: ClientRuntime = {
-  request,
+  async request(path, options) {
+    const response = await request(path, options);
+    if (response.ok && path === '/api/auth/logout' && options?.method === 'POST') {
+      window.dispatchEvent(new Event('redchats:account-changed'));
+    }
+    return response;
+  },
   saveFile,
   openAppConnection: (origin, appId) => invoke('open_app_connection', { origin, appId }),
   reportError(message) {

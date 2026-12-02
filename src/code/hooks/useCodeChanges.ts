@@ -6,21 +6,34 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function useCodeChanges(onError: (value: string) => void, onChanged: () => void) {
-  const [changes, setChanges] = useState<ChangeView[]>([]);
+export function useCodeChanges(
+  scope: string,
+  onError: (value: string) => void,
+  onChanged: () => void,
+) {
+  const [result, setResult] = useState<{ scope: string; changes: ChangeView[] }>();
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
-  const refresh = useCallback(() => {
+  useEffect(() => {
+    if (!scope) return;
+    let current = true;
     void invoke<ChangeView[]>('code_changes')
-      .then(setChanges)
-      .catch((error: unknown) => onError(message(error)));
-  }, [onError]);
-
-  useEffect(() => refresh(), [refresh]);
+      .then((changes) => {
+        if (current) setResult({ scope, changes });
+      })
+      .catch((error: unknown) => {
+        if (current) onError(message(error));
+      });
+    return () => {
+      current = false;
+    };
+  }, [scope, revision, onError]);
 
   async function review(id: string, approve: boolean) {
+    if (!scope) return;
     try {
       await invoke('code_review', { id, approve });
-      refresh();
       onChanged();
       onError('');
     } catch (error) {
@@ -29,9 +42,9 @@ export function useCodeChanges(onError: (value: string) => void, onChanged: () =
   }
 
   async function undo(id: string) {
+    if (!scope) return;
     try {
       await invoke('code_undo', { id });
-      refresh();
       onChanged();
       onError('');
     } catch (error) {
@@ -39,5 +52,5 @@ export function useCodeChanges(onError: (value: string) => void, onChanged: () =
     }
   }
 
-  return { changes, refresh, review, undo };
+  return { changes: result?.scope === scope ? result.changes : [], refresh, review, undo };
 }

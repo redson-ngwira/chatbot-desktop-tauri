@@ -75,7 +75,7 @@ export default function HostApp() {
         {surface === 'temporary' && <EphemeralChat mode="temporary" model={model} />}
         {codeVisited && (
           <div className="host-code-surface" hidden={surface !== 'code'}>
-            <CodeWorkspace />
+            <CodeWorkspace visible={surface === 'code'} onChat={() => openSurface('chat')} />
           </div>
         )}
       </main>
