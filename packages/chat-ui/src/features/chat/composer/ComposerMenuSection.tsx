@@ -13,9 +13,11 @@ function subscribe(onChange: () => void) {
 export default function ComposerMenuSection({
   label,
   children,
+  onOpenChange,
 }: {
   label: ReactNode;
   children: ReactNode;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const inline = useSyncExternalStore(
     subscribe,
@@ -32,7 +34,8 @@ export default function ComposerMenuSection({
           aria-expanded={expanded}
           onSelect={(event) => {
             event.preventDefault();
-            setExpanded((value) => !value);
+            setExpanded(!expanded);
+            onOpenChange?.(!expanded);
           }}
         >
           {label}
@@ -48,7 +51,7 @@ export default function ComposerMenuSection({
   }
 
   return (
-    <Dropdown.Sub>
+    <Dropdown.Sub onOpenChange={onOpenChange}>
       <Dropdown.SubTrigger className="workspace-menu-item">
         {label}
         <ChevronRight size={14} aria-hidden />
