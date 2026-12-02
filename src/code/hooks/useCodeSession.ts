@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { callAPI } from '../../runtime';
-import { buildApproval, needsApproval, runTool } from '../api';
+import { buildApproval } from '../api';
+import { askPermissions, beginRun, endRun, runTool } from '../execution';
+import type { ApprovalAnswer, ExecutionPermissions, RunKey } from '../execution';
 import { localModelTurn, type LocalContext } from '../localModel';
 import { modelHistory, promptLimit } from '../context/modelHistory';
 import type { ContextCheckpoint } from '../context/checkpoint';
@@ -16,16 +18,13 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-interface Answer {
-  choice: ApprovalChoice;
-  reason: string;
-}
-
 const emptyTurns: Turn[] = [];
 const emptyFiles: string[] = [];
 
 export function useCodeSession(
   scope: string,
+  accountId: string,
+  projectRoot: string,
   models: string[],
   supportsContext: boolean,
   checks: string[],
@@ -36,6 +35,7 @@ export function useCodeSession(
   const history = useCodeTaskHistory(scope);
   const { editTask } = history;
   const savedModel = history.task?.model;
+  const taskId = history.task?.id;
   const model = savedModel && (local || models.includes(savedModel))
     ? savedModel
     : models[0] || '';
@@ -63,34 +63,16 @@ export function useCodeSession(
   const setMessages = useCallback((turns: Turn[]) => editTask(() => ({ turns })), [editTask]);
   const [busy, setBusy] = useState(false);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
-  const [autoApprove, setAutoApproveState] = useState(false);
-  const [autoChecks, setAutoChecksState] = useState(false);
+  const [permissions, setPermissions] = useState(askPermissions);
   const [activity, setActivity] = useState('');
   const [compacted, setCompacted] = useState(false);
-  const autoChecksRef = useRef(false);
-  const checkActive = useRef(false);
-  const pendingCall = useRef<ApprovalRequest | undefined>(undefined);
-  const autoApproveRef = useRef(false);
-  const active = useRef<AbortController | null>(null);
-  const resolver = useRef<((answer: Answer) => void) | null>(null);
-
-  function setAutoApprove(value: boolean) {
-    autoApproveRef.current = value;
-    setAutoApproveState(value);
-  }
-
-  function setAutoChecks(value: boolean) {
-    autoChecksRef.current = value;
-    setAutoChecksState(value);
-  }
-
-  function cancelCheck() {
-    if (checkActive.current) void invoke('code_cancel_check').catch(() => undefined);
-  }
+  const active = useRef<{ controller: AbortController; key: RunKey } | null>(null);
+  const resolver = useRef<((answer: ApprovalAnswer) => void) | null>(null);
 
   const stop = useCallback(() => {
-    active.current?.abort();
-    cancelCheck();
+    const run = active.current;
+    run?.controller.abort();
+    if (run) void endRun(run.key).catch(() => undefined);
     resolver.current?.({ choice: 'skip', reason: '' });
     resolver.current = null;
     setApprovals([]);
@@ -101,30 +83,18 @@ export function useCodeSession(
       if (!local) stop();
     };
     window.addEventListener('redchats:account-changed', accountChanged);
-    return () => {
-      window.removeEventListener('redchats:account-changed', accountChanged);
-      active.current?.abort();
-      cancelCheck();
-      resolver.current?.({ choice: 'skip', reason: '' });
-    };
+    return () => window.removeEventListener('redchats:account-changed', accountChanged);
   }, [local, stop]);
 
   useEffect(() => {
-    setAutoApprove(false);
-    setAutoChecks(false);
-    return () => {
-      active.current?.abort();
-      cancelCheck();
-      resolver.current?.({ choice: 'skip', reason: '' });
-      resolver.current = null;
-    };
-  }, [scope]);
+    setPermissions(askPermissions);
+    return stop;
+  }, [scope, stop]);
 
   const ask = useCallback(
-    (request: ApprovalRequest): Promise<Answer> =>
+    (request: ApprovalRequest): Promise<ApprovalAnswer> =>
       new Promise((resolve) => {
-        pendingCall.current = request;
-        setApprovals((queue) => [...queue, request]);
+        setApprovals([request]);
         resolver.current = resolve;
       }),
     [],
@@ -132,17 +102,8 @@ export function useCodeSession(
 
   const respond = useCallback((choice: ApprovalChoice, reason: string) => {
     const answer = resolver.current;
-    const call = pendingCall.current?.call;
-    pendingCall.current = undefined;
     resolver.current = null;
-    setApprovals((queue) => queue.slice(1));
-    if (answer && choice === 'always') {
-      if (call?.name === 'run_project_check') setAutoChecks(true);
-      else {
-        autoApproveRef.current = true;
-        setAutoApproveState(true);
-      }
-    }
+    setApprovals([]);
     answer?.({ choice, reason });
   }, []);
 
@@ -155,6 +116,7 @@ export function useCodeSession(
         project?: Omit<ProjectContext, 'notices'>;
         local: LocalContext;
         checkpoint?: ContextCheckpoint;
+        run: RunKey;
       },
     ): Promise<void> => {
       if (signal.aborted) return;
@@ -192,47 +154,24 @@ export function useCodeSession(
         return;
       }
       for (const call of reply.calls) {
-        let execute = true;
-        let reason = '';
-        const projectCheck = call.name === 'run_project_check';
-        if (
-          needsApproval(call) &&
-          !(projectCheck ? autoChecksRef.current : autoApproveRef.current)
-        ) {
-          setActivity('Waiting for approval…');
-          const answer = await ask(buildApproval(call));
-          execute = answer.choice === 'yes' || answer.choice === 'always';
-          reason = answer.reason;
-        }
-        if (signal.aborted) return;
-        if (execute) {
-          checkActive.current = projectCheck;
-          setActivity(projectCheck ? 'Running isolated project check…' : 'Using project files…');
-          const outcome = await runTool(call).catch((error: unknown) => ({
-            text: message(error),
-            failed: true,
-          }));
-          checkActive.current = false;
-          next = [
-            ...next,
-            {
-              role: 'tool',
-              content: outcome.text,
-              toolId: call.id,
-              failed: outcome.failed,
+        let outcome: { text: string; failed: boolean; permissions?: ExecutionPermissions };
+        try {
+          outcome = await runTool(
+            requestContext.run, call, signal,
+            () => {
+              setActivity('Waiting for approval…');
+              return ask(buildApproval(call));
             },
-          ];
-        } else {
-          next = [
-            ...next,
-            {
-              role: 'tool',
-              content: reason || 'Skipped by user.',
-              toolId: call.id,
-              failed: true,
-            },
-          ];
+            () => setActivity(call.name === 'run_project_check'
+              ? 'Running isolated project check…'
+              : 'Using project files…'),
+          );
+          if (outcome.permissions && !signal.aborted) setPermissions(outcome.permissions);
+        } catch (error) {
+          if (signal.aborted) return;
+          outcome = { text: message(error), failed: true };
         }
+        next = [...next, { role: 'tool', content: outcome.text, toolId: call.id, failed: outcome.failed }];
         setMessages(next);
       }
       onChanged();
@@ -248,13 +187,14 @@ export function useCodeSession(
     async (directory: string, resume = false) => {
       const prompt = draft.trim();
       if ((!resume && !prompt) || (resume && !canContinue) ||
-          !modelReady || !history.ready || active.current) return;
+          !modelReady || !history.ready || !taskId || active.current) return;
       if (!resume && utf8Bytes(prompt) > promptLimit(local)) {
         onError('This request is too large for the coding model. Shorten it or attach the relevant project files.');
         return;
       }
       const controller = new AbortController();
-      active.current = controller;
+      const run: RunKey = { id: crypto.randomUUID(), taskId };
+      active.current = { controller, key: run };
       const settled = settleInterruptedTurns(
         messages,
         'The previous run ended before this tool result was saved.',
@@ -268,6 +208,8 @@ export function useCodeSession(
       setActivity('Preparing context…');
       try {
         onError('');
+        await beginRun(run, accountId, projectRoot, permissions);
+        if (controller.signal.aborted) return;
         if (!supportsContext && contextPaths.length) {
           throw new Error(
             'This backend cannot send saved context files. Remove the files or update the backend.',
@@ -291,6 +233,7 @@ export function useCodeSession(
         await runLoop(transcript, 0, controller.signal, {
           project,
           checkpoint,
+          run,
           local: { directory, paths: contextPaths, includeInstructions },
         });
       } catch (error) {
@@ -301,7 +244,11 @@ export function useCodeSession(
             turns: settleInterruptedTurns(task.turns, 'The run ended before this tool result was saved.'),
           }));
         }
-        pendingCall.current = undefined;
+        try {
+          await endRun(run);
+        } catch (error) {
+          if (!controller.signal.aborted) onError(message(error));
+        }
         active.current = null;
         setApprovals([]);
         setActivity('');
@@ -310,6 +257,7 @@ export function useCodeSession(
       }
     },
     [
+      accountId,
       canContinue,
       checkpoint,
       contextPaths,
@@ -324,15 +272,17 @@ export function useCodeSession(
       modelReady,
       onChanged,
       onError,
+      permissions,
+      projectRoot,
       runLoop,
+      taskId,
     ],
   );
 
   function reset() {
     if (active.current) return;
     history.startTask(model);
-    setAutoApprove(false);
-    setAutoChecks(false);
+    setPermissions(askPermissions);
     setCompacted(false);
     onError('');
   }
@@ -340,8 +290,7 @@ export function useCodeSession(
   function openTask(id: string) {
     if (active.current) return;
     history.openTask(id);
-    setAutoApprove(false);
-    setAutoChecks(false);
+    setPermissions(askPermissions);
     setCompacted(false);
     onError('');
   }
@@ -368,13 +317,11 @@ export function useCodeSession(
     busy,
     approvals,
     respond,
-    autoApprove,
-    autoChecks,
-    setAutoChecks,
+    permissions,
+    setPermissions,
     activity,
     checkpoint,
     compacted,
-    setAutoApprove,
     send,
     stop,
     reset,

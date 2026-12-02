@@ -89,9 +89,8 @@ pub async fn code_stage_document(
     stage(&state, path, before, content)
 }
 
-#[tauri::command]
-pub async fn code_stage_write(
-    state: State<'_, CodeStore>,
+pub(super) async fn stage_write(
+    state: &CodeStore,
     path: String,
     content: String,
 ) -> Result<ChangeView, String> {
@@ -100,9 +99,8 @@ pub async fn code_stage_write(
     stage(&state, path, before, content)
 }
 
-#[tauri::command]
-pub async fn code_stage_edit(
-    state: State<'_, CodeStore>,
+pub(super) async fn stage_edit(
+    state: &CodeStore,
     path: String,
     old_text: String,
     new_text: String,

@@ -1,7 +1,4 @@
-use std::{
-    path::PathBuf,
-    sync::{Arc, atomic::AtomicBool},
-};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
@@ -41,7 +38,7 @@ pub struct CodeState {
     pub(crate) root: Option<PathBuf>,
     pub(crate) account_id: String,
     pub(crate) journal: Option<JournalPath>,
-    pub(crate) active_check: Option<Arc<AtomicBool>>,
+    pub(crate) active_run: Option<super::execution::Run>,
 }
 
 impl CodeState {
@@ -54,15 +51,3 @@ impl CodeState {
 }
 
 pub type CodeStore = Mutex<CodeState>;
-
-#[derive(Clone, Serialize)]
-#[serde(
-    tag = "type",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum CodeEvent {
-    Text { text: String },
-    Done,
-    Error { message: String },
-}

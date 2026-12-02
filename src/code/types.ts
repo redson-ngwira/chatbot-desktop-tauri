@@ -28,9 +28,6 @@ export interface Turn {
   failed?: boolean;
 }
 
-export type CodeEvent =
-  { type: 'text'; text: string } | { type: 'done' } | { type: 'error'; message: string };
-
 export interface GitFile {
   path: string;
   status: string;

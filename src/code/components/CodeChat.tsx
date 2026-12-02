@@ -112,13 +112,11 @@ export default function CodeChat({
         busy={session.busy}
         folderReady={folderReady}
         onStop={session.stop}
-        autoApprove={session.autoApprove}
+        permissions={session.permissions}
         canRunChecks={projectChecks.length > 0}
-        autoChecks={session.autoChecks}
-        onAutoChecks={session.setAutoChecks}
+        onPermissions={session.setPermissions}
         onDraft={session.setDraft}
         onModel={session.setModel}
-        onAutoApprove={session.setAutoApprove}
         onSend={() => void session.send(directory)}
       />
     </section>

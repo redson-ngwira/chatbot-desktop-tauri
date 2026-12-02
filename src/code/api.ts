@@ -1,22 +1,8 @@
-import { Channel, invoke } from '@tauri-apps/api/core';
-import type { ApprovalRequest, CodeEvent, GitSummary, ToolCall } from './types';
+import { invoke } from '@tauri-apps/api/core';
+import type { ApprovalRequest, GitSummary, ToolCall } from './types';
 
-export const APPROVAL_OPTIONS = [
-  'Yes',
-  "Yes, and don't ask again for this session",
-  'No, and tell the agent why',
-  'Skip',
-];
-
-export async function runTool(call: ToolCall): Promise<{ text: string; failed: boolean }> {
-  let text = '';
-  let error = '';
-  const channel = new Channel<CodeEvent>((event) => {
-    if (event.type === 'text') text = event.text;
-    if (event.type === 'error') error = event.message;
-  });
-  await invoke('code_tool', { name: call.name, arguments: call.arguments, channel });
-  return { text: error || text, failed: !!error };
+function approvalOptions(always: string) {
+  return ['Yes, once', always, 'No, and tell the agent why', 'Skip'];
 }
 
 function argument(call: ToolCall, field: string): string {
@@ -31,10 +17,6 @@ function argument(call: ToolCall, field: string): string {
   }
 }
 
-export function needsApproval(call: ToolCall): boolean {
-  return ['write_file', 'edit_file', 'run_command', 'run_project_check'].includes(call.name);
-}
-
 export function buildApproval(call: ToolCall): ApprovalRequest {
   if (call.name === 'run_project_check') {
     const check = argument(call, 'check');
@@ -46,25 +28,23 @@ export function buildApproval(call: ToolCall): ApprovalRequest {
       detail: includeProposals
         ? 'Run offline against a temporary copy with your proposed edits.'
         : 'Run offline against a temporary copy of the working files.',
-      options: APPROVAL_OPTIONS,
+      options: approvalOptions('Allow isolated checks for this task'),
     };
   }
   const path = argument(call, 'path') || argument(call, 'query') || 'this file';
   const prompts: Record<string, string> = {
-    write_file: `Write the file ${path}?`,
-    edit_file: `Apply this edit to ${path}?`,
-    run_command: `Allow the command ${argument(call, 'command') || 'run_command'}?`,
+    write_file: `Stage a write to ${path}?`,
+    edit_file: `Stage an edit to ${path}?`,
   };
   const details: Record<string, string> = {
     write_file: 'The file will be staged for your review before it is written.',
     edit_file: 'The change will be staged as a diff before it is written.',
-    run_command: 'Commands are not available in this build.',
   };
   return {
     call,
     prompt: prompts[call.name] ?? `Allow ${call.name}?`,
     detail: details[call.name] ?? call.arguments,
-    options: APPROVAL_OPTIONS,
+    options: approvalOptions('Allow staging edits for this task'),
   };
 }
 

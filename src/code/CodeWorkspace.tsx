@@ -45,6 +45,8 @@ export default function CodeWorkspace({
   const changes = useCodeChanges(scope, onError, onChanged);
   const session = useCodeSession(
     scope,
+    accountId,
+    files.root,
     account?.models ?? [],
     !!account?.projectContext,
     account?.projectChecks ?? [],

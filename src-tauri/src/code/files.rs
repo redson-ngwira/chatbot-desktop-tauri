@@ -39,8 +39,8 @@ pub async fn code_open_folder(
         .app_local_data_dir()
         .map_err(|error| error.to_string())?;
     let mut state = state.lock().await;
-    if state.active_check.is_some() {
-        return Err("Stop the current project check before switching folders.".into());
+    if state.active_run.is_some() {
+        return Err("Stop the current coding run before switching folders.".into());
     }
     if state.root.as_ref() != Some(&root) || state.account_id != account_id {
         let journal = JournalPath::new(&data, &account_id, &root)?;

@@ -1,4 +1,6 @@
-import { ArrowUp, Folder, GitBranch, ShieldCheck, Square, Zap } from 'lucide-react';
+import { ArrowUp, Folder, GitBranch, Square, Zap } from 'lucide-react';
+import ExecutionMode from './ExecutionMode';
+import type { ExecutionPermissions } from '../execution';
 
 interface Props {
   project: string;
@@ -10,13 +12,11 @@ interface Props {
   busy: boolean;
   folderReady: boolean;
   onStop: () => void;
-  autoApprove: boolean;
+  permissions: ExecutionPermissions;
   canRunChecks: boolean;
-  autoChecks: boolean;
-  onAutoChecks: (value: boolean) => void;
+  onPermissions: (permissions: ExecutionPermissions) => void;
   onDraft: (value: string) => void;
   onModel: (value: string) => void;
-  onAutoApprove: (value: boolean) => void;
   onSend: () => void;
 }
 
@@ -30,13 +30,11 @@ export default function Composer({
   busy,
   folderReady,
   onStop,
-  autoApprove,
+  permissions,
   canRunChecks,
-  autoChecks,
-  onAutoChecks,
+  onPermissions,
   onDraft,
   onModel,
-  onAutoApprove,
   onSend,
 }: Props) {
   return (
@@ -75,27 +73,12 @@ export default function Composer({
           }
         />
         <div className="code-composer-actions">
-          <button
-            className={`code-mode-button${autoApprove ? ' is-active' : ''}`}
-            type="button"
-            aria-pressed={autoApprove}
+          <ExecutionMode
+            permissions={permissions}
+            checksAvailable={canRunChecks}
             disabled={busy || !folderReady}
-            onClick={() => onAutoApprove(!autoApprove)}
-          >
-            <ShieldCheck size={15} /> Allow staging edits
-          </button>
-          {canRunChecks && (
-            <button
-              type="button"
-              className={`code-mode-button${autoChecks ? ' is-active' : ''}`}
-              disabled={busy || !folderReady}
-              aria-pressed={autoChecks}
-              title="Allow isolated offline build and test checks for this task"
-              onClick={() => onAutoChecks(!autoChecks)}
-            >
-              <ShieldCheck size={15} aria-hidden /> Auto-run checks
-            </button>
-          )}
+            onChange={onPermissions}
+          />
           <label className="code-model-select">
             <Zap size={14} />
             <select

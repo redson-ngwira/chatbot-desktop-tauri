@@ -6,11 +6,7 @@ mod snapshot;
 
 use super::state::CodeStore;
 use serde::Deserialize;
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
-use tauri::State;
+use std::sync::{Arc, atomic::AtomicBool};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -46,19 +42,14 @@ pub async fn code_check_capabilities() -> Vec<catalog::Check> {
     Vec::new()
 }
 
-#[tauri::command]
-pub async fn code_cancel_check(state: State<'_, CodeStore>) -> Result<(), String> {
-    let state = state.lock().await;
-    if let Some(cancel) = &state.active_check {
-        cancel.store(true, Ordering::Relaxed);
-    }
-    Ok(())
-}
-
-pub async fn run(state: State<'_, CodeStore>, request: ProjectCheck) -> Result<String, String> {
+pub(super) async fn run(
+    state: &CodeStore,
+    request: ProjectCheck,
+    cancel: Arc<AtomicBool>,
+) -> Result<String, String> {
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (state, request);
+        let _ = (state, request, cancel);
         Err("Isolated project checks require a Linux desktop with Bubblewrap.".into())
     }
     #[cfg(target_os = "linux")]
@@ -67,11 +58,8 @@ pub async fn run(state: State<'_, CodeStore>, request: ProjectCheck) -> Result<S
             changes::proposed_files,
             paths::{resolve, root_of},
         };
-        let (root, proposals, cancel) = {
-            let mut state = state.lock().await;
-            if state.active_check.is_some() {
-                return Err("Wait for the current project check to finish.".into());
-            }
+        let (root, proposals) = {
+            let state = state.lock().await;
             let root = root_of(&state)?.to_path_buf();
             if !request.directory.is_empty() && !resolve(&root, &request.directory)?.is_dir() {
                 return Err("Select a directory inside the project.".into());
@@ -81,9 +69,7 @@ pub async fn run(state: State<'_, CodeStore>, request: ProjectCheck) -> Result<S
             } else {
                 Vec::new()
             };
-            let cancel = Arc::new(AtomicBool::new(false));
-            state.active_check = Some(cancel.clone());
-            (root, proposals, cancel)
+            (root, proposals)
         };
         let result = tauri::async_runtime::spawn_blocking(move || {
             let temp = snapshot::copy_project(&root, &cancel)?;
@@ -122,7 +108,6 @@ pub async fn run(state: State<'_, CodeStore>, request: ProjectCheck) -> Result<S
                 .map_err(|output| format!("{label}\n{output}"))
         })
         .await;
-        state.lock().await.active_check = None;
         result.map_err(|error| error.to_string())?
     }
 }

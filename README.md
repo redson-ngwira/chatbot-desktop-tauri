@@ -87,8 +87,8 @@ checks directly in the desktop process. It supports fixed Go build and test, Car
 Python unittest, and Node test recipes. The runner uses a disposable source snapshot, read-only
 during execution. It can overlay proposed edits for verification before you apply them. No host
 dependency caches or network access are provided. Dependencies must be available within the isolated
-environment. Active checks are cancellable. Task-level automatic approval applies to those checks
-only. Native macOS and Windows execution and arbitrary shell commands are still pending.
+environment. Active checks are cancellable. Native macOS and Windows isolated checks and
+agent shell commands are still pending.
 Apps opens OAuth in the system browser so the user can finish the connection on the website using the same Redchats account. Returning to desktop reloads the saved connection. Google sign-in for the desktop client remains unverified. Native-mode uploads do not report byte progress (the shared UI
 disables that path when a `ClientRuntime` is configured). Bodies and response chunks cross IPC as
 base64 strings, which is fine for normal chats and 8 MiB attachments but is not ideal for very large
@@ -149,6 +149,18 @@ Code follows `AGENTS.md` from the chosen project root to the active directory, w
 paths. Select up to four text files from the Files toolbar to include bounded excerpts in the task.
 These excerpts and enabled repository instructions are sent to the model when the backend advertises
 support. The selected folder and the review journal stay on the device.
+
+## Execution permissions
+
+Choose an approval mode beside the Code composer. **Ask first** prompts before staging an edit
+or running a check. **Auto-stage edits** and **Auto-run checks** grant those permissions separately.
+**YOLO · isolated checks** grants both on desktops that have the isolated check runner. File
+proposals still appear in Review for you to apply. The agent cannot use your interactive terminal.
+
+The desktop binds each run to the active task, profile, and selected project. Approval authorizes
+the exact tool request presented by the desktop, and each request can be resolved once. Choosing
+an approval option for the task applies to later calls of that type. Opening another task or
+project resets the selection. **Stop** revokes the active run and cancels isolated checks.
 
 ## Project terminal
 

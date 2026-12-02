@@ -1,8 +1,10 @@
 use serde::Deserialize;
-use tauri::{State, ipc::Channel};
+use std::sync::{Arc, atomic::AtomicBool};
+use tauri::State;
 
+use super::execution::ToolKind;
 use super::files;
-use super::state::{CodeEvent, CodeStore};
+use super::state::CodeStore;
 use super::{changes, checks};
 
 fn parse<T: serde::de::DeserializeOwned>(arguments: &str) -> Result<T, String> {
@@ -14,13 +16,13 @@ fn parse<T: serde::de::DeserializeOwned>(arguments: &str) -> Result<T, String> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PathInput {
+pub(super) struct PathInput {
     path: String,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct ReadInput {
+pub(super) struct ReadInput {
     path: String,
     start_line: Option<usize>,
     line_count: Option<usize>,
@@ -28,99 +30,113 @@ struct ReadInput {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SearchInput {
+pub(super) struct SearchInput {
     path: String,
     query: String,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct WriteInput {
+pub(super) struct WriteInput {
     path: String,
     content: String,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct EditInput {
+pub(super) struct EditInput {
     path: String,
     old_text: String,
     new_text: String,
 }
 
-/// Execute one model tool call. The result is returned over a channel so the
-/// host can place it in the next `agent/turn` transcript as a tool message.
-#[tauri::command]
-pub async fn code_tool(
-    state: State<'_, CodeStore>,
-    name: String,
-    arguments: String,
-    channel: Channel<CodeEvent>,
-) -> Result<(), String> {
-    let outcome = match name.as_str() {
-        "list_files" => {
-            let input: PathInput = parse(&arguments)?;
-            files::code_list_files(state, input.path)
+pub(super) enum Tool {
+    List(PathInput),
+    Read(ReadInput),
+    Search(SearchInput),
+    Write(WriteInput),
+    Edit(EditInput),
+    Check(checks::ProjectCheck),
+}
+
+impl Tool {
+    pub(super) fn parse(name: &str, arguments: &str) -> Result<Self, String> {
+        match name {
+            "list_files" => parse(arguments).map(Self::List),
+            "read_file" => parse(arguments).map(Self::Read),
+            "search_files" => parse(arguments).map(Self::Search),
+            "write_file" => parse(arguments).map(Self::Write),
+            "edit_file" => parse(arguments).map(Self::Edit),
+            "run_project_check" => parse(arguments).map(Self::Check),
+            _ => Err("This tool is unavailable in the desktop coding runtime.".into()),
+        }
+    }
+
+    pub(super) fn kind(&self) -> ToolKind {
+        match self {
+            Self::List(_) | Self::Read(_) | Self::Search(_) => ToolKind::Read,
+            Self::Write(_) | Self::Edit(_) => ToolKind::Edit,
+            Self::Check(_) => ToolKind::Check,
+        }
+    }
+
+    pub(super) async fn execute(
+        self,
+        state: &State<'_, CodeStore>,
+        stopped: Arc<AtomicBool>,
+    ) -> Result<String, String> {
+        match self {
+            Self::List(input) => {
+                files::code_list_files(state.clone(), input.path)
+                    .await
+                    .map(|entries| {
+                        if entries.is_empty() {
+                            return "No available source entries.".into();
+                        }
+                        entries
+                            .into_iter()
+                            .map(|entry| {
+                                if entry.directory {
+                                    format!("{}/", entry.path)
+                                } else {
+                                    entry.path
+                                }
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    })
+            }
+            Self::Read(input) => {
+                files::code_read_file(
+                    state.clone(),
+                    input.path,
+                    input.start_line,
+                    input.line_count,
+                )
                 .await
-                .map(|entries| {
-                    let mut lines = entries
-                        .into_iter()
-                        .map(|entry| {
-                            if entry.directory {
-                                format!("{}/", entry.path)
-                            } else {
-                                entry.path
-                            }
-                        })
-                        .collect::<Vec<_>>();
-                    if lines.is_empty() {
-                        lines.push("No available source entries.".into());
-                    }
-                    lines.join("\n")
-                })
-        }
-        "read_file" => {
-            let input: ReadInput = parse(&arguments)?;
-            files::code_read_file(state, input.path, input.start_line, input.line_count).await
-        }
-        "search_files" => {
-            let input: SearchInput = parse(&arguments)?;
-            files::code_search_files(state, input.path, input.query).await
-        }
-        "write_file" => {
-            let input: WriteInput = parse(&arguments)?;
-            changes::code_stage_write(state, input.path, input.content)
+            }
+            Self::Search(input) => {
+                files::code_search_files(state.clone(), input.path, input.query).await
+            }
+            Self::Write(input) => changes::stage_write(state, input.path, input.content)
                 .await
                 .map(|change| {
                     format!(
                         "Staged a reviewable write to {} (id {}).",
                         change.path, change.id
                     )
-                })
-        }
-        "edit_file" => {
-            let input: EditInput = parse(&arguments)?;
-            changes::code_stage_edit(state, input.path, input.old_text, input.new_text)
-                .await
-                .map(|change| {
-                    format!(
-                        "Staged a reviewable edit to {} (id {}).",
-                        change.path, change.id
-                    )
-                })
-        }
-        "run_project_check" => checks::run(state, parse(&arguments)?).await,
-        "run_command" => Err("Only syntax checks advertised by this host are available.".into()),
-        _ => Err("Unsupported local tool.".into()),
-    };
-    match outcome {
-        Ok(text) => {
-            let _ = channel.send(CodeEvent::Text { text });
-            let _ = channel.send(CodeEvent::Done);
-        }
-        Err(message) => {
-            let _ = channel.send(CodeEvent::Error { message });
+                }),
+            Self::Edit(input) => {
+                changes::stage_edit(state, input.path, input.old_text, input.new_text)
+                    .await
+                    .map(|change| {
+                        format!(
+                            "Staged a reviewable edit to {} (id {}).",
+                            change.path, change.id
+                        )
+                    })
+            }
+            Self::Check(input) => checks::run(state, input, stopped).await,
         }
     }
-    Ok(())
 }
