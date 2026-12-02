@@ -84,3 +84,9 @@
 [aria-checked='true'] > .composer-pick-switch::after {
   margin-inline-start: auto;
 }
+
+.composer-pick-inline {
+  margin-inline-start: 12px;
+  padding-inline-start: 5px;
+  border-inline-start: 1px solid var(--border);
+}

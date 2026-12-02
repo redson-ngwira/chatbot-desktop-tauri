@@ -689,7 +689,7 @@ function App() {
   useEffect(() => {
     if (!route.active && !route.pluginsActive && route.schedules === null && stick.current)
       bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
-  }, [messages, busy]);
+  }, [messages, busy, route.active, route.pluginsActive, route.schedules]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing) return;
@@ -709,7 +709,7 @@ function App() {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [newChat, dialog, onSearch]);
+  }, [newChat, dialog, onSearch, route.active, route.pluginsActive, route.schedules]);
   async function openSearchHit(hit: SearchHit) {
     if (busy) return;
     await openChat(hit.conversation.id);

@@ -1,8 +1,9 @@
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
-import { ArrowUpRight, BookOpen, ChevronRight, Puzzle, SlidersHorizontal } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Puzzle, SlidersHorizontal } from 'lucide-react';
 import { usablePlugin } from '../../plugins/connectionStatus';
 import PluginIcon from '../../plugins/PluginIcon';
 import type { PluginsState } from '../../plugins/state';
+import ComposerMenuSection from './ComposerMenuSection';
 import ComposerSearchMenu from './ComposerSearchMenu';
 
 export default function ComposerAppsMenu({
@@ -64,39 +65,35 @@ export default function ComposerAppsMenu({
               );
               if (!manifest.skills.length) return choice;
               return (
-                <Dropdown.Sub key={id}>
-                  <Dropdown.SubTrigger className="workspace-menu-item">
-                    <PluginIcon manifest={manifest} />
-                    <span className="composer-pick-name">
-                      {manifest.name}
-                      <small>
-                        {manifest.skills.length} {manifest.skills.length === 1 ? 'skill' : 'skills'}
-                      </small>
-                    </span>
-                    <ChevronRight size={14} aria-hidden />
-                  </Dropdown.SubTrigger>
-                  <Dropdown.Portal>
-                    <Dropdown.SubContent
-                      className="workspace-menu composer-pick-menu"
-                      sideOffset={6}
-                      collisionPadding={12}
+                <ComposerMenuSection
+                  key={id}
+                  label={
+                    <>
+                      <PluginIcon manifest={manifest} />
+                      <span className="composer-pick-name">
+                        {manifest.name}
+                        <small>
+                          {manifest.skills.length}{' '}
+                          {manifest.skills.length === 1 ? 'skill' : 'skills'}
+                        </small>
+                      </span>
+                    </>
+                  }
+                >
+                  {choice}
+                  <Dropdown.Separator className="workspace-menu-separator" />
+                  {manifest.skills.map((skill) => (
+                    <Dropdown.Item
+                      key={skill.name}
+                      className="workspace-menu-item"
+                      disabled={disabled}
+                      onSelect={() => onBundledSkill(id, manifest.slug, skill.name)}
                     >
-                      {choice}
-                      <Dropdown.Separator className="workspace-menu-separator" />
-                      {manifest.skills.map((skill) => (
-                        <Dropdown.Item
-                          key={skill.name}
-                          className="workspace-menu-item"
-                          disabled={disabled}
-                          onSelect={() => onBundledSkill(id, manifest.slug, skill.name)}
-                        >
-                          <BookOpen size={15} />
-                          <span className="composer-pick-name">{skill.name}</span>
-                        </Dropdown.Item>
-                      ))}
-                    </Dropdown.SubContent>
-                  </Dropdown.Portal>
-                </Dropdown.Sub>
+                      <BookOpen size={15} />
+                      <span className="composer-pick-name">{skill.name}</span>
+                    </Dropdown.Item>
+                  ))}
+                </ComposerMenuSection>
               );
             })}
             {!matches.length && (
@@ -120,31 +117,25 @@ export default function ComposerAppsMenu({
               </Dropdown.Item>
             )}
             <Dropdown.Separator className="workspace-menu-separator" />
-            <Dropdown.Sub>
-              <Dropdown.SubTrigger className="workspace-menu-item">
-                <SlidersHorizontal size={15} />
-                <span className="composer-pick-name">Tool access</span>
-                <ChevronRight size={14} aria-hidden />
-              </Dropdown.SubTrigger>
-              <Dropdown.Portal>
-                <Dropdown.SubContent
-                  className="workspace-menu composer-pick-menu"
-                  sideOffset={6}
-                  collisionPadding={12}
-                >
-                  <Dropdown.CheckboxItem
-                    className="workspace-menu-item"
-                    checked={!state.paused}
-                    disabled={!canUse}
-                    onSelect={(event) => event.preventDefault()}
-                    onCheckedChange={(checked) => state.pause(!checked)}
-                  >
-                    <span className="composer-pick-name">Allow apps for this response</span>
-                    <span className="composer-pick-switch" aria-hidden />
-                  </Dropdown.CheckboxItem>
-                </Dropdown.SubContent>
-              </Dropdown.Portal>
-            </Dropdown.Sub>
+            <ComposerMenuSection
+              label={
+                <>
+                  <SlidersHorizontal size={15} />
+                  <span className="composer-pick-name">Tool access</span>
+                </>
+              }
+            >
+              <Dropdown.CheckboxItem
+                className="workspace-menu-item"
+                checked={!state.paused}
+                disabled={!canUse}
+                onSelect={(event) => event.preventDefault()}
+                onCheckedChange={(checked) => state.pause(!checked)}
+              >
+                <span className="composer-pick-name">Allow apps for this response</span>
+                <span className="composer-pick-switch" aria-hidden />
+              </Dropdown.CheckboxItem>
+            </ComposerMenuSection>
           </>
         );
       }}
