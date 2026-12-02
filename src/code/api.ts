@@ -22,7 +22,10 @@ export async function runTool(call: ToolCall): Promise<{ text: string; failed: b
 function argument(call: ToolCall, field: string): string {
   try {
     const value = JSON.parse(call.arguments) as Record<string, unknown>;
-    return typeof value[field] === 'string' ? String(value[field]) : '';
+    const fieldValue = value?.[field];
+    return typeof fieldValue === 'string' || typeof fieldValue === 'boolean'
+      ? String(fieldValue)
+      : '';
   } catch {
     return '';
   }
@@ -36,11 +39,11 @@ export function buildApproval(call: ToolCall): ApprovalRequest {
   if (call.name === 'run_project_check') {
     const check = argument(call, 'check');
     const directory = argument(call, 'directory') || 'project root';
-    const input = JSON.parse(call.arguments) as { includeProposals?: boolean };
+    const includeProposals = argument(call, 'includeProposals') === 'true';
     return {
       call,
       prompt: `Run ${check} in ${directory}?`,
-      detail: input.includeProposals
+      detail: includeProposals
         ? 'Run offline against a temporary copy with your proposed edits.'
         : 'Run offline against a temporary copy of the working files.',
       options: APPROVAL_OPTIONS,

@@ -5,6 +5,7 @@ pub mod file_finder;
 pub(crate) mod files;
 pub(crate) mod git;
 mod journal;
+pub(crate) mod local_model;
 mod paths;
 mod state;
 #[cfg(test)]

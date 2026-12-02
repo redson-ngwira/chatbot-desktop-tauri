@@ -5,6 +5,7 @@ interface Props {
   branch: string;
   model: string;
   models: string[];
+  modelReady: boolean;
   draft: string;
   busy: boolean;
   folderReady: boolean;
@@ -24,6 +25,7 @@ export default function Composer({
   branch,
   model,
   models,
+  modelReady,
   draft,
   busy,
   folderReady,
@@ -59,6 +61,7 @@ export default function Composer({
               !event.shiftKey &&
               !event.nativeEvent.isComposing &&
               folderReady &&
+              modelReady &&
               !busy
             ) {
               event.preventDefault();
@@ -101,7 +104,11 @@ export default function Composer({
               onChange={(event) => onModel(event.target.value)}
               aria-label="Model"
             >
-              {models.length === 0 ? <option value="">No tool-capable model</option> : null}
+              {!modelReady && (
+                <option value={model} disabled>
+                  {model ? `${model} (unavailable)` : 'No tool-capable model'}
+                </option>
+              )}
               {models.map((id) => (
                 <option key={id} value={id}>
                   {id}
@@ -122,7 +129,7 @@ export default function Composer({
             <button
               type="button"
               className="code-send"
-              disabled={!folderReady || !model || !draft.trim()}
+              disabled={!folderReady || !modelReady || !draft.trim()}
               onClick={onSend}
               aria-label="Send coding task"
             >

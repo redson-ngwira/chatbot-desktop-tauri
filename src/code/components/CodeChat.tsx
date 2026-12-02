@@ -1,4 +1,4 @@
-import { Bot } from 'lucide-react';
+import { Bot, Play } from 'lucide-react';
 import ApprovalCard from './ApprovalCard';
 import ChatMessage from './ChatMessage';
 import Composer from './Composer';
@@ -75,18 +75,18 @@ export default function CodeChat({
       )}
       {session.storageError && (
         <p className="code-task-storage-error" role="alert">
-          {session.activity && (
-            <p className="code-task-status" role="status">
-              {session.activity}
-            </p>
-          )}
-          {session.compacted && (
-            <p className="code-task-status">
-              Older context was shortened for the model. The full task is saved.
-            </p>
-          )}
           {session.storageError}
         </p>
+      )}
+      {session.canContinue && !session.busy && (
+        <button
+          className="code-resume-task"
+          type="button"
+          disabled={!folderReady || !session.modelReady}
+          onClick={() => void session.send(directory, true)}
+        >
+          <Play size={13} aria-hidden /> Continue task
+        </button>
       )}
       {folderReady && (
         <ProjectContextPanel
@@ -106,6 +106,7 @@ export default function CodeChat({
         branch={branch}
         model={session.model}
         models={session.models}
+        modelReady={session.modelReady}
         draft={session.draft}
         busy={session.busy}
         folderReady={folderReady}

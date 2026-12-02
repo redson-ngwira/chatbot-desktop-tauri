@@ -17,7 +17,7 @@ pub async fn code_open_folder(
     account_id: String,
 ) -> Result<Option<String>, String> {
     if account_id.is_empty() {
-        return Err("Sign in before opening a Code folder.".into());
+        return Err("Choose a Code profile before opening a folder.".into());
     }
     let Some(folder) = rfd::AsyncFileDialog::new()
         .set_title("Choose a Code project folder")

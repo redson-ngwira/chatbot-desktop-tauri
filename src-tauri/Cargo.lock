@@ -3031,6 +3031,7 @@ dependencies = [
  "httpdate",
  "libc",
  "portable-pty",
+ "redchats-local-model",
  "reqwest",
  "rfd",
  "serde",
@@ -3040,6 +3041,15 @@ dependencies = [
  "tauri-build",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "redchats-local-model"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

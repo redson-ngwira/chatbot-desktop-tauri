@@ -5,6 +5,7 @@ import FilesPane from './components/FilesPane';
 import ReviewPane from './components/ReviewPane';
 import TerminalPane from './components/TerminalPane';
 import Changes from './components/Changes';
+import { useLocalCodeProfile } from './hooks/useLocalCodeProfile';
 import { useCodeAccount } from './hooks/useCodeAccount';
 import { taskScope } from './taskHistory';
 import { useCodeChanges } from './hooks/useCodeChanges';
@@ -23,13 +24,17 @@ export default function CodeWorkspace({
   onChat: () => void;
 }) {
   const [error, setError] = useState('');
+  const [localCode, setLocalCode] = useState(false);
   const [panel, setPanel] = useState<'files' | 'review' | 'terminal'>('files');
   const reviewButton = useRef<HTMLButtonElement>(null);
   const refreshRef = useRef<() => void>(() => undefined);
   const onError = useCallback((value: string) => setError(value), []);
   const onChanged = useCallback(() => refreshRef.current(), []);
 
-  const { account, checking, error: accountError, retry } = useCodeAccount(visible);
+  const connected = useCodeAccount(visible && !localCode);
+  const local = useLocalCodeProfile(localCode);
+  const account = localCode ? local.account : connected.account;
+  const { checking, error: accountError, retry } = connected;
   const accountId = account?.id ?? '';
   const files = useCodeFiles(accountId, onError);
   const scope = taskScope(accountId, files.root);
@@ -40,6 +45,7 @@ export default function CodeWorkspace({
     account?.models ?? [],
     !!account?.projectContext,
     account?.projectChecks ?? [],
+    localCode,
     onChanged,
     onError,
   );
@@ -106,10 +112,20 @@ export default function CodeWorkspace({
     }
   }
 
+  function switchProfile() {
+    if (!canSwitchFolder || documents.dirtyPaths.length) return;
+    onError('');
+    setPanel('files');
+    setLocalCode((active) => !active);
+  }
+
   if (!account) {
     return (
       <section className="code-account-screen" aria-label="Code">
         <h1>Code workspace</h1>
+        <button className="secondary-button" type="button" onClick={switchProfile}>
+          Use Local Code
+        </button>
         {checking ? (
           <p role="status">Checking your account…</p>
         ) : accountError ? (
@@ -143,6 +159,12 @@ export default function CodeWorkspace({
       )}
       <CodeSidebar
         project={project}
+        local={localCode}
+        modelLoading={localCode && local.loading}
+        modelError={localCode ? local.error : ''}
+        onRefreshModels={local.refresh}
+        onSwitchProfile={switchProfile}
+        canSwitchProfile={canSwitchFolder && documents.dirtyPaths.length === 0}
         tasks={session.tasks}
         taskId={session.taskId}
         onOpenTask={session.openTask}

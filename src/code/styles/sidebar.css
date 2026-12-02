@@ -148,3 +148,17 @@
 .code-task-history .code-session[aria-current='true'] {
   background: var(--code-line);
 }
+
+.code-profile-actions {
+  margin: 9px 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--code-line);
+  border-bottom: 1px solid var(--code-line);
+}
+
+.code-profile-actions p {
+  margin: 5px 7px;
+  color: var(--code-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}

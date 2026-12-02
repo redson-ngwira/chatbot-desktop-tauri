@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { callAPI } from '../../runtime';
 import { buildApproval, needsApproval, runTool } from '../api';
+import { localModelTurn, type LocalContext } from '../localModel';
 import { modelHistory } from '../modelHistory';
 import { settleInterruptedTurns } from '../taskHistory';
 import { useCodeTaskHistory } from './useCodeTaskHistory';
@@ -26,13 +27,17 @@ export function useCodeSession(
   models: string[],
   supportsContext: boolean,
   checks: string[],
+  local: boolean,
   onChanged: () => void,
   onError: (value: string) => void,
 ) {
   const history = useCodeTaskHistory(scope);
   const { editTask } = history;
   const savedModel = history.task?.model;
-  const model = savedModel && models.includes(savedModel) ? savedModel : models[0] || '';
+  const model = savedModel && (local || models.includes(savedModel))
+    ? savedModel
+    : models[0] || '';
+  const modelReady = models.includes(model);
   const draft = history.task?.draft ?? '';
   const messages = history.task?.turns ?? emptyTurns;
   const contextPaths = history.task?.contextPaths ?? emptyFiles;
@@ -89,7 +94,9 @@ export function useCodeSession(
   }, []);
 
   useEffect(() => {
-    const accountChanged = () => stop();
+    const accountChanged = () => {
+      if (!local) stop();
+    };
     window.addEventListener('redchats:account-changed', accountChanged);
     return () => {
       window.removeEventListener('redchats:account-changed', accountChanged);
@@ -97,7 +104,7 @@ export function useCodeSession(
       cancelCheck();
       resolver.current?.({ choice: 'skip', reason: '' });
     };
-  }, [stop]);
+  }, [local, stop]);
 
   useEffect(() => {
     setAutoApprove(false);
@@ -141,7 +148,10 @@ export function useCodeSession(
       transcript: Turn[],
       round: number,
       signal: AbortSignal,
-      projectContext: Omit<ProjectContext, 'notices'> | undefined,
+      requestContext: {
+        project?: Omit<ProjectContext, 'notices'>;
+        local: LocalContext;
+      },
     ): Promise<void> => {
       if (signal.aborted) return;
       if (round >= MAX_ROUNDS) {
@@ -150,17 +160,22 @@ export function useCodeSession(
       }
       const context = modelHistory(transcript);
       if (context.compacted) setCompacted(true);
-      setActivity('Requesting next step…');
-      const result = await callAPI<{ message: Turn }>('/agent/turn', {
-        method: 'POST',
-        signal,
-        headers: {
-          'X-Redchats-Local-Checks': checks.length ? `project-v1:${checks.join(',')}` : 'none',
-        },
-        body: JSON.stringify({ model, messages: context.turns, projectContext }),
-      });
+      setActivity(local ? 'Running local model…' : 'Requesting next step…');
+      const reply = local
+        ? await localModelTurn(model, context.turns, requestContext.local, signal)
+        : (await callAPI<{ message: Turn }>('/agent/turn', {
+            method: 'POST',
+            signal,
+            headers: {
+              'X-Redchats-Local-Checks': checks.length ? `project-v1:${checks.join(',')}` : 'none',
+            },
+            body: JSON.stringify({
+              model,
+              messages: context.turns,
+              projectContext: requestContext.project,
+            }),
+          })).message;
       if (signal.aborted) return;
-      const reply = result.message;
       let next = [...transcript, reply];
       setMessages(next);
       if (!reply.calls?.length) {
@@ -212,21 +227,29 @@ export function useCodeSession(
         setMessages(next);
       }
       onChanged();
-      await runLoop(next, round + 1, signal, projectContext);
+      await runLoop(next, round + 1, signal, requestContext);
     },
-    [ask, checks, model, onChanged, onError, setMessages],
+    [ask, checks, local, model, onChanged, onError, setMessages],
   );
 
+  const lastTurn = messages.at(-1);
+  const canContinue = !!lastTurn && (lastTurn.role !== 'assistant' || !!lastTurn.calls?.length);
+
   const send = useCallback(
-    async (directory: string) => {
+    async (directory: string, resume = false) => {
       const prompt = draft.trim();
-      if (!prompt || !model || !history.ready || active.current) return;
+      if ((!resume && !prompt) || (resume && !canContinue) ||
+          !modelReady || !history.ready || active.current) return;
       const controller = new AbortController();
       active.current = controller;
-      const transcript: Turn[] = [
-        ...messages,
-        { role: 'user', content: prompt, calls: [], toolId: '' },
-      ];
+      const settled = settleInterruptedTurns(
+        messages,
+        'The previous run ended before this tool result was saved.',
+      );
+      const transcript: Turn[] = resume
+        ? settled
+        : [...settled, { role: 'user', content: prompt, calls: [], toolId: '' }];
+      let started = false;
       setBusy(true);
       setCompacted(false);
       setActivity('Preparing context…');
@@ -237,7 +260,7 @@ export function useCodeSession(
             'This backend cannot send saved context files. Remove the files or update the backend.',
           );
         }
-        const context = supportsContext
+        const context = supportsContext && !local
           ? await invoke<ProjectContext>('code_project_context', {
               directory,
               paths: contextPaths,
@@ -245,21 +268,26 @@ export function useCodeSession(
             })
           : undefined;
         if (controller.signal.aborted) return;
-        editTask(() => ({ turns: transcript, draft: '', model }));
+        editTask((task) => ({ turns: transcript, draft: resume ? task.draft : '', model }));
+        started = true;
         const project = context && {
           directory: context.directory,
           instructions: context.instructions,
           files: context.files,
         };
-        await runLoop(transcript, 0, controller.signal, project);
+        await runLoop(transcript, 0, controller.signal, {
+          project,
+          local: { directory, paths: contextPaths, includeInstructions },
+        });
       } catch (error) {
         if (!controller.signal.aborted) onError(message(error));
       } finally {
-        if (controller.signal.aborted) {
+        if (started) {
           editTask((task) => ({
-            turns: settleInterruptedTurns(task.turns, 'Task stopped before this tool ran.'),
+            turns: settleInterruptedTurns(task.turns, 'The run ended before this tool result was saved.'),
           }));
         }
+        pendingCall.current = undefined;
         active.current = null;
         setApprovals([]);
         setActivity('');
@@ -268,14 +296,17 @@ export function useCodeSession(
       }
     },
     [
+      canContinue,
       contextPaths,
       draft,
       editTask,
       history.ready,
       includeInstructions,
+      local,
       supportsContext,
       messages,
       model,
+      modelReady,
       onChanged,
       onError,
       runLoop,
@@ -303,6 +334,8 @@ export function useCodeSession(
   return {
     models,
     model,
+    modelReady,
+    canContinue,
     contextPaths,
     includeInstructions,
     setIncludeInstructions,

@@ -205,3 +205,16 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.code-resume-task {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  margin: 4px 12px 8px;
+  padding: 5px 9px;
+  border: 1px solid var(--code-line);
+  border-radius: 6px;
+  background: var(--code-panel);
+  color: var(--code-text);
+}

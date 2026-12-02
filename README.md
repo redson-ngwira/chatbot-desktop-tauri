@@ -16,6 +16,7 @@ packages/chat-ui/       Verbatim snapshot of website/packages/chat-ui (do not ed
 src/                    Vite host: mounts ChatApp, configures the Tauri ClientRuntime
   runtime.ts            ClientRuntime over Tauri IPC + typed API helper
   code/                 Native Code workspace React UI
+crates/local-model/     Ollama transport and model tool conversation adapter
 src-tauri/              Rust Tauri application and API bridge
   src/api.rs            api_request / cancel_request / save_file commands
   src/cookies.rs        Scoped on-disk cookie jar shared by all requests
@@ -99,10 +100,30 @@ build time. Remote images, map tiles and audio remain allowed because the shared
 Work and Scheduled tasks need an always-on backend worker. For local use, run the API with
 `WORK_PROCESS=all`.
 
+## Local Code
+
+1. Start Ollama and install a model with tool support. The desktop connects to the default Ollama
+   address at `127.0.0.1:11434`. For an offline installation, enable Ollama's local-only setting
+   before starting the service. See the [Ollama local FAQ](https://docs.ollama.com/faq).
+2. Open **Code** and choose **Use Local Code**. No Redchats sign-in is needed. Open a project
+   folder, select an installed model, and describe the change.
+3. Review the proposed edits in **Review**. If a run stops or the model connection drops,
+   **Continue task** sends the saved conversation and settled tool results to the selected model.
+
+Local Code sends prompts, attached excerpts and tool results only to the loopback model endpoint.
+The Rust client disables HTTP proxies and redirects and filters models that advertise a remote
+host or model. Redchats has no cloud fallback in this profile. Ollama itself needs to be installed
+and running separately. The account-backed Code profile still uses the configured Redchats API.
+
+The local profile has its own saved tasks and review records per folder. File tools, approvals
+and Linux project checks use the existing native Code runtime. The user-operated terminal is
+available from either profile. Model responses arrive one step at a time. Model quality and
+effective context depend on the installed model and its Ollama configuration.
+
 ## Saved coding tasks
 
 Code keeps task drafts, transcripts, and model choices in this device's webview storage, separately
-for each signed-in account and selected project folder. Reopen the same folder after restarting
+for each profile and selected project folder. Reopen the same folder after restarting
 Redchats to pick up a saved task. If a model has become unavailable, Code uses an available model
 with tool support.
 

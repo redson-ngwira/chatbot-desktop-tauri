@@ -97,10 +97,23 @@ pub async fn code_project_context(
     paths: Vec<String>,
     include_instructions: bool,
 ) -> Result<ProjectContext, String> {
+    project_context(&state, directory, paths, include_instructions, None).await
+}
+
+pub(super) async fn project_context(
+    state: &CodeStore,
+    directory: String,
+    paths: Vec<String>,
+    include_instructions: bool,
+    account_id: Option<&str>,
+) -> Result<ProjectContext, String> {
     if paths.len() > MAX_ATTACHMENTS {
         return Err("Choose up to four context files.".into());
     }
     let state = state.lock().await;
+    if account_id.is_some_and(|account| state.account_id != account) {
+        return Err("Select a folder in Local Code before sending a task.".into());
+    }
     let root = root_of(&state)?;
     if !directory.is_empty() && !resolve(root, &directory)?.is_dir() {
         return Err("Choose a project directory that still exists.".into());

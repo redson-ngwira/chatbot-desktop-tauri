@@ -9,6 +9,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(api::AppState::new())
         .manage(code::CodeStore::default())
+        .manage(code::local_model::LocalModelStore::default())
         .manage(terminal::TerminalStore::default())
         .invoke_handler(tauri::generate_handler![
             api::commands::api_request,
@@ -37,6 +38,9 @@ pub fn run() {
             terminal::terminal_resize,
             terminal::terminal_close,
             code::tools::code_tool,
+            code::local_model::code_local_models,
+            code::local_model::code_local_turn,
+            code::local_model::code_cancel_local_turn,
             code::checks::code_check_capabilities,
             code::checks::code_cancel_check,
         ])

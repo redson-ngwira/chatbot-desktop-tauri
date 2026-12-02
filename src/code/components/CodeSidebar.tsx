@@ -1,7 +1,13 @@
-import { FolderOpen, Plus } from 'lucide-react';
+import { ArrowLeftRight, FolderOpen, Plus, RefreshCw } from 'lucide-react';
 
 interface Props {
   project: string;
+  local: boolean;
+  modelLoading: boolean;
+  modelError: string;
+  canSwitchProfile: boolean;
+  onSwitchProfile: () => void;
+  onRefreshModels: () => void;
   tasks: { id: string; title: string }[];
   taskId?: string;
   ready: boolean;
@@ -14,6 +20,12 @@ interface Props {
 
 export default function CodeSidebar({
   project,
+  local,
+  modelLoading,
+  modelError,
+  canSwitchProfile,
+  onSwitchProfile,
+  onRefreshModels,
   tasks,
   taskId,
   ready,
@@ -26,7 +38,7 @@ export default function CodeSidebar({
   return (
     <aside className="code-sidebar" aria-label="Code workspace">
       <div className="code-sidebar-head">
-        <strong>Local workspace</strong>
+        <strong>{local ? 'Local Code' : 'Code workspace'}</strong>
       </div>
       <div className="code-nav">
         <button type="button" disabled={busy} onClick={onOpenFolder}>
@@ -35,6 +47,17 @@ export default function CodeSidebar({
         <button type="button" disabled={busy || !ready} onClick={onNewChat}>
           <Plus size={16} aria-hidden /> New coding task
         </button>
+      </div>
+      <div className="code-nav code-profile-actions">
+        <button type="button" disabled={!canSwitchProfile} onClick={onSwitchProfile}>
+          <ArrowLeftRight size={15} aria-hidden /> {local ? 'Use Redchats account' : 'Use Local Code'}
+        </button>
+        {local && (
+          <button type="button" disabled={busy || modelLoading} onClick={onRefreshModels}>
+            <RefreshCw size={15} aria-hidden /> {modelLoading ? 'Finding models…' : 'Refresh models'}
+          </button>
+        )}
+        {modelError && <p role="status">{modelError}</p>}
       </div>
       {project && <p className="code-side-label">{project}</p>}
       {tasks.length > 0 && (
