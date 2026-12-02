@@ -1,0 +1,106 @@
+import type { Turn } from '../types';
+import { checkpointFor, type ContextCheckpoint } from './checkpoint';
+import { clip, compactTurn, jsonBytes, utf8Bytes } from './textLimits';
+
+interface Limits {
+  entries: number;
+  wireBytes: number;
+  promptBytes: number;
+}
+
+const accountLimits: Limits = { entries: 74, wireBytes: 148_000, promptBytes: 60_000 };
+const localLimits: Limits = { entries: 54, wireBytes: 68_000, promptBytes: 20_000 };
+
+export function promptLimit(local: boolean): number {
+  return (local ? localLimits : accountLimits).promptBytes;
+}
+
+function bounds(turns: Turn[]): Array<{ start: number; end: number }> {
+  const groups = [];
+  for (let start = 0; start < turns.length; ) {
+    let end = start + 1;
+    if (turns[start].role === 'assistant') {
+      while (turns[end]?.role === 'tool') end++;
+    }
+    groups.push({ start, end });
+    start = end;
+  }
+  return groups;
+}
+
+interface Window {
+  turns: Turn[];
+  checkpoint?: ContextCheckpoint;
+  compacted: boolean;
+}
+
+export function modelHistory(
+  turns: Turn[],
+  options: { local: boolean; previous?: ContextCheckpoint },
+): Window {
+  const limits = options.local ? localLimits : accountLimits;
+  const previous = options.previous;
+  if (
+    !previous &&
+    turns.length <= limits.entries &&
+    jsonBytes(turns) <= limits.wireBytes &&
+    turns.every((turn) => utf8Bytes(turn.content) <= 64000)
+  ) {
+    return { turns, compacted: false };
+  }
+
+  let latestUser = turns.length - 1;
+  while (latestUser >= 0 && turns[latestUser].role !== 'user') latestUser--;
+  if (latestUser < 0) throw new Error('The task needs a user request before it can continue.');
+  const current = turns[latestUser];
+
+  // Keep a settled assistant tool batch and all its responses together.
+  // Charge the prefix against both budgets before selecting recent groups.
+  const groups = bounds(turns);
+  let start = turns.length;
+  const retained: Turn[][] = [];
+  let entries = 3;
+  let bytes = jsonBytes(current) + 14_000;
+  for (let index = groups.length - 1; index >= 0; index--) {
+    const group = groups[index];
+    if (previous && group.start < previous.through) break;
+    const currentBytes = latestUser >= group.start && latestUser < group.end ? jsonBytes(current) : 0;
+    const available = limits.wireBytes - bytes + currentBytes;
+    let recent = turns.slice(group.start, group.end);
+    if (entries + recent.length > limits.entries) break;
+    let groupBytes = jsonBytes(recent);
+    if (groupBytes > available || recent.some((turn) => utf8Bytes(turn.content) > 64000)) {
+      recent = recent.map((turn, offset) =>
+        group.start + offset === latestUser ? current : compactTurn(turn),
+      );
+      groupBytes = jsonBytes(recent);
+    }
+    if (groupBytes > available) break;
+    retained.push(recent);
+    entries += recent.length;
+    bytes += groupBytes - currentBytes;
+    start = group.start;
+  }
+
+  if (start === turns.length) {
+    throw new Error('The latest coding step is too large to continue. Try a smaller, focused request.');
+  }
+  const tail = retained.reverse().flat();
+  if (start === 0) return { turns: tail, compacted: true };
+
+  const checkpoint = checkpointFor(turns, start, previous);
+  const first = turns.find((turn) => turn.role === 'user') ?? current;
+  // The account API starts every transcript with a user message. Follow the
+  // saved user request with an assistant checkpoint, keeping archival text
+  // separate from both system instructions and new user input.
+  const anchor = latestUser < start && first === current
+    ? current
+    : { role: 'user', content: clip(first.content, 1100) };
+  const prefix: Turn[] = [anchor, { role: 'assistant', content: checkpoint.text }];
+  if (latestUser < start && first !== current) prefix.push(current);
+  const result = [...prefix, ...tail];
+  if (jsonBytes(result) > limits.wireBytes) {
+    throw new Error('The current request and latest tool results exceed the available coding context.');
+  }
+  return { turns: result, checkpoint, compacted: true };
+}

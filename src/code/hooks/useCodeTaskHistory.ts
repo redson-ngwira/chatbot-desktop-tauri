@@ -27,30 +27,35 @@ export function useCodeTaskHistory(scope: string) {
   const [storageError, setStorageError] = useState('');
 
   useEffect(() => {
+    let current = true;
     setStorageError('');
-    if (!scope) {
-      setSaved({ scope, history: emptyHistory(), readable: false });
-      return;
-    }
-    try {
-      setSaved({ scope, history: readHistory(scope), readable: true });
-    } catch {
-      setSaved({ scope, history: emptyHistory(), readable: false });
-      setStorageError('Saved tasks could not be read. Existing task history was left in place.');
-    }
+    setSaved({ scope, history: emptyHistory(), readable: false });
+    if (!scope) return;
+
+    void readHistory(scope)
+      .then((history) => {
+        if (current) setSaved({ scope, history, readable: true });
+      })
+      .catch(() => {
+        if (current) setStorageError('Saved tasks could not be read. Existing task history was left in place.');
+      });
+    return () => { current = false; };
   }, [scope]);
 
   const ready = !!scope && saved.scope === scope && saved.readable;
   useEffect(() => {
     if (!ready) return;
-    try {
-      writeHistory(scope, saved.history);
-      setStorageError('');
-    } catch {
-      setStorageError(
-        'Could not save this task on this device. Keep this window open to retain your work.',
-      );
-    }
+    let current = true;
+    void writeHistory(scope, saved.history)
+      .then(() => { if (current) setStorageError(''); })
+      .catch(() => {
+        if (current) {
+          setStorageError(
+            'Could not save this task on this device. Keep this window open to retain your work.',
+          );
+        }
+      });
+    return () => { current = false; };
   }, [ready, saved.history, scope]);
 
   const update = useCallback(

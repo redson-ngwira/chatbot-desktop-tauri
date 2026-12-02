@@ -2,6 +2,7 @@ import { Bot, Play } from 'lucide-react';
 import ApprovalCard from './ApprovalCard';
 import ChatMessage from './ChatMessage';
 import Composer from './Composer';
+import ContextCheckpointPanel from './ContextCheckpointPanel';
 import ProjectContextPanel from './ProjectContextPanel';
 import type { useProjectInstructions } from '../hooks/useProjectInstructions';
 import type { useCodeSession } from '../hooks/useCodeSession';
@@ -68,10 +69,10 @@ export default function CodeChat({
           {session.activity}
         </p>
       )}
-      {session.compacted && (
-        <p className="code-task-status">
-          Older context was shortened for the model. The full task is saved.
-        </p>
+      {session.checkpoint ? (
+        <ContextCheckpointPanel checkpoint={session.checkpoint} />
+      ) : session.compacted && (
+        <p className="code-task-status">Large excerpts were shortened for this model request.</p>
       )}
       {session.storageError && (
         <p className="code-task-storage-error" role="alert">

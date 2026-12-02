@@ -122,13 +122,19 @@ effective context depend on the installed model and its Ollama configuration.
 
 ## Saved coding tasks
 
-Code keeps task drafts, transcripts, and model choices in this device's webview storage, separately
-for each profile and selected project folder. Reopen the same folder after restarting
+Code keeps task drafts, transcripts, and model choices in this device's IndexedDB, separately
+for each profile and selected project folder. Existing tasks in localStorage are copied when reopened. Reopen the same folder after restarting
 Redchats to pick up a saved task. If a model has become unavailable, Code uses an available model
 with tool support.
 
 A stopped or interrupted task can be reopened for review and a follow-up. Pending model approvals
 require a fresh request after restart.
+
+When the history outgrows the model request, Code preserves the current request and recent tool
+rounds. It saves a compact record of earlier requests, proposed edits, check outcomes and inspected
+paths for the model. Expand **Model context checkpoint** in the task to see this record. The full
+conversation stays available in the task. Checkpoints are assembled from the saved transcript and
+do not use an additional model request.
 
 ## Review history and project context
 

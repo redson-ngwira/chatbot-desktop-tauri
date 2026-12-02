@@ -3,7 +3,9 @@ import { invoke } from '@tauri-apps/api/core';
 import { callAPI } from '../../runtime';
 import { buildApproval, needsApproval, runTool } from '../api';
 import { localModelTurn, type LocalContext } from '../localModel';
-import { modelHistory } from '../modelHistory';
+import { modelHistory, promptLimit } from '../context/modelHistory';
+import type { ContextCheckpoint } from '../context/checkpoint';
+import { utf8Bytes } from '../context/textLimits';
 import { settleInterruptedTurns } from '../taskHistory';
 import { useCodeTaskHistory } from './useCodeTaskHistory';
 import type { ApprovalChoice, ApprovalRequest, ProjectContext, Turn } from '../types';
@@ -41,6 +43,7 @@ export function useCodeSession(
   const draft = history.task?.draft ?? '';
   const messages = history.task?.turns ?? emptyTurns;
   const contextPaths = history.task?.contextPaths ?? emptyFiles;
+  const checkpoint = history.task?.checkpoint;
   const includeInstructions = !history.task?.excludeInstructions;
   function attachFile(path: string) {
     if (contextPaths.includes(path) || contextPaths.length >= 4) return;
@@ -151,15 +154,21 @@ export function useCodeSession(
       requestContext: {
         project?: Omit<ProjectContext, 'notices'>;
         local: LocalContext;
+        checkpoint?: ContextCheckpoint;
       },
     ): Promise<void> => {
       if (signal.aborted) return;
       if (round >= MAX_ROUNDS) {
-        onError('This turn reached its tool limit. Send a follow-up to continue.');
+        onError('This turn reached its tool limit. Use Continue task to pick up here.');
         return;
       }
-      const context = modelHistory(transcript);
+      const context = modelHistory(transcript, { local, previous: requestContext.checkpoint });
       if (context.compacted) setCompacted(true);
+      if (context.checkpoint && context.checkpoint !== requestContext.checkpoint) {
+        requestContext.checkpoint = context.checkpoint;
+        const checkpoint = context.checkpoint;
+        editTask(() => ({ checkpoint }));
+      }
       setActivity(local ? 'Running local model…' : 'Requesting next step…');
       const reply = local
         ? await localModelTurn(model, context.turns, requestContext.local, signal)
@@ -229,7 +238,7 @@ export function useCodeSession(
       onChanged();
       await runLoop(next, round + 1, signal, requestContext);
     },
-    [ask, checks, local, model, onChanged, onError, setMessages],
+    [ask, checks, editTask, local, model, onChanged, onError, setMessages],
   );
 
   const lastTurn = messages.at(-1);
@@ -240,6 +249,10 @@ export function useCodeSession(
       const prompt = draft.trim();
       if ((!resume && !prompt) || (resume && !canContinue) ||
           !modelReady || !history.ready || active.current) return;
+      if (!resume && utf8Bytes(prompt) > promptLimit(local)) {
+        onError('This request is too large for the coding model. Shorten it or attach the relevant project files.');
+        return;
+      }
       const controller = new AbortController();
       active.current = controller;
       const settled = settleInterruptedTurns(
@@ -277,6 +290,7 @@ export function useCodeSession(
         };
         await runLoop(transcript, 0, controller.signal, {
           project,
+          checkpoint,
           local: { directory, paths: contextPaths, includeInstructions },
         });
       } catch (error) {
@@ -297,6 +311,7 @@ export function useCodeSession(
     },
     [
       canContinue,
+      checkpoint,
       contextPaths,
       draft,
       editTask,
@@ -357,6 +372,7 @@ export function useCodeSession(
     autoChecks,
     setAutoChecks,
     activity,
+    checkpoint,
     compacted,
     setAutoApprove,
     send,

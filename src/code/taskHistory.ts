@@ -1,3 +1,5 @@
+import { isCheckpoint, type ContextCheckpoint } from './context/checkpoint';
+import { readTaskHistory, saveTaskHistory } from './taskStorage';
 import type { Turn } from './types';
 
 export interface CodeTask {
@@ -7,6 +9,7 @@ export interface CodeTask {
   turns: Turn[];
   updatedAt: number;
   contextPaths?: string[];
+  checkpoint?: ContextCheckpoint;
   excludeInstructions?: boolean;
 }
 
@@ -75,17 +78,24 @@ function isTask(value: unknown): value is CodeTask {
   );
 }
 
-export function readHistory(scope: string): TaskHistory {
-  const raw = localStorage.getItem(scope);
-  if (!raw) return { activeId: '', tasks: [] };
-
-  const saved = JSON.parse(raw) as Partial<TaskHistory>;
+export async function readHistory(scope: string): Promise<TaskHistory> {
+  // Read the original localStorage format only until a copy has been saved
+  // to IndexedDB. Leave the legacy copy available for older installations.
+  const current = await readTaskHistory(scope);
+  const legacy = current === undefined ? localStorage.getItem(scope) : null;
+  if (current === undefined && legacy === null) return { activeId: '', tasks: [] };
+  const saved = (current ?? JSON.parse(legacy ?? 'null')) as Partial<TaskHistory>;
   if (!saved || !Array.isArray(saved.tasks) || !saved.tasks.every(isTask)) {
     throw new Error('Saved coding tasks could not be read.');
   }
 
   const tasks = saved.tasks.map((task) => ({
     ...task,
+    checkpoint: isCheckpoint(task.checkpoint) &&
+      task.checkpoint.through < task.turns.length &&
+      task.turns[task.checkpoint.through]?.role !== 'tool'
+      ? task.checkpoint
+      : undefined,
     turns: settleInterruptedTurns(
       task.turns,
       'The previous session ended before this tool result was saved. Review the workspace before retrying.',
@@ -98,5 +108,5 @@ export function readHistory(scope: string): TaskHistory {
 }
 
 export function writeHistory(scope: string, history: TaskHistory) {
-  localStorage.setItem(scope, JSON.stringify(history));
+  return saveTaskHistory(scope, history);
 }

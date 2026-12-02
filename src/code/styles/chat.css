@@ -218,3 +218,31 @@
   background: var(--code-panel);
   color: var(--code-text);
 }
+
+.code-context-checkpoint {
+  margin: 4px 12px 8px;
+  color: var(--code-muted);
+  font-size: 12px;
+}
+
+.code-context-checkpoint summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.code-context-checkpoint p {
+  margin: 6px 0;
+}
+
+.code-context-checkpoint pre {
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--code-line);
+  border-radius: 6px;
+  background: var(--code-soft);
+  font: inherit;
+}
