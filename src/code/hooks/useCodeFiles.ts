@@ -16,7 +16,6 @@ export function useCodeFiles(accountId: string, onError: (value: string) => void
   const [filter, setFilter] = useState('');
   const [tabs, setTabs] = useState<EditorTab[]>([]);
   const [activeTab, setActiveTab] = useState('');
-  const [content, setContent] = useState('');
 
   const refreshEntries = useCallback(
     (path: string) => {
@@ -38,7 +37,6 @@ export function useCodeFiles(accountId: string, onError: (value: string) => void
     setTabs([]);
     setDirectory('');
     setActiveTab('');
-    setContent('');
     setFilter('');
     if (!accountId) return;
     let current = true;
@@ -68,7 +66,6 @@ export function useCodeFiles(accountId: string, onError: (value: string) => void
       setDirectory('');
       setTabs([]);
       setActiveTab('');
-      setContent('');
       refreshEntries('');
       onError('');
       return true;
@@ -86,31 +83,6 @@ export function useCodeFiles(accountId: string, onError: (value: string) => void
     setFilter('');
     refreshEntries(path);
   }
-
-  useEffect(() => {
-    if (!activeTab) {
-      setContent('');
-      return;
-    }
-    let current = true;
-    setContent('');
-    void invoke<string>('code_read_file', {
-      path: activeTab,
-      startLine: 1,
-      lineCount: 400,
-    })
-      .then((value) => {
-        if (!current) return;
-        setContent(value);
-        onError('');
-      })
-      .catch((error: unknown) => {
-        if (current) onError(message(error));
-      });
-    return () => {
-      current = false;
-    };
-  }, [activeTab, onError, root]);
 
   function openFile(path: string) {
     const label = path.split('/').pop() || path;
@@ -135,7 +107,6 @@ export function useCodeFiles(accountId: string, onError: (value: string) => void
     setFilter,
     tabs: root ? tabs : [],
     activeTab: root ? activeTab : '',
-    content: root ? content : '',
     openFolder,
     navigate,
     refreshEntries,

@@ -52,6 +52,6 @@ export function buildApproval(call: ToolCall): ApprovalRequest {
   };
 }
 
-export function gitStatus(): Promise<GitSummary> {
-  return invoke<GitSummary>('code_git_status');
+export function gitStatus(staged: boolean): Promise<GitSummary> {
+  return invoke<GitSummary>('code_git_status', { staged });
 }

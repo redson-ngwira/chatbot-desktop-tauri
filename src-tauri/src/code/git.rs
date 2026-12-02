@@ -1,13 +1,8 @@
 use serde::Serialize;
-use std::{
-    collections::HashMap,
-    fs,
-    path::{Component, Path},
-    process::Command,
-};
+use std::{collections::HashMap, path::Path, process::Command};
 use tauri::State;
 
-use super::paths::{MAX_FILE_BYTES, root_of};
+use super::paths::{resolve, root_of, snapshot, text};
 use super::state::CodeStore;
 
 const MAX_OUTPUT: usize = 512 * 1024;
@@ -121,31 +116,19 @@ fn bounded_patch(patch: &str) -> String {
     result
 }
 fn untracked_source(root: &Path, path: &str) -> Option<String> {
-    let relative = Path::new(path);
-    if path.is_empty() || path.len() > MAX_PATH || relative.is_absolute() {
+    if path.len() > MAX_PATH {
         return None;
     }
-    if relative
-        .components()
-        .any(|part| !matches!(part, Component::Normal(_)))
-    {
-        return None;
-    }
-    let mut cursor = root.to_path_buf();
-    for component in relative.components() {
-        cursor.push(component);
-        if fs::symlink_metadata(&cursor).ok()?.file_type().is_symlink() {
-            return None;
-        }
-    }
-    let bytes = fs::read(&cursor).ok()?;
-    (bytes.len() <= MAX_FILE_BYTES)
-        .then(|| std::str::from_utf8(&bytes).ok())
-        .flatten()
-        .map(str::to_string)
+    let file = resolve(root, path).ok()?;
+    let bytes = snapshot(&file).ok()??;
+    let source = text(&bytes).ok()?;
+    (!source.contains('\0')).then_some(source)
 }
 #[tauri::command]
-pub async fn code_git_status(state: State<'_, CodeStore>) -> Result<GitSummary, String> {
+pub async fn code_git_status(
+    state: State<'_, CodeStore>,
+    staged: Option<bool>,
+) -> Result<GitSummary, String> {
     let state = state.lock().await;
     let root = root_of(&state)?.to_path_buf();
     drop(state);
@@ -165,20 +148,47 @@ pub async fn code_git_status(state: State<'_, CodeStore>) -> Result<GitSummary, 
     let upstream = run_git(&root, &upstream_args)
         .map(|value| first_line(&value))
         .unwrap_or_default();
+    let staged = staged.unwrap_or(false);
+    let mut diff_args = vec![
+        "diff",
+        "--relative",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-textconv",
+    ];
+    if staged {
+        diff_args.push("--cached");
+    }
     let numstat = run_git(
         &root,
-        &["diff", "--numstat", "-z", "--no-ext-diff", "--no-textconv"],
+        &[diff_args.as_slice(), &["--numstat", "-z", "--", "."]].concat(),
     )?;
     let diff = run_git(
         &root,
-        &["diff", "--unified=3", "--no-ext-diff", "--no-textconv"],
+        &[diff_args.as_slice(), &["--unified=3", "--", "."]].concat(),
     )?;
-    let status = run_git(&root, &["status", "--porcelain", "-z"])?;
+    let status = if staged {
+        String::new()
+    } else {
+        run_git(
+            &root,
+            &[
+                "status",
+                "--porcelain",
+                "-z",
+                "--untracked-files=all",
+                "--",
+                ".",
+            ],
+        )?
+    };
+    let prefix = first_line(&run_git(&root, &["rev-parse", "--show-prefix"])?);
 
     let by_path = patches(&diff);
     let mut files: Vec<GitFile> = numstat_lines(&numstat)
         .iter()
         .filter_map(|line| parse_numstat(line))
+        .filter(|file| resolve(&root, &file.path).is_ok())
         .collect();
     files.sort_by(|a, b| a.path.cmp(&b.path));
     files.truncate(MAX_FILES);
@@ -191,20 +201,23 @@ pub async fn code_git_status(state: State<'_, CodeStore>) -> Result<GitSummary, 
         if files.len() >= MAX_FILES {
             break;
         }
-        let Some(path) = parse_porcelain(record) else {
+        let Some(repo_path) = parse_porcelain(record) else {
             continue;
         };
-        if files.iter().any(|file| file.path == path) {
+        let Some(path) = repo_path.strip_prefix(prefix.as_str()).map(str::to_string) else {
+            continue;
+        };
+        if resolve(&root, &path).is_err() || files.iter().any(|file| file.path == path) {
             continue;
         }
-        let Some(source) = untracked_source(&root, &path) else {
-            continue;
-        };
+        let source = untracked_source(&root, &path);
         files.push(GitFile {
-            additions: source.lines().count(),
+            additions: source.as_deref().map_or(0, |text| text.lines().count()),
             status: "??".into(),
             deletions: 0,
-            patch: bounded_patch(&added_patch(&path, &source)),
+            patch: source
+                .as_deref()
+                .map_or_else(String::new, |text| bounded_patch(&added_patch(&path, text))),
             path,
         });
     }

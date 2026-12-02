@@ -173,3 +173,61 @@
 .code-diff-line.meta {
   color: var(--code-muted);
 }
+
+.code-git-filters,
+.code-git-filters > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.code-git-filters {
+  padding: 8px 12px;
+}
+
+.code-git-filters button {
+  padding: 4px 8px;
+  border: 1px solid var(--code-line);
+  border-radius: 5px;
+  background: var(--code-panel);
+}
+
+.code-git-filters button[aria-pressed='true'] {
+  background: var(--code-soft);
+  font-weight: 600;
+}
+
+.code-git-filters input {
+  flex: 1;
+  min-width: 110px;
+}
+
+.code-change header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.code-change header button {
+  margin-inline-start: auto;
+}
+
+.code-change-excerpt pre {
+  max-height: 220px;
+  overflow: auto;
+  padding: 8px;
+}
+
+.code-change-excerpt .added {
+  background: var(--code-add);
+}
+
+.code-change-excerpt .removed {
+  background: var(--code-remove);
+}
+
+.code-applied-changes {
+  margin-top: 10px;
+}

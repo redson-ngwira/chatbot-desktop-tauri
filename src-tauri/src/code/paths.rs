@@ -1,6 +1,6 @@
 use std::{
-    fs::{self, OpenOptions},
-    io::Write,
+    fs::{self, File, OpenOptions},
+    io::{Read, Write},
     path::{Component, Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -44,7 +44,6 @@ pub(crate) fn resolve(root: &Path, relative: &str) -> Result<PathBuf, String> {
         return Err("Choose a relative path inside the project.".into());
     }
     let mut target = root.to_path_buf();
-    let mut cursor = root.to_path_buf();
     for component in Path::new(relative).components() {
         let Component::Normal(name) = component else {
             return Err("Choose a relative path inside the project.".into());
@@ -54,14 +53,13 @@ pub(crate) fn resolve(root: &Path, relative: &str) -> Result<PathBuf, String> {
             return Err("This path is not available for Code.".into());
         }
         target.push(name);
-        cursor.push(name);
-        if let Ok(meta) = fs::symlink_metadata(&cursor) {
+        if let Ok(meta) = fs::symlink_metadata(&target) {
             if meta.file_type().is_symlink() {
                 return Err("Symlinks are not available in Code.".into());
             }
         }
     }
-    if target.components().count() > MAX_DEPTH {
+    if Path::new(relative).components().count() > MAX_DEPTH {
         return Err("This path is too deep.".into());
     }
     Ok(target)
@@ -75,12 +73,26 @@ pub(crate) fn root_of(state: &CodeState) -> Result<&Path, String> {
 }
 
 pub(crate) fn snapshot(path: &Path) -> Result<Option<Vec<u8>>, String> {
-    match fs::read(path) {
-        Ok(bytes) if bytes.len() <= MAX_FILE_BYTES => Ok(Some(bytes)),
-        Ok(_) => Err("This file is too large for Code (64 KiB limit).".into()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error.to_string()),
+    match fs::symlink_metadata(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.to_string()),
+        Ok(meta) if !meta.is_file() => return Err("Choose a regular file.".into()),
+        Ok(meta) if meta.len() > MAX_FILE_BYTES as u64 => {
+            return Err("This file is too large for Code (64 KiB limit).".into());
+        }
+        Ok(_) => {}
     }
+    let mut bytes = Vec::new();
+    File::open(path)
+        .and_then(|file| {
+            file.take((MAX_FILE_BYTES + 1) as u64)
+                .read_to_end(&mut bytes)
+        })
+        .map_err(|error| error.to_string())?;
+    if bytes.len() > MAX_FILE_BYTES {
+        return Err("This file is too large for Code (64 KiB limit).".into());
+    }
+    Ok(Some(bytes))
 }
 
 pub(crate) fn text(bytes: &[u8]) -> Result<String, String> {
@@ -103,13 +115,21 @@ pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     }
     let temporary = path.with_extension(format!("redchats-edit-{}", id()));
     let mut file = OpenOptions::new()
-        .create(true)
+        .create_new(true)
         .write(true)
-        .truncate(true)
         .open(&temporary)
         .map_err(|error| error.to_string())?;
-    file.write_all(bytes).map_err(|error| error.to_string())?;
-    file.sync_all().map_err(|error| error.to_string())?;
+    let written = (|| -> std::io::Result<()> {
+        file.write_all(bytes)?;
+        if let Ok(original) = fs::metadata(path) {
+            file.set_permissions(original.permissions())?;
+        }
+        file.sync_all()
+    })();
     drop(file);
-    fs::rename(&temporary, path).map_err(|error| error.to_string())
+    let result = written.and_then(|_| fs::rename(&temporary, path));
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result.map_err(|error| error.to_string())
 }

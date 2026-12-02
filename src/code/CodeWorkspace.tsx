@@ -7,6 +7,7 @@ import Changes from './components/Changes';
 import { useCodeAccount } from './hooks/useCodeAccount';
 import { taskScope } from './taskHistory';
 import { useCodeChanges } from './hooks/useCodeChanges';
+import { useCodeDocuments } from './hooks/useCodeDocuments';
 import { useCodeFiles } from './hooks/useCodeFiles';
 import { useCodeGit } from './hooks/useCodeGit';
 import { useCodeSession } from './hooks/useCodeSession';
@@ -21,6 +22,7 @@ export default function CodeWorkspace({
 }) {
   const [error, setError] = useState('');
   const [panel, setPanel] = useState<'files' | 'review'>('files');
+  const reviewButton = useRef<HTMLButtonElement>(null);
   const refreshRef = useRef<() => void>(() => undefined);
   const onError = useCallback((value: string) => setError(value), []);
   const onChanged = useCallback(() => refreshRef.current(), []);
@@ -33,18 +35,37 @@ export default function CodeWorkspace({
   const changes = useCodeChanges(scope, onError, onChanged);
   const session = useCodeSession(scope, account?.models ?? [], onChanged, onError);
 
+  function changedInEditor() {
+    changes.refresh();
+    setPanel('review');
+    reviewButton.current?.focus();
+  }
+
+  const documents = useCodeDocuments(scope, files.activeTab, changedInEditor);
+  const canSwitchFolder = !session.busy && !files.opening && !documents.staging && !changes.busy;
+  function openProjectFile(path: string) {
+    files.openFile(path);
+    setPanel('files');
+  }
+
   useEffect(() => {
     refreshRef.current = () => {
       if (!files.root) return;
       files.refreshEntries(files.directory);
+      documents.reload();
       git.refresh();
       changes.refresh();
     };
-  }, [files, git, changes]);
+  }, [files, git, changes, documents.reload]);
 
   const project = files.root.split(/[\\/]/).filter(Boolean).pop() || '';
   async function openFolder() {
-    if (session.busy || files.opening) return;
+    if (!canSwitchFolder) return;
+    if (documents.dirtyPaths.length) {
+      setPanel('files');
+      setError('Stage or discard your unsaved file edits before changing folders.');
+      return;
+    }
     if (await files.openFolder()) {
       setPanel('files');
     }
@@ -93,14 +114,14 @@ export default function CodeWorkspace({
         ready={session.ready}
         awaiting={session.approvals.length > 0}
         onNewChat={session.reset}
-        busy={session.busy || files.opening}
+        busy={!canSwitchFolder}
         onOpenFolder={() => void openFolder()}
       />
       <CodeChat
         project={project}
         branch={git.summary?.branch || ''}
         session={session}
-        folderReady={session.ready && !files.opening}
+        folderReady={session.ready && !files.opening && !documents.staging}
       />
       <section className="code-right" aria-label="Project files and changes">
         <div className="code-right-tabs" role="group" aria-label="Project panel">
@@ -114,6 +135,7 @@ export default function CodeWorkspace({
           </button>
           <button
             type="button"
+            ref={reviewButton}
             aria-pressed={panel === 'review'}
             className={panel === 'review' ? 'is-active' : ''}
             onClick={() => setPanel('review')}
@@ -125,13 +147,27 @@ export default function CodeWorkspace({
         {panel === 'files' ? (
           <FilesPane
             files={files}
+            documents={documents}
             onOpenFolder={() => void openFolder()}
-            canOpenFolder={!session.busy && !files.opening}
+            canOpenFolder={canSwitchFolder}
           />
         ) : (
           <div className="code-review-stack" hidden={!files.root}>
-            <Changes changes={changes.changes} onReview={changes.review} onUndo={changes.undo} />
-            <ReviewPane summary={git.summary} error={git.error} onRefresh={git.refresh} />
+            <Changes
+              changes={changes.changes}
+              onReview={changes.review}
+              onUndo={changes.undo}
+              onOpenFile={openProjectFile}
+              disabled={files.opening || documents.staging || changes.busy}
+            />
+            <ReviewPane
+              summary={git.summary}
+              error={git.error}
+              onRefresh={git.refresh}
+              onOpenFile={openProjectFile}
+              view={git.view}
+              onView={git.setView}
+            />
           </div>
         )}
       </section>

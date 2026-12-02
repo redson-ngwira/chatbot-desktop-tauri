@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { ChangeView } from '../types';
 
@@ -12,6 +12,8 @@ export function useCodeChanges(
   onChanged: () => void,
 ) {
   const [result, setResult] = useState<{ scope: string; changes: ChangeView[] }>();
+  const inFlight = useRef(false);
+  const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
@@ -30,27 +32,27 @@ export function useCodeChanges(
     };
   }, [scope, revision, onError]);
 
-  async function review(id: string, approve: boolean) {
-    if (!scope) return;
+  async function mutate(command: string, args: Record<string, string | boolean>) {
+    if (!scope || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
     try {
-      await invoke('code_review', { id, approve });
+      await invoke(command, args);
       onChanged();
       onError('');
     } catch (error) {
       onError(message(error));
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
     }
   }
 
-  async function undo(id: string) {
-    if (!scope) return;
-    try {
-      await invoke('code_undo', { id });
-      onChanged();
-      onError('');
-    } catch (error) {
-      onError(message(error));
-    }
-  }
-
-  return { changes: result?.scope === scope ? result.changes : [], refresh, review, undo };
+  return {
+    changes: result?.scope === scope ? result.changes : [],
+    busy,
+    refresh,
+    review: (id: string, approve: boolean) => void mutate('code_review', { id, approve }),
+    undo: (id: string) => void mutate('code_undo', { id }),
+  };
 }

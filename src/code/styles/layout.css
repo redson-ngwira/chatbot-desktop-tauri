@@ -82,7 +82,7 @@
   color: inherit;
 }
 
-.code-workspace :is(button, input, textarea, select, summary):focus-visible {
+.code-workspace :is(button, input, textarea, select, summary, [tabindex='0']):focus-visible {
   outline: 2px solid #315cb6;
   outline-offset: 2px;
 }

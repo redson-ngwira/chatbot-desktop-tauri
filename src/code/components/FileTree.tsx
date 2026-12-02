@@ -3,6 +3,7 @@ import type { FileEntry } from '../types';
 
 interface Props {
   directory: string;
+  disabled: boolean;
   entries: FileEntry[];
   onNavigate: (path: string) => void;
   filter: string;
@@ -36,6 +37,7 @@ export default function FileTree({
   onFilter,
   onOpen,
   onNavigate,
+  disabled,
 }: Props) {
   const visible = filter
     ? entries.filter((entry) => entry.path.toLowerCase().includes(filter.toLowerCase()))
@@ -45,7 +47,8 @@ export default function FileTree({
       <label className="code-filter">
         <Search size={14} />
         <input
-          aria-label="Filter files"
+          aria-label="Filter files in this folder"
+          disabled={disabled}
           value={filter}
           onChange={(event) => onFilter(event.target.value)}
           placeholder="Filter files..."
@@ -54,6 +57,7 @@ export default function FileTree({
       {directory && (
         <button
           type="button"
+          disabled={disabled}
           className="code-tree-parent"
           onClick={() => onNavigate(directory.split('/').slice(0, -1).join('/'))}
         >
@@ -67,6 +71,7 @@ export default function FileTree({
               <button
                 className={entry.path === active ? 'is-active' : ''}
                 type="button"
+                disabled={disabled}
                 aria-current={entry.path === active ? 'true' : undefined}
                 onClick={() => {
                   if (entry.directory) onNavigate(entry.path);

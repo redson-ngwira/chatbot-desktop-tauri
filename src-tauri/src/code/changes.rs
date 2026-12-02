@@ -3,7 +3,7 @@ use std::fs;
 use tauri::State;
 
 use super::paths::{MAX_FILE_BYTES, atomic_write, id, resolve, root_of, snapshot, text};
-use super::state::{ChangeView, CodeStore, StagedChange};
+use super::state::{ChangeView, CodeState, CodeStore, StagedChange};
 
 pub(crate) fn change_view(change: &StagedChange, id: &str) -> ChangeView {
     ChangeView {
@@ -23,6 +23,54 @@ pub(crate) fn change_view(change: &StagedChange, id: &str) -> ChangeView {
     }
 }
 
+fn stage(
+    state: &mut CodeState,
+    path: String,
+    before: Option<Vec<u8>>,
+    after: Vec<u8>,
+) -> Result<ChangeView, String> {
+    if after.len() > MAX_FILE_BYTES {
+        return Err("This file is too large for Code (64 KiB limit).".into());
+    }
+    if let Some(bytes) = &before {
+        if text(bytes)?.contains('\0') {
+            return Err("This file is not editable text.".into());
+        }
+    }
+    if after.contains(&0) {
+        return Err("This file is not editable text.".into());
+    }
+    if before.as_deref() == Some(after.as_slice()) {
+        return Err("No changes to stage.".into());
+    }
+    let change = StagedChange {
+        path,
+        created: before.is_none(),
+        before,
+        after,
+        applied: false,
+    };
+    let view = change_view(&change, &id());
+    state.changes.insert(view.id.clone(), change);
+    Ok(view)
+}
+
+#[tauri::command]
+pub async fn code_stage_document(
+    state: State<'_, CodeStore>,
+    path: String,
+    original: String,
+    content: String,
+) -> Result<ChangeView, String> {
+    let mut state = state.lock().await;
+    let target = resolve(root_of(&state)?, &path)?;
+    let before = snapshot(&target)?;
+    if before.as_deref() != Some(original.as_bytes()) {
+        return Err("The file changed on disk. Reload it before staging your edit.".into());
+    }
+    stage(&mut state, path, before, content.into_bytes())
+}
+
 #[tauri::command]
 pub async fn code_stage_write(
     state: State<'_, CodeStore>,
@@ -35,17 +83,7 @@ pub async fn code_stage_write(
     let mut state = state.lock().await;
     let root = root_of(&state)?.to_path_buf();
     let before = snapshot(&resolve(&root, &path)?)?;
-    let created = before.is_none();
-    let change = StagedChange {
-        path,
-        before,
-        after: content.into_bytes(),
-        created,
-        applied: false,
-    };
-    let view = change_view(&change, &id());
-    state.changes.insert(view.id.clone(), change);
-    Ok(view)
+    stage(&mut state, path, before, content.into_bytes())
 }
 
 #[tauri::command]
@@ -66,26 +104,25 @@ pub async fn code_stage_edit(
     if source.matches(&old_text).count() != 1 {
         return Err("The excerpt must occur exactly once. Read the file and try again.".into());
     }
-    let change = StagedChange {
-        path,
-        before: Some(before),
-        after: source.replace(&old_text, &new_text).into_bytes(),
-        created: false,
-        applied: false,
-    };
-    let view = change_view(&change, &id());
-    state.changes.insert(view.id.clone(), change);
-    Ok(view)
+    let after = source.replace(&old_text, &new_text).into_bytes();
+    stage(&mut state, path, Some(before), after)
 }
 
 #[tauri::command]
 pub async fn code_changes(state: State<'_, CodeStore>) -> Result<Vec<ChangeView>, String> {
     let state = state.lock().await;
-    Ok(state
+    let mut changes: Vec<_> = state
         .changes
         .iter()
         .map(|(id, change)| change_view(change, id))
-        .collect())
+        .collect();
+    changes.sort_by(|a, b| {
+        a.applied
+            .cmp(&b.applied)
+            .then(a.path.cmp(&b.path))
+            .then(a.id.cmp(&b.id))
+    });
+    Ok(changes)
 }
 
 #[tauri::command]

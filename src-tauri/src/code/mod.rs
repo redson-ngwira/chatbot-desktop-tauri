@@ -1,4 +1,5 @@
 pub(crate) mod changes;
+pub mod file_finder;
 pub(crate) mod files;
 pub(crate) mod git;
 mod paths;
