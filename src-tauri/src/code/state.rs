@@ -1,4 +1,7 @@
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    sync::{Arc, atomic::AtomicBool},
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +41,7 @@ pub struct CodeState {
     pub(crate) root: Option<PathBuf>,
     pub(crate) account_id: String,
     pub(crate) journal: Option<JournalPath>,
+    pub(crate) active_check: Option<Arc<AtomicBool>>,
 }
 
 pub type CodeStore = Mutex<CodeState>;

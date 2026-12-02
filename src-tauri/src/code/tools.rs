@@ -1,9 +1,9 @@
 use serde::Deserialize;
 use tauri::{State, ipc::Channel};
 
-use super::changes;
 use super::files;
 use super::state::{CodeEvent, CodeStore};
+use super::{changes, checks};
 
 fn parse<T: serde::de::DeserializeOwned>(arguments: &str) -> Result<T, String> {
     let value: serde_json::Value = serde_json::from_str(arguments)
@@ -109,6 +109,7 @@ pub async fn code_tool(
                     )
                 })
         }
+        "run_project_check" => checks::run(state, parse(&arguments)?).await,
         "run_command" => Err("Only syntax checks advertised by this host are available.".into()),
         _ => Err("Unsupported local tool.".into()),
     };

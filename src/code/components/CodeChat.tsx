@@ -14,6 +14,7 @@ interface Props {
   session: Session;
   folderReady: boolean;
   supportsContext: boolean;
+  projectChecks: string[];
   directory: string;
   instructions: ReturnType<typeof useProjectInstructions>;
   onOpenFile: (path: string) => void;
@@ -25,6 +26,7 @@ export default function CodeChat({
   session,
   folderReady,
   supportsContext,
+  projectChecks,
   directory,
   instructions,
   onOpenFile,
@@ -61,8 +63,28 @@ export default function CodeChat({
           />
         )}
       </div>
+      {session.activity && (
+        <p className="code-task-status" role="status">
+          {session.activity}
+        </p>
+      )}
+      {session.compacted && (
+        <p className="code-task-status">
+          Older context was shortened for the model. The full task is saved.
+        </p>
+      )}
       {session.storageError && (
         <p className="code-task-storage-error" role="alert">
+          {session.activity && (
+            <p className="code-task-status" role="status">
+              {session.activity}
+            </p>
+          )}
+          {session.compacted && (
+            <p className="code-task-status">
+              Older context was shortened for the model. The full task is saved.
+            </p>
+          )}
           {session.storageError}
         </p>
       )}
@@ -89,6 +111,9 @@ export default function CodeChat({
         folderReady={folderReady}
         onStop={session.stop}
         autoApprove={session.autoApprove}
+        canRunChecks={projectChecks.length > 0}
+        autoChecks={session.autoChecks}
+        onAutoChecks={session.setAutoChecks}
         onDraft={session.setDraft}
         onModel={session.setModel}
         onAutoApprove={session.setAutoApprove}

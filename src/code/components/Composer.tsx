@@ -10,6 +10,9 @@ interface Props {
   folderReady: boolean;
   onStop: () => void;
   autoApprove: boolean;
+  canRunChecks: boolean;
+  autoChecks: boolean;
+  onAutoChecks: (value: boolean) => void;
   onDraft: (value: string) => void;
   onModel: (value: string) => void;
   onAutoApprove: (value: boolean) => void;
@@ -26,6 +29,9 @@ export default function Composer({
   folderReady,
   onStop,
   autoApprove,
+  canRunChecks,
+  autoChecks,
+  onAutoChecks,
   onDraft,
   onModel,
   onAutoApprove,
@@ -75,6 +81,18 @@ export default function Composer({
           >
             <ShieldCheck size={15} /> Allow staging edits
           </button>
+          {canRunChecks && (
+            <button
+              type="button"
+              className={`code-mode-button${autoChecks ? ' is-active' : ''}`}
+              disabled={busy || !folderReady}
+              aria-pressed={autoChecks}
+              title="Allow isolated offline build and test checks for this task"
+              onClick={() => onAutoChecks(!autoChecks)}
+            >
+              <ShieldCheck size={15} aria-hidden /> Auto-run checks
+            </button>
+          )}
           <label className="code-model-select">
             <Zap size={14} />
             <select

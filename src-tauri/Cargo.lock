@@ -2967,6 +2967,7 @@ dependencies = [
  "base64 0.22.1",
  "futures-util",
  "httpdate",
+ "libc",
  "reqwest",
  "rfd",
  "serde",
@@ -2974,6 +2975,7 @@ dependencies = [
  "sha2",
  "tauri",
  "tauri-build",
+ "tempfile",
  "tokio",
 ]
 

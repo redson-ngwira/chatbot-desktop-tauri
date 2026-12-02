@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 import { callAPI } from '../../runtime';
 
@@ -5,6 +6,7 @@ interface Account {
   id: string;
   models: string[];
   projectContext: boolean;
+  projectChecks: string[];
 }
 
 export function useCodeAccount(visible: boolean) {
@@ -32,20 +34,27 @@ export function useCodeAccount(visible: boolean) {
       user?: { id: string } | null;
       models?: string[];
       desktopProjectContext?: boolean;
+      desktopProjectChecks?: boolean;
       modelCatalog?: { id: string; tools?: boolean; configured?: boolean }[];
     }>('/session', { signal: controller.signal })
-      .then((session) => {
+      .then(async (session) => {
         if (controller.signal.aborted) return;
         const models = (session.models ?? []).filter((id) => {
           const item = session.modelCatalog?.find((entry) => entry.id === id);
           return item?.tools !== false && item?.configured !== false;
         });
+        const projectChecks =
+          session.user && session.desktopProjectChecks
+            ? await invoke<string[]>('code_check_capabilities').catch(() => [])
+            : [];
+        if (controller.signal.aborted) return;
         setAccount(
           session.user
             ? {
                 id: session.user.id,
                 models,
                 projectContext: session.desktopProjectContext === true,
+                projectChecks,
               }
             : undefined,
         );

@@ -38,6 +38,7 @@ export default function CodeWorkspace({
     scope,
     account?.models ?? [],
     !!account?.projectContext,
+    account?.projectChecks ?? [],
     onChanged,
     onError,
   );
@@ -135,6 +136,7 @@ export default function CodeWorkspace({
         project={project}
         branch={git.summary?.branch || ''}
         session={session}
+        projectChecks={account.projectChecks}
         directory={files.directory}
         instructions={instructions}
         supportsContext={account.projectContext}

@@ -29,10 +29,23 @@ function argument(call: ToolCall, field: string): string {
 }
 
 export function needsApproval(call: ToolCall): boolean {
-  return ['write_file', 'edit_file', 'run_command'].includes(call.name);
+  return ['write_file', 'edit_file', 'run_command', 'run_project_check'].includes(call.name);
 }
 
 export function buildApproval(call: ToolCall): ApprovalRequest {
+  if (call.name === 'run_project_check') {
+    const check = argument(call, 'check');
+    const directory = argument(call, 'directory') || 'project root';
+    const input = JSON.parse(call.arguments) as { includeProposals?: boolean };
+    return {
+      call,
+      prompt: `Run ${check} in ${directory}?`,
+      detail: input.includeProposals
+        ? 'Run offline against a temporary copy with your proposed edits.'
+        : 'Run offline against a temporary copy of the working files.',
+      options: APPROVAL_OPTIONS,
+    };
+  }
   const path = argument(call, 'path') || argument(call, 'query') || 'this file';
   const prompts: Record<string, string> = {
     write_file: `Write the file ${path}?`,

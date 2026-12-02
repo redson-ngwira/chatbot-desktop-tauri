@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { callAPI } from '../../runtime';
 import { buildApproval, needsApproval, runTool } from '../api';
+import { modelHistory } from '../modelHistory';
 import { settleInterruptedTurns } from '../taskHistory';
 import { useCodeTaskHistory } from './useCodeTaskHistory';
 import type { ApprovalChoice, ApprovalRequest, ProjectContext, Turn } from '../types';
 
-const MAX_ROUNDS = 12;
+const MAX_ROUNDS = 24;
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -24,6 +25,7 @@ export function useCodeSession(
   scope: string,
   models: string[],
   supportsContext: boolean,
+  checks: string[],
   onChanged: () => void,
   onError: (value: string) => void,
 ) {
@@ -54,6 +56,12 @@ export function useCodeSession(
   const [busy, setBusy] = useState(false);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
   const [autoApprove, setAutoApproveState] = useState(false);
+  const [autoChecks, setAutoChecksState] = useState(false);
+  const [activity, setActivity] = useState('');
+  const [compacted, setCompacted] = useState(false);
+  const autoChecksRef = useRef(false);
+  const checkActive = useRef(false);
+  const pendingCall = useRef<ApprovalRequest | undefined>(undefined);
   const autoApproveRef = useRef(false);
   const active = useRef<AbortController | null>(null);
   const resolver = useRef<((answer: Answer) => void) | null>(null);
@@ -63,8 +71,18 @@ export function useCodeSession(
     setAutoApproveState(value);
   }
 
+  function setAutoChecks(value: boolean) {
+    autoChecksRef.current = value;
+    setAutoChecksState(value);
+  }
+
+  function cancelCheck() {
+    if (checkActive.current) void invoke('code_cancel_check').catch(() => undefined);
+  }
+
   const stop = useCallback(() => {
     active.current?.abort();
+    cancelCheck();
     resolver.current?.({ choice: 'skip', reason: '' });
     resolver.current = null;
     setApprovals([]);
@@ -76,14 +94,17 @@ export function useCodeSession(
     return () => {
       window.removeEventListener('redchats:account-changed', accountChanged);
       active.current?.abort();
+      cancelCheck();
       resolver.current?.({ choice: 'skip', reason: '' });
     };
   }, [stop]);
 
   useEffect(() => {
     setAutoApprove(false);
+    setAutoChecks(false);
     return () => {
       active.current?.abort();
+      cancelCheck();
       resolver.current?.({ choice: 'skip', reason: '' });
       resolver.current = null;
     };
@@ -92,6 +113,7 @@ export function useCodeSession(
   const ask = useCallback(
     (request: ApprovalRequest): Promise<Answer> =>
       new Promise((resolve) => {
+        pendingCall.current = request;
         setApprovals((queue) => [...queue, request]);
         resolver.current = resolve;
       }),
@@ -100,11 +122,16 @@ export function useCodeSession(
 
   const respond = useCallback((choice: ApprovalChoice, reason: string) => {
     const answer = resolver.current;
+    const call = pendingCall.current?.call;
+    pendingCall.current = undefined;
     resolver.current = null;
     setApprovals((queue) => queue.slice(1));
     if (answer && choice === 'always') {
-      autoApproveRef.current = true;
-      setAutoApproveState(true);
+      if (call?.name === 'run_project_check') setAutoChecks(true);
+      else {
+        autoApproveRef.current = true;
+        setAutoApproveState(true);
+      }
     }
     answer?.({ choice, reason });
   }, []);
@@ -121,11 +148,16 @@ export function useCodeSession(
         onError('This turn reached its tool limit. Send a follow-up to continue.');
         return;
       }
+      const context = modelHistory(transcript);
+      if (context.compacted) setCompacted(true);
+      setActivity('Requesting next step…');
       const result = await callAPI<{ message: Turn }>('/agent/turn', {
         method: 'POST',
         signal,
-        headers: { 'X-Redchats-Local-Checks': '' },
-        body: JSON.stringify({ model, messages: transcript, projectContext }),
+        headers: {
+          'X-Redchats-Local-Checks': checks.length ? `project-v1:${checks.join(',')}` : 'none',
+        },
+        body: JSON.stringify({ model, messages: context.turns, projectContext }),
       });
       if (signal.aborted) return;
       const reply = result.message;
@@ -138,17 +170,25 @@ export function useCodeSession(
       for (const call of reply.calls) {
         let execute = true;
         let reason = '';
-        if (needsApproval(call) && !autoApproveRef.current) {
+        const projectCheck = call.name === 'run_project_check';
+        if (
+          needsApproval(call) &&
+          !(projectCheck ? autoChecksRef.current : autoApproveRef.current)
+        ) {
+          setActivity('Waiting for approval…');
           const answer = await ask(buildApproval(call));
           execute = answer.choice === 'yes' || answer.choice === 'always';
           reason = answer.reason;
         }
         if (signal.aborted) return;
         if (execute) {
+          checkActive.current = projectCheck;
+          setActivity(projectCheck ? 'Running isolated project check…' : 'Using project files…');
           const outcome = await runTool(call).catch((error: unknown) => ({
             text: message(error),
             failed: true,
           }));
+          checkActive.current = false;
           next = [
             ...next,
             {
@@ -174,7 +214,7 @@ export function useCodeSession(
       onChanged();
       await runLoop(next, round + 1, signal, projectContext);
     },
-    [ask, model, onChanged, onError, setMessages],
+    [ask, checks, model, onChanged, onError, setMessages],
   );
 
   const send = useCallback(
@@ -188,6 +228,8 @@ export function useCodeSession(
         { role: 'user', content: prompt, calls: [], toolId: '' },
       ];
       setBusy(true);
+      setCompacted(false);
+      setActivity('Preparing context…');
       try {
         onError('');
         if (!supportsContext && contextPaths.length) {
@@ -220,6 +262,7 @@ export function useCodeSession(
         }
         active.current = null;
         setApprovals([]);
+        setActivity('');
         onChanged();
         setBusy(false);
       }
@@ -243,6 +286,8 @@ export function useCodeSession(
     if (active.current) return;
     history.startTask(model);
     setAutoApprove(false);
+    setAutoChecks(false);
+    setCompacted(false);
     onError('');
   }
 
@@ -250,6 +295,8 @@ export function useCodeSession(
     if (active.current) return;
     history.openTask(id);
     setAutoApprove(false);
+    setAutoChecks(false);
+    setCompacted(false);
     onError('');
   }
 
@@ -274,6 +321,10 @@ export function useCodeSession(
     approvals,
     respond,
     autoApprove,
+    autoChecks,
+    setAutoChecks,
+    activity,
+    compacted,
     setAutoApprove,
     send,
     stop,

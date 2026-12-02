@@ -1,4 +1,5 @@
 pub(crate) mod changes;
+pub(crate) mod checks;
 pub(crate) mod context;
 pub mod file_finder;
 pub(crate) mod files;

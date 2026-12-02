@@ -233,3 +233,29 @@ pub async fn code_forget_edit(state: State<'_, CodeStore>, id: String) -> Result
     tx.data.edits.remove(&id);
     tx.save()
 }
+
+#[cfg(target_os = "linux")]
+pub(crate) fn proposed_files(
+    state: &CodeState,
+    root: &Path,
+) -> Result<Vec<(String, Option<String>, String)>, String> {
+    let tx = journal(state, root)?;
+    let mut paths = std::collections::BTreeSet::new();
+    let mut proposals = Vec::new();
+    for edit in tx
+        .data
+        .edits
+        .values()
+        .filter(|edit| edit.phase == Phase::Proposed)
+    {
+        let path = resolve(root, &edit.path)?;
+        if !paths.insert(path) {
+            return Err(
+                "Several proposals target the same file. Resolve them before checking proposals."
+                    .into(),
+            );
+        }
+        proposals.push((edit.path.clone(), edit.before.clone(), edit.after.clone()));
+    }
+    Ok(proposals)
+}

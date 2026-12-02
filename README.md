@@ -81,8 +81,14 @@ a before/after diff, and written only after approval; applied edits can be undon
 constrained to the chosen folder, with symlinks, absolute paths, parent traversal, hidden/credential
 paths and dependency trees rejected. Files are limited to 64 KiB UTF-8 text.
 
-Code sends an empty `X-Redchats-Local-Checks` header because command and syntax-check execution
-are still pending. Apps opens OAuth in the system browser so the user can finish the connection on the website using the same Redchats account. Returning to desktop reloads the saved connection. Google sign-in for the desktop client remains unverified. Native-mode uploads do not report byte progress (the shared UI
+On Linux with Bubblewrap and supported system toolchains, Code can run isolated offline project
+checks directly in the desktop process. It supports fixed Go build and test, Cargo check and test,
+Python unittest, and Node test recipes. The runner uses a disposable source snapshot, read-only
+during execution. It can overlay proposed edits for verification before you apply them. No host
+dependency caches or network access are provided. Dependencies must be available within the isolated
+environment. Active checks are cancellable. Task-level automatic approval applies to those checks
+only. Native macOS and Windows execution and arbitrary shell commands are still pending.
+Apps opens OAuth in the system browser so the user can finish the connection on the website using the same Redchats account. Returning to desktop reloads the saved connection. Google sign-in for the desktop client remains unverified. Native-mode uploads do not report byte progress (the shared UI
 disables that path when a `ClientRuntime` is configured). Bodies and response chunks cross IPC as
 base64 strings, which is fine for normal chats and 8 MiB attachments but is not ideal for very large
 exports. Tauri's webview cannot run Next.js Route Handlers; `/api` traffic is proxied in Rust instead.

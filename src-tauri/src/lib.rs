@@ -31,6 +31,8 @@ pub fn run() {
             code::files::code_search_files,
             code::git::code_git_status,
             code::tools::code_tool,
+            code::checks::code_check_capabilities,
+            code::checks::code_cancel_check,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Redchats desktop");

@@ -183,3 +183,25 @@
   align-items: center;
   gap: 5px;
 }
+
+.code-task-status {
+  margin: 6px 12px;
+  color: var(--code-muted);
+  font-size: 12px;
+}
+
+.code-activity details {
+  min-width: 0;
+  flex: 1;
+}
+
+.code-activity details summary {
+  cursor: pointer;
+}
+
+.code-activity details pre {
+  max-height: 245px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

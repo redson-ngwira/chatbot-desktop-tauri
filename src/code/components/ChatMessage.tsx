@@ -5,9 +5,11 @@ export default function ChatMessage({ turn }: { turn: Turn }) {
   if (turn.role === 'tool') {
     return (
       <div className={`code-activity${turn.failed ? ' is-failed' : ''}`}>
-        <Terminal size={14} />
-        <span>{turn.toolId ? 'Local tool' : 'Activity'}</span>
-        <pre>{turn.content}</pre>
+        <Terminal size={14} aria-hidden />
+        <details open={turn.failed || undefined}>
+          <summary>{turn.failed ? 'Local tool failed' : 'Local tool result'}</summary>
+          <pre>{turn.content}</pre>
+        </details>
       </div>
     );
   }
