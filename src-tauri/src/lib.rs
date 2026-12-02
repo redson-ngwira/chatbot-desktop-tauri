@@ -38,7 +38,7 @@ pub fn run() {
         code::local_model::code_local_models,
         code::local_model::code_local_turn,
         code::local_model::code_cancel_local_turn,
-        code::checks::code_check_capabilities,
+        code::checks::code_execution_capabilities,
         preview::code_open_preview,
         preview::code_control_preview,
         preview::code_close_preview,

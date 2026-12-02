@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import BrowserPane from './components/BrowserPane';
+import { noExecution } from './executionCapabilities';
 import CodeChat from './components/CodeChat';
 import CodeSidebar from './components/CodeSidebar';
 import FilesPane from './components/FilesPane';
@@ -49,7 +50,7 @@ export default function CodeWorkspace({
     files.root,
     account?.models ?? [],
     !!account?.projectContext,
-    account?.projectChecks ?? [],
+    account?.execution ?? noExecution,
     localCode,
     onChanged,
     onError,
@@ -184,7 +185,7 @@ export default function CodeWorkspace({
         project={project}
         branch={git.summary?.branch || ''}
         session={session}
-        projectChecks={account.projectChecks}
+        execution={account.execution}
         directory={files.directory}
         instructions={instructions}
         supportsContext={account.projectContext}

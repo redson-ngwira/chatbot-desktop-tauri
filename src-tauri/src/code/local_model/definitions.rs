@@ -18,7 +18,7 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
     })
 }
 
-pub(super) fn tools(checks: &[Check]) -> Vec<Value> {
+pub(super) fn tools(checks: &[Check], commands: &[&str]) -> Vec<Value> {
     let path = json!({ "type": "string", "description": "Path relative to the selected project" });
     let text = json!({ "type": "string" });
     let mut definitions = vec![
@@ -66,6 +66,18 @@ pub(super) fn tools(checks: &[Check]) -> Vec<Value> {
                 "directory": { "type": "string", "description": "Relative project directory or an empty string for root" },
                 "includeProposals": { "type": "boolean" }
             }), &["check", "directory", "includeProposals"],
+        ));
+    }
+    if !commands.is_empty() {
+        definitions.push(tool(
+            "run_project_command",
+            "Run one installed development tool with an argument array in an offline disposable writable project snapshot. Prefer fixed checks when they fit. Outputs and writes in the snapshot are discarded after the command. Set includeProposals to verify staged changes.",
+            json!({
+                "program": { "type": "string", "enum": commands },
+                "args": { "type": "array", "maxItems": 32, "items": { "type": "string", "maxLength": 1024 } },
+                "directory": { "type": "string", "maxLength": 1024, "description": "Relative project directory or an empty string for root" },
+                "includeProposals": { "type": "boolean" }
+            }), &["program", "args", "directory", "includeProposals"],
         ));
     }
     definitions

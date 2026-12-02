@@ -1,12 +1,13 @@
-import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 import { callAPI } from '../../runtime';
+import { noExecution, readExecutionCapabilities } from '../executionCapabilities';
+import type { ExecutionCapabilities } from '../executionCapabilities';
 
 interface Account {
   id: string;
   models: string[];
   projectContext: boolean;
-  projectChecks: string[];
+  execution: ExecutionCapabilities;
 }
 
 export function useCodeAccount(visible: boolean) {
@@ -35,6 +36,7 @@ export function useCodeAccount(visible: boolean) {
       models?: string[];
       desktopProjectContext?: boolean;
       desktopProjectChecks?: boolean;
+      desktopProjectCommands?: boolean;
       modelCatalog?: { id: string; tools?: boolean; configured?: boolean }[];
     }>('/session', { signal: controller.signal })
       .then(async (session) => {
@@ -43,10 +45,9 @@ export function useCodeAccount(visible: boolean) {
           const item = session.modelCatalog?.find((entry) => entry.id === id);
           return item?.tools !== false && item?.configured !== false;
         });
-        const projectChecks =
-          session.user && session.desktopProjectChecks
-            ? await invoke<string[]>('code_check_capabilities').catch(() => [])
-            : [];
+        const execution = session.user && (session.desktopProjectChecks || session.desktopProjectCommands)
+          ? await readExecutionCapabilities()
+          : noExecution;
         if (controller.signal.aborted) return;
         setAccount(
           session.user
@@ -54,7 +55,10 @@ export function useCodeAccount(visible: boolean) {
                 id: session.user.id,
                 models,
                 projectContext: session.desktopProjectContext === true,
-                projectChecks,
+                execution: {
+                  checks: session.desktopProjectChecks ? execution.checks : [],
+                  commands: session.desktopProjectCommands ? execution.commands : [],
+                },
               }
             : undefined,
         );

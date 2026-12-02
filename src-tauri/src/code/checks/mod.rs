@@ -1,11 +1,12 @@
 pub(super) mod catalog;
+mod programs;
 #[cfg(target_os = "linux")]
 mod sandbox;
 #[cfg(target_os = "linux")]
 mod snapshot;
 
 use super::state::CodeStore;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::sync::{Arc, atomic::AtomicBool};
 
 #[derive(Deserialize)]
@@ -16,30 +17,73 @@ pub struct ProjectCheck {
     include_proposals: bool,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ProjectCommand {
+    program: String,
+    args: Vec<String>,
+    directory: String,
+    include_proposals: bool,
+}
+
+impl ProjectCommand {
+    pub(super) fn validate(&self) -> Result<(), String> {
+        if !programs::PROGRAMS.contains(&self.program.as_str())
+            || self.args.len() > 32
+            || self
+                .args
+                .iter()
+                .any(|arg| arg.len() > 1024 || arg.contains('\0'))
+            || self.args.iter().map(String::len).sum::<usize>() > 8192
+        {
+            return Err("Choose a supported toolchain with a bounded argument list.".into());
+        }
+        if self.directory.len() > 1024 {
+            return Err("The project directory is too long.".into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default, Serialize)]
+pub struct Capabilities {
+    pub(super) checks: Vec<catalog::Check>,
+    pub(super) commands: Vec<&'static str>,
+}
+
 #[tauri::command]
-pub async fn code_check_capabilities() -> Vec<catalog::Check> {
+pub async fn code_execution_capabilities() -> Capabilities {
     #[cfg(target_os = "linux")]
     {
-        return tauri::async_runtime::spawn_blocking(|| {
-            const SYSTEM_PATHS: [&str; 4] =
-                ["/usr/local/go/bin", "/usr/bin", "/bin", "/usr/local/bin"];
+        tauri::async_runtime::spawn_blocking(|| {
             if !sandbox::available() {
-                return vec![];
+                return Capabilities::default();
             }
-            catalog::CHECKS
-                .into_iter()
-                .filter(|check| {
-                    SYSTEM_PATHS
-                        .iter()
-                        .any(|base| std::path::Path::new(base).join(check.program()).is_file())
-                })
-                .collect()
+            let commands = if std::path::Path::new("/bin/sh").is_file()
+                && programs::installed("cp").is_some()
+                && programs::installed("mkdir").is_some()
+            {
+                programs::PROGRAMS
+                    .iter()
+                    .copied()
+                    .filter(|program| programs::installed(program).is_some())
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            Capabilities {
+                checks: catalog::CHECKS
+                    .into_iter()
+                    .filter(|check| programs::installed(check.program()).is_some())
+                    .collect(),
+                commands,
+            }
         })
         .await
-        .unwrap_or_default();
+        .unwrap_or_default()
     }
     #[cfg(not(target_os = "linux"))]
-    Vec::new()
+    Capabilities::default()
 }
 
 pub(super) async fn run(
@@ -54,60 +98,116 @@ pub(super) async fn run(
     }
     #[cfg(target_os = "linux")]
     {
-        use super::{
-            changes::proposed_files,
-            paths::{resolve, root_of},
-        };
-        let (root, proposals) = {
-            let state = state.lock().await;
-            let root = root_of(&state)?.to_path_buf();
-            if !request.directory.is_empty() && !resolve(&root, &request.directory)?.is_dir() {
-                return Err("Select a directory inside the project.".into());
-            }
-            let proposals = if request.include_proposals {
-                proposed_files(&state, &root)?
-            } else {
-                Vec::new()
-            };
-            (root, proposals)
-        };
-        let result = tauri::async_runtime::spawn_blocking(move || {
-            let temp = snapshot::copy_project(&root, &cancel)?;
-            for (relative, before, after) in proposals {
-                let path = resolve(temp.path(), &relative)?;
-                let current = super::paths::snapshot(&path)?;
-                if current.as_deref() != before.as_deref().map(str::as_bytes) {
-                    return Err(
-                        "A proposed edit is stale. Review it before running the check.".into(),
-                    );
-                }
-                super::paths::atomic_write(&path, after.as_bytes())?;
-            }
-            if let Some(manifest) = request.check.manifest()
-                && !temp
-                    .path()
-                    .join(&request.directory)
-                    .join(manifest)
-                    .is_file()
-            {
-                return Err(format!("Choose a directory containing {manifest}."));
-            }
-            let where_run = if request.directory.is_empty() {
-                "project root"
-            } else {
-                &request.directory
-            };
-            let mode = if request.include_proposals {
-                "snapshot with proposed edits"
-            } else {
-                "working-file snapshot"
-            };
-            let label = format!("Checked {where_run} ({mode}).");
-            sandbox::run(request.check, temp.path(), &request.directory, &cancel)
-                .map(|output| format!("{label}\n{output}"))
-                .map_err(|output| format!("{label}\n{output}"))
-        })
-        .await;
-        result.map_err(|error| error.to_string())?
+        let program = programs::installed(request.check.program())
+            .ok_or("The check's toolchain is not installed.")?;
+        let args = request
+            .check
+            .args()
+            .iter()
+            .map(|arg| (*arg).to_owned())
+            .collect();
+        run_snapshot(
+            state,
+            request.directory,
+            request.include_proposals,
+            sandbox::Invocation {
+                program,
+                args,
+                writable: false,
+                manifest: request.check.manifest(),
+            },
+            cancel,
+        )
+        .await
     }
+}
+
+pub(super) async fn run_command(
+    state: &CodeStore,
+    request: ProjectCommand,
+    cancel: Arc<AtomicBool>,
+) -> Result<String, String> {
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (state, request, cancel);
+        Err("Isolated project commands require a Linux desktop with Bubblewrap.".into())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let program =
+            programs::installed(&request.program).ok_or("This toolchain is not installed.")?;
+        run_snapshot(
+            state,
+            request.directory,
+            request.include_proposals,
+            sandbox::Invocation {
+                program,
+                args: request.args,
+                writable: true,
+                manifest: None,
+            },
+            cancel,
+        )
+        .await
+    }
+}
+
+#[cfg(target_os = "linux")]
+async fn run_snapshot(
+    state: &CodeStore,
+    directory: String,
+    include_proposals: bool,
+    invocation: sandbox::Invocation,
+    cancel: Arc<AtomicBool>,
+) -> Result<String, String> {
+    use super::{
+        changes::proposed_files,
+        paths::{atomic_write, resolve, root_of, snapshot},
+    };
+    let (root, proposals) = {
+        let state = state.lock().await;
+        let root = root_of(&state)?.to_path_buf();
+        if !directory.is_empty() && !resolve(&root, &directory)?.is_dir() {
+            return Err("Select a directory inside the project.".into());
+        }
+        let proposals = if include_proposals {
+            proposed_files(&state, &root)?
+        } else {
+            Vec::new()
+        };
+        (root, proposals)
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let temp = self::snapshot::copy_project(&root, &cancel)?;
+        for (relative, before, after) in proposals {
+            let path = resolve(temp.path(), &relative)?;
+            if snapshot(&path)?.as_deref() != before.as_deref().map(str::as_bytes) {
+                return Err(
+                    "A proposed edit is stale. Review it before running the command.".into(),
+                );
+            }
+            atomic_write(&path, after.as_bytes())?;
+        }
+        if let Some(manifest) = invocation.manifest
+            && !temp.path().join(&directory).join(manifest).is_file()
+        {
+            return Err(format!("Choose a directory containing {manifest}."));
+        }
+        let directory_label = if directory.is_empty() {
+            "project root"
+        } else {
+            &directory
+        };
+        let source = if include_proposals {
+            "with proposed edits"
+        } else {
+            "working files"
+        };
+        let label = format!("Offline snapshot of {directory_label} ({source}).");
+        sandbox::run(invocation, temp.path(), &directory, &cancel)
+            .map(|output| format!("{label}\n{output}"))
+            .map_err(|output| format!("{label}\n{output}"))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }

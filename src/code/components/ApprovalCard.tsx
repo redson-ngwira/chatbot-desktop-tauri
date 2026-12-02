@@ -22,7 +22,9 @@ export default function ApprovalCard({ request, onSubmit }: Props) {
     <div className="approval-card" role="group" aria-label="Approval required">
       <p className="approval-title">{request.prompt}</p>
       <p className="approval-detail">{request.detail}</p>
-      <code className="approval-command">{request.call.name}</code>
+      {request.command
+        ? <pre className="approval-command approval-command-args">{request.command}</pre>
+        : <code className="approval-command">{request.call.name}</code>}
       <div className="approval-options">
         {request.options.map((option, index) => (
           <label key={option} className={selected === index ? 'is-selected' : ''}>

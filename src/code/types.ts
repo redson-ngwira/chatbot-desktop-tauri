@@ -51,6 +51,7 @@ export interface ApprovalRequest {
   prompt: string;
   detail: string;
   options: string[];
+  command?: string;
 }
 
 export interface EditorTab {

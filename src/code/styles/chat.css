@@ -246,3 +246,10 @@
   background: var(--code-soft);
   font: inherit;
 }
+
+.approval-command-args {
+  max-height: 140px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

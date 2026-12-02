@@ -20,10 +20,10 @@ export default function ExecutionMode({ permissions, checksAvailable, disabled, 
     ? permissions.runChecks ? 'yolo' : 'stage'
     : permissions.runChecks ? 'checks' : 'ask';
   const description = {
-    ask: 'Ask before staging edits or running isolated checks.',
+    ask: 'Ask before staging edits or running isolated commands.',
     stage: 'Stage edits automatically. Applying them still takes a review.',
-    checks: 'Run available isolated checks automatically. Ask before staging edits.',
-    yolo: 'Stage edits and run isolated checks automatically. Applying edits still takes a review.',
+    checks: 'Run available isolated commands automatically. Ask before staging edits.',
+    yolo: 'Stage edits and run isolated commands automatically. Applying edits still takes a review.',
   }[mode];
 
   return (
@@ -38,8 +38,8 @@ export default function ExecutionMode({ permissions, checksAvailable, disabled, 
       >
         <option value="ask">Ask first</option>
         <option value="stage">Auto-stage edits</option>
-        <option value="checks" disabled={!checksAvailable}>Auto-run checks</option>
-        <option value="yolo" disabled={!checksAvailable}>YOLO · isolated checks</option>
+        <option value="checks" disabled={!checksAvailable}>Auto-run isolated commands</option>
+        <option value="yolo" disabled={!checksAvailable}>YOLO · isolated commands</option>
       </select>
     </label>
   );

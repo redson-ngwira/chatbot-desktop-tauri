@@ -18,6 +18,20 @@ function argument(call: ToolCall, field: string): string {
 }
 
 export function buildApproval(call: ToolCall): ApprovalRequest {
+  if (call.name === 'run_project_command') {
+    const request = JSON.parse(call.arguments) as { program: string; args: string[] };
+    const directory = argument(call, 'directory') || 'project root';
+    const includeProposals = argument(call, 'includeProposals') === 'true';
+    return {
+      call,
+      prompt: `Run ${request.program} in ${directory}?`,
+      command: JSON.stringify([request.program, ...request.args], null, 2),
+      detail: includeProposals
+        ? 'Run offline in a writable project copy with proposed edits. The copy is discarded afterwards.'
+        : 'Run offline in a writable copy of the working files. The copy is discarded afterwards.',
+      options: approvalOptions('Allow isolated commands and checks for this task'),
+    };
+  }
   if (call.name === 'run_project_check') {
     const check = argument(call, 'check');
     const directory = argument(call, 'directory') || 'project root';
@@ -28,7 +42,7 @@ export function buildApproval(call: ToolCall): ApprovalRequest {
       detail: includeProposals
         ? 'Run offline against a temporary copy with your proposed edits.'
         : 'Run offline against a temporary copy of the working files.',
-      options: approvalOptions('Allow isolated checks for this task'),
+      options: approvalOptions('Allow isolated commands and checks for this task'),
     };
   }
   const path = argument(call, 'path') || argument(call, 'query') || 'this file';

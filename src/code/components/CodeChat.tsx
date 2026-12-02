@@ -1,3 +1,4 @@
+import type { ExecutionCapabilities } from '../executionCapabilities';
 import { Bot, Play } from 'lucide-react';
 import ApprovalCard from './ApprovalCard';
 import ChatMessage from './ChatMessage';
@@ -15,7 +16,7 @@ interface Props {
   session: Session;
   folderReady: boolean;
   supportsContext: boolean;
-  projectChecks: string[];
+  execution: ExecutionCapabilities;
   directory: string;
   instructions: ReturnType<typeof useProjectInstructions>;
   onOpenFile: (path: string) => void;
@@ -27,7 +28,7 @@ export default function CodeChat({
   session,
   folderReady,
   supportsContext,
-  projectChecks,
+  execution,
   directory,
   instructions,
   onOpenFile,
@@ -113,7 +114,7 @@ export default function CodeChat({
         folderReady={folderReady}
         onStop={session.stop}
         permissions={session.permissions}
-        canRunChecks={projectChecks.length > 0}
+        canRunChecks={execution.checks.length + execution.commands.length > 0}
         onPermissions={session.setPermissions}
         onDraft={session.setDraft}
         onModel={session.setModel}

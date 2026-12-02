@@ -4,6 +4,7 @@ import { callAPI } from '../../runtime';
 import { buildApproval } from '../api';
 import { askPermissions, beginRun, endRun, runTool } from '../execution';
 import type { ApprovalAnswer, ExecutionPermissions, RunKey } from '../execution';
+import type { ExecutionCapabilities } from '../executionCapabilities';
 import { localModelTurn, type LocalContext } from '../localModel';
 import { modelHistory, promptLimit } from '../context/modelHistory';
 import type { ContextCheckpoint } from '../context/checkpoint';
@@ -27,7 +28,7 @@ export function useCodeSession(
   projectRoot: string,
   models: string[],
   supportsContext: boolean,
-  checks: string[],
+  execution: ExecutionCapabilities,
   local: boolean,
   onChanged: () => void,
   onError: (value: string) => void,
@@ -138,7 +139,10 @@ export function useCodeSession(
             method: 'POST',
             signal,
             headers: {
-              'X-Redchats-Local-Checks': checks.length ? `project-v1:${checks.join(',')}` : 'none',
+              ...(execution.commands.length ? {
+                'X-Redchats-Local-Commands': `snapshot-v1:${execution.commands.join(',')}`,
+              } : {}),
+              'X-Redchats-Local-Checks': execution.checks.length ? `project-v1:${execution.checks.join(',')}` : 'none',
             },
             body: JSON.stringify({
               model,
@@ -162,9 +166,11 @@ export function useCodeSession(
               setActivity('Waiting for approval…');
               return ask(buildApproval(call));
             },
-            () => setActivity(call.name === 'run_project_check'
-              ? 'Running isolated project check…'
-              : 'Using project files…'),
+            () => setActivity(call.name === 'run_project_command'
+              ? 'Running isolated project command…'
+              : call.name === 'run_project_check'
+                ? 'Running isolated project check…'
+                : 'Using project files…'),
           );
           if (outcome.permissions && !signal.aborted) setPermissions(outcome.permissions);
         } catch (error) {
@@ -177,7 +183,7 @@ export function useCodeSession(
       onChanged();
       await runLoop(next, round + 1, signal, requestContext);
     },
-    [ask, checks, editTask, local, model, onChanged, onError, setMessages],
+    [ask, execution, editTask, local, model, onChanged, onError, setMessages],
   );
 
   const lastTurn = messages.at(-1);

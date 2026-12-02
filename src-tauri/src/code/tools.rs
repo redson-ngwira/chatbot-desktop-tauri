@@ -57,6 +57,7 @@ pub(super) enum Tool {
     Write(WriteInput),
     Edit(EditInput),
     Check(checks::ProjectCheck),
+    Command(checks::ProjectCommand),
 }
 
 impl Tool {
@@ -68,6 +69,11 @@ impl Tool {
             "write_file" => parse(arguments).map(Self::Write),
             "edit_file" => parse(arguments).map(Self::Edit),
             "run_project_check" => parse(arguments).map(Self::Check),
+            "run_project_command" => {
+                let command: checks::ProjectCommand = parse(arguments)?;
+                command.validate()?;
+                Ok(Self::Command(command))
+            }
             _ => Err("This tool is unavailable in the desktop coding runtime.".into()),
         }
     }
@@ -76,7 +82,7 @@ impl Tool {
         match self {
             Self::List(_) | Self::Read(_) | Self::Search(_) => ToolKind::Read,
             Self::Write(_) | Self::Edit(_) => ToolKind::Edit,
-            Self::Check(_) => ToolKind::Check,
+            Self::Check(_) | Self::Command(_) => ToolKind::Check,
         }
     }
 
@@ -137,6 +143,7 @@ impl Tool {
                     })
             }
             Self::Check(input) => checks::run(state, input, stopped).await,
+            Self::Command(input) => checks::run_command(state, input, stopped).await,
         }
     }
 }

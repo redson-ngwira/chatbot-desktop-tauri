@@ -72,7 +72,7 @@ export function checkpointFor(
         const args = toolArguments(call.arguments);
         const path = oneLine(args.path, 160);
         const detail = oneLine(outcome.content, 220);
-        if (call.name === 'run_project_check' || call.name === 'run_command') {
+        if (call.name === 'run_project_check' || call.name === 'run_project_command' || call.name === 'run_command') {
           const name = oneLine(args.check || args.program, 55) || call.name;
           const directory = oneLine(args.directory, 100) || 'project root';
           const source = call.name === 'run_command'

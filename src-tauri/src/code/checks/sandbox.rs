@@ -1,7 +1,6 @@
-use super::catalog::Check;
 use std::{
     io::Read,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
     thread,
@@ -110,11 +109,11 @@ fn wait(
     let started = Instant::now();
     loop {
         let reason = if cancel.load(Ordering::Relaxed) {
-            Some("Project check cancelled.")
+            Some("Project command cancelled.")
         } else if exceeded.load(Ordering::Relaxed) {
-            Some("Project check exceeded the output limit.")
+            Some("Project command exceeded the output limit.")
         } else if started.elapsed() >= timeout {
-            Some("Project check reached its time limit.")
+            Some("Project command reached its time limit.")
         } else {
             None
         };
@@ -157,26 +156,60 @@ fn capture(mut input: impl Read, exceeded: &AtomicBool) -> String {
     result
 }
 
-pub fn run(
-    check: Check,
+pub(super) struct Invocation {
+    pub(super) program: PathBuf,
+    pub(super) args: Vec<String>,
+    pub(super) writable: bool,
+    pub(super) manifest: Option<&'static str>,
+}
+
+// Only this fixed bootstrap script is interpreted by a shell. The directory,
+// executable and model arguments arrive as positional arguments.
+const WRITABLE_SNAPSHOT: &str = r#"
+    set -eu
+    mkdir /tmp/project
+    cp -a /source/. /tmp/project/
+    cd "/tmp/project/$1"
+    shift
+    exec "$@"
+"#;
+
+pub(super) fn run(
+    invocation: Invocation,
     path: &Path,
     directory: &str,
     cancel: &AtomicBool,
 ) -> Result<String, String> {
-    let mut child = sandbox()
-        .arg("--ro-bind")
-        .arg(path)
-        .arg("/project")
-        .arg("--chdir")
-        .arg(format!("/project/{directory}"))
-        .arg("--")
-        .arg(check.program())
-        .args(check.args())
+    if cancel.load(Ordering::Relaxed) {
+        return Err("Project command cancelled.".into());
+    }
+    let mut isolated = sandbox();
+    isolated.arg("--ro-bind").arg(path);
+    if invocation.writable {
+        isolated
+            .args([
+                "/source",
+                "--",
+                "/bin/sh",
+                "-c",
+                WRITABLE_SNAPSHOT,
+                "redchats-command",
+            ])
+            .arg(directory);
+    } else {
+        isolated
+            .args(["/project", "--chdir"])
+            .arg(format!("/project/{directory}"))
+            .arg("--");
+    }
+    let mut child = isolated
+        .arg(&invocation.program)
+        .args(&invocation.args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|error| format!("Could not start the isolated project check: {error}"))?;
+        .map_err(|error| format!("Could not start the isolated project command: {error}"))?;
     let exceeded = AtomicBool::new(false);
     let stdout = child.stdout.take().expect("piped stdout");
     let stderr = child.stderr.take().expect("piped stderr");
@@ -190,7 +223,7 @@ pub fn run(
             errors.join().unwrap_or_default(),
         )
     });
-    let command = format!("{} {}", check.program(), check.args().join(" "));
+    let command = format!("{} {:?}", invocation.program.display(), invocation.args);
     let result = match status {
         Ok(status) if !exceeded.load(Ordering::Relaxed) => {
             let output = format!("{command}\n{status}\n{stdout}\n{stderr}");
@@ -200,7 +233,7 @@ pub fn run(
                 Err(output)
             };
         }
-        Ok(_) => "Project check exceeded the output limit.".into(),
+        Ok(_) => "Project command exceeded the output limit.".into(),
         Err(error) => error,
     };
     Err(format!("{command}\n{result}\n{stdout}\n{stderr}"))
