@@ -84,9 +84,7 @@ paths and dependency trees rejected. Files are limited to 64 KiB UTF-8 text.
 Code does **not** yet run commands or the GPUI client's Bubblewrap syntax/format checks, and its
 undo history is process-local (20 or fewer staged edits is enforced only by normal use, not by the
 host). The host sends an empty `X-Redchats-Local-Checks` header, so the model is not told about
-checks it cannot run. Google sign-in and plugin OAuth navigate to the backend's configured
-website origin; the callback sets the cookie in the browser, not in this app's Rust jar, so that
-flow still belongs to the website. Native-mode uploads do not report byte progress (the shared UI
+checks it cannot run. Apps opens OAuth in the system browser so the user can finish the connection on the website using the same Redchats account. Returning to desktop reloads the saved connection. Google sign-in for the desktop client remains unverified. Native-mode uploads do not report byte progress (the shared UI
 disables that path when a `ClientRuntime` is configured). Bodies and response chunks cross IPC as
 base64 strings, which is fine for normal chats and 8 MiB attachments but is not ideal for very large
 exports. Tauri's webview cannot run Next.js Route Handlers; `/api` traffic is proxied in Rust instead.

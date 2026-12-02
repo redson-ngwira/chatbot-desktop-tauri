@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, PanelLeftOpen, Settings2 } from 'lucide-react';
 import { pluginAPI } from './api';
+import { isNativeClient, openClientAppConnection } from '../../shared/lib/client';
 import PluginDetails from './PluginDetails';
 import PluginDirectory from './PluginDirectory';
 import PluginSettings from './PluginSettings';
@@ -41,6 +42,7 @@ export default function PluginsWorkspace({
   );
   const [detail, setDetail] = useState<PluginManifest | null>(null);
   const [pending, setPending] = useState<Plugin | null>(null);
+  const [browserConnection, setBrowserConnection] = useState('');
   const [connecting, setConnecting] = useState('');
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
@@ -77,6 +79,28 @@ export default function PluginsWorkspace({
     <PluginOAuthNotice result={callback} onDismiss={clearCallback} />
   );
 
+  useEffect(() => {
+    if (!browserConnection) return;
+    const reload = () => state.reload();
+    window.addEventListener('focus', reload);
+    return () => window.removeEventListener('focus', reload);
+  }, [browserConnection, state.reload]);
+
+  useEffect(() => {
+    if (
+      browserConnection &&
+      state.installed.some(
+        (app) => app.id === browserConnection && app.connection?.status === 'connected',
+      )
+    )
+      setBrowserConnection('');
+  }, [browserConnection, state.installed]);
+
+  async function startBrowserConnection(id: string) {
+    await openClientAppConnection(state.websiteOrigin, id);
+    setBrowserConnection(id);
+  }
+
   function open(manifest: PluginManifest) {
     clearCallback();
     setError('');
@@ -111,8 +135,11 @@ export default function PluginsWorkspace({
       setPending(plugin);
       state.reload();
       if (manifest.connector.auth === 'oauth') {
-        const { authorizationUrl } = await pluginAPI.oauth(plugin.id);
-        location.assign(authorizationUrl);
+        if (isNativeClient()) await startBrowserConnection(plugin.id);
+        else {
+          const { authorizationUrl } = await pluginAPI.oauth(plugin.id);
+          location.assign(authorizationUrl);
+        }
       }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not connect this app.');
@@ -186,6 +213,8 @@ export default function PluginsWorkspace({
               }
               busy={busy || !!connecting}
               onChanged={state.reload}
+              onBrowserConnect={isNativeClient() ? startBrowserConnection : undefined}
+              browserPending={!!installed && installed.id === browserConnection}
               onConnect={() => void connect(detail)}
               onBack={goBack}
               onUse={onUse}

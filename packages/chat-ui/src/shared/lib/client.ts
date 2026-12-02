@@ -3,6 +3,7 @@
 export interface ClientRuntime {
   request: (path: string, options?: RequestInit) => Promise<Response>;
   saveFile: (name: string, data: Blob) => Promise<void>;
+  openAppConnection?: (origin: string, appId: string) => Promise<void>;
   reportError?: (message: string) => void;
 }
 let runtime: ClientRuntime | undefined;
@@ -43,4 +44,11 @@ export function clientError(error: unknown) {
 export async function saveClientFile(name: string, data: Blob) {
   if (!runtime) throw new Error('Native file saving is unavailable.');
   await runtime.saveFile(name, data);
+}
+
+export async function openClientAppConnection(origin: string | undefined, appId: string) {
+  if (!runtime?.openAppConnection || !origin) {
+    throw new Error('This desktop build cannot open the account connection.');
+  }
+  await runtime.openAppConnection(origin, appId);
 }

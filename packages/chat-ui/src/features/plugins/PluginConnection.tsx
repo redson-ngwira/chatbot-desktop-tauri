@@ -8,11 +8,15 @@ export default function PluginConnection({
   ready,
   setupProblem,
   onChanged,
+  onBrowserConnect,
+  browserPending,
 }: {
   plugin: Plugin;
   ready: boolean;
   setupProblem?: string;
   onChanged: () => void;
+  onBrowserConnect?: (id: string) => Promise<void>;
+  browserPending?: boolean;
 }) {
   const [token, setToken] = useState(''),
     [query, setQuery] = useState(''),
@@ -46,6 +50,7 @@ export default function PluginConnection({
     }
   };
   async function signIn() {
+    if (onBrowserConnect) return onBrowserConnect(plugin.id);
     const result = await pluginAPI.oauth(plugin.id);
     location.assign(result.authorizationUrl);
   }
@@ -84,6 +89,14 @@ export default function PluginConnection({
         <p className="plugin-help" role="status">
           {plugin.connection.error}
         </p>
+      )}
+      {!connected && browserPending && connector.auth === 'oauth' && (
+        <div className="plugin-connection-actions">
+          <p role="status">Finish connecting in your browser using the same Redchats account.</p>
+          <button type="button" className="secondary-button" onClick={onChanged}>
+            Check connection
+          </button>
+        </div>
       )}
       {(!connectionReady || setupProblem) && (
         <p className="form-error" role="status">
@@ -147,7 +160,7 @@ export default function PluginConnection({
                 'Connecting…'
               ) : connector.auth === 'oauth' ? (
                 <>
-                  Connect account
+                  {onBrowserConnect ? 'Open in browser' : 'Connect account'}
                   <ExternalLink size={14} />
                 </>
               ) : (

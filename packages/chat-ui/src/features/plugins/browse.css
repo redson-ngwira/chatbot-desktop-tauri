@@ -84,15 +84,15 @@
   border-radius: 9px;
 }
 .app-directory-add {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 10px;
-  height: 34px;
-  font-size: 12px;
-  flex-shrink: 0;
-  border-radius: 9px;
-  color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  margin-inline-end: 8px;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
 }
 .app-directory-add:not(:disabled):hover {
   background: var(--active);

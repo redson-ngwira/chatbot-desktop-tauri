@@ -1,4 +1,4 @@
-import { Check, ArrowUpRight } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import PluginIcon from './PluginIcon';
 import { connectionStatus } from './connectionStatus';
 import type { PluginsState } from './state';
@@ -60,8 +60,7 @@ export default function PluginDirectoryRows({
                   title={`Connect ${manifest.name}`}
                   onClick={() => onConnect(manifest)}
                 >
-                  <span>Connect</span>
-                  <ArrowUpRight size={14} aria-hidden />
+                  <Plus size={17} aria-hidden />
                 </button>
               ) : null}
             </div>

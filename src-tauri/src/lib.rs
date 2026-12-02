@@ -1,4 +1,5 @@
 mod api;
+mod browser;
 mod code;
 mod cookies;
 mod folders;
@@ -12,6 +13,7 @@ pub fn run() {
             api::commands::cancel_request,
             api::commands::save_file,
             folders::pick_folder,
+            browser::open_app_connection,
             code::changes::code_stage_write,
             code::changes::code_stage_edit,
             code::changes::code_changes,

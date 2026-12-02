@@ -21,6 +21,7 @@ async function saveFile(name: string, data: Blob): Promise<void> {
 export const tauriRuntime: ClientRuntime = {
   request,
   saveFile,
+  openAppConnection: (origin, appId) => invoke('open_app_connection', { origin, appId }),
   reportError(message) {
     console.error(message);
     window.alert(message);

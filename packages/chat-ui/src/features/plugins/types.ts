@@ -57,6 +57,7 @@ export type PluginDirectory = {
   connectionSetup?: Record<string, string>;
   catalog: PluginManifest[];
   catalogProvider?: string;
+  websiteOrigin?: string;
   catalogError?: string;
   installed: Plugin[];
   credentialsReady: boolean;

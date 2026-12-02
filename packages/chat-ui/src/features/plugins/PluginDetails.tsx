@@ -16,6 +16,8 @@ export default function PluginDetails({
   setupProblem,
   busy,
   onChanged,
+  onBrowserConnect,
+  browserPending,
   onConnect,
   onBack,
   onUse,
@@ -28,6 +30,8 @@ export default function PluginDetails({
   setupProblem?: string;
   busy: boolean;
   onChanged: () => void;
+  onBrowserConnect?: (id: string) => Promise<void>;
+  browserPending?: boolean;
   onConnect: () => void;
   onBack: () => void;
   onUse: (id: string, command?: string) => void;
@@ -137,6 +141,8 @@ export default function PluginDetails({
                 ready={ready}
                 setupProblem={setupProblem}
                 onChanged={onChanged}
+                onBrowserConnect={onBrowserConnect}
+                browserPending={browserPending}
               />
             )}
           </div>
