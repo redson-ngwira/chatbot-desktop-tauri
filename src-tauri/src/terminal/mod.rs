@@ -28,7 +28,9 @@ pub async fn terminal_start(
 ) -> Result<(), String> {
     let root: PathBuf = {
         let state = code.lock().await;
-        state.terminal_root(&account_id)?
+        state
+            .selected_root(&account_id)
+            .ok_or("Open a project in your Code profile before starting a terminal.")?
     };
     let store = Arc::clone(&terminal.inner);
     tauri::async_runtime::spawn_blocking(move || {

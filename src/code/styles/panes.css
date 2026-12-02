@@ -27,72 +27,81 @@
   font-size: 12px;
 }
 
-.code-terminal-pane,
-.code-browser-pane {
+.code-terminal-pane {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
 }
 
-.code-browser-tabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--code-line);
+.code-browser-pane {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  overflow: auto;
+  padding: 16px;
 }
 
-.code-browser-tab {
+.code-preview-heading,
+.code-preview-address > div,
+.code-preview-actions {
   display: flex;
-  gap: 6px;
   align-items: center;
-  padding: 4px 9px;
-  border-radius: 6px 6px 0 0;
-  background: var(--code-soft);
-  font-size: 11px;
+  gap: 8px;
 }
 
-.code-browser-tabs button {
-  border: 0;
-  background: none;
+.code-preview-heading h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.code-preview-address label {
+  display: block;
+  margin-bottom: 6px;
   color: var(--code-muted);
+  font-size: 12px;
 }
 
-.code-browser-toolbar {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--code-line);
-}
-
-.code-browser-toolbar button {
-  border: 0;
-  background: none;
-  color: var(--code-muted);
-}
-
-.code-browser-toolbar label {
-  display: flex;
+.code-preview-address input {
   flex: 1;
-  gap: 5px;
-  align-items: center;
-  padding: 5px 8px;
+  min-width: 0;
+  padding: 7px 9px;
   border: 1px solid var(--code-line);
-  border-radius: 999px;
-  color: var(--code-muted);
+  border-radius: 7px;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font: inherit;
 }
 
-.code-browser-toolbar input {
-  flex: 1;
-  border: 0;
-  outline: 0;
-  background: none;
-  color: var(--code-muted);
+.code-browser-pane button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 9px;
+  border: 1px solid var(--code-line);
+  border-radius: 7px;
+  background: var(--code-soft);
+  color: inherit;
+  font: inherit;
 }
 
-.code-browser-body {
-  flex: 1;
-  min-height: 0;
+.code-preview-actions {
+  flex-wrap: wrap;
+}
+
+.code-browser-pane p {
+  margin: 0;
+  color: var(--code-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.code-browser-pane .code-preview-error {
+  color: var(--error, #8f2630);
+}
+
+.code-preview-location {
+  overflow-wrap: anywhere;
 }

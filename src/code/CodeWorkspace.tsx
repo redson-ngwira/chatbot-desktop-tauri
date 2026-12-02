@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import BrowserPane from './components/BrowserPane';
 import CodeChat from './components/CodeChat';
 import CodeSidebar from './components/CodeSidebar';
 import FilesPane from './components/FilesPane';
@@ -12,6 +13,7 @@ import { useCodeChanges } from './hooks/useCodeChanges';
 import { useCodeDocuments } from './hooks/useCodeDocuments';
 import { useCodeFiles } from './hooks/useCodeFiles';
 import { useCodeGit } from './hooks/useCodeGit';
+import { useProjectPreview } from './hooks/useProjectPreview';
 import { useProjectInstructions } from './hooks/useProjectInstructions';
 import { useCodeSession } from './hooks/useCodeSession';
 import './styles/index.css';
@@ -25,7 +27,7 @@ export default function CodeWorkspace({
 }) {
   const [error, setError] = useState('');
   const [localCode, setLocalCode] = useState(false);
-  const [panel, setPanel] = useState<'files' | 'review' | 'terminal'>('files');
+  const [panel, setPanel] = useState<'files' | 'review' | 'terminal' | 'browser'>('files');
   const reviewButton = useRef<HTMLButtonElement>(null);
   const refreshRef = useRef<() => void>(() => undefined);
   const onError = useCallback((value: string) => setError(value), []);
@@ -39,6 +41,7 @@ export default function CodeWorkspace({
   const files = useCodeFiles(accountId, onError);
   const scope = taskScope(accountId, files.root);
   const git = useCodeGit(scope);
+  const preview = useProjectPreview(scope, accountId);
   const changes = useCodeChanges(scope, onError, onChanged);
   const session = useCodeSession(
     scope,
@@ -63,7 +66,8 @@ export default function CodeWorkspace({
   }
 
   const documents = useCodeDocuments(scope, files.activeTab, changedInEditor);
-  const canSwitchFolder = !session.busy && !files.opening && !documents.staging && !changes.busy;
+  const canSwitchFolder =
+    !session.busy && !files.opening && !documents.staging && !changes.busy && !preview.opening;
   function openProjectFile(path: string) {
     files.openFile(path);
     setPanel('files');
@@ -185,7 +189,7 @@ export default function CodeWorkspace({
         onOpenFile={openProjectFile}
         folderReady={session.ready && !files.opening && !documents.staging}
       />
-      <section className="code-right" aria-label="Project files and changes">
+      <section className="code-right" aria-label="Project tools">
         <div className="code-right-tabs" role="group" aria-label="Project panel">
           <button
             type="button"
@@ -214,6 +218,14 @@ export default function CodeWorkspace({
             onClick={() => setPanel('terminal')}
           >
             Terminal
+          </button>
+          <button
+            type="button"
+            aria-pressed={panel === 'browser'}
+            className={panel === 'browser' ? 'is-active' : ''}
+            onClick={() => setPanel('browser')}
+          >
+            Browser
           </button>
         </div>
         {panel === 'files' ? (
@@ -251,6 +263,9 @@ export default function CodeWorkspace({
             />
           </div>
         ) : null}
+        {panel === 'browser' && (
+          <BrowserPane preview={preview} project={project} ready={!!scope} />
+        )}
         <TerminalPane
           scope={scope}
           accountId={accountId}

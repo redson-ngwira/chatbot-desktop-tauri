@@ -154,6 +154,18 @@ runner. Changing projects or signing out closes the associated terminal.
 PTY support uses portable-pty, also used by the Codex reference, with xterm.js for rendering.
 None of the Codex app-server code is required to start a terminal.
 
+## Project browser
+
+Start the project’s development server from the Terminal pane. Open **Browser**, enter its local
+HTTP or HTTPS address, and choose **Open**. The preview runs in a separate window with a private
+webview. The Browser pane can navigate within the same origin, reload it, focus it, and close it.
+Close the current preview before switching to a different development origin.
+
+The preview follows local top-level navigation within the selected origin. It has no Redchats
+desktop command access. Pop-ups, downloads, and supported web permission requests are denied.
+Pages can still load resources over the network as allowed by the webview. Closing the project
+or switching profiles closes the associated preview. The preview is user-operated.
+
 ## Verification
 
 ```sh

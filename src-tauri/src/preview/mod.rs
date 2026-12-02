@@ -1,0 +1,146 @@
+mod address;
+mod window;
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, State, Window, WindowEvent, ipc::Channel};
+use tokio::sync::Mutex;
+
+use crate::code::CodeStore;
+
+#[derive(Serialize, Clone)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum PreviewEvent {
+    Loading,
+    Loaded { address: String },
+    Blocked,
+    Closed,
+}
+
+#[derive(Default)]
+pub struct PreviewStore(Mutex<Option<Session>>);
+
+struct Session {
+    id: String,
+    account: String,
+    project: PathBuf,
+    origin: String,
+    window: tauri::WebviewWindow,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenPreview {
+    id: String,
+    account_id: String,
+    address: String,
+}
+
+#[tauri::command]
+pub async fn code_open_preview(
+    app: AppHandle,
+    store: State<'_, PreviewStore>,
+    code: State<'_, CodeStore>,
+    request: OpenPreview,
+    events: Channel<PreviewEvent>,
+) -> Result<(), String> {
+    let url = address::parse(&request.address)?;
+    if request.id.len() != 36
+        || !request
+            .id
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+    {
+        return Err("Invalid preview identifier.".into());
+    }
+    let root = code
+        .lock()
+        .await
+        .selected_root(&request.account_id)
+        .ok_or("Open your project folder before opening a preview.")?;
+    let mut active = store.0.lock().await;
+    if let Some(previous) = active.take()
+        && app.get_webview_window(previous.window.label()).is_some()
+        && let Err(error) = previous.window.destroy()
+    {
+        *active = Some(previous);
+        return Err(error.to_string());
+    }
+    let origin = url.origin().ascii_serialization();
+    let window = window::open(&app, &request.id, url, events)?;
+    *active = Some(Session {
+        id: request.id,
+        account: request.account_id,
+        project: root,
+        origin,
+        window,
+    });
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum PreviewAction {
+    Navigate { address: String },
+    Reload,
+    Focus,
+}
+
+#[tauri::command]
+pub async fn code_control_preview(
+    store: State<'_, PreviewStore>,
+    code: State<'_, CodeStore>,
+    id: String,
+    action: PreviewAction,
+) -> Result<(), String> {
+    let active = store.0.lock().await;
+    let preview = active
+        .as_ref()
+        .filter(|item| item.id == id)
+        .ok_or("Open a project preview first.")?;
+    if code.lock().await.selected_root(&preview.account).as_ref() != Some(&preview.project) {
+        return Err("The preview belongs to a different project.".into());
+    }
+    let result = match action {
+        PreviewAction::Navigate { address } => {
+            let url = address::parse(&address)?;
+            if url.origin().ascii_serialization() != preview.origin {
+                return Err("Open a new preview to switch to another local site.".into());
+            }
+            preview.window.navigate(url)
+        }
+        PreviewAction::Reload => preview.window.reload(),
+        PreviewAction::Focus => preview.window.set_focus(),
+    };
+    result.map_err(|_| "The preview window is unavailable. Open it again.".into())
+}
+
+#[tauri::command]
+pub async fn code_close_preview(
+    app: AppHandle,
+    store: State<'_, PreviewStore>,
+    id: String,
+) -> Result<(), String> {
+    let mut active = store.0.lock().await;
+    if let Some(preview) = active.as_ref().filter(|item| item.id == id) {
+        if app.get_webview_window(preview.window.label()).is_some() {
+            preview
+                .window
+                .destroy()
+                .map_err(|error| error.to_string())?;
+        }
+        *active = None;
+    }
+    Ok(())
+}
+
+pub(crate) fn close_when_main_closes(main: &Window, event: &WindowEvent) {
+    if main.label() == "main" && matches!(event, WindowEvent::Destroyed) {
+        for (label, window) in main.webview_windows() {
+            if label.starts_with(window::LABEL_PREFIX) {
+                let _ = window.destroy();
+            }
+        }
+    }
+}

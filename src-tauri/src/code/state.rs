@@ -45,13 +45,11 @@ pub struct CodeState {
 }
 
 impl CodeState {
-    pub(crate) fn terminal_root(&self, account: &str) -> Result<PathBuf, String> {
+    pub(crate) fn selected_root(&self, account: &str) -> Option<PathBuf> {
         if account.is_empty() || account != self.account_id {
-            return Err("Open a project in your account before starting a terminal.".into());
+            return None;
         }
-        self.root
-            .clone()
-            .ok_or_else(|| "Open a project folder to start a terminal.".into())
+        self.root.clone()
     }
 }
 
