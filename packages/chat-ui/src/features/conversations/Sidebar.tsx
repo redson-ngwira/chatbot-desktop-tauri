@@ -15,7 +15,6 @@ import {
   Search,
   Settings2,
 } from 'lucide-react';
-import { isNativeClient } from '../../shared/lib/client';
 import type { Conversation, Session } from '../../shared/types';
 import ProjectsSidebar from '../projects/ProjectsSidebar';
 import type { ProjectsState } from '../projects/state';
@@ -27,6 +26,8 @@ interface Props {
   onSkills: () => void;
   onPlugins: () => void;
   pluginsActive?: boolean;
+  schedulesActive?: boolean;
+  onSchedules: () => void;
   projects: ProjectsState;
   onProjects: (id?: string) => void;
   onCreateProject: () => void;
@@ -61,6 +62,8 @@ export default function Sidebar({
   onSkills,
   onPlugins,
   pluginsActive,
+  schedulesActive,
+  onSchedules,
   projects,
   onProjects,
   onCreateProject,
@@ -124,16 +127,23 @@ export default function Sidebar({
         className="new-chat"
         onClick={newChat}
         disabled={busy}
-        aria-current={!libraryActive && !pluginsActive && !current ? 'page' : undefined}
+        aria-current={
+          !libraryActive && !pluginsActive && !schedulesActive && !current ? 'page' : undefined
+        }
       >
         <NavigationGlyph name="chat" size={18} />
         <span>New chat</span>
       </button>
-      {session?.user && !isNativeClient() && (
-        <a className="sidebar-scheduled" href="/work/schedules">
+      {session?.user && (
+        <button
+          className="sidebar-scheduled"
+          type="button"
+          aria-current={schedulesActive ? 'page' : undefined}
+          onClick={onSchedules}
+        >
           <CalendarClock size={18} strokeWidth={1.7} />
           <span>Scheduled tasks</span>
-        </a>
+        </button>
       )}
       {session?.user && (
         <nav className="library-nav" aria-label="Your workspace">

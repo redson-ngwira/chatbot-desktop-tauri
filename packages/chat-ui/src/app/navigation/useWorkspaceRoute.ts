@@ -8,8 +8,12 @@ import {
 import { chatPath } from '../../shared/lib/chatLocation';
 import type { Kind } from '../../features/library/types';
 export type NavigationGuard = (next: () => void) => void;
+const isSchedulesPath = (path: string) => path === '/work/schedules';
 const isAppsPath = (path: string) => path === '/apps' || path === '/plugins';
 export function useWorkspaceRoute() {
+  const [schedules, setSchedules] = useState(() =>
+    isSchedulesPath(location.pathname) ? location.search : null,
+  );
   const [pluginsActive, setPluginsActive] = useState(() => isAppsPath(location.pathname));
   const [pluginsVisited, setPluginsVisited] = useState(pluginsActive);
   const [active, setActive] = useState(() => isLibraryPath(location.pathname));
@@ -24,6 +28,7 @@ export function useWorkspaceRoute() {
     if (replace) history.replaceState(history.state, '', href);
     else history.pushState(history.state, '', href);
     current.current = location.pathname + location.search + location.hash;
+    setSchedules(isSchedulesPath(location.pathname) ? location.search : null);
     const inLibrary = isLibraryPath(location.pathname);
     setActive(inLibrary);
     const inPlugins = isAppsPath(location.pathname);
@@ -37,7 +42,9 @@ export function useWorkspaceRoute() {
       ? 'Library · Redchats'
       : inPlugins
         ? 'Apps · Redchats'
-        : 'Redchats — Talk it through';
+        : isSchedulesPath(location.pathname)
+          ? 'Scheduled tasks · Redchats'
+          : 'Redchats — Talk it through';
   }, []);
   const registerGuard = useCallback((value: NavigationGuard | null) => {
     guard.current = value;
@@ -47,11 +54,20 @@ export function useWorkspaceRoute() {
     else next();
   }, []);
   const leave = useCallback(() => {
-    if (isLibraryPath(location.pathname) || isAppsPath(location.pathname)) commit(returnTo.current);
+    if (
+      isLibraryPath(location.pathname) ||
+      isAppsPath(location.pathname) ||
+      isSchedulesPath(location.pathname)
+    )
+      commit(returnTo.current);
   }, [commit]);
   const openLibrary = useCallback(
     (kind: Kind = 'all') => {
-      if (!isLibraryPath(location.pathname) && !isAppsPath(location.pathname))
+      if (
+        !isLibraryPath(location.pathname) &&
+        !isAppsPath(location.pathname) &&
+        !isSchedulesPath(location.pathname)
+      )
         returnTo.current = location.pathname + location.search + location.hash;
       commit(
         libraryURL({
@@ -86,11 +102,16 @@ export function useWorkspaceRoute() {
         history.replaceState(history.state, '', current.current);
         guard.current(() => {
           commit(destination, true);
-          if (!isLibraryPath(location.pathname) && !isAppsPath(location.pathname))
+          if (
+            !isLibraryPath(location.pathname) &&
+            !isAppsPath(location.pathname) &&
+            !isSchedulesPath(location.pathname)
+          )
             dispatchEvent(new Event('workspace:chat-route'));
         });
       } else {
         current.current = destination;
+        setSchedules(isSchedulesPath(location.pathname) ? location.search : null);
         const value = isLibraryPath(location.pathname);
         setActive(value);
         const inPlugins = isAppsPath(location.pathname);
@@ -104,8 +125,11 @@ export function useWorkspaceRoute() {
           ? 'Library · Redchats'
           : inPlugins
             ? 'Apps · Redchats'
-            : 'Redchats — Talk it through';
-        if (!value && !inPlugins) dispatchEvent(new Event('workspace:chat-route'));
+            : isSchedulesPath(location.pathname)
+              ? 'Scheduled tasks · Redchats'
+              : 'Redchats — Talk it through';
+        if (!value && !inPlugins && !isSchedulesPath(location.pathname))
+          dispatchEvent(new Event('workspace:chat-route'));
       }
     };
     addEventListener('popstate', pop);
@@ -121,13 +145,32 @@ export function useWorkspaceRoute() {
     latestLibrary.current = value;
     setLibrary(value);
     if (isLibraryPath(location.pathname)) commit(libraryURL(value), true);
+    else if (isSchedulesPath(location.pathname)) commit('/', true);
   }, [commit]);
   const openPlugins = useCallback(() => {
-    if (!isLibraryPath(location.pathname) && !isAppsPath(location.pathname))
+    if (
+      !isLibraryPath(location.pathname) &&
+      !isAppsPath(location.pathname) &&
+      !isSchedulesPath(location.pathname)
+    )
       returnTo.current = location.pathname + location.search + location.hash;
     commit('/apps');
   }, [commit]);
+  const openSchedules = useCallback(
+    (search?: string) => {
+      if (
+        !isLibraryPath(location.pathname) &&
+        !isAppsPath(location.pathname) &&
+        !isSchedulesPath(location.pathname)
+      )
+        returnTo.current = location.pathname + location.search + location.hash;
+      commit('/work/schedules' + (search ? '?' + search : ''));
+    },
+    [commit],
+  );
   return {
+    schedules,
+    openSchedules,
     pluginsActive,
     pluginsVisited,
     openPlugins,

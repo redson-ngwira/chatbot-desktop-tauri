@@ -2,7 +2,9 @@ import { useChatNavigation } from './navigation/useChatNavigation';
 import LibraryScreen from './LibraryScreen';
 import { usePlugins } from '../features/plugins/state';
 import { usablePlugin } from '../features/plugins/connectionStatus';
-import PluginPicker, { SelectedPlugins } from '../features/plugins/PluginPicker';
+import SelectedPlugins from '../features/plugins/SelectedPlugins';
+import ComposerAppsMenu from '../features/chat/composer/ComposerAppsMenu';
+import ComposerSkillsMenu from '../features/chat/composer/ComposerSkillsMenu';
 import PluginActions from '../features/plugins/PluginActions';
 import '../features/plugins/plugins.css';
 import '../features/chat/work-side-chat.css';
@@ -41,7 +43,7 @@ import WorkResources from '../features/chat/WorkResources';
 import WorkRunStatus from '../features/chat/WorkRunStatus';
 import WorkComposerProgress from '../features/chat/WorkComposerProgress';
 import { projectRuleFromPrompt } from '../features/chat/workIntent';
-import { isNativeClient } from '../shared/lib/client';
+import { hasServerFeature } from '../shared/lib/client';
 import { subscribeHostActions } from '../shared/lib/hostActions';
 import Sidebar from '../features/conversations/Sidebar';
 import ResponsiveNavigation from '../features/conversations/ResponsiveNavigation';
@@ -66,6 +68,7 @@ import Composer from '../features/chat/Composer';
 import { usePresentationFollowUp } from '../features/chat/presentation/usePresentationFollowUp';
 import WorkspaceStartup from './WorkspaceStartup';
 
+const ScheduleWorkspace = lazy(() => import('../features/schedules/ScheduleWorkspace'));
 const PluginsWorkspace = lazy(() => import('../features/plugins/PluginsWorkspace'));
 const VoiceDock = lazy(() => import('../features/voice/VoiceDock'));
 const WorkSideChat = lazy(() => import('../features/chat/WorkSideChat'));
@@ -373,7 +376,7 @@ function App() {
   currentID.current = current?.id;
   const work = useWorkRun(
     current?.id ?? '',
-    !isNativeClient() && !!session?.user,
+    !!session?.user,
     (chat) => {
       if (busy || currentID.current !== chat.conversation.id) return;
       setCurrent(chat.conversation);
@@ -538,6 +541,14 @@ function App() {
       }),
     [route.navigate, route.openPlugins, endVoice],
   );
+  const onSchedules = (search?: string) =>
+    route.navigate(() => {
+      endVoice();
+      setDialog(null);
+      setMenu(null);
+      setSidebar(false);
+      route.openSchedules(search);
+    });
   const usePlugin = (id: string, command?: string) => {
     plugins.select([id]);
     setMode('chat');
@@ -676,13 +687,13 @@ function App() {
     return () => clearTimeout(timer);
   }, [toast]);
   useEffect(() => {
-    if (!route.active && !route.pluginsActive && stick.current)
+    if (!route.active && !route.pluginsActive && route.schedules === null && stick.current)
       bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
   }, [messages, busy]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing) return;
-      if (dialog || route.active || route.pluginsActive) return;
+      if (dialog || route.active || route.pluginsActive || route.schedules !== null) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
         onSearch();
@@ -792,6 +803,15 @@ function App() {
     },
   };
   const composerCanUseTools = session?.modelCatalog?.find((m) => m.id === model)?.tools !== false;
+  const selectComposerSkill = (skill: import('../shared/types').SkillUse) => {
+    if (skills.selected.some((selected) => selected.id === skill.id)) return true;
+    if (skills.selected.length >= 3) {
+      notify('Remove one selected skill before adding another.');
+      return false;
+    }
+    skills.select([...skills.selected, skill]);
+    return true;
+  };
   const composerFeatures = {
     commandContext: {
       plugins: plugins.installed.filter(usablePlugin).map((p) => ({
@@ -823,15 +843,7 @@ function App() {
       selectedSkills: skills.selected,
       skillsLoading: skills.loading,
       skillsError: skills.error,
-      onSelectSkill: (skill: import('../shared/types').SkillUse) => {
-        if (skills.selected.some((selected) => selected.id === skill.id)) return true;
-        if (skills.selected.length >= 3) {
-          notify('Remove one selected skill before adding another.');
-          return false;
-        }
-        skills.select([...skills.selected, skill]);
-        return true;
-      },
+      onSelectSkill: selectComposerSkill,
       models: (session?.models ?? []).map((id) => {
         const info = session?.modelCatalog?.find((entry) => entry.id === id);
         return {
@@ -852,27 +864,33 @@ function App() {
       onSettings,
       canGenerateFiles: !!session?.capabilities?.fileGeneration,
     },
-    canInteract: composerCanUseTools,
-    onPlugins:
-      session?.user && plugins.supported
-        ? () => {
-            dialogReturnFocus.current = document.activeElement as HTMLElement | null;
-            setDialog('plugin-picker');
-          }
-        : undefined,
+    appsMenu:
+      session?.user && plugins.supported ? (
+        <ComposerAppsMenu
+          state={plugins}
+          canUse={composerCanUseTools}
+          onManage={onPlugins}
+          onBundledSkill={(id, slug, name) => {
+            plugins.select([...plugins.selected, id]);
+            setDraft((current) => {
+              const command = `/${slug}:${name} `;
+              return current.startsWith(command) ? current : command + current;
+            });
+          }}
+        />
+      ) : null,
+    skillsMenu: session?.user ? (
+      <ComposerSkillsMenu
+        state={skills}
+        automaticSupported={!workMode && composerCanUseTools && hasServerFeature('skill-runtime')}
+        onSelectSkill={selectComposerSkill}
+        onManage={() => onSkills()}
+      />
+    ) : null,
     pluginsSlot: session?.user ? <SelectedPlugins state={plugins} busy={busy || workBusy} /> : null,
     onSkills: () => (session?.user ? onSkills(true) : onAuth()),
     onLibrary: () => (session?.user ? onLibraryPicker() : onAuth()),
-    skillsSlot: (
-      <SkillSelection
-        state={skills}
-        disabled={busy || loadingChat}
-        automaticSupported={
-          session?.modelCatalog?.find((item) => item.id === model)?.tools !== false
-        }
-        onOpen={() => onSkills(true)}
-      />
-    ),
+    skillsSlot: <SkillSelection state={skills} disabled={busy || loadingChat} />,
     sendWithEnter: account.preferences.sendWithEnter,
     setDisableMemory,
     searchHistory,
@@ -1018,25 +1036,6 @@ function App() {
                 files={files}
                 onFile={onLibraryAttach}
                 onLibrary={session?.user ? onLibraryPicker : undefined}
-                apps={
-                  session?.user && plugins.supported
-                    ? plugins.installed
-                        .filter(usablePlugin)
-                        .map((plugin) => ({ id: plugin.id, name: plugin.manifest.name }))
-                    : undefined
-                }
-                selectedApps={plugins.selected}
-                onApp={(id) => {
-                  if (!composerCanUseTools) {
-                    notify('Choose a model with tool support to use apps.');
-                    return;
-                  }
-                  if (plugins.selected.includes(id))
-                    plugins.select(plugins.selected.filter((item) => item !== id));
-                  else if (plugins.selected.length < 8) plugins.select([...plugins.selected, id]);
-                  else notify('Choose up to eight apps.');
-                }}
-                onApps={onPlugins}
               />
             )
           }
@@ -1079,7 +1078,9 @@ function App() {
 
   return (
     <div className={`app ${collapsed ? 'sidebar-collapsed' : ''}`}>
-      <DetailPanelHost hidden={!!dialog || route.active || route.pluginsActive} />
+      <DetailPanelHost
+        hidden={!!dialog || route.active || route.pluginsActive || route.schedules !== null}
+      />
       <ResponsiveNavigation open={sidebar} dialogOpen={!!dialog} onOpenChange={onSidebarChange}>
         <Sidebar
           libraryActive={
@@ -1089,6 +1090,8 @@ function App() {
           onSkills={() => onSkills()}
           onPlugins={onPlugins}
           pluginsActive={route.pluginsActive}
+          schedulesActive={route.schedules !== null}
+          onSchedules={() => onSchedules()}
           projects={projects}
           onProjects={onProjects}
           onCreateProject={() => onProjects(undefined, true)}
@@ -1123,11 +1126,14 @@ function App() {
       </ResponsiveNavigation>
       <main
         className={`main ${empty ? 'empty-main' : ''}`}
-        hidden={route.active || route.pluginsActive}
-        inert={!!dialog || !!ruleDraft || route.active || route.pluginsActive}
+        hidden={route.active || route.pluginsActive || route.schedules !== null}
+        inert={
+          !!dialog || !!ruleDraft || route.active || route.pluginsActive || route.schedules !== null
+        }
       >
         <Topbar
           onRefreshModels={refreshModels}
+          onSchedule={onSchedules}
           session={session}
           messages={messages}
           actions={conversationActions}
@@ -1346,7 +1352,8 @@ function App() {
         current?.id === sideConversationId &&
         model &&
         !route.active &&
-        !route.pluginsActive && (
+        !route.pluginsActive &&
+        route.schedules === null && (
           <Suspense fallback={null}>
             <WorkSideChat
               key={sideConversationId}
@@ -1374,6 +1381,32 @@ function App() {
           setSidebar(true);
         }}
       />
+      {route.schedules !== null && (
+        <Suspense fallback={<p role="status">Loading schedules…</p>}>
+          <ScheduleWorkspace
+            key={`${session.user?.id ?? ''}:${route.schedules}`}
+            session={session}
+            projectId={new URLSearchParams(route.schedules).get('project') ?? ''}
+            conversationId={new URLSearchParams(route.schedules).get('conversation') ?? ''}
+            model={new URLSearchParams(route.schedules).get('model') || model}
+            onLogin={onAuth}
+            onSidebar={() => {
+              setCollapsed(false);
+              setSidebar(true);
+            }}
+            onOpenChat={(id, run) => {
+              void openChat(id, () => {
+                if (!run) return;
+                const url = new URL(location.href);
+                url.searchParams.set('mode', 'work');
+                url.searchParams.set('run', run);
+                history.replaceState(history.state, '', url.pathname + url.search);
+                setLinkedRun(run);
+              });
+            }}
+          />
+        </Suspense>
+      )}
       {route.pluginsVisited && (
         <div
           className="plugins-screen-host"
@@ -1483,15 +1516,6 @@ function App() {
         mutationBusy={mutationBusy}
         mutate={() => mutate(dialog === 'delete' ? 'delete' : 'rename')}
       />
-      {dialog === 'plugin-picker' && session.user && (
-        <PluginPicker
-          state={plugins}
-          busy={busy || workBusy}
-          canUse={composerFeatures.canInteract}
-          onClose={closeDialog}
-          onManage={onPlugins}
-        />
-      )}
     </div>
   );
 }

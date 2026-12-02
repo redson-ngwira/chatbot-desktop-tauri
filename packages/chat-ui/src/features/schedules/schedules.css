@@ -1,0 +1,466 @@
+.work-page {
+  min-height: 100dvh;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.work-header {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  min-height: 63px;
+  padding: 0 max(24px, calc((100vw - 1180px) / 2));
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.work-header a,
+.work-header span,
+.work-run-actions a,
+.work-text-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.work-header a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.work-header span {
+  font-weight: 650;
+}
+
+.work-header .chat-mode-switch a,
+.work-header .chat-mode-switch span {
+  display: inline-flex;
+}
+
+.work-muted {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.work-form {
+  display: grid;
+  gap: 18px;
+  margin-top: 30px;
+}
+
+.work-field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.work-field textarea,
+.work-field input,
+.work-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+  font-weight: 400;
+}
+
+.work-field textarea {
+  padding: 14px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.work-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.work-plan {
+  margin-top: 15px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.work-plan > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.work-plan-form {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0 8px;
+}
+
+.work-primary {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--accent-ink);
+  background: var(--accent);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.work-page button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+
+.work-run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.work-state {
+  text-transform: capitalize;
+  font-weight: 650;
+}
+
+.work-state[data-state='queued'],
+.work-state[data-state='running'] {
+  color: var(--accent);
+}
+
+.work-run-actions {
+  gap: 16px;
+}
+
+.work-run-actions a,
+.work-text-action {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.work-text-action {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.work-error {
+  color: var(--danger, var(--text));
+}
+
+.work-activity {
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  font-size: 13px;
+}
+
+.work-activity summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.work-activity-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.work-activity-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.work-activity-list li span:last-child {
+  color: var(--muted);
+}
+
+.work-page :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.scheduled-layout {
+  width: min(100% - 32px, 720px);
+  margin: 42px auto;
+}
+
+.scheduled-layout.scheduled-with-editor {
+  width: min(100% - 32px, 1180px);
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  gap: 30px;
+}
+
+.scheduled-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.scheduled-heading h1,
+.scheduled-heading h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.scheduled-add {
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+.scheduled-filters button {
+  padding: 7px 12px;
+  border-radius: 20px;
+  cursor: pointer;
+}
+.scheduled-dialog {
+  box-sizing: border-box;
+  width: min(100% - 32px, 510px);
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 22px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  color: var(--text);
+  background: var(--bg);
+}
+.scheduled-dialog::backdrop {
+  background: rgb(10 12 15 / 45%);
+}
+.scheduled-dialog .work-form {
+  gap: 13px;
+  margin-top: 16px;
+}
+.scheduled-dialog .work-run-actions {
+  justify-content: flex-end;
+}
+.scheduled-advanced summary {
+  margin-bottom: 10px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.scheduled-advanced > label + label {
+  margin-top: 10px;
+}
+.scheduled-instructions {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.scheduled-webhook {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.scheduled-webhook p {
+  margin: 0;
+}
+.scheduled-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: 35px auto;
+}
+.scheduled-empty h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.scheduled-templates {
+  width: min(100%, 420px);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 8px;
+}
+.scheduled-templates button {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  text-align: start;
+}
+.scheduled-templates button:hover {
+  background: var(--surface);
+}
+.scheduled-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  color: var(--muted);
+}
+.scheduled-search input {
+  width: 100%;
+  color: var(--text);
+  font: inherit;
+  border: 0;
+  background: transparent;
+}
+.scheduled-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 14px 0;
+}
+.scheduled-filters button[aria-pressed='true'],
+.scheduled-list button[aria-pressed='true'] {
+  background: var(--surface);
+}
+.scheduled-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.scheduled-list button {
+  width: 100%;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: start;
+  border-radius: 8px;
+}
+.scheduled-list strong,
+.scheduled-list small {
+  display: block;
+}
+.scheduled-list small {
+  margin-top: 4px;
+  color: var(--muted);
+}
+.scheduled-editor {
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 24px;
+}
+.scheduled-editor .work-form {
+  margin-top: 16px;
+}
+.scheduled-management {
+  margin-top: 22px;
+}
+
+@media (max-width: 680px) {
+  .scheduled-layout.scheduled-with-editor {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .scheduled-editor {
+    border-inline-start: 0;
+    border-top: 1px solid var(--border);
+    padding: 16px 0 0;
+  }
+}
+
+.work-page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.scheduled-toolbar {
+  min-height: 45px;
+  padding: 7px 12px;
+}
+
+.scheduled-layout {
+  margin-top: 22px;
+  width: min(100% - 48px, 900px);
+}
+
+.scheduled-search {
+  margin-top: 20px;
+  max-width: 340px;
+}
+
+.scheduled-list-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.scheduled-list button:hover {
+  background: var(--hover);
+}
+
+.scheduled-list button > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.scheduled-next {
+  max-width: 40%;
+  text-align: end;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.schedule-timing {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.scheduled-dialog .work-field input,
+.scheduled-dialog .work-field select {
+  min-height: 35px;
+}
+
+.scheduled-dialog .work-field span {
+  font-size: 13px;
+}
+
+.schedule-web-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.schedule-natural-language textarea {
+  min-height: 65px;
+}
+
+.schedule-remove {
+  margin: 12px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.schedule-remove button + button {
+  margin-inline-start: 7px;
+}

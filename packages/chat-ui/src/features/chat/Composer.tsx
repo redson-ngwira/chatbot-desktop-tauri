@@ -25,7 +25,8 @@ export default function Composer({
   setSearchHistory,
   skillsSlot,
   pluginsSlot,
-  onPlugins,
+  appsMenu,
+  skillsMenu,
   onSkills,
   onLibrary,
   sendWithEnter = true,
@@ -67,7 +68,8 @@ export default function Composer({
   setSearchHistory?: (value: boolean) => void;
   skillsSlot?: ReactNode;
   pluginsSlot?: ReactNode;
-  onPlugins?: () => void;
+  appsMenu?: ReactNode;
+  skillsMenu?: ReactNode;
   onSkills?: () => void;
   onLibrary?: () => void;
   sendWithEnter?: boolean;
@@ -285,7 +287,8 @@ export default function Composer({
               }
               onAttach={() => (canUpload ? picker.current?.click() : onLogin())}
               onLibrary={workMode ? undefined : onLibrary}
-              onApps={workMode ? undefined : onPlugins}
+              appsMenu={mode === 'image' ? undefined : appsMenu}
+              skillsMenu={mode === 'image' ? undefined : skillsMenu}
               onImage={
                 !workMode && canImage && mode !== 'image'
                   ? () => {

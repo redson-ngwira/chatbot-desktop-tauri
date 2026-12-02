@@ -301,7 +301,8 @@
   min-height: 28px;
   padding: 5px 7px;
 }
-.selected-skills button:first-child {
+.selected-skills .selected-skill-name {
+  padding-inline-start: 7px;
   max-width: 230px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -345,7 +346,7 @@
   .skill-import label {
     padding: 24px 12px;
   }
-  .selected-skills button:first-child {
+  .selected-skills .selected-skill-name {
     max-width: 175px;
   }
 }
@@ -429,17 +430,6 @@
 }
 .skill-add-file input {
   max-width: 100%;
-}
-.selected-skills .skill-auto-toggle {
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 6px 10px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.selected-skills .skill-auto-toggle[aria-pressed='true'] {
-  color: var(--text);
-  background: var(--hover);
 }
 .skill-resources :focus-visible {
   outline: 2px solid var(--muted);

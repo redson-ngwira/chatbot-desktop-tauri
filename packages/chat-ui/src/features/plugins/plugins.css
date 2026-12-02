@@ -5,27 +5,10 @@
 
 @import './integrations.css';
 
-.plugin-picker-list {
-  max-height: min(48dvh, 420px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
 .plugin-permissions {
   max-height: min(60dvh, 560px);
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-.plugin-picker-item {
-  border-radius: 12px;
-  padding: 12px;
-  min-height: 62px;
-}
-.plugin-picker-item:has(input:focus-visible) {
-  outline: 2px solid var(--text);
-  outline-offset: -2px;
-}
-.plugin-picker-item:hover {
-  background: var(--hover);
 }
 .plugin-permissions article {
   padding: 12px 0;

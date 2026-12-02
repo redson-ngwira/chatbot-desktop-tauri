@@ -24,7 +24,7 @@ export default function ConversationMenu({
   onExport,
   onSettings,
   onTheme,
-  schedulePath,
+  onSchedule,
 }: {
   empty: boolean;
   current: Conversation | null;
@@ -36,7 +36,7 @@ export default function ConversationMenu({
   onExport: () => void;
   onSettings: () => void;
   onTheme: () => void;
-  schedulePath?: string;
+  onSchedule?: () => void;
 }) {
   return (
     <Menu.Root>
@@ -67,11 +67,9 @@ export default function ConversationMenu({
               Export conversation
             </Menu.Item>
           )}
-          {schedulePath && (
-            <Menu.Item className="workspace-menu-item" asChild>
-              <a href={schedulePath}>
-                <CalendarClock size={16} /> Schedule from this chat
-              </a>
+          {onSchedule && (
+            <Menu.Item className="workspace-menu-item" disabled={busy} onSelect={onSchedule}>
+              <CalendarClock size={16} /> Schedule from this chat
             </Menu.Item>
           )}
           <Menu.Item className="workspace-menu-item" onSelect={onTheme}>

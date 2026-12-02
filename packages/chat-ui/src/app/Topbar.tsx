@@ -27,6 +27,7 @@ interface Props {
   onOpenSidebar: () => void;
   onSettings: () => void;
   onTheme: () => void;
+  onSchedule: (search: string) => void;
 }
 export default function Topbar({
   savingModel = false,
@@ -49,14 +50,15 @@ export default function Topbar({
   onOpenSidebar,
   onSettings,
   onTheme,
+  onSchedule,
 }: Props) {
   const workParams = new URLSearchParams();
   if (current) workParams.set('conversation', current.id);
   if (projectId) workParams.set('project', projectId);
   if (model) workParams.set('model', model);
-  const schedulePath =
-    session?.user && current && !empty && !current.archived && !isNativeClient()
-      ? `/work/schedules?${workParams}`
+  const scheduleFromChat =
+    session?.user && current && !empty && !current.archived
+      ? () => onSchedule(workParams.toString())
       : undefined;
 
   return (
@@ -130,7 +132,7 @@ export default function Topbar({
           onExport={exportChat}
           onSettings={onSettings}
           onTheme={onTheme}
-          schedulePath={schedulePath}
+          onSchedule={scheduleFromChat}
         />
         {current && !empty && (
           <ShareConversation

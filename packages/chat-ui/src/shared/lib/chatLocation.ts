@@ -17,7 +17,12 @@ export function readChatLocation(url: Pick<Location, 'pathname' | 'hash'>) {
 
 // Background chat creation must not replace a Library route or its filters.
 export function replaceChatLocation(id?: string) {
-  if (location.pathname.startsWith('/library') || location.pathname === '/plugins') return;
+  if (
+    location.pathname.startsWith('/library') ||
+    location.pathname === '/plugins' ||
+    location.pathname === '/work/schedules'
+  )
+    return;
   const search = id && readChatLocation(location) === id ? location.search : '';
   history.replaceState(history.state, '', chatPath(id) + search);
 }

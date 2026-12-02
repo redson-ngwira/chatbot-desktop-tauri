@@ -1,13 +1,4 @@
-import {
-  ArrowUpRight,
-  Check,
-  Cloud,
-  Folder,
-  FolderPlus,
-  Library,
-  ListChecks,
-  Puzzle,
-} from 'lucide-react';
+import { Check, Cloud, Folder, FolderPlus, Library, ListChecks } from 'lucide-react';
 import type { Attachment } from '../shared/types';
 import WorkPicker from './work-composer/Picker';
 import WorkFiles from './work-composer/Files';
@@ -57,10 +48,6 @@ export default function WorkComposerOptions({
   files,
   onFile,
   onLibrary,
-  apps,
-  selectedApps,
-  onApp,
-  onApps,
 }: {
   disabled: boolean;
   projectId: string;
@@ -70,10 +57,6 @@ export default function WorkComposerOptions({
   files: Attachment[];
   onFile: (file: Attachment) => void;
   onLibrary?: () => void;
-  apps?: Choice[];
-  selectedApps: string[];
-  onApp: (id: string) => void;
-  onApps: () => void;
 }) {
   const match = (name: string, query: string) =>
     name.toLowerCase().includes(query.trim().toLowerCase());
@@ -151,46 +134,6 @@ export default function WorkComposerOptions({
                 onLibrary();
               }}
             />
-          )}
-        </WorkPicker>
-      )}
-      {apps && (
-        <WorkPicker
-          label="Apps"
-          icon={<Puzzle size={15} />}
-          disabled={disabled}
-          placeholder="Search apps"
-        >
-          {(query, close) => (
-            <>
-              <div className="work-picker-list">
-                {apps
-                  .filter(({ name }) => match(name, query))
-                  .map(({ id, name }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={selectedApps.includes(id)}
-                      onClick={() => onApp(id)}
-                    >
-                      <Puzzle size={15} />
-                      <span>{name}</span>
-                      {selectedApps.includes(id) && <Check size={14} />}
-                    </button>
-                  ))}
-                {!apps.length && <p>No connected apps yet.</p>}
-              </div>
-              <button
-                className="work-picker-footer"
-                type="button"
-                onClick={() => {
-                  close();
-                  onApps();
-                }}
-              >
-                Connect apps <ArrowUpRight size={14} />
-              </button>
-            </>
           )}
         </WorkPicker>
       )}

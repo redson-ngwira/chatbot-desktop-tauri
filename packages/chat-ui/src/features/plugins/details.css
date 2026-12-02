@@ -99,8 +99,7 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.plugin-check input,
-.plugin-picker-item input {
+.plugin-check input {
   width: 15px;
   height: 15px;
   accent-color: var(--text);

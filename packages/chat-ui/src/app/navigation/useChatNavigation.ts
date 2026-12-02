@@ -57,7 +57,7 @@ export function useChatNavigation({
   }, [userId, busy, openChat, newChat]);
   // Initial bookmarked chat. Later Back/Forward changes use the listener above.
   useEffect(() => {
-    if (route.active || route.pluginsActive) return;
+    if (route.active || route.pluginsActive || route.schedules !== null) return;
     const id = readChatLocation(location);
     if (id && location.pathname === '/') {
       history.replaceState(history.state, '', chatPath(id) + location.search);
@@ -65,6 +65,6 @@ export function useChatNavigation({
       history.replaceState(history.state, '', location.pathname + location.search);
     }
     if (userId && id && id !== current.current) void openChat(id);
-  }, [userId, openChat, route.active, route.pluginsActive]);
+  }, [userId, openChat, route.active, route.pluginsActive, route.schedules]);
   return { openChat, newChat };
 }

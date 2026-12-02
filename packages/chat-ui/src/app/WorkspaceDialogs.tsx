@@ -29,7 +29,6 @@ const Dictation = lazy(() => import('../features/voice/Dictation'));
 export type Dialog =
   | 'library'
   | 'skills'
-  | 'plugin-picker'
   | 'projects'
   | 'move-project'
   | 'profile'

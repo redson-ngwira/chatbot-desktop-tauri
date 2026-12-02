@@ -419,7 +419,8 @@
   font-size: 13px;
   text-decoration: none;
 }
-.sidebar-scheduled:hover {
+.sidebar-scheduled:hover,
+.sidebar-scheduled[aria-current='page'] {
   background: var(--active);
 }
 .sidebar > .library-nav {

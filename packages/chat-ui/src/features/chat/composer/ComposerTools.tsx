@@ -1,12 +1,14 @@
+import type { ReactNode } from 'react';
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
-import { Bookmark, Check, Folder, Globe, Image, Library, Plus, Puzzle, Upload } from 'lucide-react';
+import { Bookmark, Check, Folder, Globe, Image, Library, Plus, Upload } from 'lucide-react';
 
 export default function ComposerTools({
   disabled,
   canAttach,
   onAttach,
   onLibrary,
-  onApps,
+  appsMenu,
+  skillsMenu,
   onImage,
   onSearch,
   searching,
@@ -24,7 +26,8 @@ export default function ComposerTools({
   canAttach: boolean;
   onAttach: () => void;
   onLibrary?: () => void;
-  onApps?: () => void;
+  appsMenu?: ReactNode;
+  skillsMenu?: ReactNode;
   onImage?: () => void;
   onSearch?: () => void;
   searching: boolean;
@@ -110,6 +113,13 @@ export default function ComposerTools({
               <Image size={16} /> Create image
             </Dropdown.Item>
           )}
+          {(appsMenu || skillsMenu) && (
+            <>
+              <Dropdown.Separator className="workspace-menu-separator" />
+              {appsMenu}
+              {skillsMenu}
+            </>
+          )}
           {onSearch && (
             <Dropdown.CheckboxItem
               className="workspace-menu-item"
@@ -121,11 +131,6 @@ export default function ComposerTools({
                 <Check size={14} />
               </Dropdown.ItemIndicator>
             </Dropdown.CheckboxItem>
-          )}
-          {onApps && (
-            <Dropdown.Item className="workspace-menu-item" onSelect={onApps}>
-              <Puzzle size={16} /> Apps
-            </Dropdown.Item>
           )}
           {onHistory && !memoryLocked && (
             <>
