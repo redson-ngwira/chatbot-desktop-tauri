@@ -84,3 +84,71 @@
   background: var(--code-accent);
   color: var(--code-bg);
 }
+
+.code-project-context {
+  margin-inline: 12px;
+  border-bottom: 1px solid var(--code-line);
+  font-size: 12px;
+}
+
+.code-project-context summary {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  cursor: pointer;
+  color: var(--code-muted);
+}
+
+.code-project-context summary::after {
+  content: '▸';
+}
+
+.code-project-context details[open] summary::after {
+  content: '▾';
+}
+
+.code-context-details {
+  max-height: 180px;
+  overflow: auto;
+  padding: 2px 8px 8px;
+}
+
+.code-context-details p,
+.code-context-details ul {
+  margin-block: 5px;
+}
+
+.code-context-details li small {
+  margin-inline-start: 6px;
+  color: var(--code-muted);
+}
+
+.code-context-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 5px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.code-context-files li {
+  display: flex;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--code-line);
+  border-radius: 6px;
+}
+
+.code-context-files button,
+.code-context-details li button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 5px;
+  border: 0;
+  background: transparent;
+  text-align: start;
+}

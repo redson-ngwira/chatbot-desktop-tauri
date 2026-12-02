@@ -1,4 +1,4 @@
-import { ChevronRight, Folder, Pencil, RefreshCw } from 'lucide-react';
+import { ChevronRight, Folder, Paperclip, Pencil, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import CodeTabs from './CodeTabs';
 import CodeViewer from './CodeViewer';
@@ -13,9 +13,20 @@ interface Props {
   documents: ReturnType<typeof useCodeDocuments>;
   onOpenFolder: () => void;
   canOpenFolder: boolean;
+  attached: boolean;
+  canAttach: boolean;
+  onAttachFile: (path: string) => void;
 }
 
-export default function FilesPane({ files, documents, onOpenFolder, canOpenFolder }: Props) {
+export default function FilesPane({
+  files,
+  documents,
+  onOpenFolder,
+  canOpenFolder,
+  attached,
+  canAttach,
+  onAttachFile,
+}: Props) {
   const [finding, setFinding] = useState(false);
   const [confirmClose, setConfirmClose] = useState<{ path: string; closeTab: boolean }>();
   const confirmation = useRef<HTMLDivElement>(null);
@@ -70,6 +81,17 @@ export default function FilesPane({ files, documents, onOpenFolder, canOpenFolde
           </div>
           {files.activeTab && (
             <div className="code-file-actions">
+              <button
+                type="button"
+                aria-label={
+                  attached ? 'File included in task context' : 'Include file in task context'
+                }
+                title={attached ? 'Included in task context' : 'Include file in task context'}
+                disabled={attached || !canAttach || document?.text === undefined}
+                onClick={() => onAttachFile(files.activeTab)}
+              >
+                <Paperclip size={15} aria-hidden />
+              </button>
               <button
                 type="button"
                 aria-label="Reload file from disk"

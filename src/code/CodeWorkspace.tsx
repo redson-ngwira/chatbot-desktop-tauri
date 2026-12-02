@@ -10,6 +10,7 @@ import { useCodeChanges } from './hooks/useCodeChanges';
 import { useCodeDocuments } from './hooks/useCodeDocuments';
 import { useCodeFiles } from './hooks/useCodeFiles';
 import { useCodeGit } from './hooks/useCodeGit';
+import { useProjectInstructions } from './hooks/useProjectInstructions';
 import { useCodeSession } from './hooks/useCodeSession';
 import './styles/index.css';
 
@@ -33,7 +34,19 @@ export default function CodeWorkspace({
   const scope = taskScope(accountId, files.root);
   const git = useCodeGit(scope);
   const changes = useCodeChanges(scope, onError, onChanged);
-  const session = useCodeSession(scope, account?.models ?? [], onChanged, onError);
+  const session = useCodeSession(
+    scope,
+    account?.models ?? [],
+    !!account?.projectContext,
+    onChanged,
+    onError,
+  );
+
+  const instructions = useProjectInstructions(
+    scope,
+    files.directory,
+    !!account?.projectContext && session.includeInstructions,
+  );
 
   function changedInEditor() {
     changes.refresh();
@@ -53,10 +66,11 @@ export default function CodeWorkspace({
       if (!files.root) return;
       files.refreshEntries(files.directory);
       documents.reload();
+      instructions.refresh();
       git.refresh();
       changes.refresh();
     };
-  }, [files, git, changes, documents.reload]);
+  }, [files, git, changes, documents.reload, instructions.refresh]);
 
   const project = files.root.split(/[\\/]/).filter(Boolean).pop() || '';
   async function openFolder() {
@@ -121,6 +135,10 @@ export default function CodeWorkspace({
         project={project}
         branch={git.summary?.branch || ''}
         session={session}
+        directory={files.directory}
+        instructions={instructions}
+        supportsContext={account.projectContext}
+        onOpenFile={openProjectFile}
         folderReady={session.ready && !files.opening && !documents.staging}
       />
       <section className="code-right" aria-label="Project files and changes">
@@ -141,13 +159,23 @@ export default function CodeWorkspace({
             onClick={() => setPanel('review')}
           >
             Review
-            {changes.changes.length ? <span>{changes.changes.length}</span> : null}
+            {changes.changes.some((edit) => !edit.applied) && (
+              <span>{changes.changes.filter((edit) => !edit.applied).length}</span>
+            )}
           </button>
         </div>
         {panel === 'files' ? (
           <FilesPane
             files={files}
             documents={documents}
+            onAttachFile={session.attachFile}
+            attached={session.contextPaths.includes(files.activeTab)}
+            canAttach={
+              account.projectContext &&
+              session.ready &&
+              !session.busy &&
+              session.contextPaths.length < 4
+            }
             onOpenFolder={() => void openFolder()}
             canOpenFolder={canSwitchFolder}
           />
@@ -157,6 +185,7 @@ export default function CodeWorkspace({
               changes={changes.changes}
               onReview={changes.review}
               onUndo={changes.undo}
+              onForget={changes.forget}
               onOpenFile={openProjectFile}
               disabled={files.opening || documents.staging || changes.busy}
             />

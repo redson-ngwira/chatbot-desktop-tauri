@@ -2,6 +2,8 @@ import { Bot } from 'lucide-react';
 import ApprovalCard from './ApprovalCard';
 import ChatMessage from './ChatMessage';
 import Composer from './Composer';
+import ProjectContextPanel from './ProjectContextPanel';
+import type { useProjectInstructions } from '../hooks/useProjectInstructions';
 import type { useCodeSession } from '../hooks/useCodeSession';
 
 type Session = ReturnType<typeof useCodeSession>;
@@ -11,9 +13,22 @@ interface Props {
   branch: string;
   session: Session;
   folderReady: boolean;
+  supportsContext: boolean;
+  directory: string;
+  instructions: ReturnType<typeof useProjectInstructions>;
+  onOpenFile: (path: string) => void;
 }
 
-export default function CodeChat({ project, branch, session, folderReady }: Props) {
+export default function CodeChat({
+  project,
+  branch,
+  session,
+  folderReady,
+  supportsContext,
+  directory,
+  instructions,
+  onOpenFile,
+}: Props) {
   const title =
     session.messages.find((turn) => turn.role === 'user')?.content.slice(0, 42) ||
     'New coding task';
@@ -51,6 +66,19 @@ export default function CodeChat({ project, branch, session, folderReady }: Prop
           {session.storageError}
         </p>
       )}
+      {folderReady && (
+        <ProjectContextPanel
+          directory={directory}
+          instructions={instructions}
+          enabled={session.includeInstructions}
+          available={supportsContext}
+          paths={session.contextPaths}
+          busy={session.busy}
+          onToggle={session.setIncludeInstructions}
+          onRemove={session.removeFile}
+          onOpen={onOpenFile}
+        />
+      )}
       <Composer
         project={project}
         branch={branch}
@@ -64,7 +92,7 @@ export default function CodeChat({ project, branch, session, folderReady }: Prop
         onDraft={session.setDraft}
         onModel={session.setModel}
         onAutoApprove={session.setAutoApprove}
-        onSend={() => void session.send()}
+        onSend={() => void session.send(directory)}
       />
     </section>
   );

@@ -11,6 +11,7 @@ export interface ChangeView {
   after: string;
   created: boolean;
   applied: boolean;
+  conflict?: boolean;
 }
 
 export interface ToolCall {
@@ -28,9 +29,7 @@ export interface Turn {
 }
 
 export type CodeEvent =
-  | { type: 'text'; text: string }
-  | { type: 'done' }
-  | { type: 'error'; message: string };
+  { type: 'text'; text: string } | { type: 'done' } | { type: 'error'; message: string };
 
 export interface GitFile {
   path: string;
@@ -60,4 +59,17 @@ export interface ApprovalRequest {
 export interface EditorTab {
   path: string;
   label: string;
+}
+
+export interface ProjectSource {
+  path: string;
+  text: string;
+  truncated: boolean;
+}
+
+export interface ProjectContext {
+  directory: string;
+  instructions: ProjectSource[];
+  files: ProjectSource[];
+  notices: string[];
 }

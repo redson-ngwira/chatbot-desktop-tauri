@@ -42,6 +42,7 @@ export function useCodeChanges(
       onError('');
     } catch (error) {
       onError(message(error));
+      refresh();
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -54,5 +55,6 @@ export function useCodeChanges(
     refresh,
     review: (id: string, approve: boolean) => void mutate('code_review', { id, approve }),
     undo: (id: string) => void mutate('code_undo', { id }),
+    forget: (id: string) => void mutate('code_forget_edit', { id }),
   };
 }

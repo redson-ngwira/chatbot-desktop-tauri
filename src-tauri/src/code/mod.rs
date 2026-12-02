@@ -1,7 +1,9 @@
 pub(crate) mod changes;
+pub(crate) mod context;
 pub mod file_finder;
 pub(crate) mod files;
 pub(crate) mod git;
+mod journal;
 mod paths;
 mod state;
 #[cfg(test)]

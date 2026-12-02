@@ -6,6 +6,8 @@ export interface CodeTask {
   model: string;
   turns: Turn[];
   updatedAt: number;
+  contextPaths?: string[];
+  excludeInstructions?: boolean;
 }
 
 export interface TaskHistory {
@@ -49,6 +51,11 @@ function isTask(value: unknown): value is CodeTask {
     typeof task.draft === 'string' &&
     typeof task.model === 'string' &&
     typeof task.updatedAt === 'number' &&
+    (task.contextPaths === undefined ||
+      (Array.isArray(task.contextPaths) &&
+        task.contextPaths.length <= 4 &&
+        task.contextPaths.every((path) => typeof path === 'string'))) &&
+    (task.excludeInstructions === undefined || typeof task.excludeInstructions === 'boolean') &&
     Array.isArray(task.turns) &&
     task.turns.every(
       (turn) =>

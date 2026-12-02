@@ -1,6 +1,8 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::path::PathBuf;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+use super::journal::{JournalPath, Phase};
 use tokio::sync::Mutex;
 
 #[derive(Clone, Serialize)]
@@ -20,21 +22,22 @@ pub struct ChangeView {
     pub after: String,
     pub created: bool,
     pub applied: bool,
+    pub conflict: bool,
 }
 
+#[derive(Debug, Deserialize, Serialize)]
 pub(crate) struct StagedChange {
     pub(crate) path: String,
-    pub(crate) before: Option<Vec<u8>>,
-    pub(crate) after: Vec<u8>,
-    pub(crate) created: bool,
-    pub(crate) applied: bool,
+    pub(crate) before: Option<String>,
+    pub(crate) after: String,
+    pub(crate) phase: Phase,
 }
 
 #[derive(Default)]
 pub struct CodeState {
     pub(crate) root: Option<PathBuf>,
     pub(crate) account_id: String,
-    pub(crate) changes: HashMap<String, StagedChange>,
+    pub(crate) journal: Option<JournalPath>,
 }
 
 pub type CodeStore = Mutex<CodeState>;

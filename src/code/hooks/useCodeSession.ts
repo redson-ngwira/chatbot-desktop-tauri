@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { callAPI } from '../../runtime';
 import { buildApproval, needsApproval, runTool } from '../api';
 import { settleInterruptedTurns } from '../taskHistory';
 import { useCodeTaskHistory } from './useCodeTaskHistory';
-import type { ApprovalChoice, ApprovalRequest, Turn } from '../types';
+import type { ApprovalChoice, ApprovalRequest, ProjectContext, Turn } from '../types';
 
 const MAX_ROUNDS = 12;
 
@@ -17,10 +18,12 @@ interface Answer {
 }
 
 const emptyTurns: Turn[] = [];
+const emptyFiles: string[] = [];
 
 export function useCodeSession(
   scope: string,
   models: string[],
+  supportsContext: boolean,
   onChanged: () => void,
   onError: (value: string) => void,
 ) {
@@ -30,6 +33,21 @@ export function useCodeSession(
   const model = savedModel && models.includes(savedModel) ? savedModel : models[0] || '';
   const draft = history.task?.draft ?? '';
   const messages = history.task?.turns ?? emptyTurns;
+  const contextPaths = history.task?.contextPaths ?? emptyFiles;
+  const includeInstructions = !history.task?.excludeInstructions;
+  function attachFile(path: string) {
+    if (contextPaths.includes(path) || contextPaths.length >= 4) return;
+    editTask((task) => ({
+      contextPaths: [...new Set([...(task.contextPaths ?? []), path])].slice(0, 4),
+    }));
+  }
+  function removeFile(path: string) {
+    editTask((task) => ({
+      contextPaths: task.contextPaths?.filter((value) => value !== path) ?? [],
+    }));
+  }
+  const setIncludeInstructions = (enabled: boolean) =>
+    editTask(() => ({ excludeInstructions: !enabled }));
   const setDraft = (value: string) => editTask(() => ({ draft: value }));
   const setModel = (value: string) => editTask(() => ({ model: value }));
   const setMessages = useCallback((turns: Turn[]) => editTask(() => ({ turns })), [editTask]);
@@ -92,7 +110,12 @@ export function useCodeSession(
   }, []);
 
   const runLoop = useCallback(
-    async (transcript: Turn[], round: number, signal: AbortSignal): Promise<void> => {
+    async (
+      transcript: Turn[],
+      round: number,
+      signal: AbortSignal,
+      projectContext: Omit<ProjectContext, 'notices'> | undefined,
+    ): Promise<void> => {
       if (signal.aborted) return;
       if (round >= MAX_ROUNDS) {
         onError('This turn reached its tool limit. Send a follow-up to continue.');
@@ -102,7 +125,7 @@ export function useCodeSession(
         method: 'POST',
         signal,
         headers: { 'X-Redchats-Local-Checks': '' },
-        body: JSON.stringify({ model, messages: transcript }),
+        body: JSON.stringify({ model, messages: transcript, projectContext }),
       });
       if (signal.aborted) return;
       const reply = result.message;
@@ -149,39 +172,72 @@ export function useCodeSession(
         setMessages(next);
       }
       onChanged();
-      await runLoop(next, round + 1, signal);
+      await runLoop(next, round + 1, signal, projectContext);
     },
     [ask, model, onChanged, onError, setMessages],
   );
 
-  const send = useCallback(async () => {
-    const prompt = draft.trim();
-    if (!prompt || !model || !history.ready || active.current) return;
-    const controller = new AbortController();
-    active.current = controller;
-    const transcript: Turn[] = [
-      ...messages,
-      { role: 'user', content: prompt, calls: [], toolId: '' },
-    ];
-    editTask(() => ({ turns: transcript, draft: '', model }));
-    setBusy(true);
-    try {
-      onError('');
-      await runLoop(transcript, 0, controller.signal);
-    } catch (error) {
-      if (!controller.signal.aborted) onError(message(error));
-    } finally {
-      if (controller.signal.aborted) {
-        editTask((task) => ({
-          turns: settleInterruptedTurns(task.turns, 'Task stopped before this tool ran.'),
-        }));
+  const send = useCallback(
+    async (directory: string) => {
+      const prompt = draft.trim();
+      if (!prompt || !model || !history.ready || active.current) return;
+      const controller = new AbortController();
+      active.current = controller;
+      const transcript: Turn[] = [
+        ...messages,
+        { role: 'user', content: prompt, calls: [], toolId: '' },
+      ];
+      setBusy(true);
+      try {
+        onError('');
+        if (!supportsContext && contextPaths.length) {
+          throw new Error(
+            'This backend cannot send saved context files. Remove the files or update the backend.',
+          );
+        }
+        const context = supportsContext
+          ? await invoke<ProjectContext>('code_project_context', {
+              directory,
+              paths: contextPaths,
+              includeInstructions,
+            })
+          : undefined;
+        if (controller.signal.aborted) return;
+        editTask(() => ({ turns: transcript, draft: '', model }));
+        const project = context && {
+          directory: context.directory,
+          instructions: context.instructions,
+          files: context.files,
+        };
+        await runLoop(transcript, 0, controller.signal, project);
+      } catch (error) {
+        if (!controller.signal.aborted) onError(message(error));
+      } finally {
+        if (controller.signal.aborted) {
+          editTask((task) => ({
+            turns: settleInterruptedTurns(task.turns, 'Task stopped before this tool ran.'),
+          }));
+        }
+        active.current = null;
+        setApprovals([]);
+        onChanged();
+        setBusy(false);
       }
-      active.current = null;
-      setApprovals([]);
-      onChanged();
-      setBusy(false);
-    }
-  }, [draft, editTask, history.ready, messages, model, onChanged, onError, runLoop]);
+    },
+    [
+      contextPaths,
+      draft,
+      editTask,
+      history.ready,
+      includeInstructions,
+      supportsContext,
+      messages,
+      model,
+      onChanged,
+      onError,
+      runLoop,
+    ],
+  );
 
   function reset() {
     if (active.current) return;
@@ -200,6 +256,11 @@ export function useCodeSession(
   return {
     models,
     model,
+    contextPaths,
+    includeInstructions,
+    setIncludeInstructions,
+    attachFile,
+    removeFile,
     ready: history.ready,
     tasks: history.tasks,
     taskId: history.task?.id,

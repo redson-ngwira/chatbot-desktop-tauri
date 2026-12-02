@@ -4,6 +4,7 @@ import { callAPI } from '../../runtime';
 interface Account {
   id: string;
   models: string[];
+  projectContext: boolean;
 }
 
 export function useCodeAccount(visible: boolean) {
@@ -30,6 +31,7 @@ export function useCodeAccount(visible: boolean) {
     void callAPI<{
       user?: { id: string } | null;
       models?: string[];
+      desktopProjectContext?: boolean;
       modelCatalog?: { id: string; tools?: boolean; configured?: boolean }[];
     }>('/session', { signal: controller.signal })
       .then((session) => {
@@ -38,7 +40,15 @@ export function useCodeAccount(visible: boolean) {
           const item = session.modelCatalog?.find((entry) => entry.id === id);
           return item?.tools !== false && item?.configured !== false;
         });
-        setAccount(session.user ? { id: session.user.id, models } : undefined);
+        setAccount(
+          session.user
+            ? {
+                id: session.user.id,
+                models,
+                projectContext: session.desktopProjectContext === true,
+              }
+            : undefined,
+        );
       })
       .catch(() => {
         if (!controller.signal.aborted) {

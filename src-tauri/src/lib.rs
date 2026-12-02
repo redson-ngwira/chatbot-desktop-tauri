@@ -20,6 +20,8 @@ pub fn run() {
             code::changes::code_changes,
             code::changes::code_review,
             code::changes::code_undo,
+            code::changes::code_forget_edit,
+            code::context::code_project_context,
             code::files::code_open_folder,
             code::files::code_root,
             code::files::code_list_files,

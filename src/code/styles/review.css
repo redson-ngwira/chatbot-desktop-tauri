@@ -231,3 +231,17 @@
 .code-applied-changes {
   margin-top: 10px;
 }
+
+.code-change-confirm {
+  padding: 8px;
+  border: 1px solid var(--code-line);
+  border-radius: 6px;
+}
+
+.code-change-confirm button + button {
+  margin-inline-start: 8px;
+}
+
+.code-change-conflict {
+  color: #8f2630;
+}

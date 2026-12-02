@@ -110,18 +110,31 @@ pub(crate) fn id() -> String {
 }
 
 pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    write_bytes(path, bytes, false)
+}
+
+pub(crate) fn atomic_write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    write_bytes(path, bytes, true)
+}
+
+fn write_bytes(path: &Path, bytes: &[u8], private: bool) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     let temporary = path.with_extension(format!("redchats-edit-{}", id()));
-    let mut file = OpenOptions::new()
-        .create_new(true)
-        .write(true)
+    let mut options = OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
         .open(&temporary)
         .map_err(|error| error.to_string())?;
     let written = (|| -> std::io::Result<()> {
         file.write_all(bytes)?;
-        if let Ok(original) = fs::metadata(path) {
+        if !private && let Ok(original) = fs::metadata(path) {
             file.set_permissions(original.permissions())?;
         }
         file.sync_all()

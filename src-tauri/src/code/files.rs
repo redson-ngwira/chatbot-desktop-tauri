@@ -3,13 +3,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
+
+use super::journal::JournalPath;
 
 use super::paths::{excluded, resolve, root_of, snapshot, text};
 use super::state::{CodeStore, FileEntry};
 
 #[tauri::command]
 pub async fn code_open_folder(
+    app: AppHandle,
     state: State<'_, CodeStore>,
     account_id: String,
 ) -> Result<Option<String>, String> {
@@ -31,14 +34,17 @@ pub async fn code_open_folder(
     if home.as_deref() == Some(root.as_path()) {
         return Err("Choose a project folder, not your home directory.".into());
     }
+    let data = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| error.to_string())?;
     let mut state = state.lock().await;
     if state.root.as_ref() != Some(&root) || state.account_id != account_id {
-        if state.changes.values().any(|change| !change.applied) {
-            return Err("Review or discard staged edits before switching folders.".into());
-        }
+        let journal = JournalPath::new(&data, &account_id, &root)?;
+        drop(journal.open(&root)?);
         state.root = Some(root.clone());
         state.account_id = account_id;
-        state.changes.clear();
+        state.journal = Some(journal);
     }
     Ok(Some(root.to_string_lossy().into_owned()))
 }

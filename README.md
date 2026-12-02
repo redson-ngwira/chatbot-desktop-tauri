@@ -81,10 +81,8 @@ a before/after diff, and written only after approval; applied edits can be undon
 constrained to the chosen folder, with symlinks, absolute paths, parent traversal, hidden/credential
 paths and dependency trees rejected. Files are limited to 64 KiB UTF-8 text.
 
-Code does **not** yet run commands or the GPUI client's Bubblewrap syntax/format checks, and its
-undo history is process-local (20 or fewer staged edits is enforced only by normal use, not by the
-host). The host sends an empty `X-Redchats-Local-Checks` header, so the model is not told about
-checks it cannot run. Apps opens OAuth in the system browser so the user can finish the connection on the website using the same Redchats account. Returning to desktop reloads the saved connection. Google sign-in for the desktop client remains unverified. Native-mode uploads do not report byte progress (the shared UI
+Code sends an empty `X-Redchats-Local-Checks` header because command and syntax-check execution
+are still pending. Apps opens OAuth in the system browser so the user can finish the connection on the website using the same Redchats account. Returning to desktop reloads the saved connection. Google sign-in for the desktop client remains unverified. Native-mode uploads do not report byte progress (the shared UI
 disables that path when a `ClientRuntime` is configured). Bodies and response chunks cross IPC as
 base64 strings, which is fine for normal chats and 8 MiB attachments but is not ideal for very large
 exports. Tauri's webview cannot run Next.js Route Handlers; `/api` traffic is proxied in Rust instead.
@@ -102,9 +100,22 @@ for each signed-in account and selected project folder. Reopen the same folder a
 Redchats to pick up a saved task. If a model has become unavailable, Code uses an available model
 with tool support.
 
-A stopped or interrupted task can be reopened for review and a follow-up. Pending approvals are
-not replayed after restart. Staged edits and undo history are held in the running desktop process.
-Review or discard staged edits before changing folders or accounts.
+A stopped or interrupted task can be reopened for review and a follow-up. Pending model approvals
+require a fresh request after restart.
+
+## Review history and project context
+
+Proposed edits and undo records are stored separately from task transcripts, in the desktop app's
+local data directory. They contain before and after text and stay scoped to the signed-in account
+and selected folder. Reopen the folder to recover them. If an apply or undo operation was interrupted,
+Review checks the file it finds on disk. A file matching neither saved version is marked for
+inspection. Removing a review record leaves the file on disk intact.
+
+Code follows `AGENTS.md` from the chosen project root to the active directory, with
+`AGENTS.override.md` taking precedence at each level. The composer shows the active scope and source
+paths. Select up to four text files from the Files toolbar to include bounded excerpts in the task.
+These excerpts and enabled repository instructions are sent to the model when the backend advertises
+support. The selected folder and the review journal stay on the device.
 
 ## Verification
 
