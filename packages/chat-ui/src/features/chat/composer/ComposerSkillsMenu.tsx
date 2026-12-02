@@ -1,5 +1,6 @@
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
 import { ArrowUpRight, BookOpen, Sparkles } from 'lucide-react';
+import type { SkillUse } from '../../../shared/types';
 import type { SkillsState } from '../../skills/state';
 import ComposerSearchMenu from './ComposerSearchMenu';
 
@@ -12,7 +13,7 @@ export default function ComposerSkillsMenu({
   state: SkillsState;
   automaticSupported: boolean;
   onManage: () => void;
-  onSelectSkill: (skill: SkillsState['items'][number]) => boolean;
+  onSelectSkill: (skill: SkillUse) => boolean;
 }) {
   const enabled = state.items.filter((item) => item.enabled);
   return (
@@ -42,7 +43,13 @@ export default function ComposerSkillsMenu({
                   disabled={!selected && state.selected.length >= 3}
                   onSelect={(event) => event.preventDefault()}
                   onCheckedChange={(checked) => {
-                    if (checked) onSelectSkill(skill);
+                    if (checked)
+                      onSelectSkill({
+                        id: skill.id,
+                        name: skill.name,
+                        slug: skill.slug,
+                        revision: skill.revision,
+                      });
                     else state.select(state.selected.filter((item) => item.id !== skill.id));
                   }}
                 >
