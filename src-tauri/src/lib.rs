@@ -3,11 +3,13 @@ mod browser;
 mod code;
 mod cookies;
 mod folders;
+mod terminal;
 
 pub fn run() {
     tauri::Builder::default()
         .manage(api::AppState::new())
         .manage(code::CodeStore::default())
+        .manage(terminal::TerminalStore::default())
         .invoke_handler(tauri::generate_handler![
             api::commands::api_request,
             api::commands::cancel_request,
@@ -30,6 +32,10 @@ pub fn run() {
             code::file_finder::code_find_paths,
             code::files::code_search_files,
             code::git::code_git_status,
+            terminal::terminal_start,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_close,
             code::tools::code_tool,
             code::checks::code_check_capabilities,
             code::checks::code_cancel_check,

@@ -1,0 +1,75 @@
+.code-terminal {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--code-text);
+  background: var(--code-panel);
+}
+
+.code-terminal[hidden],
+.code-terminal-screen[hidden] {
+  display: none;
+}
+
+.code-terminal > header {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--code-line);
+}
+
+.code-terminal-actions {
+  margin-inline-start: auto;
+  display: flex;
+  gap: 6px;
+}
+
+.code-terminal-actions button {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 7px;
+  color: inherit;
+  background: var(--code-panel);
+  border: 1px solid var(--code-line);
+  border-radius: 6px;
+}
+
+.code-terminal-actions button:hover {
+  background: var(--code-soft);
+}
+
+.code-terminal-intro {
+  display: grid;
+  margin: auto;
+  padding: 18px;
+  align-content: center;
+  text-align: center;
+}
+
+.code-terminal-intro h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.code-terminal-intro p {
+  margin-block: 5px;
+  color: var(--code-muted);
+}
+
+.code-terminal-screen {
+  flex: 1;
+  min-height: 0;
+  padding: 7px;
+  background: #161a20;
+}
+
+.code-terminal-screen .xterm {
+  height: 100%;
+}
+
+.code-terminal-error {
+  margin: 8px 12px;
+}

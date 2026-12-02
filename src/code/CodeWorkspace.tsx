@@ -3,6 +3,7 @@ import CodeChat from './components/CodeChat';
 import CodeSidebar from './components/CodeSidebar';
 import FilesPane from './components/FilesPane';
 import ReviewPane from './components/ReviewPane';
+import TerminalPane from './components/TerminalPane';
 import Changes from './components/Changes';
 import { useCodeAccount } from './hooks/useCodeAccount';
 import { taskScope } from './taskHistory';
@@ -22,7 +23,7 @@ export default function CodeWorkspace({
   onChat: () => void;
 }) {
   const [error, setError] = useState('');
-  const [panel, setPanel] = useState<'files' | 'review'>('files');
+  const [panel, setPanel] = useState<'files' | 'review' | 'terminal'>('files');
   const reviewButton = useRef<HTMLButtonElement>(null);
   const refreshRef = useRef<() => void>(() => undefined);
   const onError = useCallback((value: string) => setError(value), []);
@@ -73,6 +74,25 @@ export default function CodeWorkspace({
     };
   }, [files, git, changes, documents.reload, instructions.refresh]);
 
+  useEffect(() => {
+    if (!visible) return;
+    function switchTerminal(event: KeyboardEvent) {
+      if (
+        !event.defaultPrevented &&
+        event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key === '`'
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        setPanel((current) => (current === 'terminal' ? 'files' : 'terminal'));
+      }
+    }
+    window.addEventListener('keydown', switchTerminal, true);
+    return () => window.removeEventListener('keydown', switchTerminal, true);
+  }, [visible]);
+
   const project = files.root.split(/[\\/]/).filter(Boolean).pop() || '';
   async function openFolder() {
     if (!canSwitchFolder) return;
@@ -86,7 +106,7 @@ export default function CodeWorkspace({
     }
   }
 
-  if (checking || !account) {
+  if (!account) {
     return (
       <section className="code-account-screen" aria-label="Code">
         <h1>Code workspace</h1>
@@ -165,6 +185,14 @@ export default function CodeWorkspace({
               <span>{changes.changes.filter((edit) => !edit.applied).length}</span>
             )}
           </button>
+          <button
+            type="button"
+            aria-pressed={panel === 'terminal'}
+            className={panel === 'terminal' ? 'is-active' : ''}
+            onClick={() => setPanel('terminal')}
+          >
+            Terminal
+          </button>
         </div>
         {panel === 'files' ? (
           <FilesPane
@@ -181,7 +209,7 @@ export default function CodeWorkspace({
             onOpenFolder={() => void openFolder()}
             canOpenFolder={canSwitchFolder}
           />
-        ) : (
+        ) : panel === 'review' ? (
           <div className="code-review-stack" hidden={!files.root}>
             <Changes
               changes={changes.changes}
@@ -200,7 +228,13 @@ export default function CodeWorkspace({
               onView={git.setView}
             />
           </div>
-        )}
+        ) : null}
+        <TerminalPane
+          scope={scope}
+          accountId={accountId}
+          project={project}
+          visible={panel === 'terminal'}
+        />
       </section>
     </div>
   );

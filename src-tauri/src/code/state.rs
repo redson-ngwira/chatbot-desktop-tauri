@@ -44,6 +44,17 @@ pub struct CodeState {
     pub(crate) active_check: Option<Arc<AtomicBool>>,
 }
 
+impl CodeState {
+    pub(crate) fn terminal_root(&self, account: &str) -> Result<PathBuf, String> {
+        if account.is_empty() || account != self.account_id {
+            return Err("Open a project in your account before starting a terminal.".into());
+        }
+        self.root
+            .clone()
+            .ok_or_else(|| "Open a project folder to start a terminal.".into())
+    }
+}
+
 pub type CodeStore = Mutex<CodeState>;
 
 #[derive(Clone, Serialize)]

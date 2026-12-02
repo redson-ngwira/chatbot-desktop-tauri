@@ -123,6 +123,16 @@ paths. Select up to four text files from the Files toolbar to include bounded ex
 These excerpts and enabled repository instructions are sent to the model when the backend advertises
 support. The selected folder and the review journal stay on the device.
 
+## Project terminal
+
+Open **Terminal** in Code or press Ctrl+backtick. **Start shell** opens your system shell in the
+selected project folder. The process runs with your desktop account's normal permissions. Its
+input and output stay in the terminal pane. Agent project checks use their separate isolated
+runner. Changing projects or signing out closes the associated terminal.
+
+PTY support uses portable-pty, also used by the Codex reference, with xterm.js for rendering.
+None of the Codex app-server code is required to start a terminal.
+
 ## Verification
 
 ```sh
