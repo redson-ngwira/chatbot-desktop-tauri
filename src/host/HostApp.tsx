@@ -9,6 +9,7 @@ import './styles.css';
 
 export default function HostApp() {
   const [surface, setSurface] = useState<HostSurface>('chat');
+  const [codeVisited, setCodeVisited] = useState(false);
   const [model, setModel] = useState('');
 
   useEffect(() => {
@@ -27,6 +28,11 @@ export default function HostApp() {
     [],
   );
 
+  function openSurface(next: HostSurface) {
+    if (next === 'code') setCodeVisited(true);
+    setSurface(next);
+  }
+
   async function onNative(action: NativeAction) {
     if (action === 'fullscreen') {
       const window = getCurrentWindow();
@@ -36,26 +42,41 @@ export default function HostApp() {
     const root = document.documentElement;
     const current = Number.parseFloat(root.style.zoom || '1');
     const next =
-      action === 'zoom-reset' ? 1 : action === 'zoom-in' ? current + 0.1 : Math.max(0.6, current - 0.1);
+      action === 'zoom-reset'
+        ? 1
+        : action === 'zoom-in'
+          ? current + 0.1
+          : Math.max(0.6, current - 0.1);
     root.style.zoom = String(Number(next.toFixed(2)));
   }
 
   return (
     <div className="host">
-      <MenuBar onSurface={setSurface} onNative={(action) => void onNative(action)} />
-      {surface !== 'chat' && (
-        <header className="host-header">
-          <button onClick={() => setSurface('chat')}>← Chat</button>
-          <strong>{surface === 'code' ? 'Code' : 'Temporary chat'}</strong>
-        </header>
-      )}
+      <MenuBar onSurface={openSurface} onNative={(action) => void onNative(action)} />
+      <nav className="host-surfaces" aria-label="Redchats workspace">
+        <button
+          type="button"
+          aria-current={surface === 'chat' ? 'page' : undefined}
+          onClick={() => openSurface('chat')}
+        >
+          Chat and Work
+        </button>
+        <button
+          type="button"
+          aria-current={surface === 'code' ? 'page' : undefined}
+          onClick={() => openSurface('code')}
+        >
+          Code
+        </button>
+        {surface === 'temporary' && <span>Temporary chat</span>}
+      </nav>
       <main className="host-content">
-        {surface === 'chat' ? (
-          <ChatApp />
-        ) : surface === 'temporary' ? (
-          <EphemeralChat mode="temporary" model={model} />
-        ) : (
-          <CodeWorkspace onBack={() => setSurface('chat')} />
+        {surface === 'chat' && <ChatApp />}
+        {surface === 'temporary' && <EphemeralChat mode="temporary" model={model} />}
+        {codeVisited && (
+          <div className="host-code-surface" hidden={surface !== 'code'}>
+            <CodeWorkspace />
+          </div>
         )}
       </main>
     </div>

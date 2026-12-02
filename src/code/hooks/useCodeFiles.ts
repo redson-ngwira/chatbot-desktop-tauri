@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { EditorTab, FileEntry } from '../types';
 
@@ -8,6 +8,8 @@ function message(error: unknown): string {
 
 export function useCodeFiles(onError: (value: string) => void) {
   const [root, setRoot] = useState('');
+  const [opening, setOpening] = useState(false);
+  const listing = useRef(0);
   const [directory, setDirectory] = useState('');
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [filter, setFilter] = useState('');
@@ -17,9 +19,14 @@ export function useCodeFiles(onError: (value: string) => void) {
 
   const refreshEntries = useCallback(
     (path: string) => {
+      const generation = ++listing.current;
       void invoke<FileEntry[]>('code_list_files', { path })
-        .then(setEntries)
-        .catch((error: unknown) => onError(message(error)));
+        .then((items) => {
+          if (listing.current === generation) setEntries(items);
+        })
+        .catch((error: unknown) => {
+          if (listing.current === generation) onError(message(error));
+        });
     },
     [onError],
   );
@@ -34,8 +41,12 @@ export function useCodeFiles(onError: (value: string) => void) {
   }, [onError, refreshEntries]);
 
   async function openFolder() {
+    setOpening(true);
     try {
-      const folder = await invoke<string>('code_open_folder');
+      const folder = await invoke<string | null>('code_open_folder');
+      if (!folder || folder === root) return false;
+      setEntries([]);
+      setFilter('');
       setRoot(folder);
       setDirectory('');
       setTabs([]);
@@ -43,13 +54,19 @@ export function useCodeFiles(onError: (value: string) => void) {
       setContent('');
       refreshEntries('');
       onError('');
+      return true;
     } catch (error) {
       onError(message(error));
+      return false;
+    } finally {
+      setOpening(false);
     }
   }
 
   function navigate(path: string) {
     setDirectory(path);
+    setEntries([]);
+    setFilter('');
     refreshEntries(path);
   }
 
@@ -58,13 +75,25 @@ export function useCodeFiles(onError: (value: string) => void) {
       setContent('');
       return;
     }
-    void invoke<string>('code_read_file', { path: activeTab, startLine: 1, lineCount: 400 })
+    let current = true;
+    setContent('');
+    void invoke<string>('code_read_file', {
+      path: activeTab,
+      startLine: 1,
+      lineCount: 400,
+    })
       .then((value) => {
+        if (!current) return;
         setContent(value);
         onError('');
       })
-      .catch((error: unknown) => onError(message(error)));
-  }, [activeTab, onError]);
+      .catch((error: unknown) => {
+        if (current) onError(message(error));
+      });
+    return () => {
+      current = false;
+    };
+  }, [activeTab, onError, root]);
 
   function openFile(path: string) {
     const label = path.split('/').pop() || path;
@@ -82,6 +111,7 @@ export function useCodeFiles(onError: (value: string) => void) {
 
   return {
     root,
+    opening,
     directory,
     entries,
     filter,

@@ -1,4 +1,4 @@
-import { ChevronRight, ExternalLink, Folder } from 'lucide-react';
+import { ChevronRight, Folder } from 'lucide-react';
 import CodeTabs from './CodeTabs';
 import CodeViewer from './CodeViewer';
 import FileTree from './FileTree';
@@ -9,9 +9,10 @@ type Files = ReturnType<typeof useCodeFiles>;
 interface Props {
   files: Files;
   onOpenFolder: () => void;
+  canOpenFolder: boolean;
 }
 
-export default function FilesPane({ files, onOpenFolder }: Props) {
+export default function FilesPane({ files, onOpenFolder, canOpenFolder }: Props) {
   const parts = files.activeTab.split('/').filter(Boolean);
   return (
     <div className="code-files-pane">
@@ -32,7 +33,12 @@ export default function FilesPane({ files, onOpenFolder }: Props) {
               </span>
             ))}
           </div>
-          <button onClick={onOpenFolder} className="code-open-button">
+          <button
+            type="button"
+            disabled={!canOpenFolder}
+            onClick={onOpenFolder}
+            className="code-open-button"
+          >
             <Folder size={14} /> Open
           </button>
         </div>
@@ -43,10 +49,12 @@ export default function FilesPane({ files, onOpenFolder }: Props) {
         )}
       </div>
       <FileTree
+        directory={files.directory}
         entries={files.entries}
         filter={files.filter}
         active={files.activeTab}
         onFilter={files.setFilter}
+        onNavigate={files.navigate}
         onOpen={(path) => void files.openFile(path)}
       />
     </div>

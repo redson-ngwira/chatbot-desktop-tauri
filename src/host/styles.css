@@ -4,7 +4,9 @@
   height: 100%;
   background: #fff;
   color: #1c1c1c;
-  font: 13px/1.5 system-ui, sans-serif;
+  font:
+    13px/1.5 system-ui,
+    sans-serif;
 }
 
 .host-menu-bar {
@@ -31,7 +33,7 @@
 }
 
 .host-menu-wrap > button:hover,
-.host-menu-wrap > button[aria-expanded='true'] {
+.host-menu-wrap > button[aria-expanded="true"] {
   background: #e8e8e8;
 }
 
@@ -144,4 +146,31 @@
 
 .host-submenu button:hover {
   background: #f1f1f1;
+}
+
+.host-surfaces {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-bottom: 1px solid #e6e6e6;
+}
+
+.host-surfaces button {
+  border-radius: 6px;
+  padding: 5px 9px;
+}
+
+.host-surfaces button[aria-current="page"] {
+  background: #eee;
+  font-weight: 600;
+}
+
+.host-surfaces button:focus-visible {
+  outline: 2px solid #315cb6;
+  outline-offset: 2px;
+}
+
+.host-code-surface {
+  height: 100%;
 }

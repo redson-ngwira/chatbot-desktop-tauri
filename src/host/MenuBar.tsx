@@ -14,16 +14,30 @@ type Item = {
   event?: string;
   native?: NativeAction;
   close?: boolean;
-  sub?: { label: string; shortcut?: string; event: string; surface?: HostSurface }[];
+  sub?: {
+    label: string;
+    shortcut?: string;
+    event: string;
+    surface?: HostSurface;
+  }[];
 };
 
 const ITEMS: Record<string, Item[]> = {
   File: [
     { label: 'New Window', disabled: true },
-    { label: 'New Chat', shortcut: 'Ctrl+N', surface: 'chat', action: 'new-chat' },
-    { label: 'New Temporary Chat', shortcut: 'Ctrl+Shift+N', surface: 'temporary' },
+    {
+      label: 'New Chat',
+      shortcut: 'Ctrl+N',
+      surface: 'chat',
+      action: 'new-chat',
+    },
+    {
+      label: 'New Temporary Chat',
+      shortcut: 'Ctrl+Shift+N',
+      surface: 'temporary',
+    },
     { label: 'New Project…', disabled: true },
-    { label: 'Open Folder…', shortcut: 'Ctrl+Shift+O', surface: 'code' },
+    { label: 'Code Workspace', surface: 'code' },
     { label: 'Close Window', shortcut: 'Ctrl+W', close: true },
     { label: 'Settings', shortcut: 'Ctrl+,', action: 'settings' },
     { label: 'Quit', shortcut: 'Ctrl+Q', close: true },
@@ -38,22 +52,29 @@ const ITEMS: Record<string, Item[]> = {
     { label: 'Select All', shortcut: 'Ctrl+A', disabled: true },
   ],
   View: [
-    { label: 'Toggle Sidebar', shortcut: 'Ctrl+Shift+S', action: 'toggle-sidebar' },
+    {
+      label: 'Toggle Sidebar',
+      shortcut: 'Ctrl+Shift+S',
+      action: 'toggle-sidebar',
+    },
     { label: 'Toggle Bottom Panel', shortcut: 'Ctrl+J', disabled: true },
     { label: 'Toggle Pinned Summary', disabled: true },
-    { label: 'Open Terminal', shortcut: 'Ctrl+`', surface: 'code', event: 'redchats:open-terminal' },
-    { label: 'Toggle navigation panel', shortcut: 'Ctrl+Shift+E', action: 'toggle-sidebar' },
-    { label: 'Switch between Chat and tabs', shortcut: 'Alt+Ctrl+B', disabled: true },
     {
-      label: 'Browser',
-      sub: [
-        { label: 'Open Browser Tab', shortcut: 'Ctrl+T', event: 'redchats:open-browser', surface: 'code' },
-        { label: 'Focus Browser Address Bar', event: 'redchats:focus-address-bar', surface: 'code' },
-        { label: 'Reload Browser Page', shortcut: 'Ctrl+R', event: 'redchats:reload-browser', surface: 'code' },
-      ],
+      label: 'Toggle navigation panel',
+      shortcut: 'Ctrl+Shift+E',
+      action: 'toggle-sidebar',
+    },
+    {
+      label: 'Switch between Chat and tabs',
+      shortcut: 'Alt+Ctrl+B',
+      disabled: true,
     },
     { label: 'Find', shortcut: 'Ctrl+F', action: 'find' },
-    { label: 'Previous Chat', shortcut: 'Ctrl+Shift+[', action: 'previous-chat' },
+    {
+      label: 'Previous Chat',
+      shortcut: 'Ctrl+Shift+[',
+      action: 'previous-chat',
+    },
     { label: 'Next Chat', shortcut: 'Ctrl+Shift+]', action: 'next-chat' },
     { label: 'Back', shortcut: 'Ctrl+[', action: 'back' },
     { label: 'Forward', shortcut: 'Ctrl+]', action: 'forward' },

@@ -10,10 +10,10 @@ interface Props {
   project: string;
   branch: string;
   session: Session;
-  onBack: () => void;
+  folderReady: boolean;
 }
 
-export default function CodeChat({ project, branch, session, onBack }: Props) {
+export default function CodeChat({ project, branch, session, folderReady }: Props) {
   const title =
     session.messages.find((turn) => turn.role === 'user')?.content.slice(0, 42) ||
     'New coding task';
@@ -22,17 +22,16 @@ export default function CodeChat({ project, branch, session, onBack }: Props) {
   return (
     <section className="code-chat">
       <header className="code-chat-head">
-        <button className="code-chat-back" onClick={onBack} aria-label="Back to chat">
-          ←
-        </button>
         <strong>{title}</strong>
         {session.approvals.length > 0 && <span className="code-awaiting">Awaiting approval</span>}
       </header>
       <div className="code-chat-scroll">
         {empty ? (
           <div className="code-empty-state">
-            <Bot size={38} strokeWidth={1.4} />
-            <h2>What should we build in {project || 'this project'}?</h2>
+            <Bot aria-hidden size={38} strokeWidth={1.4} />
+            <h2>
+              {project ? `What should we build in ${project}?` : 'Open a folder to start coding'}
+            </h2>
           </div>
         ) : (
           session.messages.map((turn, index) => (
@@ -40,7 +39,11 @@ export default function CodeChat({ project, branch, session, onBack }: Props) {
           ))
         )}
         {session.approvals[0] && (
-          <ApprovalCard request={session.approvals[0]} onSubmit={session.respond} />
+          <ApprovalCard
+            key={session.approvals[0].call.id}
+            request={session.approvals[0]}
+            onSubmit={session.respond}
+          />
         )}
       </div>
       <Composer
@@ -50,6 +53,8 @@ export default function CodeChat({ project, branch, session, onBack }: Props) {
         models={session.models}
         draft={session.draft}
         busy={session.busy}
+        folderReady={folderReady}
+        onStop={session.stop}
         autoApprove={session.autoApprove}
         onDraft={session.setDraft}
         onModel={session.setModel}

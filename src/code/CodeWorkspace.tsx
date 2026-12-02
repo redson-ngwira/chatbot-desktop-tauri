@@ -3,17 +3,16 @@ import CodeChat from './components/CodeChat';
 import CodeSidebar from './components/CodeSidebar';
 import FilesPane from './components/FilesPane';
 import ReviewPane from './components/ReviewPane';
-import TerminalPane from './components/TerminalPane';
-import BrowserPane from './components/BrowserPane';
+import Changes from './components/Changes';
 import { useCodeChanges } from './hooks/useCodeChanges';
 import { useCodeFiles } from './hooks/useCodeFiles';
 import { useCodeGit } from './hooks/useCodeGit';
 import { useCodeSession } from './hooks/useCodeSession';
 import './styles/index.css';
 
-export default function CodeWorkspace({ onBack }: { onBack: () => void }) {
+export default function CodeWorkspace() {
   const [error, setError] = useState('');
-  const [panel, setPanel] = useState<'files' | 'review' | 'terminal' | 'browser'>('files');
+  const [panel, setPanel] = useState<'files' | 'review'>('files');
   const refreshRef = useRef<() => void>(() => undefined);
   const onError = useCallback((value: string) => setError(value), []);
   const onChanged = useCallback(() => refreshRef.current(), []);
@@ -32,17 +31,21 @@ export default function CodeWorkspace({ onBack }: { onBack: () => void }) {
   }, [files, git, changes]);
 
   useEffect(() => {
-    const terminal = () => setPanel('terminal');
-    const browser = () => setPanel('browser');
-    window.addEventListener('redchats:open-terminal', terminal);
-    window.addEventListener('redchats:open-browser', browser);
-    return () => {
-      window.removeEventListener('redchats:open-terminal', terminal);
-      window.removeEventListener('redchats:open-browser', browser);
-    };
-  }, []);
+    if (files.root) {
+      git.refresh();
+      changes.refresh();
+    }
+  }, [files.root, git.refresh, changes.refresh]);
 
-  const project = files.root.split('/').filter(Boolean).pop() || '';
+  const project = files.root.split(/[\\/]/).filter(Boolean).pop() || '';
+  async function openFolder() {
+    if (session.busy || files.opening) return;
+    if (await files.openFolder()) {
+      session.reset();
+      setPanel('files');
+    }
+  }
+
   const title = session.messages.find((turn) => turn.role === 'user')?.content.slice(0, 42) || '';
 
   return (
@@ -60,33 +63,46 @@ export default function CodeWorkspace({ onBack }: { onBack: () => void }) {
         title={title}
         awaiting={session.approvals.length > 0}
         onNewChat={session.reset}
-        onOpenFolder={() => void files.openFolder()}
+        busy={session.busy || files.opening}
+        onOpenFolder={() => void openFolder()}
       />
-      <CodeChat project={project} branch={git.summary?.branch || ''} session={session} onBack={onBack} />
-      <section className="code-right">
-        <div className="code-right-tabs">
-          <button className={panel === 'files' ? 'is-active' : ''} onClick={() => setPanel('files')}>
+      <CodeChat
+        project={project}
+        branch={git.summary?.branch || ''}
+        session={session}
+        folderReady={!!files.root && !files.opening}
+      />
+      <section className="code-right" aria-label="Project files and changes">
+        <div className="code-right-tabs" role="group" aria-label="Project panel">
+          <button
+            type="button"
+            aria-pressed={panel === 'files'}
+            className={panel === 'files' ? 'is-active' : ''}
+            onClick={() => setPanel('files')}
+          >
             Files
           </button>
-          <button className={panel === 'review' ? 'is-active' : ''} onClick={() => setPanel('review')}>
+          <button
+            type="button"
+            aria-pressed={panel === 'review'}
+            className={panel === 'review' ? 'is-active' : ''}
+            onClick={() => setPanel('review')}
+          >
             Review
-            {git.summary?.files.length ? <span>{git.summary.files.length}</span> : null}
-          </button>
-          <button className={panel === 'terminal' ? 'is-active' : ''} onClick={() => setPanel('terminal')}>
-            Terminal
-          </button>
-          <button className={panel === 'browser' ? 'is-active' : ''} onClick={() => setPanel('browser')}>
-            Browser
+            {changes.changes.length ? <span>{changes.changes.length}</span> : null}
           </button>
         </div>
         {panel === 'files' ? (
-          <FilesPane files={files} onOpenFolder={() => void files.openFolder()} />
-        ) : panel === 'review' ? (
-          <ReviewPane summary={git.summary} error={git.error} onRefresh={git.refresh} />
-        ) : panel === 'terminal' ? (
-          <TerminalPane project={project} />
+          <FilesPane
+            files={files}
+            onOpenFolder={() => void openFolder()}
+            canOpenFolder={!session.busy && !files.opening}
+          />
         ) : (
-          <BrowserPane />
+          <div className="code-review-stack">
+            <Changes changes={changes.changes} onReview={changes.review} onUndo={changes.undo} />
+            <ReviewPane summary={git.summary} error={git.error} onRefresh={git.refresh} />
+          </div>
         )}
       </section>
     </div>

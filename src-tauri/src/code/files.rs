@@ -6,12 +6,14 @@ use super::paths::{MAX_FILE_BYTES, excluded, resolve, root_of, snapshot, text};
 use super::state::{CodeStore, FileEntry};
 
 #[tauri::command]
-pub async fn code_open_folder(state: State<'_, CodeStore>) -> Result<String, String> {
-    let folder = rfd::AsyncFileDialog::new()
+pub async fn code_open_folder(state: State<'_, CodeStore>) -> Result<Option<String>, String> {
+    let Some(folder) = rfd::AsyncFileDialog::new()
         .set_title("Choose a Code project folder")
         .pick_folder()
         .await
-        .ok_or_else(|| "No folder was chosen.".to_string())?;
+    else {
+        return Ok(None);
+    };
     let root = folder
         .path()
         .canonicalize()
@@ -21,9 +23,14 @@ pub async fn code_open_folder(state: State<'_, CodeStore>) -> Result<String, Str
         return Err("Choose a project folder, not your home directory.".into());
     }
     let mut state = state.lock().await;
-    state.root = Some(root.clone());
-    state.changes.clear();
-    Ok(root.to_string_lossy().to_string())
+    if state.root.as_ref() != Some(&root) {
+        if state.changes.values().any(|change| !change.applied) {
+            return Err("Review or discard staged edits before switching folders.".into());
+        }
+        state.root = Some(root.clone());
+        state.changes.clear();
+    }
+    Ok(Some(root.to_string_lossy().into_owned()))
 }
 
 #[tauri::command]

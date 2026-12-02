@@ -25,8 +25,7 @@ GPUI client in `../desktop/` is out of scope: do not edit, delete or move it fro
 
 ## Follow the agreed product
 
-- Keep the shared Work contract from `../website/docs/WORK_MODE_LOCK.md`. Do not add dashboards,
-  output-format forms or decorative status panels to Work.
+- Follow the current user-approved direction across Chat, Work, and Code.
 - Keep session cookies in Rust. Never expose them to the webview JavaScript or logs.
 - Preserve account data, saved conversations and credentials during cleanup.
 

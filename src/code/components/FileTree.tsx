@@ -1,8 +1,10 @@
-import { ChevronDown, ChevronRight, File, Folder, Search } from 'lucide-react';
+import { ArrowUp, ChevronRight, File, Folder, Search } from 'lucide-react';
 import type { FileEntry } from '../types';
 
 interface Props {
+  directory: string;
   entries: FileEntry[];
+  onNavigate: (path: string) => void;
   filter: string;
   active: string;
   onFilter: (value: string) => void;
@@ -26,7 +28,15 @@ function badge(path: string): string {
   return known[extension] ?? '';
 }
 
-export default function FileTree({ entries, filter, active, onFilter, onOpen }: Props) {
+export default function FileTree({
+  entries,
+  directory,
+  filter,
+  active,
+  onFilter,
+  onOpen,
+  onNavigate,
+}: Props) {
   const visible = filter
     ? entries.filter((entry) => entry.path.toLowerCase().includes(filter.toLowerCase()))
     : entries;
@@ -41,16 +51,26 @@ export default function FileTree({ entries, filter, active, onFilter, onOpen }: 
           placeholder="Filter files..."
         />
       </label>
-      <ul>
+      {directory && (
+        <button
+          type="button"
+          className="code-tree-parent"
+          onClick={() => onNavigate(directory.split('/').slice(0, -1).join('/'))}
+        >
+          <ArrowUp size={14} aria-hidden /> Parent folder
+        </button>
+      )}
+      <ul aria-label={directory ? `Files in ${directory}` : 'Project files'}>
         {visible.map((entry) => {
-          const depth = entry.path.split('/').length - 1;
           return (
             <li key={entry.path}>
               <button
                 className={entry.path === active ? 'is-active' : ''}
-                style={{ paddingLeft: 8 + depth * 12 }}
+                type="button"
+                aria-current={entry.path === active ? 'true' : undefined}
                 onClick={() => {
-                  if (!entry.directory) onOpen(entry.path);
+                  if (entry.directory) onNavigate(entry.path);
+                  else onOpen(entry.path);
                 }}
               >
                 {entry.directory ? (
@@ -70,9 +90,7 @@ export default function FileTree({ entries, filter, active, onFilter, onOpen }: 
         })}
       </ul>
       {visible.length === 0 && (
-        <p className="code-tree-empty">
-          {filter ? 'No matching files.' : 'Open a project to browse files.'}
-        </p>
+        <p className="code-tree-empty">{filter ? 'No matching files.' : 'No files to display.'}</p>
       )}
     </aside>
   );

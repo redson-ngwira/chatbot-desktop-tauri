@@ -1,14 +1,4 @@
-import {
-  ArrowUp,
-  Folder,
-  GitBranch,
-  Mic,
-  Plus,
-  ShieldCheck,
-  Target,
-  Terminal,
-  Zap,
-} from 'lucide-react';
+import { ArrowUp, Folder, GitBranch, ShieldCheck, Square, Zap } from 'lucide-react';
 
 interface Props {
   project: string;
@@ -17,6 +7,8 @@ interface Props {
   models: string[];
   draft: string;
   busy: boolean;
+  folderReady: boolean;
+  onStop: () => void;
   autoApprove: boolean;
   onDraft: (value: string) => void;
   onModel: (value: string) => void;
@@ -31,6 +23,8 @@ export default function Composer({
   models,
   draft,
   busy,
+  folderReady,
+  onStop,
   autoApprove,
   onDraft,
   onModel,
@@ -44,9 +38,6 @@ export default function Composer({
           <Folder size={14} /> {project || 'No project'}
         </span>
         <span>
-          <Terminal size={14} /> Local
-        </span>
-        <span>
           <GitBranch size={14} /> {branch || 'no branch'}
         </span>
       </div>
@@ -56,29 +47,41 @@ export default function Composer({
           value={draft}
           onChange={(event) => onDraft(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
+            if (
+              event.key === 'Enter' &&
+              !event.shiftKey &&
+              !event.nativeEvent.isComposing &&
+              folderReady &&
+              !busy
+            ) {
               event.preventDefault();
               onSend();
             }
           }}
-          placeholder="Describe the change you want to make"
+          placeholder={
+            folderReady
+              ? 'Describe the change you want to make'
+              : 'Open a folder to send a coding task'
+          }
         />
         <div className="code-composer-actions">
-          <button className="code-icon-button" aria-label="Add context">
-            <Plus size={16} />
-          </button>
           <button
             className={`code-mode-button${autoApprove ? ' is-active' : ''}`}
+            type="button"
+            aria-pressed={autoApprove}
+            disabled={busy}
             onClick={() => onAutoApprove(!autoApprove)}
           >
-            <ShieldCheck size={15} /> Approve for me
+            <ShieldCheck size={15} /> Allow staging edits
           </button>
-          <span className="code-mode-static">
-            <Target size={15} /> Goal
-          </span>
           <label className="code-model-select">
             <Zap size={14} />
-            <select value={model} onChange={(event) => onModel(event.target.value)} aria-label="Model">
+            <select
+              disabled={busy}
+              value={model}
+              onChange={(event) => onModel(event.target.value)}
+              aria-label="Model"
+            >
               {models.length === 0 ? <option value="">No tool-capable model</option> : null}
               {models.map((id) => (
                 <option key={id} value={id}>
@@ -87,12 +90,26 @@ export default function Composer({
               ))}
             </select>
           </label>
-          <button className="code-icon-button" aria-label="Dictate" disabled>
-            <Mic size={16} />
-          </button>
-          <button className="code-send" disabled={busy || !model} onClick={onSend} aria-label="Send">
-            <ArrowUp size={17} />
-          </button>
+          {busy ? (
+            <button
+              type="button"
+              className="code-send"
+              onClick={onStop}
+              aria-label="Stop coding task"
+            >
+              <Square size={15} aria-hidden />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="code-send"
+              disabled={!folderReady || !model || !draft.trim()}
+              onClick={onSend}
+              aria-label="Send coding task"
+            >
+              <ArrowUp size={17} aria-hidden />
+            </button>
+          )}
         </div>
       </div>
     </div>

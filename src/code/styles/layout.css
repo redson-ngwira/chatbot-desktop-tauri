@@ -30,7 +30,7 @@
 }
 
 .code-right-tabs button.is-active::after {
-  content: '';
+  content: "";
   position: absolute;
   left: 0;
   right: 0;
@@ -80,4 +80,26 @@
   border: 0;
   background: none;
   color: inherit;
+}
+
+.code-workspace :is(button, input, textarea, select, summary):focus-visible {
+  outline: 2px solid #315cb6;
+  outline-offset: 2px;
+}
+
+.code-review-stack {
+  overflow: auto;
+  min-height: 0;
+}
+
+.code-review-stack .code-changes {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--code-line);
+}
+
+.code-tree-parent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 8px;
 }

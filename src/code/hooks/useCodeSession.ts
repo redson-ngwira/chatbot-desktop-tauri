@@ -21,12 +21,28 @@ export function useCodeSession(onChanged: () => void, onError: (value: string) =
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
-  const [autoApprove, setAutoApprove] = useState(false);
+  const [autoApprove, setAutoApproveState] = useState(false);
   const autoApproveRef = useRef(false);
+  const active = useRef<AbortController | null>(null);
   const resolver = useRef<((answer: Answer) => void) | null>(null);
 
+  function setAutoApprove(value: boolean) {
+    autoApproveRef.current = value;
+    setAutoApproveState(value);
+  }
+
+  const stop = useCallback(() => {
+    active.current?.abort();
+    resolver.current?.({ choice: 'skip', reason: '' });
+    resolver.current = null;
+    setApprovals([]);
+  }, []);
+
   useEffect(() => {
-    void callAPI<{ models?: string[]; modelCatalog?: { id: string; tools?: boolean }[] }>('/session')
+    void callAPI<{
+      models?: string[];
+      modelCatalog?: { id: string; tools?: boolean }[];
+    }>('/session')
       .then((session) => {
         const usable = (session.models ?? []).filter(
           (id) => session.modelCatalog?.find((item) => item.id === id)?.tools !== false,
@@ -50,24 +66,27 @@ export function useCodeSession(onChanged: () => void, onError: (value: string) =
     const answer = resolver.current;
     resolver.current = null;
     setApprovals((queue) => queue.slice(1));
-    if (choice === 'always') {
+    if (answer && choice === 'always') {
       autoApproveRef.current = true;
-      setAutoApprove(true);
+      setAutoApproveState(true);
     }
     answer?.({ choice, reason });
   }, []);
 
   const runLoop = useCallback(
-    async (transcript: Turn[], round: number): Promise<void> => {
+    async (transcript: Turn[], round: number, signal: AbortSignal): Promise<void> => {
+      if (signal.aborted) return;
       if (round >= MAX_ROUNDS) {
-        onError('Coding context is full. Start a smaller task.');
+        onError('This turn reached its tool limit. Send a follow-up to continue.');
         return;
       }
       const result = await callAPI<{ message: Turn }>('/agent/turn', {
         method: 'POST',
+        signal,
         headers: { 'X-Redchats-Local-Checks': '' },
         body: JSON.stringify({ model, messages: transcript }),
       });
+      if (signal.aborted) return;
       const reply = result.message;
       let next = [...transcript, reply];
       setMessages(next);
@@ -83,11 +102,20 @@ export function useCodeSession(onChanged: () => void, onError: (value: string) =
           execute = answer.choice === 'yes' || answer.choice === 'always';
           reason = answer.reason;
         }
+        if (signal.aborted) return;
         if (execute) {
-          const outcome = await runTool(call);
+          const outcome = await runTool(call).catch((error: unknown) => ({
+            text: message(error),
+            failed: true,
+          }));
           next = [
             ...next,
-            { role: 'tool', content: outcome.text, toolId: call.id, failed: outcome.failed },
+            {
+              role: 'tool',
+              content: outcome.text,
+              toolId: call.id,
+              failed: outcome.failed,
+            },
           ];
         } else {
           next = [
@@ -103,34 +131,60 @@ export function useCodeSession(onChanged: () => void, onError: (value: string) =
         setMessages(next);
       }
       onChanged();
-      await runLoop(next, round + 1);
+      await runLoop(next, round + 1, signal);
     },
     [ask, model, onChanged, onError],
   );
 
   const send = useCallback(async () => {
     const prompt = draft.trim();
-    if (!prompt || !model || busy) return;
-    const transcript: Turn[] = [...messages, { role: 'user', content: prompt, calls: [], toolId: '' }];
+    if (!prompt || !model || active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    const transcript: Turn[] = [
+      ...messages,
+      { role: 'user', content: prompt, calls: [], toolId: '' },
+    ];
     setMessages(transcript);
     setDraft('');
     setBusy(true);
     try {
-      await runLoop(transcript, 0);
       onError('');
+      await runLoop(transcript, 0, controller.signal);
     } catch (error) {
-      onError(message(error));
+      if (!controller.signal.aborted) onError(message(error));
     } finally {
+      if (controller.signal.aborted) {
+        setMessages((current) => {
+          let pending = current.length - 1;
+          while (pending >= 0 && current[pending].role === 'tool') pending--;
+          const calls = current[pending]?.calls ?? [];
+          const completed = new Set(current.slice(pending + 1).map((turn) => turn.toolId));
+          return [
+            ...current,
+            ...calls
+              .filter((call) => !completed.has(call.id))
+              .map((call): Turn => ({
+                role: 'tool',
+                content: 'Task stopped before this tool ran.',
+                toolId: call.id,
+                failed: true,
+              })),
+          ];
+        });
+      }
+      active.current = null;
+      onChanged();
       setBusy(false);
     }
-  }, [busy, draft, messages, model, onError, runLoop]);
+  }, [draft, messages, model, onChanged, onError, runLoop]);
 
   function reset() {
+    if (active.current) return;
     setMessages([]);
     setDraft('');
     setApprovals([]);
     setBusy(false);
-    autoApproveRef.current = false;
     setAutoApprove(false);
   }
 
@@ -147,6 +201,7 @@ export function useCodeSession(onChanged: () => void, onError: (value: string) =
     autoApprove,
     setAutoApprove,
     send,
+    stop,
     reset,
   };
 }
