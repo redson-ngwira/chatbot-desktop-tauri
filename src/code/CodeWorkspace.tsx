@@ -43,7 +43,7 @@ export default function CodeWorkspace({
   const accountId = account?.id ?? '';
   const files = useCodeFiles(accountId, onError);
   const scope = taskScope(accountId, files.root);
-  const git = useCodeGit(scope);
+  const git = useCodeGit(scope, accountId, files.root);
   const worktrees = useWorktrees(accountId, files.root, visible && panel === 'review');
   const preview = useProjectPreview(scope, accountId);
   const changes = useCodeChanges(scope, onError, onChanged);
@@ -73,7 +73,7 @@ export default function CodeWorkspace({
 
   const documents = useCodeDocuments(scope, files.activeTab, changedInEditor);
   const canSwitchFolder =
-    !session.busy && !files.opening && !documents.staging && !changes.busy && !preview.opening;
+    !session.busy && !files.opening && !documents.staging && !changes.busy && !preview.opening && !git.mutating;
   function openProjectFile(path: string) {
     files.openFile(path);
     setPanel('files');
@@ -197,7 +197,7 @@ export default function CodeWorkspace({
         instructions={instructions}
         supportsContext={account.projectContext}
         onOpenFile={openProjectFile}
-        folderReady={session.ready && !files.opening && !documents.staging}
+        folderReady={session.ready && !files.opening && !documents.staging && !git.mutating}
       />
       <section className="code-right" aria-label="Project tools">
         <div className="code-right-tabs" role="group" aria-label="Project panel">
@@ -266,6 +266,10 @@ export default function CodeWorkspace({
             <WorktreePanel key={scope} worktrees={worktrees} disabled={!canSwitchFolder}
               onSwitch={switchWorktree} />
             <ReviewPane
+              key={scope}
+              disabled={!canSwitchFolder || git.refreshing}
+              notice={git.notice}
+              onAction={git.act}
               summary={git.summary}
               error={git.error}
               onRefresh={git.refresh}

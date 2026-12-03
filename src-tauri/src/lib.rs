@@ -27,6 +27,7 @@ pub fn run() {
         code::file_finder::code_find_paths,
         code::files::code_search_files,
         code::git::code_git_status,
+        code::git::actions::code_git_action,
         code::worktrees::code_worktrees,
         code::worktrees::code_switch_worktree,
         terminal::terminal_start,

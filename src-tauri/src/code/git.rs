@@ -1,3 +1,5 @@
+pub(crate) mod actions;
+
 use serde::Serialize;
 use std::{
     collections::HashMap,
@@ -33,6 +35,8 @@ pub struct GitSummary {
     pub additions: usize,
     pub deletions: usize,
     pub files: Vec<GitFile>,
+    commit_snapshot: Option<actions::CommitSnapshot>,
+    hidden_staged_files: usize,
 }
 
 pub(super) fn run_git(root: &Path, args: &[&str]) -> Result<String, String> {
@@ -143,23 +147,29 @@ pub async fn code_git_status(
     let state = state.lock().await;
     let root = root_of(&state)?.to_path_buf();
     drop(state);
-    let worktree = run_git(&root, &["rev-parse", "--is-inside-work-tree"])
+    tauri::async_runtime::spawn_blocking(move || git_summary(&root, staged.unwrap_or(false)))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn git_summary(root: &Path, staged: bool) -> Result<GitSummary, String> {
+    let worktree = run_git(root, &["rev-parse", "--is-inside-work-tree"])
         .map(|value| first_line(&value) == "true")
         .unwrap_or(false);
     if !worktree {
         return Err("This folder is not a Git repository.".into());
     }
-    let branch = first_line(&run_git(&root, &["branch", "--show-current"])?);
+    let branch = first_line(&run_git(root, &["branch", "--show-current"])?);
     let upstream_args = [
         "rev-parse",
         "--abbrev-ref",
         "--symbolic-full-name",
         "@{upstream}",
     ];
-    let upstream = run_git(&root, &upstream_args)
+    let upstream = run_git(root, &upstream_args)
         .map(|value| first_line(&value))
         .unwrap_or_default();
-    let staged = staged.unwrap_or(false);
+    let start_snapshot = staged.then(|| actions::snapshot(root).ok()).flatten();
     let mut diff_args = vec![
         "diff",
         "--relative",
@@ -171,18 +181,18 @@ pub async fn code_git_status(
         diff_args.push("--cached");
     }
     let numstat = run_git(
-        &root,
+        root,
         &[diff_args.as_slice(), &["--numstat", "-z", "--", "."]].concat(),
     )?;
     let diff = run_git(
-        &root,
+        root,
         &[diff_args.as_slice(), &["--unified=3", "--", "."]].concat(),
     )?;
     let status = if staged {
         String::new()
     } else {
         run_git(
-            &root,
+            root,
             &[
                 "status",
                 "--porcelain",
@@ -193,13 +203,14 @@ pub async fn code_git_status(
             ],
         )?
     };
-    let prefix = first_line(&run_git(&root, &["rev-parse", "--show-prefix"])?);
+    let prefix = first_line(&run_git(root, &["rev-parse", "--show-prefix"])?);
 
     let by_path = patches(&diff);
-    let mut files: Vec<GitFile> = numstat_lines(&numstat)
+    let records = numstat_lines(&numstat);
+    let mut files: Vec<GitFile> = records
         .iter()
         .filter_map(|line| parse_numstat(line))
-        .filter(|file| resolve(&root, &file.path).is_ok())
+        .filter(|file| resolve(root, &file.path).is_ok())
         .collect();
     files.sort_by(|a, b| a.path.cmp(&b.path));
     files.truncate(MAX_FILES);
@@ -218,10 +229,10 @@ pub async fn code_git_status(
         let Some(path) = repo_path.strip_prefix(prefix.as_str()).map(str::to_string) else {
             continue;
         };
-        if resolve(&root, &path).is_err() || files.iter().any(|file| file.path == path) {
+        if resolve(root, &path).is_err() || files.iter().any(|file| file.path == path) {
             continue;
         }
-        let source = untracked_source(&root, &path);
+        let source = untracked_source(root, &path);
         files.push(GitFile {
             additions: source.as_deref().map_or(0, |text| text.lines().count()),
             status: "??".into(),
@@ -234,12 +245,24 @@ pub async fn code_git_status(
     }
     files.sort_by(|a, b| a.path.cmp(&b.path));
     files.truncate(MAX_FILES);
+    let hidden_staged_files = if staged {
+        records.len().saturating_sub(files.len())
+    } else {
+        0
+    };
+    let commit_snapshot = start_snapshot.filter(|expected| {
+        hidden_staged_files == 0
+            && !files.is_empty()
+            && actions::snapshot(root).ok().as_ref() == Some(expected)
+    });
     Ok(GitSummary {
         additions: files.iter().map(|file| file.additions).sum(),
         branch,
         deletions: files.iter().map(|file| file.deletions).sum(),
         upstream,
         files,
+        commit_snapshot,
+        hidden_staged_files,
     })
 }
 #[cfg(test)]

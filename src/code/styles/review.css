@@ -245,3 +245,33 @@
 .code-change-conflict {
   color: #8f2630;
 }
+
+.code-git-commit {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--code-line);
+  font-size: 12px;
+}
+
+.code-git-commit textarea {
+  resize: vertical;
+  border: 1px solid var(--code-line);
+  border-radius: 6px;
+  background: var(--code-bg);
+  color: var(--code-text);
+  padding: 6px 8px;
+  font: inherit;
+}
+
+.code-git-commit button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  border: 1px solid var(--code-line);
+  border-radius: 6px;
+  background: var(--code-soft);
+  padding: 5px 8px;
+  font: inherit;
+}

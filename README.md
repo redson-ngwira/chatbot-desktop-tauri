@@ -165,6 +165,14 @@ profile. Open a checkout from the list to switch the files, task history, review
 scope. Managed worktrees stay on disk after closing the app and can be reopened from the repository’s
 Worktrees list. Creation requires local Git and an existing commit.
 
+## Local Git commits
+
+From **Review → Working tree**, stage individual files with **+**. In **Staged in Git**, remove a
+file from the index with **−**, or enter a message and choose **Commit staged changes**. Git commits
+the index using the repository’s normal identity, signing configuration, and hooks. Code rechecks
+the branch, parent commit, and index before invoking Git. If Review cannot display the full staged
+file list, use Git in Terminal to inspect and commit the complete index.
+
 ## Execution permissions
 
 Choose an approval mode beside the Code composer. **Ask first** prompts before staging an edit

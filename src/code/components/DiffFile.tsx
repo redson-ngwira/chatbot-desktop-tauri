@@ -1,13 +1,19 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, FileCode2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileCode2, Minus, Plus } from 'lucide-react';
 import type { GitFile } from '../types';
 
 export default function DiffFile({
   file,
   onOpen,
+  staged,
+  disabled,
+  onToggleStage,
 }: {
   file: GitFile;
   onOpen: (path: string) => void;
+  staged: boolean;
+  disabled: boolean;
+  onToggleStage: (path: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const lines = file.patch.split('\n');
@@ -29,6 +35,12 @@ export default function DiffFile({
             <FileCode2 size={15} aria-hidden />
           </button>
         )}
+        <button type="button" disabled={disabled}
+          aria-label={`${staged ? 'Unstage' : 'Stage'} ${file.path}`}
+          title={staged ? 'Unstage file' : 'Stage file'}
+          onClick={() => onToggleStage(file.path)}>
+          {staged ? <Minus size={15} aria-hidden /> : <Plus size={15} aria-hidden />}
+        </button>
         <span className="code-diff-stats">
           <b>+{file.additions}</b> <em>-{file.deletions}</em>
         </span>

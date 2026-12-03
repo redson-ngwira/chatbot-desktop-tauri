@@ -36,12 +36,20 @@ export interface GitFile {
   patch: string;
 }
 
+export interface GitCommitSnapshot {
+  branch: string;
+  head: string;
+  tree: string;
+}
+
 export interface GitSummary {
   branch: string;
   upstream: string;
   additions: number;
   deletions: number;
   files: GitFile[];
+  hiddenStagedFiles: number;
+  commitSnapshot: GitCommitSnapshot | null;
 }
 
 export type ApprovalChoice = 'yes' | 'always' | 'no' | 'skip';

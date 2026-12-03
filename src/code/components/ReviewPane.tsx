@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { GitBranch, RefreshCw } from 'lucide-react';
 import DiffFile from './DiffFile';
-import type { GitView } from '../hooks/useCodeGit';
+import GitCommit from './GitCommit';
+import type { GitAction, GitView } from '../hooks/useCodeGit';
 import type { GitSummary } from '../types';
 
 interface Props {
@@ -11,9 +12,12 @@ interface Props {
   onView: (view: GitView) => void;
   onRefresh: () => void;
   onOpenFile: (path: string) => void;
+  disabled: boolean;
+  notice?: { error?: string; status?: string };
+  onAction: (action: GitAction) => Promise<boolean>;
 }
 
-export default function ReviewPane({ summary, error, view, onView, onRefresh, onOpenFile }: Props) {
+export default function ReviewPane({ summary, error, view, onView, onRefresh, onOpenFile, disabled, notice, onAction }: Props) {
   const [query, setQuery] = useState('');
   const files = summary?.files.filter((file) =>
     file.path.toLowerCase().includes(query.trim().toLowerCase()),
@@ -66,10 +70,16 @@ export default function ReviewPane({ summary, error, view, onView, onRefresh, on
           {error}
         </p>
       )}
+      {notice?.error && <p className="code-review-error" role="alert">{notice.error}</p>}
+      {notice?.status && <p className="code-review-empty" role="status">{notice.status}</p>}
+      {view === 'staged' && summary && <GitCommit summary={summary} disabled={disabled}
+        onAction={onAction} />}
       <div className="code-review-body">
         {files?.length
           ? files.map((file) => (
-              <DiffFile key={`${view}:${file.path}`} file={file} onOpen={onOpenFile} />
+              <DiffFile key={`${view}:${file.path}`} file={file} onOpen={onOpenFile}
+                staged={view === 'staged'} disabled={disabled}
+                onToggleStage={(path) => void onAction({ type: view === 'staged' ? 'unstage' : 'stage', path })} />
             ))
           : !error && (
               <p className="code-review-empty">
