@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
-import { ExternalLink, Globe, RotateCw, X } from 'lucide-react';
-import type { useProjectPreview } from '../hooks/useProjectPreview';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Copy, ExternalLink, Globe, RotateCw, X } from 'lucide-react';
+import type { useProjectPreview, Viewport } from '../hooks/useProjectPreview';
 
 interface Props {
   preview: ReturnType<typeof useProjectPreview>;
@@ -11,6 +11,20 @@ interface Props {
 export default function BrowserPane({ preview, project, ready }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const isOpen = preview.status !== 'idle';
+  const [copyStatus, setCopyStatus] = useState('');
+
+  async function copyPage() {
+    const page = [preview.title, preview.loadedAddress, preview.dimensions
+      ? `Viewport ${preview.dimensions.width} × ${preview.dimensions.height}` : ''].filter(Boolean).join('\n');
+    try {
+      await navigator.clipboard.writeText(page);
+      setCopyStatus('Page details copied.');
+    } catch {
+      setCopyStatus('Could not copy page details.');
+    }
+  }
+
+  useEffect(() => setCopyStatus(''), [preview.loadedAddress, preview.title, preview.dimensions]);
 
   useEffect(() => {
     if (ready) input.current?.focus();
@@ -35,7 +49,7 @@ export default function BrowserPane({ preview, project, ready }: Props) {
             id="code-preview-address"
             ref={input}
             value={preview.address}
-            onChange={(event) => preview.setAddress(event.target.value)}
+            onChange={(event) => preview.editAddress(event.target.value)}
             placeholder="http://localhost:3000"
             autoComplete="off"
             spellCheck={false}
@@ -46,6 +60,15 @@ export default function BrowserPane({ preview, project, ready }: Props) {
           </button>
         </div>
       </form>
+      <label className="code-preview-viewport">
+        Viewport
+        <select value={preview.viewport} disabled={!ready || preview.opening}
+          onChange={(event) => void preview.changeViewport(event.target.value as Viewport)}>
+          <option value="phone">Phone · 390 px</option>
+          <option value="tablet">Tablet · 768 px</option>
+          <option value="desktop">Desktop · 1200 px</option>
+        </select>
+      </label>
       {preview.error && <p className="code-preview-error" role="alert">{preview.error}</p>}
       {!ready && <p>Open a project folder to preview your site.</p>}
       {ready && !isOpen && (
@@ -57,6 +80,10 @@ export default function BrowserPane({ preview, project, ready }: Props) {
       {isOpen && (
         <>
           <div className="code-preview-actions">
+            <button type="button" disabled={preview.opening} aria-label="Go back"
+              onClick={() => void preview.control({ type: 'back' })}><ArrowLeft size={14} aria-hidden /></button>
+            <button type="button" disabled={preview.opening} aria-label="Go forward"
+              onClick={() => void preview.control({ type: 'forward' })}><ArrowRight size={14} aria-hidden /></button>
             <button
               type="button"
               disabled={preview.opening}
@@ -75,9 +102,17 @@ export default function BrowserPane({ preview, project, ready }: Props) {
               <X size={14} aria-hidden /> Close
             </button>
           </div>
-          <p className="code-preview-location" role="status">
-            {preview.status === 'loading' ? 'Loading preview…' : preview.loadedAddress}
-          </p>
+          {preview.status === 'loading' ? <p role="status">Loading preview…</p> : (
+            <div className="code-preview-details">
+              {preview.title && <strong>{preview.title}</strong>}
+              {preview.loadedAddress && <p>{preview.loadedAddress}</p>}
+              {preview.dimensions && <p>{preview.dimensions.width} × {preview.dimensions.height} px</p>}
+              {preview.loadedAddress && <button type="button" onClick={() => void copyPage()}>
+                <Copy size={14} aria-hidden /> Copy page details
+              </button>}
+              {copyStatus && <p role="status">{copyStatus}</p>}
+            </div>
+          )}
         </>
       )}
     </section>

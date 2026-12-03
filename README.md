@@ -227,8 +227,11 @@ None of the Codex app-server code is required to start a terminal.
 
 Start the project’s development server from the Terminal pane. Open **Browser**, enter its local
 HTTP or HTTPS address, and choose **Open**. The preview runs in a separate window with a private
-webview. The Browser pane can navigate within the same origin, reload it, focus it, and close it.
-Close the current preview before switching to a different development origin.
+webview. The Browser pane provides back and forward navigation, reload, focus, and close controls.
+Choose Phone, Tablet, or Desktop to resize the preview window and inspect responsive layouts.
+The pane shows the page title, last loaded address and measured window size. **Copy page details**
+copies those fields to the clipboard. Close the current preview before switching to a different
+development origin.
 
 The preview follows local top-level navigation within the selected origin. It has no Redchats
 desktop command access. Pop-ups, downloads, and supported web permission requests are denied.

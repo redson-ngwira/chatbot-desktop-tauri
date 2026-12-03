@@ -102,6 +102,28 @@
   color: var(--error, #8f2630);
 }
 
-.code-preview-location {
+.code-preview-viewport,
+.code-preview-details {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.code-preview-viewport select {
+  width: fit-content;
+  padding: 5px 7px;
+  border: 1px solid var(--code-line);
+  border-radius: 6px;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font: inherit;
+}
+
+.code-preview-details {
   overflow-wrap: anywhere;
+}
+
+.code-preview-details button {
+  justify-self: start;
 }

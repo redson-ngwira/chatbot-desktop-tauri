@@ -1,4 +1,5 @@
 mod address;
+mod viewport;
 mod window;
 
 use std::path::PathBuf;
@@ -14,6 +15,8 @@ use crate::code::CodeStore;
 pub enum PreviewEvent {
     Loading,
     Loaded { address: String },
+    Title { text: String },
+    Viewport { width: u32, height: u32 },
     Blocked,
     Closed,
 }
@@ -34,7 +37,9 @@ struct Session {
 pub struct OpenPreview {
     id: String,
     account_id: String,
+    project_root: String,
     address: String,
+    viewport: viewport::Preset,
 }
 
 #[tauri::command]
@@ -54,12 +59,12 @@ pub async fn code_open_preview(
     {
         return Err("Invalid preview identifier.".into());
     }
-    let root = code
-        .lock()
-        .await
-        .selected_root(&request.account_id)
-        .ok_or("Open your project folder before opening a preview.")?;
     let mut active = store.0.lock().await;
+    let state = code.lock().await;
+    let root = state
+        .selected_root(&request.account_id)
+        .filter(|root| root.to_str() == Some(&request.project_root))
+        .ok_or("Open the current project folder before opening a preview.")?;
     if let Some(previous) = active.take()
         && app.get_webview_window(previous.window.label()).is_some()
         && let Err(error) = previous.window.destroy()
@@ -68,7 +73,7 @@ pub async fn code_open_preview(
         return Err(error.to_string());
     }
     let origin = url.origin().ascii_serialization();
-    let window = window::open(&app, &request.id, url, events)?;
+    let window = window::open(&app, &request.id, url, request.viewport, events)?;
     *active = Some(Session {
         id: request.id,
         account: request.account_id,
@@ -84,6 +89,9 @@ pub async fn code_open_preview(
 pub enum PreviewAction {
     Navigate { address: String },
     Reload,
+    Back,
+    Forward,
+    Viewport { preset: viewport::Preset },
     Focus,
 }
 
@@ -111,6 +119,10 @@ pub async fn code_control_preview(
             preview.window.navigate(url)
         }
         PreviewAction::Reload => preview.window.reload(),
+        // Only fixed, user-operated navigation reaches the preview page.
+        PreviewAction::Back => preview.window.eval("window.history.back()"),
+        PreviewAction::Forward => preview.window.eval("window.history.forward()"),
+        PreviewAction::Viewport { preset } => preset.apply(&preview.window),
         PreviewAction::Focus => preview.window.set_focus(),
     };
     result.map_err(|_| "The preview window is unavailable. Open it again.".into())

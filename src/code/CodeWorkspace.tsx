@@ -48,7 +48,7 @@ export default function CodeWorkspace({
   const git = useCodeGit(scope, accountId, files.root);
   const pullRequest = usePullRequest(accountId, files.root);
   const worktrees = useWorktrees(accountId, files.root, visible && panel === 'review');
-  const preview = useProjectPreview(scope, accountId);
+  const preview = useProjectPreview(scope, accountId, files.root);
   const changes = useCodeChanges(scope, onError, onChanged);
   const session = useCodeSession(
     scope,
