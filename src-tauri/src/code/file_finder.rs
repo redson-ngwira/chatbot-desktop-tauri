@@ -1,15 +1,18 @@
 use serde::Serialize;
-use std::{collections::VecDeque, fs, path::Path};
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 use tauri::State;
 
 use super::{
-    paths::{excluded, root_of},
+    paths::root_of,
+    search::{relative, walk},
     state::CodeStore,
 };
 
-const MAX_ENTRIES: usize = 12_000;
+const MAX_ENTRIES: usize = 64_000;
 const MAX_RESULTS: usize = 80;
-const MAX_LEVELS: usize = 16;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,58 +22,41 @@ pub struct FileMatches {
 }
 
 fn find_paths(root: &Path, query: &str) -> FileMatches {
-    let mut queue = VecDeque::from([(root.to_path_buf(), 0)]);
-    let mut paths = Vec::new();
-    let mut visited = 0;
+    let started = Instant::now();
+    let mut matches = Vec::new();
     let mut limited = false;
-    while let Some((directory, depth)) = queue.pop_front() {
-        let Ok(entries) = fs::read_dir(directory) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            visited += 1;
-            if visited > MAX_ENTRIES {
-                limited = true;
-                break;
-            }
-            let name = entry.file_name();
-            let Some(name) = name.to_str() else { continue };
-            if excluded(name) {
-                continue;
-            }
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            let path = entry.path();
-            if kind.is_dir() {
-                if depth < MAX_LEVELS {
-                    queue.push_back((path, depth + 1));
-                } else {
-                    limited = true;
-                }
-            } else if kind.is_file() {
-                let Ok(relative) = path.strip_prefix(root) else {
-                    continue;
-                };
-                let relative = relative
-                    .iter()
-                    .map(|part| part.to_string_lossy())
-                    .collect::<Vec<_>>()
-                    .join("/");
-                if relative.to_lowercase().contains(query) {
-                    if paths.len() < MAX_RESULTS {
-                        paths.push(relative);
-                    } else {
-                        limited = true;
-                    }
-                }
-            }
-        }
-        if visited > MAX_ENTRIES {
+    for (index, entry) in walk(root, root).enumerate() {
+        if index >= MAX_ENTRIES || started.elapsed() >= Duration::from_secs(5) {
+            limited = true;
             break;
         }
+        if !entry.file_type().is_some_and(|kind| kind.is_file()) {
+            continue;
+        }
+        let Some(path) = relative(root, entry.path()) else {
+            continue;
+        };
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        let rank = if name == query {
+            0
+        } else if name.starts_with(query) {
+            1
+        } else if name.contains(query) {
+            2
+        } else if path.to_lowercase().contains(query) {
+            3
+        } else {
+            continue;
+        };
+        matches.push((rank, path.len(), path));
     }
-    paths.sort_unstable();
+    matches.sort_unstable();
+    limited |= matches.len() > MAX_RESULTS;
+    let paths = matches
+        .into_iter()
+        .take(MAX_RESULTS)
+        .map(|(_, _, path)| path)
+        .collect();
     FileMatches { paths, limited }
 }
 

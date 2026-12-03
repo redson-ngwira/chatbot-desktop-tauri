@@ -14,6 +14,33 @@ pub(crate) enum ToolKind {
     Check,
 }
 
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum AgentMode {
+    Ask,
+    Plan,
+    #[default]
+    Build,
+}
+
+#[cfg(test)]
+#[test]
+fn ask_and_plan_accept_reads_only() {
+    for mode in [AgentMode::Ask, AgentMode::Plan] {
+        assert!(mode.allows(ToolKind::Read));
+        assert!(!mode.allows(ToolKind::Edit));
+        assert!(!mode.allows(ToolKind::Check));
+    }
+    assert!(AgentMode::Build.allows(ToolKind::Edit));
+    assert!(AgentMode::Build.allows(ToolKind::Check));
+}
+
+impl AgentMode {
+    pub(super) fn allows(self, kind: ToolKind) -> bool {
+        matches!(self, Self::Build) || kind == ToolKind::Read
+    }
+}
+
 impl Permissions {
     pub(super) fn allows(&self, kind: ToolKind) -> bool {
         match kind {

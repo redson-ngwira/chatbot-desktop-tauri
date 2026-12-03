@@ -5,6 +5,7 @@ import { recoverApproval, unresolvedCalls, type PendingApproval } from './approv
 import { validSynthesis } from './context/synthesis';
 import { queuedFollowUp } from './taskSteering';
 import { toolResult } from './trace';
+import { agentMode, type AgentMode, type CodePlan } from './agentMode';
 
 export interface CodeTask {
   id: string;
@@ -17,6 +18,8 @@ export interface CodeTask {
   excludeInstructions?: boolean;
   pendingApproval?: PendingApproval;
   queuedPrompt?: string;
+  mode?: AgentMode;
+  plan?: CodePlan;
 }
 
 export interface TaskHistory {
@@ -94,6 +97,9 @@ export async function readHistory(scope: string): Promise<TaskHistory> {
       ...task,
       pendingApproval,
       queuedPrompt: queuedFollowUp(task.queuedPrompt),
+      mode: agentMode(task.mode),
+      plan: typeof task.plan?.text === 'string' && task.plan.text.length <= 10_000 && typeof task.plan.approved === 'boolean'
+        ? task.plan : undefined,
       checkpoint: isCheckpoint(task.checkpoint) &&
         task.checkpoint.through < task.turns.length &&
         task.turns[task.checkpoint.through]?.role !== 'tool'

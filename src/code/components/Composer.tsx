@@ -1,6 +1,8 @@
 import { ArrowUp, Folder, GitBranch, Plus, Square, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import ExecutionMode from './ExecutionMode';
+import AgentModeSelect from './AgentModeSelect';
+import type { AgentMode } from '../agentMode';
 import type { ExecutionPermissions } from '../execution';
 
 interface Props {
@@ -9,6 +11,9 @@ interface Props {
   model: string;
   models: string[];
   modelReady: boolean;
+  inputTokens?: number;
+  mode: AgentMode;
+  onMode: (mode: AgentMode) => void;
   draft: string;
   busy: boolean;
   approvalPending: boolean;
@@ -33,6 +38,9 @@ export default function Composer({
   model,
   models,
   modelReady,
+  inputTokens,
+  mode,
+  onMode,
   draft,
   busy,
   approvalPending,
@@ -100,12 +108,13 @@ export default function Composer({
         <div className="code-composer-actions">
           <button type="button" className="code-add-context" aria-label="Add project file"
             title="Add project file (@)" disabled={!canAttach} onClick={onAddContext}><Plus size={16} aria-hidden /></button>
-          <ExecutionMode
+          <AgentModeSelect mode={mode} onMode={onMode} disabled={busy || approvalPending || !folderReady} />
+          {mode === 'build' && <ExecutionMode
             permissions={permissions}
             checksAvailable={canRunChecks}
             disabled={busy || !folderReady}
             onChange={onPermissions}
-          />
+          />}
           <label className="code-model-select">
             <Zap size={14} />
             <select
@@ -113,6 +122,7 @@ export default function Composer({
               value={model}
               onChange={(event) => onModel(event.target.value)}
               aria-label="Model"
+              title={inputTokens ? `Model input budget: ${inputTokens.toLocaleString()} tokens` : 'Model input budget unavailable'}
             >
               {!modelReady && (
                 <option value={model} disabled>

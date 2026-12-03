@@ -4,6 +4,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use std::sync::{Arc, atomic::AtomicBool};
+
 use tauri::{AppHandle, Manager, State};
 
 use super::paths::{excluded, resolve, root_of, snapshot, text};
@@ -231,7 +233,13 @@ pub async fn code_search_files(
         (root, start)
     };
     tauri::async_runtime::spawn_blocking(move || {
-        search_source(&root, &start, &query, &BTreeMap::new())
+        super::search::source(
+            &root,
+            &start,
+            &query,
+            &BTreeMap::new(),
+            &AtomicBool::new(false),
+        )
     })
     .await
     .map_err(|error| error.to_string())?
@@ -242,6 +250,7 @@ pub(super) async fn search_for_task(
     task_id: &str,
     path: &str,
     query: String,
+    cancel: Arc<AtomicBool>,
 ) -> Result<String, String> {
     if query.trim().is_empty() || query.len() > 200 {
         return Err("Enter a short search phrase.".into());
@@ -257,113 +266,9 @@ pub(super) async fn search_for_task(
         let overlay = super::changes::task_overlay(&state, task_id)?;
         (root, start, overlay)
     };
-    tauri::async_runtime::spawn_blocking(move || search_source(&root, &start, &query, &overlay))
-        .await
-        .map_err(|error| error.to_string())?
-}
-
-fn add_matches(
-    output: &mut String,
-    relative: &str,
-    source: &str,
-    query: &str,
-    proposed: bool,
-) -> bool {
-    for (index, line) in source.lines().enumerate() {
-        if line.contains(query) {
-            let matched: String = line.trim().chars().take(300).collect();
-            let label = if proposed { " [proposed]" } else { "" };
-            output.push_str(&format!("{relative}:{}{label}: {matched}\n", index + 1));
-            if output.len() >= 11_900 {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-fn search_source(
-    root: &Path,
-    start: &Path,
-    query: &str,
-    overlay: &BTreeMap<PathBuf, String>,
-) -> Result<String, String> {
-    const ENTRY_LIMIT: usize = 12_000;
-    const FILE_LIMIT: usize = 160;
-    let mut visited = 0;
-    let mut files = 0;
-    let mut stack = vec![start.to_path_buf()];
-    let mut output = String::new();
-    let has_proposed_directory = overlay
-        .keys()
-        .any(|file| file != start && file.starts_with(start));
-    let mut limited = overlay
-        .iter()
-        .filter(|(path, _)| path.starts_with(start))
-        .any(|(path, source)| {
-            let relative = path.strip_prefix(root).unwrap_or(path).to_string_lossy();
-            add_matches(&mut output, &relative, source, query, true)
-        });
-    'walk: while !limited {
-        let Some(directory) = stack.pop() else {
-            break;
-        };
-        let Ok(entries) = fs::read_dir(&directory) else {
-            if directory == start && !has_proposed_directory {
-                return Err("Could not search that directory.".into());
-            }
-            continue;
-        };
-        for entry in entries.flatten() {
-            visited += 1;
-            if visited > ENTRY_LIMIT || files >= FILE_LIMIT {
-                limited = true;
-                break 'walk;
-            }
-            let name = entry.file_name();
-            if excluded(&name.to_string_lossy()) {
-                continue;
-            }
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            let file = entry.path();
-            if kind.is_dir() {
-                if file
-                    .strip_prefix(root)
-                    .is_ok_and(|path| path.components().count() < 16)
-                {
-                    stack.push(file);
-                } else {
-                    limited = true;
-                }
-                continue;
-            }
-            if !kind.is_file() || overlay.contains_key(&file) {
-                continue;
-            }
-            files += 1;
-            let Ok(Some(bytes)) = snapshot(&file) else {
-                continue;
-            };
-            let Ok(source) = std::str::from_utf8(&bytes) else {
-                continue;
-            };
-            if source.contains('\0') {
-                continue;
-            }
-            let relative = file.strip_prefix(root).unwrap_or(&file).to_string_lossy();
-            if add_matches(&mut output, &relative, source, query, false) {
-                limited = true;
-                break 'walk;
-            }
-        }
-    }
-    if output.is_empty() {
-        output.push_str("No matches found.\n");
-    }
-    if limited {
-        output.push_str("Search was limited. Use a narrower directory to continue.");
-    }
-    Ok(output)
+    tauri::async_runtime::spawn_blocking(move || {
+        super::search::source(&root, &start, &query, &overlay, &cancel)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }

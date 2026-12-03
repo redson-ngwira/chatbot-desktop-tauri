@@ -43,6 +43,8 @@ pub struct BeginRun {
     account_id: String,
     project_root: String,
     permissions: Permissions,
+    #[serde(default)]
+    mode: policy::AgentMode,
 }
 
 #[derive(Deserialize)]
@@ -61,6 +63,7 @@ struct Pending {
 pub(crate) struct Run {
     key: RunKey,
     permissions: Permissions,
+    mode: policy::AgentMode,
     pending: Option<Pending>,
     executing: bool,
     stopped: Arc<AtomicBool>,
@@ -105,6 +108,7 @@ pub async fn code_begin_run(state: State<'_, CodeStore>, request: BeginRun) -> R
     state.active_run = Some(Run {
         key: request.key,
         permissions: request.permissions,
+        mode: request.mode,
         pending: None,
         executing: false,
         stopped: Arc::new(AtomicBool::new(false)),
@@ -130,6 +134,9 @@ pub async fn code_prepare_tool(
     }
     if run.seen.len() >= CALL_LIMIT || !run.seen.insert(call.id.clone()) {
         return Err("The run exceeded its tool limit or repeated a tool call.".into());
+    }
+    if !run.mode.allows(tool.kind()) {
+        return Err("This action is disabled in Ask and Plan. Use Build to edit files or run project commands.".into());
     }
     let ticket = run.seen.len();
     let needs_approval = !run.permissions.allows(tool.kind());

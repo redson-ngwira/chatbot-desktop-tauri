@@ -133,19 +133,19 @@ pub(super) fn stage(
     Ok(view)
 }
 
-pub(super) fn read(state: &CodeState, path: &str, owner: &str) -> Result<(String, bool), String> {
+pub(super) fn read(state: &CodeState, path: &str, owner: &str) -> Result<Option<String>, String> {
     let root = root_of(state)?;
     let target = resolve(root, path)?;
     let tx = journal(state, root)?;
-    let disk = current_disk(root, path)?;
     if let Some(id) = pending_id(&tx, root, &target)?
         && let Some(edit) = tx.data.edits.get(&id)
         && edit.task_id.as_deref() == Some(owner)
     {
+        let disk = current_disk(root, path)?;
         matches_disk(edit, disk.as_deref())?;
-        return Ok((edit.after.clone(), true));
+        return Ok(Some(edit.after.clone()));
     }
-    Ok((disk.ok_or("The file does not exist.")?, false))
+    Ok(None)
 }
 
 pub(super) fn overlay(state: &CodeState, owner: &str) -> Result<BTreeMap<PathBuf, String>, String> {

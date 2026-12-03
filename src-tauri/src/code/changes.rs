@@ -81,8 +81,26 @@ pub(super) async fn read_for_task(
     state: &CodeStore,
     task_id: &str,
     path: &str,
-) -> Result<(String, bool), String> {
-    proposal::read(&*state.lock().await, path, task_id)
+    start_line: Option<usize>,
+    line_count: Option<usize>,
+) -> Result<String, String> {
+    let (root, target) = {
+        let state = state.lock().await;
+        if let Some(source) = proposal::read(&state, path, task_id)? {
+            let lines = super::files::read_lines(&source, start_line, line_count)?;
+            return Ok(format!(
+                "Proposed version for this task. Working file is unchanged.\n{lines}"
+            ));
+        }
+        let root = root_of(&state)?.to_path_buf();
+        let target = resolve(&root, path)?;
+        (root, target)
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        super::search::read_range(&root, &target, start_line, line_count)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 pub(super) fn task_overlay(

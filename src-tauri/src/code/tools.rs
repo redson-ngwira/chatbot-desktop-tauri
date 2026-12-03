@@ -115,19 +115,17 @@ impl Tool {
                     })
             }
             Self::Read(input) => {
-                let (source, is_proposed) =
-                    changes::read_for_task(state, task_id, &input.path).await?;
-                let lines = files::read_lines(&source, input.start_line, input.line_count)?;
-                if is_proposed {
-                    Ok(format!(
-                        "Proposed version for this task. Working file is unchanged.\n{lines}"
-                    ))
-                } else {
-                    Ok(lines)
-                }
+                changes::read_for_task(
+                    state,
+                    task_id,
+                    &input.path,
+                    input.start_line,
+                    input.line_count,
+                )
+                .await
             }
             Self::Search(input) => {
-                files::search_for_task(state, task_id, &input.path, input.query).await
+                files::search_for_task(state, task_id, &input.path, input.query, stopped).await
             }
             Self::Write(input) => changes::stage_write(state, task_id, input.path, input.content)
                 .await

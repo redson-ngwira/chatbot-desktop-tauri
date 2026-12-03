@@ -17,6 +17,7 @@ import { utf8Bytes } from '../context/textLimits';
 import { settleInterruptedTurns } from '../taskHistory';
 import { addFollowUp, queuedFollowUp } from '../taskSteering';
 import { appendToolOutput, toolResult, type LiveTool } from '../trace';
+import { agentMode, completedPlan, displayPlan, withMode, type AgentMode } from '../agentMode';
 import { useCodeTaskHistory } from './useCodeTaskHistory';
 import type { ApprovalChoice, ApprovalRequest, ProjectContext, Turn } from '../types';
 
@@ -52,6 +53,8 @@ export function useCodeSession(
   const inputTokens = catalog.find(({ id }) => id === model)?.inputTokens;
   const draft = history.task?.draft ?? '';
   const queuedPrompt = history.task?.queuedPrompt;
+  const mode = agentMode(history.task?.mode);
+  const plan = history.task?.plan;
   const messages = history.task?.turns ?? emptyTurns;
   const contextPaths = history.task?.contextPaths ?? emptyFiles;
   const checkpoint = history.task?.checkpoint;
@@ -132,6 +135,7 @@ export function useCodeSession(
         local: LocalContext;
         checkpoint?: ContextCheckpoint;
         synthesisAttemptedThrough: number;
+        mode: AgentMode;
         run: RunKey;
         limits: HistoryLimits;
       },
@@ -144,7 +148,8 @@ export function useCodeSession(
       const queued = getTask(requestContext.run.taskId)?.queuedPrompt;
       if (queued) {
         const steered = addFollowUp(transcript, queued, requestContext.limits.promptBytes);
-        await editTask(() => ({ turns: steered, queuedPrompt: undefined }), requestContext.run.taskId);
+        await editTask((task) => ({ turns: steered, queuedPrompt: undefined,
+          plan: requestContext.mode === 'plan' ? undefined : task.plan }), requestContext.run.taskId);
         signal.throwIfAborted();
         transcript = steered;
       }
@@ -174,17 +179,22 @@ export function useCodeSession(
       });
       let reply: Turn;
       try {
+        const input = withMode(context.turns, requestContext.mode);
         reply = local
-          ? await localModelTurn(model, context.turns, requestContext.local, signal, preview.push)
-          : await accountModelTurn(model, context.turns, requestContext.project, execution, signal, preview.push);
+          ? await localModelTurn(model, input, requestContext.local, signal, preview.push)
+          : await accountModelTurn(model, input, requestContext.project,
+              requestContext.mode === 'build' ? execution : { checks: [], commands: [], workspaceCommands: false }, signal, preview.push);
       } finally {
         preview.close();
         setStreamingText('');
       }
       if (signal.aborted) return;
+      const pendingPlan = requestContext.mode === 'plan' ? completedPlan(reply) : undefined;
+      if (pendingPlan) reply = { ...reply, content: displayPlan(reply.content) };
       let next = [...transcript, reply];
       setMessages(next);
       if (!reply.calls?.length) {
+        if (pendingPlan && !getTask(requestContext.run.taskId)?.queuedPrompt) editTask(() => ({ plan: pendingPlan }));
         onChanged();
         if (getTask(requestContext.run.taskId)?.queuedPrompt) {
           await runLoop(next, round + 1, signal, requestContext);
@@ -244,8 +254,10 @@ export function useCodeSession(
   const canContinue = !!queuedPrompt || (!!lastTurn && (lastTurn.role !== 'assistant' || !!lastTurn.calls?.length));
 
   const send = useCallback(
-    async (directory: string, resume = false, restore = false) => {
-      const prompt = draft.trim();
+    async (directory: string, resume = false, restore = false, approvePlan = false) => {
+      if (approvePlan && (!plan || plan.approved)) return;
+      const runMode = approvePlan || restore ? 'build' : mode;
+      const prompt = approvePlan && plan ? `Implement this approved plan. Verify the changes and report the results.\n\n${plan.text}` : draft.trim();
       const recovery = restore ? recovered : undefined;
       if (restore !== !!recovered) return;
       if (!resume && taskId && getTask(taskId)?.queuedPrompt) return;
@@ -271,7 +283,7 @@ export function useCodeSession(
       setActivity('Preparing context…');
       try {
         onError('');
-        await beginRun(run, accountId, projectRoot, recovery ? askPermissions : permissions);
+        await beginRun(run, accountId, projectRoot, recovery ? askPermissions : permissions, runMode);
         if (controller.signal.aborted) return;
         if (!supportsContext && contextPaths.length) {
           throw new Error(
@@ -324,7 +336,14 @@ export function useCodeSession(
           ], 'This later action was interrupted before approval. Request it again if needed.');
           setLiveTool(undefined);
         }
-        editTask((task) => ({ turns: transcript, pendingApproval: undefined, draft: resume ? task.draft : '', model }));
+        editTask((task) => ({
+          turns: transcript,
+          pendingApproval: undefined,
+          draft: resume || approvePlan ? task.draft : '',
+          model,
+          mode: runMode,
+          plan: approvePlan && plan ? { ...plan, approved: true } : runMode === 'plan' && !resume ? undefined : task.plan,
+        }));
         started = true;
         const project = context && {
           directory: context.directory,
@@ -335,6 +354,7 @@ export function useCodeSession(
           project,
           checkpoint,
           synthesisAttemptedThrough: 0,
+          mode: runMode,
           run,
           limits,
           local: { directory, paths: contextPaths, includeInstructions },
@@ -377,10 +397,12 @@ export function useCodeSession(
       messages,
       model,
       modelReady,
+      mode,
       onChanged,
       onError,
       permissions,
       projectRoot,
+      plan,
       recovered,
       runLoop,
       taskId,
@@ -448,6 +470,11 @@ export function useCodeSession(
     models,
     model,
     modelReady,
+    inputTokens,
+    mode,
+    setMode: (value: AgentMode) => { if (!active.current && !recovered) void editTask(() => ({ mode: value })); },
+    plan,
+    approvePlan: (directory: string) => void send(directory, false, false, true),
     canContinue,
     contextPaths,
     includeInstructions,

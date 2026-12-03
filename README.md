@@ -86,7 +86,19 @@ folder and exposes scoped `list_files`, `read_file`, `search_files`, `write_file
 tools to a tool-capable model through `POST /api/agent/turn`. Writes and edits are staged, shown as
 a before/after diff, and written only after approval; applied edits can be undone. Paths are
 constrained to the chosen folder, with symlinks, absolute paths, parent traversal, hidden/credential
-paths and dependency trees rejected. Files are limited to 64 KiB UTF-8 text.
+paths and dependency trees rejected. The editor and proposal journal use a 64 KiB file limit. The
+agent can read numbered ranges from the first 4 MiB of a UTF-8 file.
+
+**Ask** explores and answers with read-only project tools. **Plan** explores and can save a Markdown
+plan in the task. Choose **Approve and build** to send that plan back as an implementation request.
+The native runtime blocks agent edits and commands in both Ask and Plan. **Build** uses the separate
+execution permissions beside the composer.
+
+The native `redchats-code-search` crate powers the path finder and literal repository search. It
+uses ignore rules and reads bounded files in the selected tree. The model sees matching lines and
+requested excerpts. The provider catalog’s `contextWindow`, `maxOutputTokens`, and `tools` fields
+inform model selection and input budgeting. Desktop Code still caps account-model transcript
+payloads at 148,000 bytes independently of the provider’s token window.
 
 On Linux with Bubblewrap, Code can run isolated offline project
 checks directly in the desktop process. It supports fixed Go build and test, Cargo check and test,

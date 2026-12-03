@@ -1,6 +1,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { ApprovalChoice, ToolCall } from './types';
 import type { OutputStream } from './trace';
+import type { AgentMode } from './agentMode';
 
 export interface ExecutionPermissions {
   stageEdits: boolean;
@@ -30,8 +31,8 @@ export interface ApprovalAnswer {
   reason: string;
 }
 
-export function beginRun(key: RunKey, accountId: string, projectRoot: string, permissions: ExecutionPermissions) {
-  return invoke<void>('code_begin_run', { request: { key, accountId, projectRoot, permissions } });
+export function beginRun(key: RunKey, accountId: string, projectRoot: string, permissions: ExecutionPermissions, mode: AgentMode) {
+  return invoke<void>('code_begin_run', { request: { key, accountId, projectRoot, permissions, mode } });
 }
 
 export function endRun(key: RunKey) {

@@ -149,6 +149,15 @@ export default function CodeChat({
           Review {pendingChanges} {pendingChanges === 1 ? 'proposed file' : 'proposed files'}
         </button>
       )}
+      {session.plan && !session.plan.approved && (
+        <div className="code-plan-approval">
+          <details><summary>Proposed implementation plan</summary>
+            <MarkdownContent content={session.plan.text} showSourceDetails={false} />
+          </details>
+          <button type="button" disabled={!folderReady || !session.modelReady || session.busy || !!session.recovered || !!session.queuedPrompt}
+            onClick={() => session.approvePlan(directory)}>Approve and build</button>
+        </div>
+      )}
       {session.queuedPrompt && (
         <QueuedFollowUp prompt={session.queuedPrompt} running={session.busy}
           onRemove={() => void session.removeFollowUp()} />
@@ -172,6 +181,9 @@ export default function CodeChat({
         model={session.model}
         models={session.models}
         modelReady={session.modelReady}
+        inputTokens={session.inputTokens}
+        mode={session.mode}
+        onMode={session.setMode}
         draft={session.draft}
         busy={session.busy}
         approvalPending={!!session.recovered}
