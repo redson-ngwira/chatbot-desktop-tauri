@@ -5,7 +5,7 @@ import type { ChangeView } from '../types';
 interface Props {
   changes: ChangeView[];
   disabled: boolean;
-  onReview: (id: string, approve: boolean) => void;
+  onReview: (id: string, revision: number, approve: boolean) => void;
   onUndo: (id: string) => void;
   onForget: (id: string) => void;
   onOpenFile: (path: string) => void;
@@ -63,6 +63,7 @@ export default function Changes({
           <span>{change.path}</span>
           {change.created ? <small>New file</small> : null}
           {change.conflict && <small>Needs inspection</small>}
+          {change.revision > 0 && !change.applied && <small>Revision {change.revision + 1}</small>}
           {(!change.created || change.applied || change.conflict) && (
             <button
               type="button"
@@ -117,10 +118,10 @@ export default function Changes({
           </>
         ) : (
           <div className="code-change-actions">
-            <button type="button" disabled={disabled} onClick={() => onReview(change.id, true)}>
+            <button type="button" disabled={disabled} onClick={() => onReview(change.id, change.revision, true)}>
               Apply
             </button>
-            <button type="button" disabled={disabled} onClick={() => onReview(change.id, false)}>
+            <button type="button" disabled={disabled} onClick={() => onReview(change.id, change.revision, false)}>
               Discard
             </button>
           </div>

@@ -24,13 +24,13 @@ pub(super) fn tools(checks: &[Check], commands: &[&str]) -> Vec<Value> {
     let mut definitions = vec![
         tool(
             "list_files",
-            "List immediate entries. Pass an empty path for the project root.",
+            "List working files and this task’s proposed files. Pass an empty path for the project root.",
             json!({ "path": path }),
             &["path"],
         ),
         tool(
             "read_file",
-            "Read a UTF-8 source range with line numbers.",
+            "Read a UTF-8 source range with line numbers. Your task’s proposed version takes precedence.",
             json!({
                 "path": path,
                 "startLine": { "type": "integer", "minimum": 1 },
@@ -40,7 +40,7 @@ pub(super) fn tools(checks: &[Check], commands: &[&str]) -> Vec<Value> {
         ),
         tool(
             "search_files",
-            "Find literal text in source files under a directory. Use an empty path for the root.",
+            "Find literal text in working files and this task’s proposals. Use an empty path for the root.",
             json!({ "path": path, "query": text }),
             &["path", "query"],
         ),
@@ -52,7 +52,7 @@ pub(super) fn tools(checks: &[Check], commands: &[&str]) -> Vec<Value> {
         ),
         tool(
             "edit_file",
-            "Stage a replacement for one unique exact occurrence. Read the file first.",
+            "Stage a replacement for one unique exact occurrence in this task’s proposal or the working file. Read it first.",
             json!({ "path": path, "oldText": text, "newText": text }),
             &["path", "oldText", "newText"],
         ),
@@ -60,7 +60,7 @@ pub(super) fn tools(checks: &[Check], commands: &[&str]) -> Vec<Value> {
     if !checks.is_empty() {
         definitions.push(tool(
             "run_project_check",
-            "Run a supported offline build or test on a disposable snapshot. Set includeProposals to test pending edits.",
+            "Run a supported offline build or test on a disposable snapshot. Set includeProposals to test pending edits from this task.",
             json!({
                 "check": { "type": "string", "enum": checks },
                 "directory": { "type": "string", "description": "Relative project directory or an empty string for root" },
@@ -71,7 +71,7 @@ pub(super) fn tools(checks: &[Check], commands: &[&str]) -> Vec<Value> {
     if !commands.is_empty() {
         definitions.push(tool(
             "run_project_command",
-            "Run one installed development tool with an argument array in an offline disposable writable project snapshot. Prefer fixed checks when they fit. Outputs and writes in the snapshot are discarded after the command. Set includeProposals to verify staged changes.",
+            "Run one installed development tool with an argument array in an offline disposable writable project snapshot. Prefer fixed checks when they fit. Outputs and writes in the snapshot are discarded after the command. Set includeProposals to verify staged changes from this task.",
             json!({
                 "program": { "type": "string", "enum": commands },
                 "args": { "type": "array", "maxItems": 32, "items": { "type": "string", "maxLength": 1024 } },

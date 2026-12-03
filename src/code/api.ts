@@ -27,7 +27,7 @@ export function buildApproval(call: ToolCall): ApprovalRequest {
       prompt: `Run ${request.program} in ${directory}?`,
       command: JSON.stringify([request.program, ...request.args], null, 2),
       detail: includeProposals
-        ? 'Run offline in a writable project copy with proposed edits. The copy is discarded afterwards.'
+        ? 'Run offline in a writable project copy with proposals from this task. The copy is discarded afterwards.'
         : 'Run offline in a writable copy of the working files. The copy is discarded afterwards.',
       options: approvalOptions('Allow isolated commands and checks for this task'),
     };
@@ -40,7 +40,7 @@ export function buildApproval(call: ToolCall): ApprovalRequest {
       call,
       prompt: `Run ${check} in ${directory}?`,
       detail: includeProposals
-        ? 'Run offline against a temporary copy with your proposed edits.'
+        ? 'Run offline against a temporary copy with proposals from this task.'
         : 'Run offline against a temporary copy of the working files.',
       options: approvalOptions('Allow isolated commands and checks for this task'),
     };

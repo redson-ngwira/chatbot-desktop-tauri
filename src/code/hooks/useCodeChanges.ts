@@ -32,7 +32,7 @@ export function useCodeChanges(
     };
   }, [scope, revision, onError]);
 
-  async function mutate(command: string, args: Record<string, string | boolean>) {
+  async function mutate(command: string, args: Record<string, string | boolean | number>) {
     if (!scope || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
@@ -53,7 +53,7 @@ export function useCodeChanges(
     changes: result?.scope === scope ? result.changes : [],
     busy,
     refresh,
-    review: (id: string, approve: boolean) => void mutate('code_review', { id, approve }),
+    review: (id: string, revision: number, approve: boolean) => void mutate('code_review', { id, revision, approve }),
     undo: (id: string) => void mutate('code_undo', { id }),
     forget: (id: string) => void mutate('code_forget_edit', { id }),
   };

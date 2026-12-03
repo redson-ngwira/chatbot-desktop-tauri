@@ -1,16 +1,19 @@
+mod proposal;
+
 use std::{fs, path::Path};
 
 use tauri::State;
 
 use super::{
-    journal::{JournalTransaction, MAX_RECORDS, Phase},
-    paths::{MAX_FILE_BYTES, atomic_write, id, resolve, root_of, snapshot, text},
+    journal::{JournalTransaction, Phase},
+    paths::{MAX_FILE_BYTES, atomic_write, resolve, root_of, snapshot},
     state::{ChangeView, CodeState, CodeStore, StagedChange},
 };
 
 fn change_view(change: &StagedChange, id: &str) -> ChangeView {
     ChangeView {
         id: id.to_string(),
+        revision: change.revision,
         path: change.path.clone(),
         before: change.before.clone().unwrap_or_default(),
         after: change.after.clone(),
@@ -28,51 +31,6 @@ fn journal(state: &CodeState, root: &Path) -> Result<JournalTransaction, String>
         .open(root)
 }
 
-fn stage(
-    state: &CodeState,
-    path: String,
-    before: Option<Vec<u8>>,
-    after: String,
-) -> Result<ChangeView, String> {
-    if after.len() > MAX_FILE_BYTES {
-        return Err("This file is too large for Code (64 KiB limit).".into());
-    }
-    let before = before.as_deref().map(text).transpose()?;
-    if before.as_deref().is_some_and(|value| value.contains('\0')) || after.contains('\0') {
-        return Err("This file is not editable text.".into());
-    }
-    if before.as_deref() == Some(after.as_str()) {
-        return Err("No changes to stage.".into());
-    }
-    let mut tx = journal(state, root_of(state)?)?;
-    for (key, edit) in &tx.data.edits {
-        if edit.phase == Phase::Proposed
-            && edit.path == path
-            && edit.before == before
-            && edit.after == after
-        {
-            return Ok(change_view(edit, key));
-        }
-    }
-    if tx.data.edits.len() >= MAX_RECORDS {
-        return Err("Review history is full. Remove an undo record or discard a proposal before staging another edit.".into());
-    }
-    let change = StagedChange {
-        path,
-        before,
-        after,
-        phase: Phase::Proposed,
-    };
-    let mut key = id();
-    while tx.data.edits.contains_key(&key) {
-        key = id();
-    }
-    let view = change_view(&change, &key);
-    tx.data.edits.insert(key, change);
-    tx.save()?;
-    Ok(view)
-}
-
 #[tauri::command]
 pub async fn code_stage_document(
     state: State<'_, CodeStore>,
@@ -81,26 +39,28 @@ pub async fn code_stage_document(
     content: String,
 ) -> Result<ChangeView, String> {
     let state = state.lock().await;
-    let target = resolve(root_of(&state)?, &path)?;
-    let before = snapshot(&target)?;
-    if before.as_deref() != Some(original.as_bytes()) {
-        return Err("The file changed on disk. Reload it before staging your edit.".into());
-    }
-    stage(&state, path, before, content)
+    proposal::stage(&state, path, None, |_, disk| {
+        if disk != Some(original.as_str()) {
+            return Err("The file changed on disk. Reload it before staging your edit.".into());
+        }
+        Ok(content)
+    })
 }
 
 pub(super) async fn stage_write(
     state: &CodeStore,
+    task_id: &str,
     path: String,
     content: String,
 ) -> Result<ChangeView, String> {
-    let state = state.lock().await;
-    let before = snapshot(&resolve(root_of(&state)?, &path)?)?;
-    stage(&state, path, before, content)
+    proposal::stage(&*state.lock().await, path, Some(task_id), |_, _| {
+        Ok(content)
+    })
 }
 
 pub(super) async fn stage_edit(
     state: &CodeStore,
+    task_id: &str,
     path: String,
     old_text: String,
     new_text: String,
@@ -108,18 +68,28 @@ pub(super) async fn stage_edit(
     if old_text.is_empty() || new_text.len() > MAX_FILE_BYTES {
         return Err("The edit is empty or too large.".into());
     }
-    let state = state.lock().await;
-    let before = snapshot(&resolve(root_of(&state)?, &path)?)?.ok_or("The file does not exist.")?;
-    let source = text(&before)?;
-    if source.matches(&old_text).count() != 1 {
-        return Err("The excerpt must occur exactly once. Read the file and try again.".into());
-    }
-    stage(
-        &state,
-        path,
-        Some(before),
-        source.replace(&old_text, &new_text),
-    )
+    proposal::stage(&*state.lock().await, path, Some(task_id), |source, _| {
+        let source = source.ok_or("The file does not exist.")?;
+        if source.matches(&old_text).count() != 1 {
+            return Err("The excerpt must occur exactly once. Read the current file or proposal and try again.".into());
+        }
+        Ok(source.replace(&old_text, &new_text))
+    })
+}
+
+pub(super) async fn read_for_task(
+    state: &CodeStore,
+    task_id: &str,
+    path: &str,
+) -> Result<(String, bool), String> {
+    proposal::read(&*state.lock().await, path, task_id)
+}
+
+pub(super) fn task_overlay(
+    state: &CodeState,
+    task_id: &str,
+) -> Result<std::collections::BTreeMap<std::path::PathBuf, String>, String> {
+    proposal::overlay(state, task_id)
 }
 
 #[tauri::command]
@@ -155,6 +125,7 @@ pub async fn code_review(
     state: State<'_, CodeStore>,
     id: String,
     approve: bool,
+    revision: u64,
 ) -> Result<(), String> {
     let state = state.lock().await;
     let root = root_of(&state)?;
@@ -164,6 +135,11 @@ pub async fn code_review(
         .edits
         .get(&id)
         .ok_or("That edit is no longer staged.")?;
+    if edit.revision != revision {
+        return Err(
+            "The proposal changed. Review the updated diff before applying or discarding.".into(),
+        );
+    }
     if edit.phase != Phase::Proposed {
         return Err("This edit is unavailable for approval.".into());
     }
@@ -236,15 +212,15 @@ pub async fn code_forget_edit(state: State<'_, CodeStore>, id: String) -> Result
 pub(crate) fn proposed_files(
     state: &CodeState,
     root: &Path,
+    task_id: &str,
 ) -> Result<Vec<(String, Option<String>, String)>, String> {
     let tx = journal(state, root)?;
     let mut paths = std::collections::BTreeSet::new();
     let mut proposals = Vec::new();
-    for edit in tx
-        .data
-        .edits
-        .values()
-        .filter(|edit| edit.phase == Phase::Proposed)
+    for edit in
+        tx.data.edits.values().filter(|edit| {
+            edit.phase == Phase::Proposed && edit.task_id.as_deref() == Some(task_id)
+        })
     {
         let path = resolve(root, &edit.path)?;
         if !paths.insert(path) {

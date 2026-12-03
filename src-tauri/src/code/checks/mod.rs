@@ -88,12 +88,13 @@ pub async fn code_execution_capabilities() -> Capabilities {
 
 pub(super) async fn run(
     state: &CodeStore,
+    task_id: &str,
     request: ProjectCheck,
     cancel: Arc<AtomicBool>,
 ) -> Result<String, String> {
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (state, request, cancel);
+        let _ = (state, task_id, request, cancel);
         Err("Isolated project checks require a Linux desktop with Bubblewrap.".into())
     }
     #[cfg(target_os = "linux")]
@@ -108,6 +109,7 @@ pub(super) async fn run(
             .collect();
         run_snapshot(
             state,
+            task_id,
             request.directory,
             request.include_proposals,
             sandbox::Invocation {
@@ -124,12 +126,13 @@ pub(super) async fn run(
 
 pub(super) async fn run_command(
     state: &CodeStore,
+    task_id: &str,
     request: ProjectCommand,
     cancel: Arc<AtomicBool>,
 ) -> Result<String, String> {
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (state, request, cancel);
+        let _ = (state, task_id, request, cancel);
         Err("Isolated project commands require a Linux desktop with Bubblewrap.".into())
     }
     #[cfg(target_os = "linux")]
@@ -138,6 +141,7 @@ pub(super) async fn run_command(
             programs::installed(&request.program).ok_or("This toolchain is not installed.")?;
         run_snapshot(
             state,
+            task_id,
             request.directory,
             request.include_proposals,
             sandbox::Invocation {
@@ -155,6 +159,7 @@ pub(super) async fn run_command(
 #[cfg(target_os = "linux")]
 async fn run_snapshot(
     state: &CodeStore,
+    task_id: &str,
     directory: String,
     include_proposals: bool,
     invocation: sandbox::Invocation,
@@ -167,11 +172,11 @@ async fn run_snapshot(
     let (root, proposals) = {
         let state = state.lock().await;
         let root = root_of(&state)?.to_path_buf();
-        if !directory.is_empty() && !resolve(&root, &directory)?.is_dir() {
-            return Err("Select a directory inside the project.".into());
+        if !directory.is_empty() {
+            resolve(&root, &directory)?;
         }
         let proposals = if include_proposals {
-            proposed_files(&state, &root)?
+            proposed_files(&state, &root, task_id)?
         } else {
             Vec::new()
         };
@@ -179,6 +184,7 @@ async fn run_snapshot(
     };
     tauri::async_runtime::spawn_blocking(move || {
         let temp = self::snapshot::copy_project(&root, &cancel)?;
+        let proposal_count = proposals.len();
         for (relative, before, after) in proposals {
             let path = resolve(temp.path(), &relative)?;
             if snapshot(&path)?.as_deref() != before.as_deref().map(str::as_bytes) {
@@ -187,6 +193,9 @@ async fn run_snapshot(
                 );
             }
             atomic_write(&path, after.as_bytes())?;
+        }
+        if !directory.is_empty() && !resolve(temp.path(), &directory)?.is_dir() {
+            return Err("Select a directory available in the project snapshot.".into());
         }
         if let Some(manifest) = invocation.manifest
             && !temp.path().join(&directory).join(manifest).is_file()
@@ -198,10 +207,11 @@ async fn run_snapshot(
         } else {
             &directory
         };
-        let source = if include_proposals {
-            "with proposed edits"
-        } else {
-            "working files"
+        let source = match (include_proposals, proposal_count) {
+            (true, 0) => "working files, no proposals from this task".to_owned(),
+            (true, 1) => "with one proposal from this task".to_owned(),
+            (true, count) => format!("with {count} proposals from this task"),
+            (false, _) => "working files".to_owned(),
         };
         let label = format!("Offline snapshot of {directory_label} ({source}).");
         sandbox::run(invocation, temp.path(), &directory, &cancel)

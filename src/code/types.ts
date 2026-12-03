@@ -6,6 +6,7 @@ export interface FileEntry {
 
 export interface ChangeView {
   id: string;
+  revision: number;
   path: string;
   before: string;
   after: string;

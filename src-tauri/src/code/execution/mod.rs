@@ -188,7 +188,7 @@ pub async fn code_execute_tool(
     let result = if stopped.load(Ordering::Acquire) {
         Err("The coding run was stopped.".into())
     } else {
-        pending.tool.execute(&state, stopped).await
+        pending.tool.execute(&state, &key.task_id, stopped).await
     };
     let mut state = state.lock().await;
     if let Some(run) = state.active_run.as_mut().filter(|run| run.key == key) {

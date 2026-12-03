@@ -161,6 +161,13 @@ and selected folder. Reopen the folder to recover them. If an apply or undo oper
 Review checks the file it finds on disk. A file matching neither saved version is marked for
 inspection. Removing a review record leaves the file on disk intact.
 
+Within a Code task, the agent can read, search, and refine its pending edits, including files and
+folders it proposes creating. Review shows one cumulative diff per file against the working copy.
+The working copy changes when you apply the proposal. Review checks the displayed revision before
+applying or discarding, and applying checks for edits made on disk since staging.
+Agent checks that include proposals use the changes from the requesting task. Proposals saved by
+older versions remain available from Review and enter check snapshots after you apply them.
+
 Code follows `AGENTS.md` from the chosen project root to the active directory, with
 `AGENTS.override.md` taking precedence at each level. The composer shows the active scope and source
 paths. Select up to four text files from the Files toolbar to include bounded excerpts in the task.

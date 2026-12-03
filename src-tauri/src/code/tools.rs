@@ -89,11 +89,12 @@ impl Tool {
     pub(super) async fn execute(
         self,
         state: &State<'_, CodeStore>,
+        task_id: &str,
         stopped: Arc<AtomicBool>,
     ) -> Result<String, String> {
         match self {
             Self::List(input) => {
-                files::code_list_files(state.clone(), input.path)
+                files::list_for_task(state, task_id, &input.path)
                     .await
                     .map(|entries| {
                         if entries.is_empty() {
@@ -113,18 +114,21 @@ impl Tool {
                     })
             }
             Self::Read(input) => {
-                files::code_read_file(
-                    state.clone(),
-                    input.path,
-                    input.start_line,
-                    input.line_count,
-                )
-                .await
+                let (source, is_proposed) =
+                    changes::read_for_task(state, task_id, &input.path).await?;
+                let lines = files::read_lines(&source, input.start_line, input.line_count)?;
+                if is_proposed {
+                    Ok(format!(
+                        "Proposed version for this task. Working file is unchanged.\n{lines}"
+                    ))
+                } else {
+                    Ok(lines)
+                }
             }
             Self::Search(input) => {
-                files::code_search_files(state.clone(), input.path, input.query).await
+                files::search_for_task(state, task_id, &input.path, input.query).await
             }
-            Self::Write(input) => changes::stage_write(state, input.path, input.content)
+            Self::Write(input) => changes::stage_write(state, task_id, input.path, input.content)
                 .await
                 .map(|change| {
                     format!(
@@ -133,7 +137,7 @@ impl Tool {
                     )
                 }),
             Self::Edit(input) => {
-                changes::stage_edit(state, input.path, input.old_text, input.new_text)
+                changes::stage_edit(state, task_id, input.path, input.old_text, input.new_text)
                     .await
                     .map(|change| {
                         format!(
@@ -142,8 +146,8 @@ impl Tool {
                         )
                     })
             }
-            Self::Check(input) => checks::run(state, input, stopped).await,
-            Self::Command(input) => checks::run_command(state, input, stopped).await,
+            Self::Check(input) => checks::run(state, task_id, input, stopped).await,
+            Self::Command(input) => checks::run_command(state, task_id, input, stopped).await,
         }
     }
 }

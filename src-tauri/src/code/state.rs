@@ -17,6 +17,7 @@ pub struct FileEntry {
 #[serde(rename_all = "camelCase")]
 pub struct ChangeView {
     pub id: String,
+    pub revision: u64,
     pub path: String,
     pub before: String,
     pub after: String,
@@ -31,6 +32,10 @@ pub(crate) struct StagedChange {
     pub(crate) before: Option<String>,
     pub(crate) after: String,
     pub(crate) phase: Phase,
+    #[serde(default)]
+    pub(crate) task_id: Option<String>,
+    #[serde(default)]
+    pub(crate) revision: u64,
 }
 
 #[derive(Default)]
