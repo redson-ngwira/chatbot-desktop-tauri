@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { ExecutionCapabilities } from '../executionCapabilities';
 import { Bot, Play } from 'lucide-react';
+import { MarkdownContent } from '@workspace/chat-ui';
 import ApprovalCard from './ApprovalCard';
 import ChatMessage from './ChatMessage';
 import ToolActivity from './ToolActivity';
@@ -93,7 +94,7 @@ export default function CodeChat({
         {session.streamingText && (
           <article className="code-message code-message-assistant" aria-label="Streaming response">
             <strong>Redchats</strong>
-            <p>{session.streamingText}</p>
+            <MarkdownContent content={session.streamingText} showSourceDetails={false} streaming />
           </article>
         )}
         {session.approvals[0] && (

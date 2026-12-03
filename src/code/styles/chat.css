@@ -60,7 +60,7 @@
   margin: 0 0 16px;
 }
 
-.code-message strong {
+.code-message > strong {
   display: block;
   margin-bottom: 4px;
   color: var(--code-muted);
@@ -68,9 +68,14 @@
   text-transform: uppercase;
 }
 
-.code-message p {
+.code-message-user p {
   margin: 0;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code-message-assistant .markdown {
+  line-height: 1.6;
   overflow-wrap: anywhere;
 }
 

@@ -1,4 +1,5 @@
 import { Terminal } from 'lucide-react';
+import { MarkdownContent } from '@workspace/chat-ui';
 import type { Turn } from '../types';
 
 export default function ChatMessage({ turn }: { turn: Turn }) {
@@ -25,7 +26,7 @@ export default function ChatMessage({ turn }: { turn: Turn }) {
   return (
     <article className="code-message code-message-assistant">
       <strong>Redchats</strong>
-      <p>{turn.content}</p>
+      <MarkdownContent content={turn.content} showSourceDetails={false} />
     </article>
   );
 }
