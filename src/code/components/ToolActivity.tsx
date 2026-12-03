@@ -28,6 +28,8 @@ function ToolRow({ action, live, restoredId, onOpenFile }: Omit<Props, 'actions'
   const ToolIcon = kind === 'command' ? SquareTerminal : kind === 'edit' ? PencilLine
     : call.name === 'list_files' ? Folder : kind === 'read' ? FileSearch : Circle;
   const elapsed = result?.trace?.durationMs;
+  const timing = elapsed === undefined || !Number.isFinite(elapsed)
+    ? undefined : elapsed < 1000 ? `${elapsed} ms` : `${(elapsed / 1000).toFixed(1)}s`;
   const output = !result && live?.callId === call.id ? live.output : undefined;
   return (
     <li className="code-trace-row" data-state={status}>
@@ -39,7 +41,7 @@ function ToolRow({ action, live, restoredId, onOpenFile }: Omit<Props, 'actions'
           </span>
           <span className="code-trace-status" aria-label={labels[status]}>
             <StatusIcon size={13} aria-hidden />
-            <span>{elapsed !== undefined && status === 'succeeded' ? `${(elapsed / 1000).toFixed(1)}s` : labels[status]}</span>
+            <span>{status === 'succeeded' && timing ? timing : labels[status]}</span>
           </span>
         </summary>
         <div className="code-trace-detail">
