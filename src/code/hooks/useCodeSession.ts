@@ -12,8 +12,10 @@ import { modelHistory } from '../context/modelHistory';
 import { historyLimits } from '../context/modelLimits';
 import type { CodingModel, HistoryLimits } from '../context/modelLimits';
 import type { ContextCheckpoint } from '../context/checkpoint';
+import { synthesisDue, synthesizeContext } from '../context/synthesis';
 import { utf8Bytes } from '../context/textLimits';
 import { settleInterruptedTurns } from '../taskHistory';
+import { addFollowUp, queuedFollowUp } from '../taskSteering';
 import { useCodeTaskHistory } from './useCodeTaskHistory';
 import type { ApprovalChoice, ApprovalRequest, ProjectContext, Turn } from '../types';
 
@@ -38,7 +40,7 @@ export function useCodeSession(
   onError: (value: string) => void,
 ) {
   const history = useCodeTaskHistory(scope);
-  const { editTask } = history;
+  const { editTask, getTask } = history;
   const models = catalog.map(({ id }) => id);
   const savedModel = history.task?.model;
   const taskId = history.task?.id;
@@ -48,6 +50,7 @@ export function useCodeSession(
   const modelReady = models.includes(model);
   const inputTokens = catalog.find(({ id }) => id === model)?.inputTokens;
   const draft = history.task?.draft ?? '';
+  const queuedPrompt = history.task?.queuedPrompt;
   const messages = history.task?.turns ?? emptyTurns;
   const contextPaths = history.task?.contextPaths ?? emptyFiles;
   const checkpoint = history.task?.checkpoint;
@@ -126,6 +129,7 @@ export function useCodeSession(
         project?: Omit<ProjectContext, 'notices'>;
         local: LocalContext;
         checkpoint?: ContextCheckpoint;
+        synthesisAttemptedThrough: number;
         run: RunKey;
         limits: HistoryLimits;
       },
@@ -135,9 +139,29 @@ export function useCodeSession(
         onError('This turn reached its tool limit. Use Continue task to pick up here.');
         return;
       }
-      const context = modelHistory(transcript, { limits: requestContext.limits, previous: requestContext.checkpoint });
+      const queued = getTask(requestContext.run.taskId)?.queuedPrompt;
+      if (queued) {
+        const steered = addFollowUp(transcript, queued, requestContext.limits.promptBytes);
+        await editTask(() => ({ turns: steered, queuedPrompt: undefined }), requestContext.run.taskId);
+        signal.throwIfAborted();
+        transcript = steered;
+      }
+      let context = modelHistory(transcript, { limits: requestContext.limits, previous: requestContext.checkpoint });
       if (context.compacted) setCompacted(true);
-      if (context.checkpoint !== requestContext.checkpoint) {
+      const archived = context.checkpoint;
+      if (!local && archived && requestContext.limits.wireBytes >= 10_000 &&
+          synthesisDue(archived, requestContext.synthesisAttemptedThrough)) {
+        requestContext.synthesisAttemptedThrough = archived.through;
+        setActivity('Summarizing earlier work…');
+        const summary = await synthesizeContext(model, transcript, archived, requestContext.limits.wireBytes, signal)
+          .catch(() => undefined);
+        signal.throwIfAborted();
+        if (summary) {
+          const checkpoint = { ...archived, synthesis: summary };
+          context = modelHistory(transcript, { limits: requestContext.limits, previous: checkpoint });
+        }
+      }
+      if (context.checkpoint && context.checkpoint !== requestContext.checkpoint) {
         requestContext.checkpoint = context.checkpoint;
         const checkpoint = context.checkpoint;
         editTask(() => ({ checkpoint }));
@@ -160,6 +184,9 @@ export function useCodeSession(
       setMessages(next);
       if (!reply.calls?.length) {
         onChanged();
+        if (getTask(requestContext.run.taskId)?.queuedPrompt) {
+          await runLoop(next, round + 1, signal, requestContext);
+        }
         return;
       }
       for (const call of reply.calls) {
@@ -197,17 +224,18 @@ export function useCodeSession(
       onChanged();
       await runLoop(next, round + 1, signal, requestContext);
     },
-    [ask, execution, editTask, local, model, onChanged, onError, setMessages],
+    [ask, execution, editTask, getTask, local, model, onChanged, onError, setMessages],
   );
 
   const lastTurn = messages.at(-1);
-  const canContinue = !!lastTurn && (lastTurn.role !== 'assistant' || !!lastTurn.calls?.length);
+  const canContinue = !!queuedPrompt || (!!lastTurn && (lastTurn.role !== 'assistant' || !!lastTurn.calls?.length));
 
   const send = useCallback(
     async (directory: string, resume = false, restore = false) => {
       const prompt = draft.trim();
       const recovery = restore ? recovered : undefined;
       if (restore !== !!recovered) return;
+      if (!resume && taskId && getTask(taskId)?.queuedPrompt) return;
       if ((!resume && !prompt) || (resume && !canContinue) ||
           !modelReady || !history.ready || !taskId || active.current || discardingApproval.current) return;
       if (!resume && utf8Bytes(prompt) > historyLimits(local, inputTokens).promptBytes) {
@@ -283,6 +311,7 @@ export function useCodeSession(
         await runLoop(transcript, 0, controller.signal, {
           project,
           checkpoint,
+          synthesisAttemptedThrough: 0,
           run,
           limits,
           local: { directory, paths: contextPaths, includeInstructions },
@@ -315,6 +344,7 @@ export function useCodeSession(
       contextPaths,
       draft,
       editTask,
+      getTask,
       history.ready,
       includeInstructions,
       inputTokens,
@@ -332,6 +362,29 @@ export function useCodeSession(
       taskId,
     ],
   );
+
+  async function queueFollowUp() {
+    if (!taskId || active.current?.key.taskId !== taskId || getTask(taskId)?.queuedPrompt) return;
+    const prompt = queuedFollowUp(draft);
+    if (!prompt || utf8Bytes(prompt) > historyLimits(local, inputTokens).promptBytes) {
+      onError('Shorten the follow-up to fit the current coding model.');
+      return;
+    }
+    try {
+      await editTask(() => ({ draft: '', queuedPrompt: prompt }), taskId);
+    } catch (problem) {
+      onError(message(problem));
+    }
+  }
+
+  async function removeFollowUp() {
+    if (!taskId || !getTask(taskId)?.queuedPrompt) return;
+    try {
+      await editTask((task) => ({ draft: task.draft || task.queuedPrompt || '', queuedPrompt: undefined }), taskId);
+    } catch (problem) {
+      onError(message(problem));
+    }
+  }
 
   async function dismissRecovered() {
     if (!recovered || !taskId || active.current || discardingApproval.current) return;
@@ -385,6 +438,9 @@ export function useCodeSession(
     setModel,
     messages,
     draft,
+    queuedPrompt,
+    queueFollowUp,
+    removeFollowUp,
     setDraft,
     busy,
     approvals,

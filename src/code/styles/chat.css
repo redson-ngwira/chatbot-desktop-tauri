@@ -104,6 +104,43 @@
   font-size: 11px;
 }
 
+.code-queued-follow-up {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  margin: 0 16px 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--code-line);
+  border-radius: 8px;
+  background: var(--code-soft);
+  font-size: 12px;
+}
+
+.code-queued-follow-up div {
+  min-width: 0;
+}
+
+.code-queued-follow-up p {
+  margin: 3px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-queued-follow-up small {
+  color: var(--code-muted);
+}
+
+.code-queued-follow-up button {
+  border: 1px solid var(--code-line);
+  border-radius: 5px;
+  background: var(--code-bg);
+  color: inherit;
+  font: inherit;
+}
+
 .approval-card {
   border: 1px solid var(--code-line);
   border-radius: 8px;

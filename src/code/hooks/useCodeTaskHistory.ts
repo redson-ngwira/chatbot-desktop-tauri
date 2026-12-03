@@ -102,6 +102,12 @@ export function useCodeTaskHistory(scope: string) {
     );
   }
 
+  const getTask = useCallback((id: string) => {
+    const snapshot = current.current;
+    if (snapshot?.scope !== scope || snapshot.history.activeId !== id) return;
+    return snapshot.history.tasks.find((item) => item.id === id);
+  }, [scope]);
+
   const history = saved?.scope === scope ? saved.history : undefined;
   const task = history?.tasks.find((item) => item.id === history.activeId);
   return {
@@ -110,6 +116,7 @@ export function useCodeTaskHistory(scope: string) {
     storageError,
     tasks: history?.tasks.map((item) => ({ id: item.id, title: taskTitle(item), pending: !!item.pendingApproval })) ?? [],
     editTask,
+    getTask,
     startTask,
     openTask,
   };

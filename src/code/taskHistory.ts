@@ -2,6 +2,8 @@ import { isCheckpoint, type ContextCheckpoint } from './context/checkpoint';
 import { readTaskHistory, saveTaskHistory } from './taskStorage';
 import type { Turn } from './types';
 import { recoverApproval, unresolvedCalls, type PendingApproval } from './approvalRecovery';
+import { validSynthesis } from './context/synthesis';
+import { queuedFollowUp } from './taskSteering';
 
 export interface CodeTask {
   id: string;
@@ -13,6 +15,7 @@ export interface CodeTask {
   checkpoint?: ContextCheckpoint;
   excludeInstructions?: boolean;
   pendingApproval?: PendingApproval;
+  queuedPrompt?: string;
 }
 
 export interface TaskHistory {
@@ -89,10 +92,16 @@ export async function readHistory(scope: string): Promise<TaskHistory> {
     return {
       ...task,
       pendingApproval,
+      queuedPrompt: queuedFollowUp(task.queuedPrompt),
       checkpoint: isCheckpoint(task.checkpoint) &&
         task.checkpoint.through < task.turns.length &&
         task.turns[task.checkpoint.through]?.role !== 'tool'
-        ? task.checkpoint
+        ? {
+            ...task.checkpoint,
+            synthesis: validSynthesis(task.checkpoint.synthesis, task.checkpoint.through) &&
+              task.turns[task.checkpoint.synthesis.through]?.role !== 'tool'
+              ? task.checkpoint.synthesis : undefined,
+          }
         : undefined,
       turns: pendingApproval ? task.turns : settleInterruptedTurns(
         task.turns,

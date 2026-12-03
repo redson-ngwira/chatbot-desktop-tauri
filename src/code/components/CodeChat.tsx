@@ -7,6 +7,7 @@ import Composer from './Composer';
 import ContextCheckpointPanel from './ContextCheckpointPanel';
 import ProjectContextPanel from './ProjectContextPanel';
 import RecoveredApproval from './RecoveredApproval';
+import QueuedFollowUp from './QueuedFollowUp';
 import type { useProjectInstructions } from '../hooks/useProjectInstructions';
 import type { useCodeSession } from '../hooks/useCodeSession';
 
@@ -112,6 +113,10 @@ export default function CodeChat({
           {session.storageError}
         </p>
       )}
+      {session.queuedPrompt && (
+        <QueuedFollowUp prompt={session.queuedPrompt} running={session.busy}
+          onRemove={() => void session.removeFollowUp()} />
+      )}
       {session.canContinue && !session.busy && !session.recovered && (
         <button
           className="code-resume-task"
@@ -144,6 +149,8 @@ export default function CodeChat({
         draft={session.draft}
         busy={session.busy}
         approvalPending={!!session.recovered}
+        hasQueuedFollowUp={!!session.queuedPrompt}
+        onQueue={() => void session.queueFollowUp()}
         folderReady={folderReady}
         onStop={session.stop}
         permissions={session.permissions}

@@ -1,10 +1,12 @@
 import type { Turn } from '../types';
 import { clip, utf8Bytes } from './textLimits';
+import { validSynthesis, type ContextSynthesis } from './synthesis';
 
 export interface ContextCheckpoint {
   version: 1;
   through: number;
   text: string;
+  synthesis?: ContextSynthesis;
 }
 
 const MAX_CHECKPOINT_BYTES = 8500;
@@ -109,5 +111,6 @@ export function checkpointFor(
     .map((part, index) => clip(part, limits[index]))
     .filter(Boolean)
     .join('\n\n');
-  return { version: 1, through, text };
+  const synthesis = validSynthesis(previous?.synthesis, through) ? previous?.synthesis : undefined;
+  return { version: 1, through, text, synthesis };
 }

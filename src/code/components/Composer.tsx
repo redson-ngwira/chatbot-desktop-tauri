@@ -11,6 +11,8 @@ interface Props {
   draft: string;
   busy: boolean;
   approvalPending: boolean;
+  hasQueuedFollowUp: boolean;
+  onQueue: () => void;
   folderReady: boolean;
   onStop: () => void;
   permissions: ExecutionPermissions;
@@ -30,6 +32,8 @@ export default function Composer({
   draft,
   busy,
   approvalPending,
+  hasQueuedFollowUp,
+  onQueue,
   folderReady,
   onStop,
   permissions,
@@ -63,15 +67,17 @@ export default function Composer({
               folderReady &&
               modelReady &&
               !approvalPending &&
-              !busy
+              !hasQueuedFollowUp &&
+              !!draft.trim()
             ) {
               event.preventDefault();
-              onSend();
+              if (busy) onQueue();
+              else onSend();
             }
           }}
           placeholder={
             folderReady
-              ? 'Describe the change you want to make'
+              ? busy ? 'Add a follow-up for the next step' : 'Describe the change you want to make'
               : 'Open a folder to send a coding task'
           }
         />
@@ -102,6 +108,9 @@ export default function Composer({
               ))}
             </select>
           </label>
+          {busy && <button type="button" className="code-send" aria-label="Queue follow-up"
+            title="Queue follow-up" disabled={!folderReady || hasQueuedFollowUp || !draft.trim()}
+            onClick={onQueue}><ArrowUp size={17} aria-hidden /></button>}
           {busy ? (
             <button
               type="button"
@@ -115,7 +124,7 @@ export default function Composer({
             <button
               type="button"
               className="code-send"
-              disabled={!folderReady || !modelReady || approvalPending || !draft.trim()}
+              disabled={!folderReady || !modelReady || approvalPending || hasQueuedFollowUp || !draft.trim()}
               onClick={onSend}
               aria-label="Send coding task"
             >

@@ -93,7 +93,16 @@ export function modelHistory(
   const anchor = latestUser < start && first === current
     ? current
     : { role: 'user', content: clip(first.content, anchorLimit) };
-  const prefix: Turn[] = [anchor, { role: 'assistant', content: clip(checkpoint.text, Math.max(30, checkpointLimit)) }];
+  const archiveBudget = Math.max(30, checkpointLimit);
+  const synthesis = archiveBudget >= 900 ? checkpoint.synthesis : undefined;
+  const archive = synthesis
+    ? [
+        'Historical checkpoint. Verify current files and tool results before acting.',
+        clip(synthesis.text, Math.floor(archiveBudget * 0.52)),
+        clip(checkpoint.text, Math.floor(archiveBudget * 0.38)),
+      ].join('\n\n')
+    : clip(checkpoint.text, archiveBudget);
+  const prefix: Turn[] = [anchor, { role: 'assistant', content: archive }];
   if (latestUser < start && first !== current) prefix.push(current);
   const result = [...prefix, ...tail];
   if (jsonBytes(result) > limits.wireBytes) {
