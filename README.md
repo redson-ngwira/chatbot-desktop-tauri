@@ -123,7 +123,9 @@ Work and Scheduled tasks need an always-on backend worker. For local use, run th
 Local Code sends prompts, attached excerpts and tool results only to the loopback model endpoint.
 The Rust client disables HTTP proxies and redirects and filters models that advertise a remote
 host or model. Redchats has no cloud fallback in this profile. Ollama itself needs to be installed
-and running separately. The account-backed Code profile still uses the configured Redchats API.
+and running separately. The account-backed Code profile uses the configured Redchats API. Recent servers stream
+assistant text and return a final envelope with validated tool calls. Earlier servers return
+the completed step as JSON through the same endpoint.
 
 The local profile has its own saved tasks and review records per folder. File tools, approvals
 and Linux project checks use the existing native Code runtime. The user-operated terminal is

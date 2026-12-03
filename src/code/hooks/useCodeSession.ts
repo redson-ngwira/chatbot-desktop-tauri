@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { callAPI } from '../../runtime';
+import { accountModelTurn } from '../accountModel';
+import { liveText } from '../liveText';
 import { buildApproval } from '../api';
 import { askPermissions, beginRun, endRun, runTool } from '../execution';
 import type { ApprovalAnswer, ExecutionPermissions, RunKey } from '../execution';
@@ -134,29 +135,16 @@ export function useCodeSession(
         editTask(() => ({ checkpoint }));
       }
       setActivity(local ? 'Running local model…' : 'Requesting next step…');
+      const preview = liveText((delta) => {
+        if (!signal.aborted) setStreamingText((value) => value + delta);
+      });
       let reply: Turn;
       try {
         reply = local
-          ? await localModelTurn(
-              model, context.turns, requestContext.local, signal,
-              (delta) => setStreamingText((value) => value + delta),
-            )
-          : (await callAPI<{ message: Turn }>('/agent/turn', {
-              method: 'POST',
-              signal,
-              headers: {
-                ...(execution.commands.length ? {
-                  'X-Redchats-Local-Commands': `snapshot-v1:${execution.commands.join(',')}`,
-                } : {}),
-                'X-Redchats-Local-Checks': execution.checks.length ? `project-v1:${execution.checks.join(',')}` : 'none',
-              },
-              body: JSON.stringify({
-                model,
-                messages: context.turns,
-                projectContext: requestContext.project,
-              }),
-            })).message;
+          ? await localModelTurn(model, context.turns, requestContext.local, signal, preview.push)
+          : await accountModelTurn(model, context.turns, requestContext.project, execution, signal, preview.push);
       } finally {
+        preview.close();
         setStreamingText('');
       }
       if (signal.aborted) return;

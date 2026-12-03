@@ -16,18 +16,8 @@ export async function localModelTurn(
 ): Promise<Turn> {
   signal.throwIfAborted();
   const requestId = crypto.randomUUID();
-  let pending = '';
-  let frame: number | undefined;
-  let active = true;
   const text = new Channel<string>((delta) => {
-    if (!active || signal.aborted) return;
-    pending += delta;
-    if (frame !== undefined) return;
-    frame = requestAnimationFrame(() => {
-      frame = undefined;
-      if (active && !signal.aborted && pending) onText(pending);
-      pending = '';
-    });
+    if (!signal.aborted) onText(delta);
   });
   const stop = () => {
     void invoke('code_cancel_local_turn', { requestId }).catch(() => undefined);
@@ -42,8 +32,6 @@ export async function localModelTurn(
     signal.throwIfAborted();
     return result;
   } finally {
-    active = false;
-    if (frame !== undefined) cancelAnimationFrame(frame);
     signal.removeEventListener('abort', stop);
   }
 }
