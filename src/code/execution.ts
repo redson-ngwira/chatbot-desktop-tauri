@@ -43,10 +43,12 @@ export async function runTool(
   signal: AbortSignal,
   ask: () => Promise<ApprovalAnswer>,
   executing: () => void,
+  requireApproval = false,
 ) {
   signal.throwIfAborted();
   const prepared = await invoke<Prepared>('code_prepare_tool', { key, call });
   signal.throwIfAborted();
+  if (requireApproval && !prepared.needsApproval) throw new Error('The restored action no longer requires approval. Ask the model to request it again.');
   const answer = prepared.needsApproval ? await ask() : null;
   signal.throwIfAborted();
   const decision = answer?.choice === 'always' ? 'always'

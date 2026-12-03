@@ -28,7 +28,7 @@ pub struct ProjectCommand {
 
 impl ProjectCommand {
     pub(super) fn validate(&self) -> Result<(), String> {
-        if !programs::PROGRAMS.contains(&self.program.as_str())
+        if !programs::valid(&self.program)
             || self.args.len() > 32
             || self
                 .args
@@ -36,7 +36,9 @@ impl ProjectCommand {
                 .any(|arg| arg.len() > 1024 || arg.contains('\0'))
             || self.args.iter().map(String::len).sum::<usize>() > 8192
         {
-            return Err("Choose a supported toolchain with a bounded argument list.".into());
+            return Err(
+                "Use an executable name or ./project-script with a bounded argument list.".into(),
+            );
         }
         if self.directory.len() > 1024 {
             return Err("The project directory is too long.".into());
@@ -49,6 +51,8 @@ impl ProjectCommand {
 pub struct Capabilities {
     pub(super) checks: Vec<catalog::Check>,
     pub(super) commands: Vec<&'static str>,
+    #[serde(rename = "workspaceCommands")]
+    pub(super) workspace_commands: bool,
 }
 
 #[tauri::command]
@@ -59,10 +63,10 @@ pub async fn code_execution_capabilities() -> Capabilities {
             if !sandbox::available() {
                 return Capabilities::default();
             }
-            let commands = if std::path::Path::new("/bin/sh").is_file()
+            let workspace_commands = std::path::Path::new("/bin/sh").is_file()
                 && programs::installed("cp").is_some()
-                && programs::installed("mkdir").is_some()
-            {
+                && programs::installed("mkdir").is_some();
+            let commands = if workspace_commands {
                 programs::PROGRAMS
                     .iter()
                     .copied()
@@ -77,6 +81,7 @@ pub async fn code_execution_capabilities() -> Capabilities {
                     .filter(|check| programs::installed(check.program()).is_some())
                     .collect(),
                 commands,
+                workspace_commands,
             }
         })
         .await
@@ -137,8 +142,16 @@ pub(super) async fn run_command(
     }
     #[cfg(target_os = "linux")]
     {
-        let program =
-            programs::installed(&request.program).ok_or("This toolchain is not installed.")?;
+        let program = if request.program.starts_with("./") {
+            std::path::PathBuf::from(request.program)
+        } else {
+            programs::installed(&request.program).ok_or_else(|| {
+                format!(
+                    "{} is unavailable on the isolated workspace PATH.",
+                    request.program
+                )
+            })?
+        };
         run_snapshot(
             state,
             task_id,
@@ -196,6 +209,13 @@ async fn run_snapshot(
         }
         if !directory.is_empty() && !resolve(temp.path(), &directory)?.is_dir() {
             return Err("Select a directory available in the project snapshot.".into());
+        }
+        if let Some(relative) = invocation.program.to_str().and_then(|program| program.strip_prefix("./")) {
+            let workdir = if directory.is_empty() { temp.path().to_path_buf() } else { resolve(temp.path(), &directory)? };
+            let file = resolve(&workdir, relative)?;
+            if !programs::executable(&file) {
+                return Err("The project script is missing or lacks execute permission in the snapshot. For a text script, use its interpreter with a relative path argument.".into());
+            }
         }
         if let Some(manifest) = invocation.manifest
             && !temp.path().join(&directory).join(manifest).is_file()

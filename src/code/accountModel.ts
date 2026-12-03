@@ -84,7 +84,8 @@ export async function accountModelTurn(
       'Content-Type': 'application/json',
       'X-Redchats-Local-Checks': execution.checks.length
         ? `project-v1:${execution.checks.join(',')}` : 'none',
-      ...(execution.commands.length ? {
+      ...(execution.workspaceCommands ? { 'X-Redchats-Local-Commands': 'workspace-v2' }
+        : execution.commands.length ? {
         'X-Redchats-Local-Commands': `snapshot-v1:${execution.commands.join(',')}`,
       } : {}),
     },

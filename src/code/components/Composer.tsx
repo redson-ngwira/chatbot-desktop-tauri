@@ -10,6 +10,7 @@ interface Props {
   modelReady: boolean;
   draft: string;
   busy: boolean;
+  approvalPending: boolean;
   folderReady: boolean;
   onStop: () => void;
   permissions: ExecutionPermissions;
@@ -28,6 +29,7 @@ export default function Composer({
   modelReady,
   draft,
   busy,
+  approvalPending,
   folderReady,
   onStop,
   permissions,
@@ -60,6 +62,7 @@ export default function Composer({
               !event.nativeEvent.isComposing &&
               folderReady &&
               modelReady &&
+              !approvalPending &&
               !busy
             ) {
               event.preventDefault();
@@ -112,7 +115,7 @@ export default function Composer({
             <button
               type="button"
               className="code-send"
-              disabled={!folderReady || !modelReady || !draft.trim()}
+              disabled={!folderReady || !modelReady || approvalPending || !draft.trim()}
               onClick={onSend}
               aria-label="Send coding task"
             >

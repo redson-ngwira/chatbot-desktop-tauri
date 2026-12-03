@@ -38,6 +38,7 @@ export function useCodeAccount(visible: boolean) {
       desktopProjectContext?: boolean;
       desktopProjectChecks?: boolean;
       desktopProjectCommands?: boolean;
+      desktopWorkspaceCommands?: boolean;
       modelCatalog?: {
         id: string;
         tools?: boolean;
@@ -66,6 +67,7 @@ export function useCodeAccount(visible: boolean) {
                 execution: {
                   checks: session.desktopProjectChecks ? execution.checks : [],
                   commands: session.desktopProjectCommands ? execution.commands : [],
+                  workspaceCommands: session.desktopWorkspaceCommands === true && execution.workspaceCommands,
                 },
               }
             : undefined,

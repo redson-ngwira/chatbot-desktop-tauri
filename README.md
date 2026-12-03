@@ -88,17 +88,19 @@ a before/after diff, and written only after approval; applied edits can be undon
 constrained to the chosen folder, with symlinks, absolute paths, parent traversal, hidden/credential
 paths and dependency trees rejected. Files are limited to 64 KiB UTF-8 text.
 
-On Linux with Bubblewrap and supported system toolchains, Code can run isolated offline project
+On Linux with Bubblewrap, Code can run isolated offline project
 checks directly in the desktop process. It supports fixed Go build and test, Cargo check and test,
 Python unittest, and Node test recipes. The runner uses a disposable source snapshot, read-only
 during execution. It can overlay proposed edits for verification before you apply them. No host
 dependency caches or network access are provided. Dependencies must be available within the isolated
-environment. Active checks are cancellable. For commands that need custom flags, the agent can
-run installed system toolchains such as Go, Cargo, Node, Python and Make on a disposable writable
-copy using `run_project_command`. Each command receives an argument list, an optional project
-subdirectory, and an option to include proposed edits. The copy and its generated files are
-discarded after the command. Output, execution time and scratch space are bounded. Native macOS
-and Windows isolation remains open.
+environment. Active checks are cancellable. The agent can use `run_project_command` with any
+executable available on the isolated system PATH or an executable `./script` from the project's
+selected directory. It uses the project's own build, test, and debugging instructions. Each
+command receives a literal argument array, an optional working directory, and the current task’s
+proposals when requested. The writable copy and its generated files are discarded. Output,
+execution time, and scratch space are bounded. Account Code negotiates this capability with the
+backend and uses the previous command catalog with older backends. Native macOS and Windows
+isolation remains open.
 Apps opens OAuth in the system browser so the user can finish the connection on the website using the same Redchats account. Returning to desktop reloads the saved connection. Google sign-in for the desktop client remains unverified. Native-mode uploads do not report byte progress (the shared UI
 disables that path when a `ClientRuntime` is configured). Bodies and response chunks cross IPC as
 base64 strings, which is fine for normal chats and 8 MiB attachments but is not ideal for very large
@@ -140,8 +142,10 @@ for each profile and selected project folder. Existing tasks in localStorage are
 Redchats to pick up a saved task. If a model has become unavailable, Code uses an available model
 with tool support.
 
-A stopped or interrupted task can be reopened for review and a follow-up. Pending model approvals
-require a fresh request after restart.
+A stopped or interrupted task can be reopened for review and a follow-up. If Redchats closed while
+an action was awaiting approval, reopen its task to inspect the exact arguments and choose **Approve
+once and continue** or **Discard approval**. The decision is scoped to the restored action. Redchats
+clears the pending record before execution and records other interrupted requests in the transcript.
 
 When the history outgrows the model request, Code preserves the current request and recent tool
 rounds. It saves a compact record of earlier requests, proposed edits, check outcomes and inspected

@@ -10,29 +10,21 @@ use super::state::CodeState;
 pub(crate) const MAX_FILE_BYTES: usize = 64 * 1024;
 const MAX_PATH_BYTES: usize = 1024;
 const MAX_DEPTH: usize = 32;
-const BLOCKED: &[&str] = &[
-    ".git",
-    ".svn",
-    ".hg",
-    ".ssh",
-    ".aws",
-    ".config",
+const GENERATED: &[&str] = &[
     "node_modules",
     "target",
     "dist",
     "build",
-    ".next",
     "vendor",
     "__pycache__",
-    "id_rsa",
-    "id_ed25519",
-    "credentials",
-    "service-account",
 ];
+
+const CREDENTIAL_NAMES: &[&str] = &["id_rsa", "id_ed25519", "credentials", "service-account"];
 
 pub(crate) fn excluded(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
-    BLOCKED.iter().any(|part| lower.contains(part))
+    GENERATED.contains(&lower.as_str())
+        || CREDENTIAL_NAMES.iter().any(|part| lower.contains(part))
         || (lower.starts_with('.') && lower != ".env.example")
         || lower.ends_with(".pem")
         || lower.ends_with(".key")

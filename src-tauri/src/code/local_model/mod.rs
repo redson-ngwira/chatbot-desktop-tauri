@@ -114,7 +114,7 @@ async fn run_turn(
         "{INSTRUCTIONS}\n\nCurrent directory, project instructions and attached source excerpts, as JSON:\n{context}"
     );
     let capabilities = checks::code_execution_capabilities().await;
-    let tools = definitions::tools(&capabilities.checks, &capabilities.commands);
+    let tools = definitions::tools(&capabilities.checks, capabilities.workspace_commands);
     let result = Ollama::new()?
         .turn(
             &request.model,

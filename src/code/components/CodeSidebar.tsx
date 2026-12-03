@@ -8,7 +8,7 @@ interface Props {
   canSwitchProfile: boolean;
   onSwitchProfile: () => void;
   onRefreshModels: () => void;
-  tasks: { id: string; title: string }[];
+  tasks: { id: string; title: string; pending: boolean }[];
   taskId?: string;
   ready: boolean;
   onOpenTask: (id: string) => void;
@@ -74,7 +74,7 @@ export default function CodeSidebar({
                   onClick={() => onOpenTask(task.id)}
                 >
                   <span>{task.title}</span>
-                  {awaiting && taskId === task.id && (
+                  {(task.pending || (awaiting && taskId === task.id)) && (
                     <span className="code-awaiting">Awaiting approval</span>
                   )}
                 </button>

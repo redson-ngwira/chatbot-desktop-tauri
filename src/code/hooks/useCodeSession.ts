@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { accountModelTurn } from '../accountModel';
+import { recoverApproval } from '../approvalRecovery';
 import { liveText } from '../liveText';
 import { buildApproval } from '../api';
 import { askPermissions, beginRun, endRun, runTool } from '../execution';
@@ -66,7 +67,7 @@ export function useCodeSession(
     editTask(() => ({ excludeInstructions: !enabled }));
   const setDraft = (value: string) => editTask(() => ({ draft: value }));
   const setModel = (value: string) => editTask(() => ({ model: value }));
-  const setMessages = useCallback((turns: Turn[]) => editTask(() => ({ turns })), [editTask]);
+  const setMessages = useCallback((turns: Turn[]) => editTask(() => ({ turns, pendingApproval: undefined })), [editTask]);
   const [busy, setBusy] = useState(false);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
   const [permissions, setPermissions] = useState(askPermissions);
@@ -74,7 +75,9 @@ export function useCodeSession(
   const [streamingText, setStreamingText] = useState('');
   const [compacted, setCompacted] = useState(false);
   const active = useRef<{ controller: AbortController; key: RunKey } | null>(null);
+  const discardingApproval = useRef(false);
   const resolver = useRef<((answer: ApprovalAnswer) => void) | null>(null);
+  const recovered = !busy ? recoverApproval(messages, history.task?.pendingApproval) : undefined;
 
   const stop = useCallback(() => {
     const run = active.current;
@@ -164,9 +167,18 @@ export function useCodeSession(
         try {
           outcome = await runTool(
             requestContext.run, call, signal,
-            () => {
+            async () => {
+              const request = buildApproval(call);
+              await editTask(() => ({
+                turns: next,
+                pendingApproval: { callId: call.id, directory: requestContext.local.directory },
+              }), requestContext.run.taskId);
+              signal.throwIfAborted();
               setActivity('Waiting for approval…');
-              return ask(buildApproval(call));
+              const answer = await ask(request);
+              signal.throwIfAborted();
+              await editTask(() => ({ pendingApproval: undefined }), requestContext.run.taskId);
+              return answer;
             },
             () => setActivity(call.name === 'run_project_command'
               ? 'Running isolated project command…'
@@ -192,10 +204,12 @@ export function useCodeSession(
   const canContinue = !!lastTurn && (lastTurn.role !== 'assistant' || !!lastTurn.calls?.length);
 
   const send = useCallback(
-    async (directory: string, resume = false) => {
+    async (directory: string, resume = false, restore = false) => {
       const prompt = draft.trim();
+      const recovery = restore ? recovered : undefined;
+      if (restore !== !!recovered) return;
       if ((!resume && !prompt) || (resume && !canContinue) ||
-          !modelReady || !history.ready || !taskId || active.current) return;
+          !modelReady || !history.ready || !taskId || active.current || discardingApproval.current) return;
       if (!resume && utf8Bytes(prompt) > historyLimits(local, inputTokens).promptBytes) {
         onError('This request is too large for the coding model. Shorten it or attach the relevant project files.');
         return;
@@ -203,11 +217,11 @@ export function useCodeSession(
       const controller = new AbortController();
       const run: RunKey = { id: crypto.randomUUID(), taskId };
       active.current = { controller, key: run };
-      const settled = settleInterruptedTurns(
+      const settled = recovery ? messages : settleInterruptedTurns(
         messages,
         'The previous run ended before this tool result was saved.',
       );
-      const transcript: Turn[] = resume
+      let transcript: Turn[] = resume
         ? settled
         : [...settled, { role: 'user', content: prompt, calls: [], toolId: '' }];
       let started = false;
@@ -216,7 +230,7 @@ export function useCodeSession(
       setActivity('Preparing context…');
       try {
         onError('');
-        await beginRun(run, accountId, projectRoot, permissions);
+        await beginRun(run, accountId, projectRoot, recovery ? askPermissions : permissions);
         if (controller.signal.aborted) return;
         if (!supportsContext && contextPaths.length) {
           throw new Error(
@@ -235,7 +249,31 @@ export function useCodeSession(
         if (limits.wireBytes < 1200 || (!resume && utf8Bytes(prompt) > limits.promptBytes)) {
           throw new Error('This prompt and its project context exceed the selected model’s estimated input budget. Use fewer attachments, shorten the request, or choose a larger model.');
         }
-        editTask((task) => ({ turns: transcript, draft: resume ? task.draft : '', model }));
+        if (recovery) {
+          setPermissions(askPermissions);
+          let outcome: { text: string; failed: boolean };
+          try {
+            outcome = await runTool(run, recovery.call, controller.signal, async () => {
+              // Clear the marker on disk before a new native ticket can be consumed.
+              await editTask((task) => {
+                if (recoverApproval(task.turns, task.pendingApproval)?.call.id !== recovery.call.id) {
+                  throw new Error('This approval was already resolved.');
+                }
+                return { pendingApproval: undefined };
+              }, taskId);
+              started = true;
+              return { choice: 'yes', reason: '' };
+            }, () => setActivity('Running approved action…'), true);
+          } catch (problem) {
+            if (controller.signal.aborted) return;
+            outcome = { text: message(problem), failed: true };
+          }
+          transcript = settleInterruptedTurns([
+            ...transcript,
+            { role: 'tool', content: outcome.text, toolId: recovery.call.id, failed: outcome.failed },
+          ], 'This later action was interrupted before approval. Request it again if needed.');
+        }
+        editTask((task) => ({ turns: transcript, pendingApproval: undefined, draft: resume ? task.draft : '', model }));
         started = true;
         const project = context && {
           directory: context.directory,
@@ -255,6 +293,7 @@ export function useCodeSession(
         if (started) {
           editTask((task) => ({
             turns: settleInterruptedTurns(task.turns, 'The run ended before this tool result was saved.'),
+            pendingApproval: undefined,
           }));
         }
         try {
@@ -288,10 +327,29 @@ export function useCodeSession(
       onError,
       permissions,
       projectRoot,
+      recovered,
       runLoop,
       taskId,
     ],
   );
+
+  async function dismissRecovered() {
+    if (!recovered || !taskId || active.current || discardingApproval.current) return;
+    discardingApproval.current = true;
+    try {
+      await editTask((task) => ({
+        pendingApproval: undefined,
+        turns: settleInterruptedTurns([
+          ...task.turns,
+          { role: 'tool', toolId: recovered.call.id, content: 'Discarded after restart by the user.', failed: true },
+        ], 'This later action was interrupted before approval. Request it again if needed.'),
+      }), taskId);
+    } catch (problem) {
+      onError(message(problem));
+    } finally {
+      discardingApproval.current = false;
+    }
+  }
 
   function reset() {
     if (active.current) return;
@@ -330,6 +388,9 @@ export function useCodeSession(
     setDraft,
     busy,
     approvals,
+    recovered,
+    approveRecovered: () => { if (recovered) void send(recovered.directory, true, true); },
+    dismissRecovered,
     respond,
     permissions,
     setPermissions,

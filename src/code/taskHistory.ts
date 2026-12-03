@@ -1,6 +1,7 @@
 import { isCheckpoint, type ContextCheckpoint } from './context/checkpoint';
 import { readTaskHistory, saveTaskHistory } from './taskStorage';
 import type { Turn } from './types';
+import { recoverApproval, unresolvedCalls, type PendingApproval } from './approvalRecovery';
 
 export interface CodeTask {
   id: string;
@@ -11,6 +12,7 @@ export interface CodeTask {
   contextPaths?: string[];
   checkpoint?: ContextCheckpoint;
   excludeInstructions?: boolean;
+  pendingApproval?: PendingApproval;
 }
 
 export interface TaskHistory {
@@ -34,14 +36,7 @@ export function taskTitle(task: CodeTask) {
 }
 
 export function settleInterruptedTurns(turns: Turn[], reason: string): Turn[] {
-  let tail = turns.length - 1;
-  while (tail >= 0 && turns[tail].role === 'tool') tail--;
-  const calls = turns[tail]?.calls ?? [];
-  if (!calls.length) return turns;
-
-  const settled = new Set(turns.slice(tail + 1).map((turn) => turn.toolId));
-  const interrupted = calls
-    .filter((call) => !settled.has(call.id))
+  const interrupted = unresolvedCalls(turns)
     .map((call): Turn => ({ role: 'tool', content: reason, toolId: call.id, failed: true }));
   return interrupted.length ? [...turns, ...interrupted] : turns;
 }
@@ -89,24 +84,28 @@ export async function readHistory(scope: string): Promise<TaskHistory> {
     throw new Error('Saved coding tasks could not be read.');
   }
 
-  const tasks = saved.tasks.map((task) => ({
-    ...task,
-    checkpoint: isCheckpoint(task.checkpoint) &&
-      task.checkpoint.through < task.turns.length &&
-      task.turns[task.checkpoint.through]?.role !== 'tool'
-      ? task.checkpoint
-      : undefined,
-    turns: settleInterruptedTurns(
-      task.turns,
-      'The previous session ended before this tool result was saved. Review the workspace before retrying.',
-    ),
-  }));
+  const tasks = saved.tasks.map((task) => {
+    const pendingApproval = recoverApproval(task.turns, task.pendingApproval) ? task.pendingApproval : undefined;
+    return {
+      ...task,
+      pendingApproval,
+      checkpoint: isCheckpoint(task.checkpoint) &&
+        task.checkpoint.through < task.turns.length &&
+        task.turns[task.checkpoint.through]?.role !== 'tool'
+        ? task.checkpoint
+        : undefined,
+      turns: pendingApproval ? task.turns : settleInterruptedTurns(
+        task.turns,
+        'The previous session ended before this tool result was saved. Review the workspace before retrying.',
+      ),
+    };
+  });
   return {
     activeId: tasks.find((task) => task.id === saved.activeId)?.id ?? tasks[0]?.id ?? '',
     tasks,
   };
 }
 
-export function writeHistory(scope: string, history: TaskHistory) {
-  return saveTaskHistory(scope, history);
+export function writeHistory(scope: string, history: TaskHistory, durable = false) {
+  return saveTaskHistory(scope, history, durable);
 }

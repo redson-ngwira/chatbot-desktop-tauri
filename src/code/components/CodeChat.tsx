@@ -6,6 +6,7 @@ import ChatMessage from './ChatMessage';
 import Composer from './Composer';
 import ContextCheckpointPanel from './ContextCheckpointPanel';
 import ProjectContextPanel from './ProjectContextPanel';
+import RecoveredApproval from './RecoveredApproval';
 import type { useProjectInstructions } from '../hooks/useProjectInstructions';
 import type { useCodeSession } from '../hooks/useCodeSession';
 
@@ -49,13 +50,13 @@ export default function CodeChat({
   useLayoutEffect(() => {
     const list = scroll.current;
     if (list && follow.current) list.scrollTop = list.scrollHeight;
-  }, [session.taskId, session.messages, session.streamingText, session.approvals]);
+  }, [session.taskId, session.messages, session.streamingText, session.approvals, session.recovered?.call.id]);
 
   return (
     <section className="code-chat">
       <header className="code-chat-head">
         <strong>{title}</strong>
-        {session.approvals.length > 0 && <span className="code-awaiting">Awaiting approval</span>}
+        {(session.approvals.length > 0 || session.recovered) && <span className="code-awaiting">Awaiting approval</span>}
       </header>
       <div
         className="code-chat-scroll"
@@ -90,6 +91,11 @@ export default function CodeChat({
             onSubmit={session.respond}
           />
         )}
+        {session.recovered && (
+          <RecoveredApproval key={session.recovered.call.id} call={session.recovered.call}
+            projectReady={folderReady} modelReady={session.modelReady}
+            onApprove={session.approveRecovered} onDiscard={session.dismissRecovered} />
+        )}
       </div>
       {session.activity && (
         <p className="code-task-status" role="status">
@@ -106,7 +112,7 @@ export default function CodeChat({
           {session.storageError}
         </p>
       )}
-      {session.canContinue && !session.busy && (
+      {session.canContinue && !session.busy && !session.recovered && (
         <button
           className="code-resume-task"
           type="button"
@@ -137,10 +143,11 @@ export default function CodeChat({
         modelReady={session.modelReady}
         draft={session.draft}
         busy={session.busy}
+        approvalPending={!!session.recovered}
         folderReady={folderReady}
         onStop={session.stop}
         permissions={session.permissions}
-        canRunChecks={execution.checks.length + execution.commands.length > 0}
+        canRunChecks={execution.workspaceCommands || execution.checks.length + execution.commands.length > 0}
         onPermissions={session.setPermissions}
         onDraft={session.setDraft}
         onModel={session.setModel}
