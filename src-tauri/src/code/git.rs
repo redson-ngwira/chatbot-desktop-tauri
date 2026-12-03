@@ -1,5 +1,9 @@
 use serde::Serialize;
-use std::{collections::HashMap, path::Path, process::Command};
+use std::{
+    collections::HashMap,
+    path::Path,
+    process::{Command, Stdio},
+};
 use tauri::State;
 
 use super::paths::{resolve, root_of, snapshot, text};
@@ -31,8 +35,15 @@ pub struct GitSummary {
     pub files: Vec<GitFile>,
 }
 
-fn run_git(root: &Path, args: &[&str]) -> Result<String, String> {
+pub(super) fn run_git(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = Command::new("git")
+        .stdin(Stdio::null())
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_COMMON_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
         .arg("-C")
         .arg(root)
         .args(args)

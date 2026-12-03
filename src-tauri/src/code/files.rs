@@ -5,8 +5,6 @@ use std::{
 
 use tauri::{AppHandle, Manager, State};
 
-use super::journal::JournalPath;
-
 use super::paths::{excluded, resolve, root_of, snapshot, text};
 use super::state::{CodeStore, FileEntry};
 
@@ -38,18 +36,11 @@ pub async fn code_open_folder(
         .path()
         .app_local_data_dir()
         .map_err(|error| error.to_string())?;
-    let mut state = state.lock().await;
-    if state.active_run.is_some() {
-        return Err("Stop the current coding run before switching folders.".into());
-    }
-    if state.root.as_ref() != Some(&root) || state.account_id != account_id {
-        let journal = JournalPath::new(&data, &account_id, &root)?;
-        drop(journal.open(&root)?);
-        state.root = Some(root.clone());
-        state.account_id = account_id;
-        state.journal = Some(journal);
-    }
-    Ok(Some(root.to_string_lossy().into_owned()))
+    state
+        .lock()
+        .await
+        .select_project(&data, account_id, root)
+        .map(Some)
 }
 
 #[tauri::command]

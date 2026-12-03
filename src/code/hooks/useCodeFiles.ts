@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import type { WorktreeAction } from './useWorktrees';
 import type { EditorTab, FileEntry } from '../types';
 
 function message(error: unknown): string {
@@ -54,11 +55,11 @@ export function useCodeFiles(accountId: string, onError: (value: string) => void
     };
   }, [accountId, onError, refreshEntries]);
 
-  async function openFolder() {
-    if (!accountId) return false;
+  async function changeFolder(select: () => Promise<string | null>) {
+    if (!accountId || opening) return false;
     setOpening(true);
     try {
-      const folder = await invoke<string | null>('code_open_folder', { accountId });
+      const folder = await select();
       if (!folder || folder === root) return false;
       setEntries([]);
       setFilter('');
@@ -75,6 +76,17 @@ export function useCodeFiles(accountId: string, onError: (value: string) => void
     } finally {
       setOpening(false);
     }
+  }
+
+  function openFolder() {
+    return changeFolder(() => invoke('code_open_folder', { accountId }));
+  }
+
+  function switchWorktree(action: WorktreeAction) {
+    return changeFolder(() => invoke('code_switch_worktree', {
+      scope: { accountId, projectRoot: root },
+      action,
+    }));
   }
 
   function navigate(path: string) {
@@ -108,6 +120,7 @@ export function useCodeFiles(accountId: string, onError: (value: string) => void
     tabs: root ? tabs : [],
     activeTab: root ? activeTab : '',
     openFolder,
+    switchWorktree,
     navigate,
     refreshEntries,
     openFile,

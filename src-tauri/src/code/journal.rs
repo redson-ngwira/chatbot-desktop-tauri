@@ -1,5 +1,4 @@
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs::{self, File, OpenOptions},
@@ -8,7 +7,7 @@ use std::{
 };
 
 use super::{
-    paths::{atomic_write_private, resolve, snapshot},
+    paths::{atomic_write_private, resolve, scope_digest, snapshot},
     state::StagedChange,
 };
 
@@ -43,12 +42,12 @@ impl JournalPath {
         let root = root
             .to_str()
             .ok_or("This folder path is not valid UTF-8.")?;
-        let name = digest(&format!("{account}\0{root}"));
+        let name = scope_digest(&format!("{account}\0{root}"));
         let directory = data.join("code-review");
         fs::create_dir_all(&directory).map_err(storage_error)?;
         Ok(Self {
             records: directory.join(format!("{name}.json")),
-            lock: directory.join(format!("{}.lock", digest(root))),
+            lock: directory.join(format!("{}.lock", scope_digest(root))),
         })
     }
 
@@ -140,11 +139,6 @@ impl JournalTransaction {
         });
         changed
     }
-}
-
-fn digest(value: &str) -> String {
-    let key = Sha256::digest(value.as_bytes());
-    key.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn storage_error(error: impl std::fmt::Display) -> String {

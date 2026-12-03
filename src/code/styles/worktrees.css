@@ -1,0 +1,82 @@
+.code-worktrees {
+  display: grid;
+  gap: 8px;
+  border-bottom: 1px solid var(--code-line);
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+.code-worktrees header,
+.code-worktrees header strong,
+.code-worktrees form > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.code-worktrees ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.code-worktrees li {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px;
+  background: var(--code-soft);
+  border-radius: 6px;
+}
+
+.code-worktrees li div {
+  min-width: 0;
+}
+
+.code-worktrees li strong,
+.code-worktrees li small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-worktrees p,
+.code-worktrees li small,
+.code-worktrees li span {
+  color: var(--code-muted);
+}
+
+.code-worktrees p {
+  margin: 0;
+}
+
+.code-worktrees form {
+  display: grid;
+  gap: 5px;
+}
+
+.code-worktrees button,
+.code-worktrees input {
+  border: 1px solid var(--code-line);
+  background: var(--code-panel);
+  color: var(--code-text);
+  border-radius: 6px;
+  font: inherit;
+  padding: 4px 8px;
+}
+
+.code-worktrees input {
+  flex: 1;
+  min-width: 0;
+}
+
+.code-worktrees > button {
+  justify-self: start;
+}

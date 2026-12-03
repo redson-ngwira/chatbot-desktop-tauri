@@ -146,3 +146,11 @@ fn write_bytes(path: &Path, bytes: &[u8], private: bool) -> Result<(), String> {
     }
     result.map_err(|error| error.to_string())
 }
+
+pub(super) fn scope_digest(value: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(value.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}

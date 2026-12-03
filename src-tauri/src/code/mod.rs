@@ -14,3 +14,5 @@ mod tests;
 pub(crate) mod tools;
 
 pub use state::CodeStore;
+
+pub(crate) mod worktrees;

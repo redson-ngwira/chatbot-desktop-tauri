@@ -154,6 +154,17 @@ paths. Select up to four text files from the Files toolbar to include bounded ex
 These excerpts and enabled repository instructions are sent to the model when the backend advertises
 support. The selected folder and the review journal stay on the device.
 
+## Git worktrees
+
+Open a Git repository root in Code and choose **Review → Worktrees → New worktree**. Redchats creates
+a new branch from the current commit and opens its checkout. Unsaved editor changes must be staged
+or discarded before switching checkouts. Uncommitted changes on disk stay in their original checkout.
+
+The Worktrees list shows the primary checkout and linked checkouts managed for the current Code
+profile. Open a checkout from the list to switch the files, task history, review, terminal, and preview
+scope. Managed worktrees stay on disk after closing the app and can be reopened from the repository’s
+Worktrees list. Creation requires local Git and an existing commit.
+
 ## Execution permissions
 
 Choose an approval mode beside the Code composer. **Ask first** prompts before staging an edit

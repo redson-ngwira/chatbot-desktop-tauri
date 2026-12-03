@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -42,6 +42,25 @@ pub struct CodeState {
 }
 
 impl CodeState {
+    pub(super) fn select_project(
+        &mut self,
+        data: &Path,
+        account: String,
+        root: PathBuf,
+    ) -> Result<String, String> {
+        if self.active_run.is_some() {
+            return Err("Stop the current coding run before switching folders.".into());
+        }
+        if self.root.as_ref() != Some(&root) || self.account_id != account {
+            let journal = JournalPath::new(data, &account, &root)?;
+            drop(journal.open(&root)?);
+            self.root = Some(root.clone());
+            self.account_id = account;
+            self.journal = Some(journal);
+        }
+        Ok(root.to_string_lossy().into_owned())
+    }
+
     pub(crate) fn selected_root(&self, account: &str) -> Option<PathBuf> {
         if account.is_empty() || account != self.account_id {
             return None;

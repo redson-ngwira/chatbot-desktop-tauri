@@ -7,6 +7,8 @@ import FilesPane from './components/FilesPane';
 import ReviewPane from './components/ReviewPane';
 import TerminalPane from './components/TerminalPane';
 import Changes from './components/Changes';
+import WorktreePanel from './components/WorktreePanel';
+import { useWorktrees, type WorktreeAction } from './hooks/useWorktrees';
 import { useLocalCodeProfile } from './hooks/useLocalCodeProfile';
 import { useCodeAccount } from './hooks/useCodeAccount';
 import { taskScope } from './taskHistory';
@@ -42,6 +44,7 @@ export default function CodeWorkspace({
   const files = useCodeFiles(accountId, onError);
   const scope = taskScope(accountId, files.root);
   const git = useCodeGit(scope);
+  const worktrees = useWorktrees(accountId, files.root, visible && panel === 'review');
   const preview = useProjectPreview(scope, accountId);
   const changes = useCodeChanges(scope, onError, onChanged);
   const session = useCodeSession(
@@ -107,16 +110,20 @@ export default function CodeWorkspace({
   }, [visible]);
 
   const project = files.root.split(/[\\/]/).filter(Boolean).pop() || '';
+  function canChangeFolder() {
+    if (!canSwitchFolder) return false;
+    if (!documents.dirtyPaths.length) return true;
+    setPanel('files');
+    setError('Stage or discard your unsaved file edits before changing folders.');
+    return false;
+  }
+
   async function openFolder() {
-    if (!canSwitchFolder) return;
-    if (documents.dirtyPaths.length) {
-      setPanel('files');
-      setError('Stage or discard your unsaved file edits before changing folders.');
-      return;
-    }
-    if (await files.openFolder()) {
-      setPanel('files');
-    }
+    if (canChangeFolder() && await files.openFolder()) setPanel('files');
+  }
+
+  async function switchWorktree(action: WorktreeAction) {
+    return canChangeFolder() && await files.switchWorktree(action);
   }
 
   function switchProfile() {
@@ -256,6 +263,8 @@ export default function CodeWorkspace({
               onOpenFile={openProjectFile}
               disabled={files.opening || documents.staging || changes.busy}
             />
+            <WorktreePanel key={scope} worktrees={worktrees} disabled={!canSwitchFolder}
+              onSwitch={switchWorktree} />
             <ReviewPane
               summary={git.summary}
               error={git.error}
