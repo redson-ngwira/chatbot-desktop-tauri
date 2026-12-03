@@ -127,3 +127,40 @@
 .code-preview-details button {
   justify-self: start;
 }
+
+.code-preview-inspection {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--code-line);
+  font-size: 12px;
+}
+
+.code-preview-inspection dl {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+}
+
+.code-preview-inspection dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.code-preview-inspection dt {
+  color: var(--code-muted);
+}
+
+.code-preview-inspection dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.code-preview-inspection details ul {
+  display: grid;
+  gap: 4px;
+  padding-inline-start: 20px;
+  overflow-wrap: anywhere;
+}

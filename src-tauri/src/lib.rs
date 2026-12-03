@@ -46,6 +46,7 @@ pub fn run() {
         code::checks::code_execution_capabilities,
         preview::code_open_preview,
         preview::code_control_preview,
+        preview::code_inspect_preview,
         preview::code_close_preview,
     ];
     tauri::Builder::default()

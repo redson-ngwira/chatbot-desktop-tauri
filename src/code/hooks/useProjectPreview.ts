@@ -166,6 +166,6 @@ export function useProjectPreview(scope: string, accountId: string, projectRoot:
     setAddress(next);
   }
 
-  return { address, editAddress, loadedAddress, title, viewport, dimensions, changeViewport,
+  return { id: active.current, address, editAddress, loadedAddress, title, viewport, dimensions, changeViewport,
     status, opening, error, open, close, control };
 }

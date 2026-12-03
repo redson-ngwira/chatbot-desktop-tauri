@@ -1,4 +1,5 @@
 mod address;
+mod inspection;
 mod viewport;
 mod window;
 
@@ -24,6 +25,7 @@ pub enum PreviewEvent {
 #[derive(Default)]
 pub struct PreviewStore(Mutex<Option<Session>>);
 
+#[derive(Clone)]
 struct Session {
     id: String,
     account: String,
@@ -145,6 +147,33 @@ pub async fn code_close_preview(
         *active = None;
     }
     Ok(())
+}
+
+#[tauri::command]
+pub async fn code_inspect_preview(
+    store: State<'_, PreviewStore>,
+    code: State<'_, CodeStore>,
+    id: String,
+) -> Result<inspection::PageReport, String> {
+    let preview = store
+        .0
+        .lock()
+        .await
+        .as_ref()
+        .filter(|item| item.id == id)
+        .cloned()
+        .ok_or("Open a project preview first.")?;
+    if code.lock().await.selected_root(&preview.account).as_ref() != Some(&preview.project) {
+        return Err("The preview belongs to a different project.".into());
+    }
+    let report = inspection::capture(&preview.window, &preview.origin).await?;
+    let active = store.0.lock().await;
+    if !active.as_ref().is_some_and(|item| item.id == id)
+        || code.lock().await.selected_root(&preview.account).as_ref() != Some(&preview.project)
+    {
+        return Err("The preview changed during inspection.".into());
+    }
+    Ok(report)
 }
 
 pub(crate) fn close_when_main_closes(main: &Window, event: &WindowEvent) {

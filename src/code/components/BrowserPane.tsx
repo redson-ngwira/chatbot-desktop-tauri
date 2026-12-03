@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Copy, ExternalLink, Globe, RotateCw, X } from 'lucide-react';
 import type { useProjectPreview, Viewport } from '../hooks/useProjectPreview';
+import PreviewInspection from './PreviewInspection';
 
 interface Props {
   preview: ReturnType<typeof useProjectPreview>;
@@ -112,6 +113,13 @@ export default function BrowserPane({ preview, project, ready }: Props) {
               </button>}
               {copyStatus && <p role="status">{copyStatus}</p>}
             </div>
+          )}
+          {preview.status === 'open' && preview.id && preview.loadedAddress && (
+            <PreviewInspection
+              key={JSON.stringify([preview.id, preview.loadedAddress, preview.dimensions?.width, preview.dimensions?.height])}
+              id={preview.id}
+              disabled={preview.opening}
+            />
           )}
         </>
       )}

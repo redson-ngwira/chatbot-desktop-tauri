@@ -240,6 +240,11 @@ The pane shows the page title, last loaded address and measured window size. **C
 copies those fields to the clipboard. Close the current preview before switching to a different
 development origin.
 
+Choose **Inspect layout** to capture CSS viewport and document dimensions, device pixel ratio,
+navigation timings when available, and a bounded list of elements extending beyond the horizontal
+viewport. Refresh the report after editing the page. **Copy report** includes the local origin and
+path so you can share the measurement. The report stays in the Browser pane and the clipboard.
+
 The preview follows local top-level navigation within the selected origin. It has no Redchats
 desktop command access. Pop-ups, downloads, and supported web permission requests are denied.
 Pages can still load resources over the network as allowed by the webview. Closing the project
