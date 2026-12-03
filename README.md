@@ -53,6 +53,12 @@ The Rust side reads it at startup. Only HTTPS or loopback HTTP is accepted; a lo
 `COOKIE_SECURE=false` for the session cookie. The Render free-tier service may take about 15 seconds
 to wake from cold start, so the first request can be slow.
 
+## Desktop releases
+
+A push to the default branch queues a GitHub Actions release. The workflow increments the
+`tauri-v` tag series, packages the exact commit, and publishes the validated installers with
+SHA-256 checksums. See [the release guide](docs/releases.md) for installer formats and signing status.
+
 ## How the bridge works
 
 `src/runtime.ts` implements the `ClientRuntime` interface exported by `chat-ui`:

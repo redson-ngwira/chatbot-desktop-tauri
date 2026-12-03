@@ -1,0 +1,130 @@
+name: Tauri desktop release
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tauri-desktop-release-${{ github.ref }}
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Select the next Tauri release version
+        id: plan
+        run: |
+          git tag --list 'tauri-v*' > "$RUNNER_TEMP/tauri-tags"
+          git tag --list --points-at HEAD 'tauri-v*' > "$RUNNER_TEMP/tauri-head-tags"
+          node scripts/release/plan.mjs "$RUNNER_TEMP/tauri-tags" "$RUNNER_TEMP/tauri-head-tags"
+
+  build:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: Build ${{ matrix.id }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
+    env:
+      RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+      RELEASE_PLATFORM: ${{ matrix.id }}
+      RELEASE_TARGET: ${{ matrix.target }}
+      RELEASE_BUNDLES: ${{ matrix.bundles }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install Linux packaging prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libayatana-appindicator3-dev libfuse2
+      - name: Install Rust stable and the target
+        shell: bash
+        run: rustup toolchain install stable --profile minimal --target "$RELEASE_TARGET"
+      - run: npm ci
+      - name: Build installers from locked dependencies
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: stable
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          config="$(node -p 'JSON.stringify({version: process.env.RELEASE_VERSION})')"
+          npm run tauri -- build --ci --target "$RELEASE_TARGET" --bundles "$RELEASE_BUNDLES" --config "$config" -- --locked
+      - name: Collect installers
+        run: node scripts/release/collect.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tauri-${{ matrix.id }}
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: tauri-*
+          path: release-assets
+          merge-multiple: true
+      - name: Validate installers and write checksums
+        run: node scripts/release/checksums.mjs
+      - name: Publish the installers and tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+            test "$(git rev-list -n 1 "refs/tags/$RELEASE_TAG")" = "$GITHUB_SHA"
+          fi
+          if release="$(gh release view "$RELEASE_TAG" --json isDraft,targetCommitish 2>/dev/null)"; then
+            if [ "$(jq -r '.isDraft' <<< "$release")" = 'false' ]; then
+              test "$(git rev-list -n 1 "refs/tags/$RELEASE_TAG")" = "$GITHUB_SHA"
+              exit 0
+            fi
+            test "$(jq -r '.targetCommitish' <<< "$release")" = "$GITHUB_SHA"
+          else
+            gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" \
+              --title "Redchats Desktop $RELEASE_VERSION" --generate-notes
+          fi
+          gh release upload "$RELEASE_TAG" release-assets/* --clobber
+          gh release edit "$RELEASE_TAG" --draft=false
