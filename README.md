@@ -142,6 +142,11 @@ for each profile and selected project folder. Existing tasks in localStorage are
 Redchats to pick up a saved task. If a model has become unavailable, Code uses an available model
 with tool support.
 
+The Code workspace groups tool actions with their outcomes in the task. Open **Checks** in the
+inspector to revisit command output and **Review** to apply proposed files. The inspector can be
+resized from its divider using the mouse or arrow keys. At narrow widths, switch between **Tasks**,
+**Task**, and **Inspect** in the toolbar. Pane visibility and width are saved per profile.
+
 A stopped or interrupted task can be reopened for review and a follow-up. If Redchats closed while
 an action was awaiting approval, reopen its task to inspect the exact arguments and choose **Approve
 once and continue** or **Discard approval**. The decision is scoped to the restored action. Redchats
@@ -255,6 +260,12 @@ Pages can still load resources over the network as allowed by the webview. Closi
 or switching profiles closes the associated preview. The preview is user-operated.
 
 ## Verification
+
+The **Windows desktop preview** workflow builds a Windows x64 NSIS installer for the selected GitHub
+revision and uploads it as a workflow artifact. It is a preview build with no release tag or signing.
+On Windows with the Tauri prerequisites installed, run `npm ci` and
+`npm run tauri -- build --bundles nsis -- --locked` from this repository. The local installer appears
+under `src-tauri/target/release/bundle/nsis/`.
 
 ```sh
 npm install

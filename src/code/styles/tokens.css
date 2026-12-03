@@ -11,7 +11,12 @@
   --code-code-font: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
 
   display: grid;
-  grid-template-columns: 250px minmax(320px, 1fr) minmax(380px, 1.25fr);
+  --tasks-width: 212px;
+  --inspector-track: min(var(--inspector-width, 460px), 44%);
+  --divider-track: 5px;
+  grid-template-columns: var(--tasks-width) minmax(0, 1fr) var(--divider-track) var(--inspector-track);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: 'toolbar toolbar toolbar toolbar' 'tasks conversation divider inspector';
   height: 100%;
   box-sizing: border-box;
   background: var(--code-bg);
@@ -36,4 +41,20 @@
   opacity: 0.45;
 }
 
-/* Code mode intentionally uses the neutral light reference palette. */
+.code-workspace[data-tasks='false'] { --tasks-width: 0px; }
+.code-workspace[data-inspector='false'] { --inspector-track: 0px; --divider-track: 0px; }
+
+@media (prefers-color-scheme: dark) {
+  .code-workspace {
+    color-scheme: dark;
+    --code-bg: #151719;
+    --code-panel: #191c20;
+    --code-soft: #20242a;
+    --code-line: #323842;
+    --code-text: #ecedf0;
+    --code-muted: #a8afba;
+    --code-accent: #ec8f7f;
+    --code-add: #203a30;
+    --code-remove: #442b31;
+  }
+}

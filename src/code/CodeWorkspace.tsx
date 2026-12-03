@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import BrowserPane from './components/BrowserPane';
+import ChecksPane from './components/ChecksPane';
 import { noExecution } from './executionCapabilities';
 import CodeChat from './components/CodeChat';
 import CodeSidebar from './components/CodeSidebar';
@@ -21,6 +22,11 @@ import { useCodeGit } from './hooks/useCodeGit';
 import { useProjectPreview } from './hooks/useProjectPreview';
 import { useProjectInstructions } from './hooks/useProjectInstructions';
 import { useCodeSession } from './hooks/useCodeSession';
+import { taskActivity } from './taskActivity';
+import InspectorDivider from './shell/InspectorDivider';
+import InspectorTabs from './shell/InspectorTabs';
+import WorkspaceToolbar from './shell/WorkspaceToolbar';
+import { useWorkspaceLayout, type Panel } from './shell/workspaceLayout';
 import './styles/index.css';
 
 export default function CodeWorkspace({
@@ -32,7 +38,7 @@ export default function CodeWorkspace({
 }) {
   const [error, setError] = useState('');
   const [localCode, setLocalCode] = useState(false);
-  const [panel, setPanel] = useState<'files' | 'review' | 'terminal' | 'browser'>('files');
+  const [panel, setPanel] = useState<Panel>('files');
   const reviewButton = useRef<HTMLButtonElement>(null);
   const refreshRef = useRef<() => void>(() => undefined);
   const onError = useCallback((value: string) => setError(value), []);
@@ -43,6 +49,7 @@ export default function CodeWorkspace({
   const account = localCode ? local.account : connected.account;
   const { checking, error: accountError, retry } = connected;
   const accountId = account?.id ?? '';
+  const layout = useWorkspaceLayout(accountId);
   const files = useCodeFiles(accountId, onError);
   const scope = taskScope(accountId, files.root);
   const git = useCodeGit(scope, accountId, files.root);
@@ -61,6 +68,13 @@ export default function CodeWorkspace({
     onChanged,
     onError,
   );
+  const steps = useMemo(() => taskActivity(session.messages), [session.messages]);
+  const pendingChanges = changes.changes.filter((edit) => !edit.applied && !edit.conflict).length;
+
+  function showPanel(next: Panel) {
+    layout.show('inspector');
+    setPanel(next);
+  }
 
   const instructions = useProjectInstructions(
     scope,
@@ -70,8 +84,8 @@ export default function CodeWorkspace({
 
   function changedInEditor() {
     changes.refresh();
-    setPanel('review');
-    reviewButton.current?.focus();
+    showPanel('review');
+    requestAnimationFrame(() => reviewButton.current?.focus());
   }
 
   const documents = useCodeDocuments(scope, files.activeTab, changedInEditor);
@@ -79,7 +93,7 @@ export default function CodeWorkspace({
     !session.busy && !files.opening && !documents.staging && !changes.busy && !preview.opening && !git.mutating && !pullRequest.publishing;
   function openProjectFile(path: string) {
     files.openFile(path);
-    setPanel('files');
+    showPanel('files');
   }
 
   useEffect(() => {
@@ -105,12 +119,12 @@ export default function CodeWorkspace({
       ) {
         event.preventDefault();
         event.stopPropagation();
-        setPanel((current) => (current === 'terminal' ? 'files' : 'terminal'));
+        showPanel(panel === 'terminal' && layout.inspector ? 'files' : 'terminal');
       }
     }
     window.addEventListener('keydown', switchTerminal, true);
     return () => window.removeEventListener('keydown', switchTerminal, true);
-  }, [visible]);
+  }, [visible, panel, layout.inspector, layout.show]);
 
   const project = files.root.split(/[\\/]/).filter(Boolean).pop() || '';
   function canChangeFolder() {
@@ -165,7 +179,10 @@ export default function CodeWorkspace({
   }
 
   return (
-    <div className="code-workspace">
+    <div className="code-workspace" data-view={layout.view} data-tasks={layout.tasks} data-inspector={layout.inspector}
+      style={{ '--inspector-width': `${layout.width}px` } as CSSProperties}>
+      <WorkspaceToolbar project={project} view={layout.view} show={layout.show} tasks={layout.tasks} inspector={layout.inspector}
+        toggleTasks={layout.toggleTasks} toggleInspector={layout.toggleInspector} />
       {error && (
         <div className="code-global-error" role="alert">
           {error}
@@ -184,10 +201,10 @@ export default function CodeWorkspace({
         canSwitchProfile={canSwitchFolder && documents.dirtyPaths.length === 0}
         tasks={session.tasks}
         taskId={session.taskId}
-        onOpenTask={session.openTask}
+        onOpenTask={(id) => { session.openTask(id); layout.show('conversation'); }}
         ready={session.ready}
         awaiting={session.approvals.length > 0}
-        onNewChat={session.reset}
+        onNewChat={() => { session.reset(); layout.show('conversation'); }}
         busy={!canSwitchFolder}
         onOpenFolder={() => void openFolder()}
       />
@@ -200,47 +217,14 @@ export default function CodeWorkspace({
         instructions={instructions}
         supportsContext={account.projectContext}
         onOpenFile={openProjectFile}
+        steps={steps}
+        pendingChanges={pendingChanges}
+        onReview={() => showPanel('review')}
         folderReady={session.ready && !files.opening && !documents.staging && !git.mutating && !pullRequest.publishing}
       />
-      <section className="code-right" aria-label="Project tools">
-        <div className="code-right-tabs" role="group" aria-label="Project panel">
-          <button
-            type="button"
-            aria-pressed={panel === 'files'}
-            className={panel === 'files' ? 'is-active' : ''}
-            onClick={() => setPanel('files')}
-          >
-            Files
-          </button>
-          <button
-            type="button"
-            ref={reviewButton}
-            aria-pressed={panel === 'review'}
-            className={panel === 'review' ? 'is-active' : ''}
-            onClick={() => setPanel('review')}
-          >
-            Review
-            {changes.changes.some((edit) => !edit.applied) && (
-              <span>{changes.changes.filter((edit) => !edit.applied).length}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            aria-pressed={panel === 'terminal'}
-            className={panel === 'terminal' ? 'is-active' : ''}
-            onClick={() => setPanel('terminal')}
-          >
-            Terminal
-          </button>
-          <button
-            type="button"
-            aria-pressed={panel === 'browser'}
-            className={panel === 'browser' ? 'is-active' : ''}
-            onClick={() => setPanel('browser')}
-          >
-            Browser
-          </button>
-        </div>
+      <InspectorDivider width={layout.width} onResize={layout.resize} />
+      <section id="code-project-inspector" className="code-right" aria-label="Project tools">
+        <InspectorTabs panel={panel} pending={pendingChanges} reviewRef={reviewButton} onSelect={showPanel} />
         {panel === 'files' ? (
           <FilesPane
             files={files}
@@ -287,13 +271,14 @@ export default function CodeWorkspace({
         {panel === 'browser' && (
           <BrowserPane preview={preview} project={project} ready={!!scope} />
         )}
+        {panel === 'checks' && <ChecksPane actions={steps.flatMap((step) => step.actions)} />}
         <TerminalPane
           key={scope}
           scope={scope}
           projectRoot={files.root}
           accountId={accountId}
           project={project}
-          visible={panel === 'terminal'}
+          visible={panel === 'terminal' && layout.inspector}
         />
       </section>
     </div>

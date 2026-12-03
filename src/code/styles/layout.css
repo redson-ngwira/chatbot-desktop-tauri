@@ -1,7 +1,9 @@
 .code-right {
+  grid-area: inspector;
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
   border-left: 1px solid var(--code-line);
   background: var(--code-panel);
 }
@@ -9,13 +11,19 @@
 .code-right-tabs {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 12px;
+  flex: 0 0 auto;
+  overflow-x: auto;
   height: 44px;
-  padding: 0 16px;
+  padding: 0 10px;
   border-bottom: 1px solid var(--code-line);
 }
 
 .code-right-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
   position: relative;
   height: 44px;
   border: 0;
@@ -40,7 +48,7 @@
 }
 
 .code-right-tabs span {
-  margin-left: 5px;
+  margin-left: 1px;
   border-radius: 9px;
   padding: 0 6px;
   background: var(--code-soft);

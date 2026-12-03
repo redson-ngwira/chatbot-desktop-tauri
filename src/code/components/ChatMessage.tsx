@@ -21,15 +21,11 @@ export default function ChatMessage({ turn }: { turn: Turn }) {
       </article>
     );
   }
+  if (!turn.content && turn.calls?.length) return null;
   return (
     <article className="code-message code-message-assistant">
       <strong>Redchats</strong>
       <p>{turn.content}</p>
-      {turn.calls?.map((call) => (
-        <code key={call.id} className="code-call">
-          {call.name}
-        </code>
-      ))}
     </article>
   );
 }

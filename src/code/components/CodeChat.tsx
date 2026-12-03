@@ -3,6 +3,8 @@ import type { ExecutionCapabilities } from '../executionCapabilities';
 import { Bot, Play } from 'lucide-react';
 import ApprovalCard from './ApprovalCard';
 import ChatMessage from './ChatMessage';
+import ToolActivity from './ToolActivity';
+import type { TaskStep } from '../taskActivity';
 import Composer from './Composer';
 import ContextCheckpointPanel from './ContextCheckpointPanel';
 import ProjectContextPanel from './ProjectContextPanel';
@@ -23,6 +25,9 @@ interface Props {
   directory: string;
   instructions: ReturnType<typeof useProjectInstructions>;
   onOpenFile: (path: string) => void;
+  steps: TaskStep[];
+  pendingChanges: number;
+  onReview: () => void;
 }
 
 export default function CodeChat({
@@ -35,6 +40,9 @@ export default function CodeChat({
   directory,
   instructions,
   onOpenFile,
+  steps,
+  pendingChanges,
+  onReview,
 }: Props) {
   const title =
     session.messages.find((turn) => turn.role === 'user')?.content.slice(0, 42) ||
@@ -75,8 +83,11 @@ export default function CodeChat({
             </h2>
           </div>
         ) : (
-          session.messages.map((turn, index) => (
-            <ChatMessage key={`${turn.role}-${index}`} turn={turn} />
+          steps.map(({ message, index, actions }) => (
+            <div key={`${message.role}-${index}`}>
+              <ChatMessage turn={message} />
+              {actions.length > 0 && <ToolActivity actions={actions} onOpenFile={onOpenFile} />}
+            </div>
           ))
         )}
         {session.streamingText && (
@@ -112,6 +123,11 @@ export default function CodeChat({
         <p className="code-task-storage-error" role="alert">
           {session.storageError}
         </p>
+      )}
+      {pendingChanges > 0 && (
+        <button type="button" className="code-review-link" onClick={onReview}>
+          Review {pendingChanges} {pendingChanges === 1 ? 'proposed file' : 'proposed files'}
+        </button>
       )}
       {session.queuedPrompt && (
         <QueuedFollowUp prompt={session.queuedPrompt} running={session.busy}

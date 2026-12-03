@@ -1,49 +1,31 @@
-@media (max-width: 1100px) {
-  .code-workspace {
-    grid-template-columns: 210px minmax(280px, 1fr) minmax(320px, 1fr);
-  }
-
-  .code-file-tree {
-    width: 190px;
-  }
+@media (min-width: 881px) and (max-width: 1100px) {
+  .code-workspace { --tasks-width: 178px; }
+  .code-file-tree { width: 172px; }
 }
 
-@media (max-width: 860px) {
-  .code-workspace {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(340px, 1fr) minmax(300px, 1fr);
-    overflow: auto;
-    align-content: start;
+@media (max-width: 880px) {
+  .code-workspace,
+  .code-workspace[data-tasks],
+  .code-workspace[data-inspector] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'toolbar' 'view';
   }
 
-  .code-sidebar {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 8px;
-    border-right: 0;
-    border-bottom: 1px solid var(--code-line);
+  .code-workspace .code-workspace-toolbar .code-large-layout,
+  .code-workspace .code-inspector-divider,
+  .code-workspace[data-view] :is(.code-sidebar, .code-chat, .code-right) { display: none; }
+
+  .code-workspace[data-view='tasks'] .code-sidebar,
+  .code-workspace[data-view='conversation'] .code-chat,
+  .code-workspace[data-view='inspector'] .code-right {
+    display: flex;
+    grid-area: view;
+    border: 0;
   }
 
-  .code-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-
-  .code-nav button {
-    width: auto;
-  }
-
-  .code-sidebar-head {
-    align-self: center;
-    padding-block: 0;
-  }
-
-  .code-sidebar .code-session {
-    flex-basis: 100%;
-  }
-
-  .code-right {
-    border-left: 0;
-    border-top: 1px solid var(--code-line);
+  .code-small-layout {
+    display: flex;
+    gap: 4px;
+    margin-inline-start: auto;
   }
 }
