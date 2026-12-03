@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import type { ExecutionCapabilities } from '../executionCapabilities';
 import { Bot, Play } from 'lucide-react';
 import ApprovalCard from './ApprovalCard';
@@ -38,13 +39,32 @@ export default function CodeChat({
     'New coding task';
   const empty = session.messages.length === 0;
 
+  const scroll = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+
+  useLayoutEffect(() => {
+    follow.current = true;
+  }, [session.taskId]);
+
+  useLayoutEffect(() => {
+    const list = scroll.current;
+    if (list && follow.current) list.scrollTop = list.scrollHeight;
+  }, [session.taskId, session.messages, session.streamingText, session.approvals]);
+
   return (
     <section className="code-chat">
       <header className="code-chat-head">
         <strong>{title}</strong>
         {session.approvals.length > 0 && <span className="code-awaiting">Awaiting approval</span>}
       </header>
-      <div className="code-chat-scroll">
+      <div
+        className="code-chat-scroll"
+        ref={scroll}
+        onScroll={(event) => {
+          const list = event.currentTarget;
+          follow.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48;
+        }}
+      >
         {empty ? (
           <div className="code-empty-state">
             <Bot aria-hidden size={38} strokeWidth={1.4} />
@@ -56,6 +76,12 @@ export default function CodeChat({
           session.messages.map((turn, index) => (
             <ChatMessage key={`${turn.role}-${index}`} turn={turn} />
           ))
+        )}
+        {session.streamingText && (
+          <article className="code-message code-message-assistant" aria-label="Streaming response">
+            <strong>Redchats</strong>
+            <p>{session.streamingText}</p>
+          </article>
         )}
         {session.approvals[0] && (
           <ApprovalCard

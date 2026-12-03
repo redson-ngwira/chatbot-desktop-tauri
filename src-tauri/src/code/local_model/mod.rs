@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use redchats_local_model::{Ollama, Turn};
 use serde::Deserialize;
-use tauri::State;
+use tauri::{State, ipc::Channel};
 use tokio::sync::oneshot;
 
 use super::{checks, state::CodeStore};
@@ -84,12 +84,13 @@ pub async fn code_local_turn(
     code: State<'_, CodeStore>,
     request_id: String,
     request: LocalTurnRequest,
+    text: Channel<String>,
 ) -> Result<Turn, String> {
     let (_guard, stop) = local.start(request_id.clone())?;
     tokio::select! {
         biased;
         _ = stop => Err("Local model step stopped.".into()),
-        result = run_turn(code, request, &request_id) => result,
+        result = run_turn(code, request, &request_id, text) => result,
     }
 }
 
@@ -97,6 +98,7 @@ async fn run_turn(
     code: State<'_, CodeStore>,
     request: LocalTurnRequest,
     request_id: &str,
+    text: Channel<String>,
 ) -> Result<Turn, String> {
     let context = super::context::project_context(
         &code,
@@ -120,6 +122,9 @@ async fn run_turn(
             &system,
             tools.clone(),
             request_id,
+            |delta| {
+                let _ = text.send(delta.to_owned());
+            },
         )
         .await?;
     if result.calls.iter().any(|call| {

@@ -66,6 +66,7 @@ export function useCodeSession(
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
   const [permissions, setPermissions] = useState(askPermissions);
   const [activity, setActivity] = useState('');
+  const [streamingText, setStreamingText] = useState('');
   const [compacted, setCompacted] = useState(false);
   const active = useRef<{ controller: AbortController; key: RunKey } | null>(null);
   const resolver = useRef<((answer: ApprovalAnswer) => void) | null>(null);
@@ -133,23 +134,31 @@ export function useCodeSession(
         editTask(() => ({ checkpoint }));
       }
       setActivity(local ? 'Running local model…' : 'Requesting next step…');
-      const reply = local
-        ? await localModelTurn(model, context.turns, requestContext.local, signal)
-        : (await callAPI<{ message: Turn }>('/agent/turn', {
-            method: 'POST',
-            signal,
-            headers: {
-              ...(execution.commands.length ? {
-                'X-Redchats-Local-Commands': `snapshot-v1:${execution.commands.join(',')}`,
-              } : {}),
-              'X-Redchats-Local-Checks': execution.checks.length ? `project-v1:${execution.checks.join(',')}` : 'none',
-            },
-            body: JSON.stringify({
-              model,
-              messages: context.turns,
-              projectContext: requestContext.project,
-            }),
-          })).message;
+      let reply: Turn;
+      try {
+        reply = local
+          ? await localModelTurn(
+              model, context.turns, requestContext.local, signal,
+              (delta) => setStreamingText((value) => value + delta),
+            )
+          : (await callAPI<{ message: Turn }>('/agent/turn', {
+              method: 'POST',
+              signal,
+              headers: {
+                ...(execution.commands.length ? {
+                  'X-Redchats-Local-Commands': `snapshot-v1:${execution.commands.join(',')}`,
+                } : {}),
+                'X-Redchats-Local-Checks': execution.checks.length ? `project-v1:${execution.checks.join(',')}` : 'none',
+              },
+              body: JSON.stringify({
+                model,
+                messages: context.turns,
+                projectContext: requestContext.project,
+              }),
+            })).message;
+      } finally {
+        setStreamingText('');
+      }
       if (signal.aborted) return;
       let next = [...transcript, reply];
       setMessages(next);
@@ -326,6 +335,7 @@ export function useCodeSession(
     permissions,
     setPermissions,
     activity,
+    streamingText,
     checkpoint,
     compacted,
     send,

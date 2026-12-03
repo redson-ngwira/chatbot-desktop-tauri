@@ -3,7 +3,7 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::time::Duration;
 
-use crate::{Call, Turn, conversation::messages};
+use crate::{Turn, conversation::messages, stream};
 
 const ORIGIN: &str = "http://127.0.0.1:11434";
 const MAX_RESPONSE: usize = 2 * 1024 * 1024;
@@ -29,32 +29,6 @@ struct ModelDetails {
     remote_model: Option<String>,
 }
 
-#[derive(Deserialize)]
-struct Reply {
-    done: bool,
-    done_reason: Option<String>,
-    message: Message,
-}
-
-#[derive(Deserialize)]
-struct Message {
-    role: String,
-    content: String,
-    #[serde(default)]
-    tool_calls: Vec<FunctionCall>,
-}
-
-#[derive(Deserialize)]
-struct FunctionCall {
-    function: Function,
-}
-
-#[derive(Deserialize)]
-struct Function {
-    name: String,
-    arguments: Value,
-}
-
 impl Ollama {
     pub fn new() -> Result<Self, String> {
         Client::builder()
@@ -67,8 +41,8 @@ impl Ollama {
             .map_err(|_| "Could not initialize the on-device model connection.".into())
     }
 
-    async fn read<T: DeserializeOwned>(request: RequestBuilder) -> Result<T, String> {
-        let mut response = request.send().await.map_err(|error| {
+    async fn response(request: RequestBuilder) -> Result<reqwest::Response, String> {
+        let response = request.send().await.map_err(|error| {
             if error.is_timeout() {
                 "Ollama took too long to respond."
             } else {
@@ -81,6 +55,11 @@ impl Ollama {
                 response.status().as_u16()
             ));
         }
+        Ok(response)
+    }
+
+    async fn read<T: DeserializeOwned>(request: RequestBuilder) -> Result<T, String> {
+        let mut response = Self::response(request).await?;
         let mut bytes = Vec::new();
         while let Some(chunk) = response
             .chunk()
@@ -169,6 +148,7 @@ impl Ollama {
         system: &str,
         tools: Vec<Value>,
         request_id: &str,
+        on_text: impl FnMut(&str),
     ) -> Result<Turn, String> {
         if !Self::valid_name(model) || !Self::supports_tools(&self.details(model).await?) {
             return Err("Choose an installed Ollama model with tool support.".into());
@@ -176,48 +156,20 @@ impl Ollama {
         let body = serde_json::to_vec(&json!({
             "model": model,
             "messages": messages(system, history)?,
-            "stream": false,
+            "stream": true,
             "tools": tools,
         }))
         .map_err(|_| "Could not prepare the local model request.")?;
         if body.len() > MAX_REQUEST {
             return Err("This request exceeds the local context limit. Shorten the task or remove attachments.".into());
         }
-        let reply: Reply = Self::read(
+        let response = Self::response(
             self.0
                 .post(format!("{ORIGIN}/api/chat"))
                 .header(reqwest::header::CONTENT_TYPE, "application/json")
                 .body(body),
         )
         .await?;
-        if !reply.done || reply.message.role != "assistant" || reply.message.tool_calls.len() > 12 {
-            return Err("Ollama returned an incomplete or invalid coding step.".into());
-        }
-        if reply.done_reason.as_deref() == Some("length") {
-            return Err(
-                "The local model reached its generation limit before finishing the step.".into(),
-            );
-        }
-        let mut calls = vec![];
-        for (index, call) in reply.message.tool_calls.into_iter().enumerate() {
-            if !call.function.arguments.is_object() {
-                return Err("The local model returned invalid tool arguments.".into());
-            }
-            calls.push(Call {
-                id: format!("{request_id}-{index}"),
-                name: call.function.name,
-                arguments: call.function.arguments.to_string(),
-            });
-        }
-        if calls.is_empty() && reply.message.content.trim().is_empty() {
-            return Err("The local model returned an empty coding step.".into());
-        }
-        Ok(Turn {
-            role: reply.message.role,
-            content: reply.message.content,
-            calls,
-            tool_id: String::new(),
-            failed: false,
-        })
+        stream::read(response, request_id, on_text).await
     }
 }

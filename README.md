@@ -127,8 +127,9 @@ and running separately. The account-backed Code profile still uses the configure
 
 The local profile has its own saved tasks and review records per folder. File tools, approvals
 and Linux project checks use the existing native Code runtime. The user-operated terminal is
-available from either profile. Model responses arrive one step at a time. Model quality and
-effective context depend on the installed model and its Ollama configuration.
+available from either profile. Local Code displays assistant text as it arrives and records the
+completed reply in the task. Tools become actionable after Ollama completes the step.
+Model quality and effective context depend on the installed model and its Ollama configuration.
 
 ## Saved coding tasks
 
