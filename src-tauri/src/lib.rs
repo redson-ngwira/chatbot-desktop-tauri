@@ -55,6 +55,7 @@ pub fn run() {
         .manage(terminal::TerminalStore::default())
         .manage(preview::PreviewStore::default())
         .on_window_event(preview::close_when_main_closes)
+        .on_window_event(terminal::close_when_main_closes)
         .invoke_handler(move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
             // Third-party project pages are rendered in a separate native webview.
             if invoke.message.webview_ref().label() != "main" {

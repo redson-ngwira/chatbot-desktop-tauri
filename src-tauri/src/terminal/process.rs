@@ -38,3 +38,14 @@ pub fn command(root: &Path) -> CommandBuilder {
     command.arg("/D");
     command
 }
+
+#[cfg(unix)]
+pub fn hangup_foreground(master: &dyn portable_pty::MasterPty) {
+    if let Some(group) = master.process_group_leader() {
+        // The group is read from this terminal's master, never from IPC.
+        // Exclude the desktop process's group before signaling the shell job.
+        if group > 1 && group != unsafe { libc::getpgrp() } {
+            unsafe { libc::killpg(group, libc::SIGHUP) };
+        }
+    }
+}

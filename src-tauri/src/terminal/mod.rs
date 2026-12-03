@@ -3,7 +3,7 @@ mod session;
 
 use serde::Serialize;
 use std::{path::PathBuf, sync::Arc};
-use tauri::{State, ipc::Channel};
+use tauri::{Manager, State, Window, WindowEvent, ipc::Channel};
 
 use crate::code::CodeStore;
 pub use session::TerminalStore;
@@ -22,22 +22,24 @@ pub async fn terminal_start(
     code: State<'_, CodeStore>,
     id: String,
     account_id: String,
+    project_root: String,
     cols: u16,
     rows: u16,
     events: Channel<TerminalEvent>,
 ) -> Result<(), String> {
-    let root: PathBuf = {
-        let state = code.lock().await;
-        state
-            .selected_root(&account_id)
-            .ok_or("Open a project in your Code profile before starting a terminal.")?
-    };
+    let state = code.lock().await;
+    let root: PathBuf = state
+        .selected_root(&account_id)
+        .filter(|root| root.to_str() == Some(&project_root))
+        .ok_or("Open the selected project in your Code profile before starting a terminal.")?;
     let store = Arc::clone(&terminal.inner);
-    tauri::async_runtime::spawn_blocking(move || {
+    let result = tauri::async_runtime::spawn_blocking(move || {
         session::open(store, id, &root, cols, rows, events)
     })
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())?;
+    drop(state);
+    result
 }
 
 #[tauri::command]
@@ -65,4 +67,10 @@ pub fn terminal_resize(
 #[tauri::command]
 pub fn terminal_close(terminal: State<'_, TerminalStore>, id: String) -> Result<(), String> {
     session::close(&terminal.inner, &id)
+}
+
+pub(crate) fn close_when_main_closes(window: &Window, event: &WindowEvent) {
+    if window.label() == "main" && matches!(event, WindowEvent::Destroyed) {
+        session::close_all(&window.state::<TerminalStore>().inner);
+    }
 }

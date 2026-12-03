@@ -288,7 +288,9 @@ export default function CodeWorkspace({
           <BrowserPane preview={preview} project={project} ready={!!scope} />
         )}
         <TerminalPane
+          key={scope}
           scope={scope}
+          projectRoot={files.root}
           accountId={accountId}
           project={project}
           visible={panel === 'terminal'}

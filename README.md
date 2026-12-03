@@ -213,9 +213,12 @@ project resets the selection. **Stop** revokes the active run and cancels isolat
 ## Project terminal
 
 Open **Terminal** in Code or press Ctrl+backtick. **Start shell** opens your system shell in the
-selected project folder. The process runs with your desktop account's normal permissions. Its
-input and output stay in the terminal pane. Agent project checks use their separate isolated
-runner. Changing projects or signing out closes the associated terminal.
+selected project folder. **New shell** opens another tab, with up to four shells per project.
+Each tab has its own process and scrollback. Switch tabs to keep a development server running
+while using another shell. **Stop shell** leaves its output visible in the tab. Closing the tab
+closes its terminal. Project or profile changes close all of the previous project’s shells.
+The interactive shells use your desktop account’s permissions. Agent checks run in their separate
+isolated environment.
 
 PTY support uses portable-pty, also used by the Codex reference, with xterm.js for rendering.
 None of the Codex app-server code is required to start a terminal.

@@ -15,10 +15,17 @@ use tauri::ipc::Channel;
 
 use super::{TerminalEvent, process};
 
+const MAX_SESSIONS: usize = 4;
 const MAX_INPUT: usize = 32 * 1024;
 const OUTPUT_PER_SECOND: usize = 512 * 1024;
 
-type Sessions = Arc<Mutex<HashMap<String, Session>>>;
+type Sessions = Arc<Mutex<Registry>>;
+
+#[derive(Default)]
+pub(crate) struct Registry {
+    sessions: HashMap<String, Session>,
+    shutting_down: bool,
+}
 
 #[derive(Default)]
 pub struct TerminalStore {
@@ -35,6 +42,8 @@ pub(crate) struct Session {
 impl Drop for Session {
     fn drop(&mut self) {
         if !self.closed.swap(true, Ordering::AcqRel) {
+            #[cfg(unix)]
+            process::hangup_foreground(self.master.as_ref());
             let _ = self.killer.kill();
         }
     }
@@ -60,8 +69,14 @@ pub fn open(
         return Err("The project folder is unavailable.".into());
     }
     let mut active = sessions.lock().map_err(problem)?;
-    if !active.is_empty() {
-        return Err("Close the current terminal before opening another.".into());
+    if active.shutting_down {
+        return Err("The desktop terminal is closing.".into());
+    }
+    if active.sessions.contains_key(&id) {
+        return Err("This terminal is already running.".into());
+    }
+    if active.sessions.len() >= MAX_SESSIONS {
+        return Err("Close one of the four running terminals before opening another.".into());
     }
     let pair = native_pty_system()
         .openpty(process::size(cols, rows)?)
@@ -75,7 +90,7 @@ pub fn open(
     let killer = child.clone_killer();
     drop(pair.slave);
     let closed = Arc::new(AtomicBool::new(false));
-    active.insert(
+    active.sessions.insert(
         id.clone(),
         Session {
             master: pair.master,
@@ -97,8 +112,13 @@ pub fn open(
             let exit = child.wait().ok();
             thread_closed.store(true, Ordering::Release);
             if let Some(store) = weak.upgrade() {
-                if let Ok(mut sessions) = store.lock() {
-                    sessions.remove(&key);
+                if let Ok(mut sessions) = store.lock()
+                    && sessions
+                        .sessions
+                        .get(&key)
+                        .is_some_and(|session| Arc::ptr_eq(&session.closed, &thread_closed))
+                {
+                    sessions.sessions.remove(&key);
                 }
             }
             if let Err(message) = result {
@@ -109,7 +129,7 @@ pub fn open(
             });
         });
     if let Err(error) = launch {
-        active.remove(&id);
+        active.sessions.remove(&id);
         return Err(problem(error));
     }
     Ok(())
@@ -158,6 +178,7 @@ pub fn write(sessions: &Sessions, id: &str, bytes: &str) -> Result<(), String> {
     let writer = sessions
         .lock()
         .map_err(problem)?
+        .sessions
         .get(id)
         .map(|session| session.writer.clone())
         .ok_or("Terminal has closed.")?;
@@ -169,7 +190,7 @@ pub fn write(sessions: &Sessions, id: &str, bytes: &str) -> Result<(), String> {
 }
 
 pub fn resize(sessions: &Sessions, id: &str, cols: u16, rows: u16) -> Result<(), String> {
-    if let Some(session) = sessions.lock().map_err(problem)?.get(id) {
+    if let Some(session) = sessions.lock().map_err(problem)?.sessions.get(id) {
         session
             .master
             .resize(process::size(cols, rows)?)
@@ -179,9 +200,18 @@ pub fn resize(sessions: &Sessions, id: &str, cols: u16, rows: u16) -> Result<(),
 }
 
 pub fn close(sessions: &Sessions, id: &str) -> Result<(), String> {
-    let session = sessions.lock().map_err(problem)?.remove(id);
+    let session = sessions.lock().map_err(problem)?.sessions.remove(id);
     drop(session);
     Ok(())
+}
+
+pub fn close_all(sessions: &Sessions) {
+    if let Ok(mut active) = sessions.lock() {
+        active.shutting_down = true;
+        let closing = std::mem::take(&mut active.sessions);
+        drop(active);
+        drop(closing);
+    }
 }
 
 fn problem(error: impl std::fmt::Display) -> String {

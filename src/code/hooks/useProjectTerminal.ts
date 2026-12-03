@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
@@ -21,11 +21,19 @@ function dimensions(term: Terminal) {
   };
 }
 
-export function useProjectTerminal({ scope, accountId }: { scope: string; accountId: string }) {
+export function useProjectTerminal({ scope, accountId, projectRoot, visible }: {
+  scope: string;
+  accountId: string;
+  projectRoot: string;
+  visible: boolean;
+}) {
+  const shown = useRef(visible);
+  shown.current = visible;
   const mount = useRef<HTMLDivElement>(null);
   const [run, setRun] = useState<{ scope: string; id: string }>();
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState('');
+  const inputSuspended = useRef(false);
   const focus = useRef<(() => void) | undefined>(undefined);
   const current = run?.scope === scope ? run : undefined;
 
@@ -81,7 +89,7 @@ export function useProjectTerminal({ scope, accountId }: { scope: string; accoun
     });
 
     const subscription = terminal.onData((data) => {
-      if (!running || disposed) return;
+      if (!running || disposed || inputSuspended.current) return;
       const size = new TextEncoder().encode(data).length;
       if (pendingBytes + size > 32 * 1024) {
         setError('Input is too large. Paste a smaller section.');
@@ -90,7 +98,7 @@ export function useProjectTerminal({ scope, accountId }: { scope: string; accoun
       pendingBytes += size;
       written = written
         .then(async () => {
-          if (!disposed && running) await invoke('terminal_write', { id, bytes: data });
+          if (!disposed && running && !inputSuspended.current) await invoke('terminal_write', { id, bytes: data });
         })
         .catch((failure: unknown) => {
           if (!disposed) setError(String(failure));
@@ -100,7 +108,7 @@ export function useProjectTerminal({ scope, accountId }: { scope: string; accoun
         });
     });
 
-    void invoke('terminal_start', { id, accountId, ...dimensions(terminal), events: channel })
+    void invoke('terminal_start', { id, accountId, projectRoot, ...dimensions(terminal), events: channel })
       .then(async () => {
         requestInFlight = false;
         if (disposed) {
@@ -111,7 +119,7 @@ export function useProjectTerminal({ scope, accountId }: { scope: string; accoun
         running = true;
         setStatus('connected');
         resize();
-        terminal.focus();
+        if (shown.current) terminal.focus();
       })
       .catch((failure: unknown) => {
         requestInFlight = false;
@@ -130,13 +138,15 @@ export function useProjectTerminal({ scope, accountId }: { scope: string; accoun
       terminal.dispose();
       if (!requestInFlight) void invoke('terminal_close', { id }).catch(() => undefined);
     };
-  }, [accountId, current]);
+  }, [accountId, current, projectRoot]);
 
-  function start() {
+  const start = useCallback(() => {
+    if (!scope) return;
+    inputSuspended.current = false;
     setError('');
     setStatus('opening');
     setRun({ scope, id: crypto.randomUUID() });
-  }
+  }, [scope]);
 
   function close() {
     if (status !== 'connected' || !current) {
@@ -145,14 +155,15 @@ export function useProjectTerminal({ scope, accountId }: { scope: string; accoun
       setError('');
       return;
     }
+    inputSuspended.current = true;
     setStatus('closing');
     void invoke('terminal_close', { id: current.id })
       .then(() => {
-        setRun(undefined);
-        setStatus('idle');
+        setStatus('closed');
         setError('');
       })
       .catch((failure: unknown) => {
+        inputSuspended.current = false;
         setError(String(failure));
         setStatus('connected');
       });
