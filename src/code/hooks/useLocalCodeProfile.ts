@@ -1,12 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
+import type { CodingModel } from '../context/modelLimits';
 import { noExecution, readExecutionCapabilities } from '../executionCapabilities';
 
 const localProfile = 'redchats:desktop-local:v1';
 
 export function useLocalCodeProfile(enabled: boolean) {
   const [attempt, setAttempt] = useState(0);
-  const [models, setModels] = useState<string[]>([]);
+  const [models, setModels] = useState<CodingModel[]>([]);
   const [execution, setExecution] = useState(noExecution);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -18,7 +19,7 @@ export function useLocalCodeProfile(enabled: boolean) {
     setError('');
     setModels([]);
     void Promise.all([
-      invoke<string[]>('code_local_models'),
+      invoke<CodingModel[]>('code_local_models'),
       readExecutionCapabilities(),
     ])
       .then(([models, capabilities]) => {

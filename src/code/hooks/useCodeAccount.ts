@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { callAPI } from '../../runtime';
+import type { CodingModel } from '../context/modelLimits';
 import { noExecution, readExecutionCapabilities } from '../executionCapabilities';
 import type { ExecutionCapabilities } from '../executionCapabilities';
 
 interface Account {
   id: string;
-  models: string[];
+  models: CodingModel[];
   projectContext: boolean;
   execution: ExecutionCapabilities;
 }
@@ -37,13 +38,20 @@ export function useCodeAccount(visible: boolean) {
       desktopProjectContext?: boolean;
       desktopProjectChecks?: boolean;
       desktopProjectCommands?: boolean;
-      modelCatalog?: { id: string; tools?: boolean; configured?: boolean }[];
+      modelCatalog?: {
+        id: string;
+        tools?: boolean;
+        configured?: boolean;
+        codingInputTokens?: number;
+      }[];
     }>('/session', { signal: controller.signal })
       .then(async (session) => {
         if (controller.signal.aborted) return;
-        const models = (session.models ?? []).filter((id) => {
-          const item = session.modelCatalog?.find((entry) => entry.id === id);
-          return item?.tools !== false && item?.configured !== false;
+        const metadata = new Map(session.modelCatalog?.map((entry) => [entry.id, entry]));
+        const models = (session.models ?? []).flatMap((id) => {
+          const item = metadata.get(id);
+          return item?.tools === false || item?.configured === false
+            ? [] : [{ id, inputTokens: item?.codingInputTokens }];
         });
         const execution = session.user && (session.desktopProjectChecks || session.desktopProjectCommands)
           ? await readExecutionCapabilities()

@@ -7,7 +7,9 @@ import { askPermissions, beginRun, endRun, runTool } from '../execution';
 import type { ApprovalAnswer, ExecutionPermissions, RunKey } from '../execution';
 import type { ExecutionCapabilities } from '../executionCapabilities';
 import { localModelTurn, type LocalContext } from '../localModel';
-import { modelHistory, promptLimit } from '../context/modelHistory';
+import { modelHistory } from '../context/modelHistory';
+import { historyLimits } from '../context/modelLimits';
+import type { CodingModel, HistoryLimits } from '../context/modelLimits';
 import type { ContextCheckpoint } from '../context/checkpoint';
 import { utf8Bytes } from '../context/textLimits';
 import { settleInterruptedTurns } from '../taskHistory';
@@ -27,7 +29,7 @@ export function useCodeSession(
   scope: string,
   accountId: string,
   projectRoot: string,
-  models: string[],
+  catalog: CodingModel[],
   supportsContext: boolean,
   execution: ExecutionCapabilities,
   local: boolean,
@@ -36,12 +38,14 @@ export function useCodeSession(
 ) {
   const history = useCodeTaskHistory(scope);
   const { editTask } = history;
+  const models = catalog.map(({ id }) => id);
   const savedModel = history.task?.model;
   const taskId = history.task?.id;
   const model = savedModel && (local || models.includes(savedModel))
     ? savedModel
     : models[0] || '';
   const modelReady = models.includes(model);
+  const inputTokens = catalog.find(({ id }) => id === model)?.inputTokens;
   const draft = history.task?.draft ?? '';
   const messages = history.task?.turns ?? emptyTurns;
   const contextPaths = history.task?.contextPaths ?? emptyFiles;
@@ -120,6 +124,7 @@ export function useCodeSession(
         local: LocalContext;
         checkpoint?: ContextCheckpoint;
         run: RunKey;
+        limits: HistoryLimits;
       },
     ): Promise<void> => {
       if (signal.aborted) return;
@@ -127,9 +132,9 @@ export function useCodeSession(
         onError('This turn reached its tool limit. Use Continue task to pick up here.');
         return;
       }
-      const context = modelHistory(transcript, { local, previous: requestContext.checkpoint });
+      const context = modelHistory(transcript, { limits: requestContext.limits, previous: requestContext.checkpoint });
       if (context.compacted) setCompacted(true);
-      if (context.checkpoint && context.checkpoint !== requestContext.checkpoint) {
+      if (context.checkpoint !== requestContext.checkpoint) {
         requestContext.checkpoint = context.checkpoint;
         const checkpoint = context.checkpoint;
         editTask(() => ({ checkpoint }));
@@ -191,7 +196,7 @@ export function useCodeSession(
       const prompt = draft.trim();
       if ((!resume && !prompt) || (resume && !canContinue) ||
           !modelReady || !history.ready || !taskId || active.current) return;
-      if (!resume && utf8Bytes(prompt) > promptLimit(local)) {
+      if (!resume && utf8Bytes(prompt) > historyLimits(local, inputTokens).promptBytes) {
         onError('This request is too large for the coding model. Shorten it or attach the relevant project files.');
         return;
       }
@@ -218,7 +223,7 @@ export function useCodeSession(
             'This backend cannot send saved context files. Remove the files or update the backend.',
           );
         }
-        const context = supportsContext && !local
+        const context = supportsContext
           ? await invoke<ProjectContext>('code_project_context', {
               directory,
               paths: contextPaths,
@@ -226,6 +231,10 @@ export function useCodeSession(
             })
           : undefined;
         if (controller.signal.aborted) return;
+        const limits = historyLimits(local, inputTokens, context);
+        if (limits.wireBytes < 1200 || (!resume && utf8Bytes(prompt) > limits.promptBytes)) {
+          throw new Error('This prompt and its project context exceed the selected model’s estimated input budget. Use fewer attachments, shorten the request, or choose a larger model.');
+        }
         editTask((task) => ({ turns: transcript, draft: resume ? task.draft : '', model }));
         started = true;
         const project = context && {
@@ -237,6 +246,7 @@ export function useCodeSession(
           project,
           checkpoint,
           run,
+          limits,
           local: { directory, paths: contextPaths, includeInstructions },
         });
       } catch (error) {
@@ -268,6 +278,7 @@ export function useCodeSession(
       editTask,
       history.ready,
       includeInstructions,
+      inputTokens,
       local,
       supportsContext,
       messages,

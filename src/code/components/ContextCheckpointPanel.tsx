@@ -4,7 +4,7 @@ export default function ContextCheckpointPanel({ checkpoint }: { checkpoint: Con
   return (
     <details className="code-context-checkpoint">
       <summary>Model context checkpoint</summary>
-      <p>Earlier messages remain in the task. This is the context sent in their place.</p>
+      <p>Earlier messages remain in the task. Code uses this checkpoint to resume and may shorten it to fit the selected model.</p>
       <pre>{checkpoint.text}</pre>
     </details>
   );

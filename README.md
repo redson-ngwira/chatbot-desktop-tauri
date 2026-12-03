@@ -146,8 +146,12 @@ require a fresh request after restart.
 When the history outgrows the model request, Code preserves the current request and recent tool
 rounds. It saves a compact record of earlier requests, proposed edits, check outcomes and inspected
 paths for the model. Expand **Model context checkpoint** in the task to see this record. The full
-conversation stays available in the task. Checkpoints are assembled from the saved transcript and
-do not use an additional model request.
+conversation stays available in the task. Checkpoints are assembled from the saved transcript
+without an additional model request. Code estimates the input budget from the selected model
+and adjusts it for repository instructions and attached files. Account Code uses the smallest
+known budget across configured tool-capable routes. Local Code uses Ollama’s allocated context
+when available, with model settings and a conservative default for unloaded models. The estimate
+uses byte limits to account for differences between model tokenizers.
 
 ## Review history and project context
 

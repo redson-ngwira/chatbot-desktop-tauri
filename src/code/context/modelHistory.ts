@@ -1,19 +1,7 @@
 import type { Turn } from '../types';
 import { checkpointFor, type ContextCheckpoint } from './checkpoint';
 import { clip, compactTurn, jsonBytes, utf8Bytes } from './textLimits';
-
-interface Limits {
-  entries: number;
-  wireBytes: number;
-  promptBytes: number;
-}
-
-const accountLimits: Limits = { entries: 74, wireBytes: 148_000, promptBytes: 60_000 };
-const localLimits: Limits = { entries: 54, wireBytes: 68_000, promptBytes: 20_000 };
-
-export function promptLimit(local: boolean): number {
-  return (local ? localLimits : accountLimits).promptBytes;
-}
+import type { HistoryLimits } from './modelLimits';
 
 function bounds(turns: Turn[]): Array<{ start: number; end: number }> {
   const groups = [];
@@ -36,12 +24,11 @@ interface Window {
 
 export function modelHistory(
   turns: Turn[],
-  options: { local: boolean; previous?: ContextCheckpoint },
+  options: { limits: HistoryLimits; previous?: ContextCheckpoint },
 ): Window {
-  const limits = options.local ? localLimits : accountLimits;
+  const { limits } = options;
   const previous = options.previous;
   if (
-    !previous &&
     turns.length <= limits.entries &&
     jsonBytes(turns) <= limits.wireBytes &&
     turns.every((turn) => utf8Bytes(turn.content) <= 64000)
@@ -60,10 +47,13 @@ export function modelHistory(
   let start = turns.length;
   const retained: Turn[][] = [];
   let entries = 3;
-  let bytes = jsonBytes(current) + 14_000;
+  const currentSize = jsonBytes(current);
+  const anchorLimit = Math.min(1100, Math.floor(limits.wireBytes * 0.07));
+  const checkpointLimit = Math.min(6000, Math.floor((limits.wireBytes - currentSize) * 0.18));
+  // Reserve room for the two archival messages, accounting for JSON quoting.
+  let bytes = currentSize + Math.max(240, 2 * (anchorLimit + checkpointLimit) + 240);
   for (let index = groups.length - 1; index >= 0; index--) {
     const group = groups[index];
-    if (previous && group.start < previous.through) break;
     const currentBytes = latestUser >= group.start && latestUser < group.end ? jsonBytes(current) : 0;
     const available = limits.wireBytes - bytes + currentBytes;
     let recent = turns.slice(group.start, group.end);
@@ -74,6 +64,13 @@ export function modelHistory(
         group.start + offset === latestUser ? current : compactTurn(turn),
       );
       groupBytes = jsonBytes(recent);
+      if (groupBytes > available && available > 0) {
+        const target = Math.floor(available / (2 * recent.length));
+        recent = recent.map((turn, offset) =>
+          group.start + offset === latestUser ? current : compactTurn(turn, target),
+        );
+        groupBytes = jsonBytes(recent);
+      }
     }
     if (groupBytes > available) break;
     retained.push(recent);
@@ -95,8 +92,8 @@ export function modelHistory(
   // separate from both system instructions and new user input.
   const anchor = latestUser < start && first === current
     ? current
-    : { role: 'user', content: clip(first.content, 1100) };
-  const prefix: Turn[] = [anchor, { role: 'assistant', content: checkpoint.text }];
+    : { role: 'user', content: clip(first.content, anchorLimit) };
+  const prefix: Turn[] = [anchor, { role: 'assistant', content: clip(checkpoint.text, Math.max(30, checkpointLimit)) }];
   if (latestUser < start && first !== current) prefix.push(current);
   const result = [...prefix, ...tail];
   if (jsonBytes(result) > limits.wireBytes) {

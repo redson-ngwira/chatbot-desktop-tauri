@@ -2,7 +2,7 @@ mod definitions;
 
 use std::sync::Mutex;
 
-use redchats_local_model::{Ollama, Turn};
+use redchats_local_model::{LocalModel, Ollama, Turn};
 use serde::Deserialize;
 use tauri::{State, ipc::Channel};
 use tokio::sync::oneshot;
@@ -74,7 +74,7 @@ pub struct LocalTurnRequest {
 }
 
 #[tauri::command]
-pub async fn code_local_models() -> Result<Vec<String>, String> {
+pub async fn code_local_models() -> Result<Vec<LocalModel>, String> {
     Ollama::new()?.models().await
 }
 

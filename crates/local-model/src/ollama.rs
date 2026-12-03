@@ -1,9 +1,14 @@
 use reqwest::{Client, RequestBuilder, redirect::Policy};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
-use crate::{Turn, conversation::messages, stream};
+use crate::{
+    LocalModel, Turn,
+    context_window::{self, Running},
+    conversation::messages,
+    stream,
+};
 
 const ORIGIN: &str = "http://127.0.0.1:11434";
 const MAX_RESPONSE: usize = 2 * 1024 * 1024;
@@ -27,6 +32,10 @@ struct ModelDetails {
     capabilities: Vec<String>,
     remote_host: Option<String>,
     remote_model: Option<String>,
+    #[serde(default)]
+    parameters: String,
+    #[serde(default)]
+    model_info: HashMap<String, Value>,
 }
 
 impl Ollama {
@@ -111,7 +120,7 @@ impl Ollama {
                 .any(|capability| capability == "tools")
     }
 
-    pub async fn models(&self) -> Result<Vec<String>, String> {
+    pub async fn models(&self) -> Result<Vec<LocalModel>, String> {
         let tags: Tags = Self::read(
             self.0
                 .get(format!("{ORIGIN}/api/tags"))
@@ -128,14 +137,28 @@ impl Ollama {
         models.dedup();
         models.truncate(64);
 
-        let mut supported = vec![];
+        let running = Self::read::<Running>(
+            self.0
+                .get(format!("{ORIGIN}/api/ps"))
+                .timeout(Duration::from_secs(2)),
+        )
+        .await
+        .unwrap_or_default()
+        .windows();
+        let mut supported = Vec::new();
         for model in models {
-            if self
-                .details(&model)
-                .await
-                .is_ok_and(|details| Self::supports_tools(&details))
+            if let Ok(details) = self.details(&model).await
+                && Self::supports_tools(&details)
             {
-                supported.push(model);
+                let input_tokens = context_window::input_tokens(
+                    &details.model_info,
+                    &details.parameters,
+                    running.get(&model).copied(),
+                );
+                supported.push(LocalModel {
+                    id: model,
+                    input_tokens,
+                });
             }
         }
         Ok(supported)
