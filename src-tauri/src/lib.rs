@@ -28,6 +28,8 @@ pub fn run() {
         code::files::code_search_files,
         code::git::code_git_status,
         code::git::actions::code_git_action,
+        code::git::pull_request::code_pull_request_context,
+        code::git::pull_request::code_open_pull_request,
         code::worktrees::code_worktrees,
         code::worktrees::code_switch_worktree,
         terminal::terminal_start,

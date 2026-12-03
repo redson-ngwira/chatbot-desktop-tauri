@@ -19,6 +19,18 @@ pub struct GitScope {
     project_root: String,
 }
 
+impl GitScope {
+    pub(super) fn root(
+        &self,
+        state: &crate::code::state::CodeState,
+    ) -> Result<std::path::PathBuf, String> {
+        state
+            .selected_root(&self.account_id)
+            .filter(|root| root.to_str() == Some(&self.project_root))
+            .ok_or_else(|| "The Git checkout changed. Refresh Review and try again.".into())
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum GitAction {
@@ -93,10 +105,7 @@ pub async fn code_git_action(
     if guard.active_run.is_some() {
         return Err("Stop the active coding run before changing Git state.".into());
     }
-    let root = guard
-        .selected_root(&scope.account_id)
-        .filter(|root| root.to_str() == Some(&scope.project_root))
-        .ok_or("The Git checkout changed. Refresh Review and try again.")?;
+    let root = scope.root(&guard)?;
     let result = tauri::async_runtime::spawn_blocking(move || execute(&root, action))
         .await
         .map_err(|error| error.to_string())?;

@@ -29,6 +29,11 @@ fn app_connection_url(origin: &str, app_id: &str) -> Result<Url, String> {
 #[tauri::command]
 pub fn open_app_connection(origin: String, app_id: String) -> Result<(), String> {
     let url = app_connection_url(&origin, &app_id)?;
+    open_url(&url)
+        .map_err(|_| "Could not open your browser. Open Apps on the Redchats website.".into())
+}
+
+pub(crate) fn open_url(url: &Url) -> std::io::Result<()> {
     #[cfg(target_os = "macos")]
     let executable = "/usr/bin/open";
     #[cfg(target_os = "windows")]
@@ -47,7 +52,6 @@ pub fn open_app_connection(origin: String, app_id: String) -> Result<(), String>
                 let _ = child.wait();
             });
         })
-        .map_err(|_| "Could not open your browser. Open Apps on the Redchats website.".into())
 }
 
 #[cfg(test)]

@@ -173,6 +173,18 @@ the index using the repository’s normal identity, signing configuration, and h
 the branch, parent commit, and index before invoking Git. If Review cannot display the full staged
 file list, use Git in Terminal to inspect and commit the complete index.
 
+## GitHub pull requests
+
+From a repository root, open **Review → Pull request**, select a head remote and a base
+repository and branch. **Open GitHub comparison** works for an already-published branch.
+For a local branch, choose **Publish and compare**, then confirm the destination and commit.
+Git pushes the displayed commit to the selected branch using your local credentials. Code opens
+GitHub’s pull-request form for review and submission in your browser.
+
+GitHub.com SSH and HTTPS remotes are supported, including separate remotes for a fork and its
+upstream. Each publish operation uses one push destination. The app does not force-push, publish
+uncommitted changes or submit the pull request.
+
 ## Execution permissions
 
 Choose an approval mode beside the Code composer. **Ask first** prompts before staging an edit

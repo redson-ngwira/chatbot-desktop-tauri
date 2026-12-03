@@ -7,6 +7,8 @@ import FilesPane from './components/FilesPane';
 import ReviewPane from './components/ReviewPane';
 import TerminalPane from './components/TerminalPane';
 import Changes from './components/Changes';
+import PullRequestPanel from './components/PullRequestPanel';
+import { usePullRequest } from './hooks/usePullRequest';
 import WorktreePanel from './components/WorktreePanel';
 import { useWorktrees, type WorktreeAction } from './hooks/useWorktrees';
 import { useLocalCodeProfile } from './hooks/useLocalCodeProfile';
@@ -44,6 +46,7 @@ export default function CodeWorkspace({
   const files = useCodeFiles(accountId, onError);
   const scope = taskScope(accountId, files.root);
   const git = useCodeGit(scope, accountId, files.root);
+  const pullRequest = usePullRequest(accountId, files.root);
   const worktrees = useWorktrees(accountId, files.root, visible && panel === 'review');
   const preview = useProjectPreview(scope, accountId);
   const changes = useCodeChanges(scope, onError, onChanged);
@@ -73,7 +76,7 @@ export default function CodeWorkspace({
 
   const documents = useCodeDocuments(scope, files.activeTab, changedInEditor);
   const canSwitchFolder =
-    !session.busy && !files.opening && !documents.staging && !changes.busy && !preview.opening && !git.mutating;
+    !session.busy && !files.opening && !documents.staging && !changes.busy && !preview.opening && !git.mutating && !pullRequest.publishing;
   function openProjectFile(path: string) {
     files.openFile(path);
     setPanel('files');
@@ -197,7 +200,7 @@ export default function CodeWorkspace({
         instructions={instructions}
         supportsContext={account.projectContext}
         onOpenFile={openProjectFile}
-        folderReady={session.ready && !files.opening && !documents.staging && !git.mutating}
+        folderReady={session.ready && !files.opening && !documents.staging && !git.mutating && !pullRequest.publishing}
       />
       <section className="code-right" aria-label="Project tools">
         <div className="code-right-tabs" role="group" aria-label="Project panel">
@@ -265,6 +268,8 @@ export default function CodeWorkspace({
             />
             <WorktreePanel key={scope} worktrees={worktrees} disabled={!canSwitchFolder}
               onSwitch={switchWorktree} />
+            {git.summary?.branch && <PullRequestPanel key={scope}
+              controller={pullRequest} disabled={!canSwitchFolder && !pullRequest.publishing} />}
             <ReviewPane
               key={scope}
               disabled={!canSwitchFolder || git.refreshing}
