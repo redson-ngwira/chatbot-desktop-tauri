@@ -146,11 +146,13 @@ pub async fn code_prepare_tool(
 
 #[tauri::command]
 pub async fn code_execute_tool(
+    webview: tauri::Webview,
     state: State<'_, CodeStore>,
     key: RunKey,
     ticket: usize,
     decision: Decision,
     reason: String,
+    output: Option<tauri::ipc::JavaScriptChannelId>,
 ) -> Result<ToolResult, String> {
     let (pending, stopped, permissions) = {
         let mut state = state.lock().await;
@@ -188,7 +190,11 @@ pub async fn code_execute_tool(
     let result = if stopped.load(Ordering::Acquire) {
         Err("The coding run was stopped.".into())
     } else {
-        pending.tool.execute(&state, &key.task_id, stopped).await
+        let output = output.map(|channel| channel.channel_on(webview));
+        pending
+            .tool
+            .execute(&state, &key.task_id, stopped, output)
+            .await
     };
     let mut state = state.lock().await;
     if let Some(run) = state.active_run.as_mut().filter(|run| run.key == key) {

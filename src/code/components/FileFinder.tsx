@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { FileCode2, Search, X } from 'lucide-react';
 
@@ -10,10 +10,15 @@ interface Matches {
 export default function FileFinder({
   close,
   open,
+  title = 'Find a project file',
+  excluded = [],
 }: {
   close: () => void;
   open: (path: string) => void;
+  title?: string;
+  excluded?: readonly string[];
 }) {
+  const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLUListElement>(null);
@@ -22,6 +27,7 @@ export default function FileFinder({
   const term = query.trim();
   const matches = result?.query === term ? result.matches : undefined;
   const error = result?.query === term ? result.error : '';
+  const paths = matches?.paths.filter((path) => !excluded.includes(path)) ?? [];
 
   useEffect(() => {
     const element = dialog.current;
@@ -51,14 +57,14 @@ export default function FileFinder({
     <dialog
       ref={dialog}
       className="code-file-finder"
-      aria-labelledby="file-finder-heading"
+      aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
         close();
       }}
     >
       <header>
-        <h2 id="file-finder-heading">Find a project file</h2>
+        <h2 id={titleId}>{title}</h2>
         <button type="button" aria-label="Close file finder" onClick={close}>
           <X size={17} />
         </button>
@@ -66,7 +72,7 @@ export default function FileFinder({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (matches?.paths.length === 1) open(matches.paths[0]);
+          if (paths.length === 1) open(paths[0]);
         }}
       >
         <label>
@@ -97,11 +103,11 @@ export default function FileFinder({
             ? error
             : !matches
               ? 'Searching…'
-              : !matches.paths.length
+              : !paths.length
                 ? 'No matching paths.'
                 : matches.limited
                   ? 'Showing partial results. Refine your search for more precision.'
-                  : `${matches.paths.length} matching ${matches.paths.length === 1 ? 'file' : 'files'}`}
+                  : `${paths.length} matching ${paths.length === 1 ? 'file' : 'files'}`}
       </p>
       {matches && (
         <ul
@@ -117,7 +123,7 @@ export default function FileFinder({
             else items[to]?.focus();
           }}
         >
-          {matches.paths.map((path) => (
+          {paths.map((path) => (
             <li key={path}>
               <button type="button" onClick={() => open(path)}>
                 <FileCode2 size={15} aria-hidden /> {path}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import BrowserPane from './components/BrowserPane';
-import ChecksPane from './components/ChecksPane';
+import TracePane from './components/TracePane';
 import { noExecution } from './executionCapabilities';
 import CodeChat from './components/CodeChat';
 import CodeSidebar from './components/CodeSidebar';
@@ -22,6 +22,7 @@ import { useCodeGit } from './hooks/useCodeGit';
 import { useProjectPreview } from './hooks/useProjectPreview';
 import { useProjectInstructions } from './hooks/useProjectInstructions';
 import { useCodeSession } from './hooks/useCodeSession';
+import { useSavedProjects } from './hooks/useSavedProjects';
 import { taskActivity } from './taskActivity';
 import InspectorDivider from './shell/InspectorDivider';
 import InspectorTabs from './shell/InspectorTabs';
@@ -51,6 +52,7 @@ export default function CodeWorkspace({
   const accountId = account?.id ?? '';
   const layout = useWorkspaceLayout(accountId);
   const files = useCodeFiles(accountId, onError);
+  const savedProjects = useSavedProjects(accountId, files.root);
   const scope = taskScope(accountId, files.root);
   const git = useCodeGit(scope, accountId, files.root);
   const pullRequest = usePullRequest(accountId, files.root);
@@ -193,6 +195,15 @@ export default function CodeWorkspace({
       )}
       <CodeSidebar
         project={project}
+        projectRoot={files.root}
+        projects={savedProjects?.projects ?? []}
+        projectError={savedProjects?.error}
+        onReopenProject={async (id) => {
+          if (canChangeFolder() && await files.reopenProject(id)) {
+            setPanel('files');
+            layout.show('conversation');
+          }
+        }}
         local={localCode}
         modelLoading={localCode && local.loading}
         modelError={localCode ? local.error : ''}
@@ -271,7 +282,8 @@ export default function CodeWorkspace({
         {panel === 'browser' && (
           <BrowserPane preview={preview} project={project} ready={!!scope} />
         )}
-        {panel === 'checks' && <ChecksPane actions={steps.flatMap((step) => step.actions)} />}
+        {panel === 'checks' && <TracePane key={session.taskId} actions={steps.flatMap((step) => step.actions)}
+          live={session.liveTool} restoredId={session.recovered?.call.id} onOpenFile={openProjectFile} />}
         <TerminalPane
           key={scope}
           scope={scope}

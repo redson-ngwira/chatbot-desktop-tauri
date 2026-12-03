@@ -1,4 +1,6 @@
 pub(super) mod catalog;
+mod output;
+pub use output::CommandOutput;
 mod programs;
 #[cfg(target_os = "linux")]
 mod sandbox;
@@ -8,6 +10,7 @@ mod snapshot;
 use super::state::CodeStore;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, atomic::AtomicBool};
+use tauri::ipc::Channel;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -96,10 +99,11 @@ pub(super) async fn run(
     task_id: &str,
     request: ProjectCheck,
     cancel: Arc<AtomicBool>,
+    output: Option<Channel<CommandOutput>>,
 ) -> Result<String, String> {
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (state, task_id, request, cancel);
+        let _ = (state, task_id, request, cancel, output);
         Err("Isolated project checks require a Linux desktop with Bubblewrap.".into())
     }
     #[cfg(target_os = "linux")]
@@ -124,6 +128,7 @@ pub(super) async fn run(
                 manifest: request.check.manifest(),
             },
             cancel,
+            output,
         )
         .await
     }
@@ -134,10 +139,11 @@ pub(super) async fn run_command(
     task_id: &str,
     request: ProjectCommand,
     cancel: Arc<AtomicBool>,
+    output: Option<Channel<CommandOutput>>,
 ) -> Result<String, String> {
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (state, task_id, request, cancel);
+        let _ = (state, task_id, request, cancel, output);
         Err("Isolated project commands require a Linux desktop with Bubblewrap.".into())
     }
     #[cfg(target_os = "linux")]
@@ -164,6 +170,7 @@ pub(super) async fn run_command(
                 manifest: None,
             },
             cancel,
+            output,
         )
         .await
     }
@@ -177,6 +184,7 @@ async fn run_snapshot(
     include_proposals: bool,
     invocation: sandbox::Invocation,
     cancel: Arc<AtomicBool>,
+    output: Option<Channel<CommandOutput>>,
 ) -> Result<String, String> {
     use super::{
         changes::proposed_files,
@@ -234,7 +242,7 @@ async fn run_snapshot(
             (false, _) => "working files".to_owned(),
         };
         let label = format!("Offline snapshot of {directory_label} ({source}).");
-        sandbox::run(invocation, temp.path(), &directory, &cancel)
+        sandbox::run(invocation, temp.path(), &directory, &cancel, output)
             .map(|output| format!("{label}\n{output}"))
             .map_err(|output| format!("{label}\n{output}"))
     })

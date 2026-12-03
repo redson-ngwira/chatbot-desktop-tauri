@@ -150,6 +150,36 @@
   background: var(--code-line);
 }
 
+.code-project-filter {
+  width: 100%;
+  margin-bottom: 7px;
+  padding: 5px 7px;
+  border: 1px solid var(--code-line);
+  border-radius: 6px;
+  background: var(--code-bg);
+  box-sizing: border-box;
+}
+
+.code-project-group + .code-project-group { margin-top: 4px; }
+.code-project-heading { display: flex; min-width: 0; }
+.code-project-heading button {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--code-text);
+}
+.code-project-heading button:first-child { flex: 1; }
+.code-project-heading button:hover, .code-project-heading button[aria-current='location'] { background: var(--code-line); }
+.code-project-heading button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-project-heading button > svg { flex: 0 0 auto; }
+.code-project-heading svg[data-folded] { transform: rotate(-90deg); }
+.code-project-group ul { margin-inline-start: 11px; padding-inline-start: 4px; border-inline-start: 1px solid var(--code-line); }
+
 .code-profile-actions {
   margin: 9px 0;
   padding: 8px 0;

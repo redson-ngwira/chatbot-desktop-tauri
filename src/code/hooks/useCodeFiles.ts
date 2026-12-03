@@ -82,6 +82,10 @@ export function useCodeFiles(accountId: string, onError: (value: string) => void
     return changeFolder(() => invoke('code_open_folder', { accountId }));
   }
 
+  function reopenProject(id: string) {
+    return changeFolder(() => invoke('code_reopen_project', { accountId, id }));
+  }
+
   function switchWorktree(action: WorktreeAction) {
     return changeFolder(() => invoke('code_switch_worktree', {
       scope: { accountId, projectRoot: root },
@@ -120,6 +124,7 @@ export function useCodeFiles(accountId: string, onError: (value: string) => void
     tabs: root ? tabs : [],
     activeTab: root ? activeTab : '',
     openFolder,
+    reopenProject,
     switchWorktree,
     navigate,
     refreshEntries,

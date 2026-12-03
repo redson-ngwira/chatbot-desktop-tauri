@@ -4,6 +4,7 @@ import type { Turn } from './types';
 import { recoverApproval, unresolvedCalls, type PendingApproval } from './approvalRecovery';
 import { validSynthesis } from './context/synthesis';
 import { queuedFollowUp } from './taskSteering';
+import { toolResult } from './trace';
 
 export interface CodeTask {
   id: string;
@@ -40,7 +41,7 @@ export function taskTitle(task: CodeTask) {
 
 export function settleInterruptedTurns(turns: Turn[], reason: string): Turn[] {
   const interrupted = unresolvedCalls(turns)
-    .map((call): Turn => ({ role: 'tool', content: reason, toolId: call.id, failed: true }));
+    .map((call) => toolResult(call.id, { text: reason, failed: true }, undefined, 'interrupted'));
   return interrupted.length ? [...turns, ...interrupted] : turns;
 }
 

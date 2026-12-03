@@ -91,6 +91,7 @@ impl Tool {
         state: &State<'_, CodeStore>,
         task_id: &str,
         stopped: Arc<AtomicBool>,
+        output: Option<tauri::ipc::Channel<checks::CommandOutput>>,
     ) -> Result<String, String> {
         match self {
             Self::List(input) => {
@@ -146,8 +147,10 @@ impl Tool {
                         )
                     })
             }
-            Self::Check(input) => checks::run(state, task_id, input, stopped).await,
-            Self::Command(input) => checks::run_command(state, task_id, input, stopped).await,
+            Self::Check(input) => checks::run(state, task_id, input, stopped, output).await,
+            Self::Command(input) => {
+                checks::run_command(state, task_id, input, stopped, output).await
+            }
         }
     }
 }

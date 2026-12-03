@@ -59,6 +59,8 @@ impl CodeState {
         if self.root.as_ref() != Some(&root) || self.account_id != account {
             let journal = JournalPath::new(data, &account, &root)?;
             drop(journal.open(&root)?);
+            // A bad recent-project list must not prevent the folder picker from opening a project.
+            let _ = super::projects::remember(data, &account, &root);
             self.root = Some(root.clone());
             self.account_id = account;
             self.journal = Some(journal);

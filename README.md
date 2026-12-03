@@ -142,10 +142,16 @@ for each profile and selected project folder. Existing tasks in localStorage are
 Redchats to pick up a saved task. If a model has become unavailable, Code uses an available model
 with tool support.
 
-The Code workspace groups tool actions with their outcomes in the task. Open **Checks** in the
-inspector to revisit command output and **Review** to apply proposed files. The inspector can be
+The Code workspace shows tool calls beside the conversation that requested them. Expand a row to
+inspect its arguments and output. **Trace** in the inspector collects the task’s calls and can filter
+commands or failures. Linux checks and commands stream bounded standard output and error while
+running. **Review** opens proposed files for approval. The inspector can be
 resized from its divider using the mouse or arrow keys. At narrow widths, switch between **Tasks**,
 **Task**, and **Inspect** in the toolbar. Pane visibility and width are saved per profile.
+
+**Projects** saves folders opened through Code and lists the active project’s tasks beneath it.
+Switching projects restores that folder’s saved task history. In the composer, use **+** or type
+**@** at the start of a word to find a project file and attach a text excerpt to the task.
 
 A stopped or interrupted task can be reopened for review and a follow-up. If Redchats closed while
 an action was awaiting approval, reopen its task to inspect the exact arguments and choose **Approve

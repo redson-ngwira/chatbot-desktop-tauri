@@ -5,7 +5,7 @@ import type { Panel } from './workspaceLayout';
 const tabs = [
   { id: 'files', label: 'Files', Icon: Files },
   { id: 'review', label: 'Review', Icon: GitCompare },
-  { id: 'checks', label: 'Checks', Icon: CircleCheck },
+  { id: 'checks', label: 'Trace', Icon: CircleCheck },
   { id: 'terminal', label: 'Terminal', Icon: SquareTerminal },
   { id: 'browser', label: 'Browser', Icon: Globe },
 ] as const;

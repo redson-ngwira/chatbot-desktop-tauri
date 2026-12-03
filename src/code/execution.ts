@@ -1,5 +1,6 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import type { ApprovalChoice, ToolCall } from './types';
+import type { OutputStream } from './trace';
 
 export interface ExecutionPermissions {
   stageEdits: boolean;
@@ -43,12 +44,12 @@ export async function runTool(
   signal: AbortSignal,
   ask: () => Promise<ApprovalAnswer>,
   executing: () => void,
-  requireApproval = false,
+  options: { requireApproval?: boolean; onOutput?: (stream: OutputStream, text: string) => void } = {},
 ) {
   signal.throwIfAborted();
   const prepared = await invoke<Prepared>('code_prepare_tool', { key, call });
   signal.throwIfAborted();
-  if (requireApproval && !prepared.needsApproval) throw new Error('The restored action no longer requires approval. Ask the model to request it again.');
+  if (options.requireApproval && !prepared.needsApproval) throw new Error('The restored action no longer requires approval. Ask the model to request it again.');
   const answer = prepared.needsApproval ? await ask() : null;
   signal.throwIfAborted();
   const decision = answer?.choice === 'always' ? 'always'
@@ -56,10 +57,20 @@ export async function runTool(
     : answer ? 'decline'
     : 'automatic';
   if (decision !== 'decline') executing();
+  const report = options.onOutput;
+  const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
+  const output = report && decision !== 'decline'
+    ? new Channel<{ stream: OutputStream; bytes: number[] }>(({ stream, bytes }) => {
+        if (!signal.aborted && (stream === 'stdout' || stream === 'stderr')) {
+          report(stream, decoders[stream].decode(Uint8Array.from(bytes), { stream: true }));
+        }
+      })
+    : undefined;
   return invoke<ToolOutcome>('code_execute_tool', {
     key,
     ticket: prepared.ticket,
     decision,
     reason: answer?.reason ?? '',
+    output,
   });
 }

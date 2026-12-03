@@ -27,6 +27,7 @@ export interface Turn {
   calls?: ToolCall[];
   toolId?: string;
   failed?: boolean;
+  trace?: { state: 'failed' | 'skipped' | 'interrupted' | 'succeeded'; durationMs?: number };
 }
 
 export interface GitFile {

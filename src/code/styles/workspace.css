@@ -54,44 +54,6 @@
 .code-workspace[data-tasks='false'] .code-sidebar,
 .code-workspace[data-inspector='false'] :is(.code-right, .code-inspector-divider) { display: none; }
 
-.code-tool-batch {
-  margin: 6px 0 14px;
-  border-radius: 7px;
-  border: 1px solid var(--code-line);
-  background: var(--code-bg);
-  font-size: 12px;
-}
-
-.code-tool-batch summary {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 7px;
-  padding: 6px 9px;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-
-.code-tool-batch summary > svg { flex-shrink: 0; }
-.code-tool-batch summary > :is(span:last-child, small) { color: var(--code-muted); }
-.code-tool-batch ul { list-style: none; margin: 0; padding: 0; }
-.code-tool-batch li { border-top: 1px solid var(--code-line); }
-.code-tool-batch li summary span { flex: 1; min-width: 0; }
-.code-tool-batch li summary svg { color: #3b8b6d; }
-.code-tool-batch li details.is-failed summary svg { color: #d7655a; }
-.code-tool-batch li button { margin: 0 9px 6px; }
-.code-tool-batch pre {
-  max-height: 250px;
-  margin: 0;
-  padding: 8px 10px;
-  overflow: auto;
-  border-top: 1px solid var(--code-line);
-  background: var(--code-soft);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font: 11px/1.5 var(--code-code-font);
-}
-
 .code-review-link {
   align-self: flex-start;
   margin: 0 16px 8px;

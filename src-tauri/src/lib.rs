@@ -21,6 +21,8 @@ pub fn run() {
         code::context::code_project_context,
         code::files::code_open_folder,
         code::files::code_root,
+        code::projects::code_projects,
+        code::projects::code_reopen_project,
         code::files::code_list_files,
         code::files::code_read_file,
         code::files::code_read_document,

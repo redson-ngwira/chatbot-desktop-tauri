@@ -1,3 +1,4 @@
+use super::output::{CommandOutput, Stream, emit};
 use std::{
     io::Read,
     path::{Path, PathBuf},
@@ -6,6 +7,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use tauri::ipc::Channel;
 
 const OUTPUT_LIMIT: usize = 48 * 1024;
 const RETAINED: usize = 7_000;
@@ -134,7 +136,12 @@ fn wait(
     }
 }
 
-fn capture(mut input: impl Read, exceeded: &AtomicBool) -> String {
+fn capture(
+    mut input: impl Read,
+    exceeded: &AtomicBool,
+    output: &Option<Channel<CommandOutput>>,
+    stream: Stream,
+) -> String {
     let mut buffer = [0; 4096];
     let mut result = Vec::new();
     let mut total = 0;
@@ -143,7 +150,9 @@ fn capture(mut input: impl Read, exceeded: &AtomicBool) -> String {
             break;
         }
         total += count;
-        result.extend_from_slice(&buffer[..RETAINED.saturating_sub(result.len()).min(count)]);
+        let visible = &buffer[..RETAINED.saturating_sub(result.len()).min(count)];
+        result.extend_from_slice(visible);
+        emit(output, stream, visible);
         if total > OUTPUT_LIMIT {
             exceeded.store(true, Ordering::Relaxed);
             break;
@@ -179,6 +188,7 @@ pub(super) fn run(
     path: &Path,
     directory: &str,
     cancel: &AtomicBool,
+    output: Option<Channel<CommandOutput>>,
 ) -> Result<String, String> {
     if cancel.load(Ordering::Relaxed) {
         return Err("Project command cancelled.".into());
@@ -214,12 +224,12 @@ pub(super) fn run(
     let stdout = child.stdout.take().expect("piped stdout");
     let stderr = child.stderr.take().expect("piped stderr");
     let (status, stdout, stderr) = thread::scope(|scope| {
-        let output = scope.spawn(|| capture(stdout, &exceeded));
-        let errors = scope.spawn(|| capture(stderr, &exceeded));
+        let stdout = scope.spawn(|| capture(stdout, &exceeded, &output, Stream::Stdout));
+        let errors = scope.spawn(|| capture(stderr, &exceeded, &output, Stream::Stderr));
         let status = wait(&mut child, cancel, &exceeded, TIMEOUT);
         (
             status,
-            output.join().unwrap_or_default(),
+            stdout.join().unwrap_or_default(),
             errors.join().unwrap_or_default(),
         )
     });

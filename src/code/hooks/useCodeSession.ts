@@ -16,6 +16,7 @@ import { synthesisDue, synthesizeContext } from '../context/synthesis';
 import { utf8Bytes } from '../context/textLimits';
 import { settleInterruptedTurns } from '../taskHistory';
 import { addFollowUp, queuedFollowUp } from '../taskSteering';
+import { appendToolOutput, toolResult, type LiveTool } from '../trace';
 import { useCodeTaskHistory } from './useCodeTaskHistory';
 import type { ApprovalChoice, ApprovalRequest, ProjectContext, Turn } from '../types';
 
@@ -76,6 +77,7 @@ export function useCodeSession(
   const [permissions, setPermissions] = useState(askPermissions);
   const [activity, setActivity] = useState('');
   const [streamingText, setStreamingText] = useState('');
+  const [liveTool, setLiveTool] = useState<LiveTool>();
   const [compacted, setCompacted] = useState(false);
   const active = useRef<{ controller: AbortController; key: RunKey } | null>(null);
   const discardingApproval = useRef(false);
@@ -191,6 +193,9 @@ export function useCodeSession(
       }
       for (const call of reply.calls) {
         let outcome: { text: string; failed: boolean; permissions?: ExecutionPermissions };
+        let executionStarted: number | undefined;
+        let skipped = false;
+        setLiveTool({ callId: call.id, state: 'preparing' });
         try {
           outcome = await runTool(
             requestContext.run, call, signal,
@@ -202,24 +207,32 @@ export function useCodeSession(
               }), requestContext.run.taskId);
               signal.throwIfAborted();
               setActivity('Waiting for approval…');
+              setLiveTool({ callId: call.id, state: 'approval' });
               const answer = await ask(request);
+              skipped = answer.choice === 'no' || answer.choice === 'skip';
               signal.throwIfAborted();
               await editTask(() => ({ pendingApproval: undefined }), requestContext.run.taskId);
               return answer;
             },
-            () => setActivity(call.name === 'run_project_command'
-              ? 'Running isolated project command…'
-              : call.name === 'run_project_check'
-                ? 'Running isolated project check…'
-                : 'Using project files…'),
+            () => {
+              executionStarted = performance.now();
+              setLiveTool({ callId: call.id, state: 'running' });
+              setActivity(call.name === 'run_project_command'
+                ? 'Running isolated project command…'
+                : call.name === 'run_project_check'
+                  ? 'Running isolated project check…'
+                  : 'Using project files…');
+            },
+            { onOutput: (stream, text) => setLiveTool((active) => appendToolOutput(active, call.id, stream, text)) },
           );
           if (outcome.permissions && !signal.aborted) setPermissions(outcome.permissions);
         } catch (error) {
           if (signal.aborted) return;
           outcome = { text: message(error), failed: true };
         }
-        next = [...next, { role: 'tool', content: outcome.text, toolId: call.id, failed: outcome.failed }];
+        next = [...next, toolResult(call.id, outcome, executionStarted, skipped ? 'skipped' : undefined)];
         setMessages(next);
+        setLiveTool(undefined);
       }
       onChanged();
       await runLoop(next, round + 1, signal, requestContext);
@@ -280,6 +293,8 @@ export function useCodeSession(
         if (recovery) {
           setPermissions(askPermissions);
           let outcome: { text: string; failed: boolean };
+          let executionStarted: number | undefined;
+          setLiveTool({ callId: recovery.call.id, state: 'preparing' });
           try {
             outcome = await runTool(run, recovery.call, controller.signal, async () => {
               // Clear the marker on disk before a new native ticket can be consumed.
@@ -291,15 +306,23 @@ export function useCodeSession(
               }, taskId);
               started = true;
               return { choice: 'yes', reason: '' };
-            }, () => setActivity('Running approved action…'), true);
+            }, () => {
+              executionStarted = performance.now();
+              setLiveTool({ callId: recovery.call.id, state: 'running' });
+              setActivity('Running approved action…');
+            }, {
+              requireApproval: true,
+              onOutput: (stream, text) => setLiveTool((active) => appendToolOutput(active, recovery.call.id, stream, text)),
+            });
           } catch (problem) {
             if (controller.signal.aborted) return;
             outcome = { text: message(problem), failed: true };
           }
           transcript = settleInterruptedTurns([
             ...transcript,
-            { role: 'tool', content: outcome.text, toolId: recovery.call.id, failed: outcome.failed },
+            toolResult(recovery.call.id, outcome, executionStarted),
           ], 'This later action was interrupted before approval. Request it again if needed.');
+          setLiveTool(undefined);
         }
         editTask((task) => ({ turns: transcript, pendingApproval: undefined, draft: resume ? task.draft : '', model }));
         started = true;
@@ -333,6 +356,7 @@ export function useCodeSession(
         active.current = null;
         setApprovals([]);
         setActivity('');
+        setLiveTool(undefined);
         onChanged();
         setBusy(false);
       }
@@ -394,7 +418,7 @@ export function useCodeSession(
         pendingApproval: undefined,
         turns: settleInterruptedTurns([
           ...task.turns,
-          { role: 'tool', toolId: recovered.call.id, content: 'Discarded after restart by the user.', failed: true },
+          toolResult(recovered.call.id, { text: 'Discarded after restart by the user.', failed: true }, undefined, 'skipped'),
         ], 'This later action was interrupted before approval. Request it again if needed.'),
       }), taskId);
     } catch (problem) {
@@ -452,6 +476,7 @@ export function useCodeSession(
     setPermissions,
     activity,
     streamingText,
+    liveTool,
     checkpoint,
     compacted,
     send,

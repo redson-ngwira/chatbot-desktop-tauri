@@ -1,6 +1,7 @@
 import { request } from '../runtime/request';
 import type { ExecutionCapabilities } from './executionCapabilities';
 import type { ProjectContext, Turn } from './types';
+import { modelTurns } from './trace';
 
 const STREAM_TYPE = 'application/x-ndjson';
 const BODY_LIMIT = 8 * 1024 * 1024;
@@ -89,7 +90,7 @@ export async function accountModelTurn(
         'X-Redchats-Local-Commands': `snapshot-v1:${execution.commands.join(',')}`,
       } : {}),
     },
-    body: JSON.stringify({ model, messages, projectContext }),
+    body: JSON.stringify({ model, messages: modelTurns(messages), projectContext }),
   });
   const type = response.headers.get('content-type')?.split(';', 1)[0].trim();
   if (response.ok && type === STREAM_TYPE && response.body) {

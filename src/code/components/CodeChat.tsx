@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import type { ExecutionCapabilities } from '../executionCapabilities';
 import { Bot, Play } from 'lucide-react';
 import { MarkdownContent } from '@workspace/chat-ui';
@@ -7,6 +8,7 @@ import ChatMessage from './ChatMessage';
 import ToolActivity from './ToolActivity';
 import type { TaskStep } from '../taskActivity';
 import Composer from './Composer';
+import FileFinder from './FileFinder';
 import ContextCheckpointPanel from './ContextCheckpointPanel';
 import ProjectContextPanel from './ProjectContextPanel';
 import RecoveredApproval from './RecoveredApproval';
@@ -49,6 +51,22 @@ export default function CodeChat({
     session.messages.find((turn) => turn.role === 'user')?.content.slice(0, 42) ||
     'New coding task';
   const empty = session.messages.length === 0;
+  const [finding, setFinding] = useState<string>();
+  const [contextError, setContextError] = useState('');
+  const attachScope = `${project}:${session.taskId ?? ''}`;
+  const currentAttachment = useRef(attachScope);
+  useLayoutEffect(() => { currentAttachment.current = attachScope; }, [attachScope]);
+  const canAttach = folderReady && supportsContext && !session.busy && session.contextPaths.length < 4;
+
+  async function attachFile(path: string) {
+    setFinding(undefined);
+    try {
+      await invoke<string>('code_read_document', { path });
+      if (currentAttachment.current === attachScope) session.attachFile(path);
+    } catch (problem) {
+      if (currentAttachment.current === attachScope) setContextError(String(problem));
+    }
+  }
 
   const scroll = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -87,7 +105,8 @@ export default function CodeChat({
           steps.map(({ message, index, actions }) => (
             <div key={`${message.role}-${index}`}>
               <ChatMessage turn={message} />
-              {actions.length > 0 && <ToolActivity actions={actions} onOpenFile={onOpenFile} />}
+              {actions.length > 0 && <ToolActivity actions={actions} live={session.liveTool}
+                restoredId={session.recovered?.call.id} onOpenFile={onOpenFile} />}
             </div>
           ))
         )}
@@ -144,19 +163,9 @@ export default function CodeChat({
           <Play size={13} aria-hidden /> Continue task
         </button>
       )}
-      {folderReady && (
-        <ProjectContextPanel
-          directory={directory}
-          instructions={instructions}
-          enabled={session.includeInstructions}
-          available={supportsContext}
-          paths={session.contextPaths}
-          busy={session.busy}
-          onToggle={session.setIncludeInstructions}
-          onRemove={session.removeFile}
-          onOpen={onOpenFile}
-        />
-      )}
+      {contextError && <p className="code-task-storage-error" role="alert">{contextError}</p>}
+      {finding === attachScope && canAttach && <FileFinder title="Add a project file to the task"
+        excluded={session.contextPaths} close={() => setFinding(undefined)} open={(path) => void attachFile(path)} />}
       <Composer
         project={project}
         branch={branch}
@@ -172,6 +181,11 @@ export default function CodeChat({
         onStop={session.stop}
         permissions={session.permissions}
         canRunChecks={execution.workspaceCommands || execution.checks.length + execution.commands.length > 0}
+        canAttach={canAttach}
+        onAddContext={() => { setContextError(''); setFinding(attachScope); }}
+        context={folderReady && <ProjectContextPanel directory={directory} instructions={instructions}
+          enabled={session.includeInstructions} available={supportsContext} paths={session.contextPaths} busy={session.busy}
+          onToggle={session.setIncludeInstructions} onRemove={session.removeFile} onOpen={onOpenFile} />}
         onPermissions={session.setPermissions}
         onDraft={session.setDraft}
         onModel={session.setModel}

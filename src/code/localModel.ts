@@ -1,5 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { Turn } from './types';
+import { modelTurns } from './trace';
 
 export interface LocalContext {
   directory: string;
@@ -27,7 +28,7 @@ export async function localModelTurn(
     const result = await invoke<Turn>('code_local_turn', {
       requestId,
       text,
-      request: { model, messages, ...context },
+      request: { model, messages: modelTurns(messages), ...context },
     });
     signal.throwIfAborted();
     return result;
