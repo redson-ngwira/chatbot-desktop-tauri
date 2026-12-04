@@ -15,15 +15,40 @@ const stepNames: Record<string, string> = {
   create_image: 'Create an image',
   render_ui: 'Prepare an interactive result',
   read_skill: 'Read a skill',
+  read_work_file: 'Read a source file',
+  read_skill_resource: 'Read a skill reference',
   search_chats: 'Look up a previous chat',
 };
 
 const statusNames: Record<string, string> = {
   running: 'In progress',
   complete: 'Done',
+  success: 'Done',
+  cached: 'Reused result',
   error: 'Failed',
+  failed: 'Failed',
+  unavailable: 'Unavailable',
+  timeout: 'Timed out',
   partial: 'Partial result',
 };
+
+function groupActivity(events: Step[]) {
+  const steps: Step[] = [];
+  const pending = new Map<string, number[]>();
+  for (const event of events) {
+    const matching = pending.get(event.kind) ?? [];
+    if (event.status === 'running') {
+      matching.push(steps.length);
+      pending.set(event.kind, matching);
+      steps.push(event);
+    } else {
+      const index = matching.shift();
+      if (index === undefined) steps.push(event);
+      else steps[index] = { ...steps[index], status: event.status };
+    }
+  }
+  return steps;
+}
 
 export default function WorkProgress({ run }: { run: WorkRun }) {
   const [steps, setSteps] = useState<Step[]>([]);
@@ -67,6 +92,7 @@ export default function WorkProgress({ run }: { run: WorkRun }) {
     };
   }, [advancing, attempt, open, run.id]);
 
+  const activity = groupActivity(steps);
   const latest = steps.at(-1);
   return (
     <details className="chat-work-progress" onToggle={(event) => setOpen(event.currentTarget.open)}>
@@ -84,7 +110,7 @@ export default function WorkProgress({ run }: { run: WorkRun }) {
       {!error && !latest && <p>No activity recorded yet.</p>}
       {!!latest && (
         <ol>
-          {steps.map((step) => (
+          {activity.map((step) => (
             <li key={step.sequence}>
               <span>{stepNames[step.kind] ?? 'Use a connected tool'}</span>
               <span>

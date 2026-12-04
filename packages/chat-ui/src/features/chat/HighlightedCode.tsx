@@ -89,28 +89,38 @@ export default function HighlightedCode({
         </span>
         <div className="code-controls">
           <button
+            type="button"
             className="icon-button"
             aria-label="Wrap code"
+            title="Wrap code"
             aria-pressed={wrap}
-            onClick={() => setWrap(!wrap)}
+            onClick={() => setWrap((value) => !value)}
           >
             <WrapText size={14} />
           </button>
           <button
+            type="button"
             className="icon-button"
             aria-label="Download code"
+            title="Download code"
             disabled={streaming}
-            onClick={() =>
-              downloadText(
-                `snippet.${extensions[lang] || (/^[a-z0-9]+$/.test(lang) ? lang : 'txt')}`,
-                text,
-                'text/plain',
-              )
-            }
+            onClick={async () => {
+              try {
+                await downloadText(
+                  `snippet.${extensions[lang] || (/^[a-z0-9]+$/.test(lang) ? lang : 'txt')}`,
+                  text,
+                  'text/plain',
+                );
+                setError('');
+              } catch {
+                setError('Couldn’t download the code. Try copying it instead.');
+              }
+            }}
           >
             <Download size={14} />
           </button>
           <button
+            type="button"
             className="icon-button"
             aria-label={copied ? 'Code copied' : 'Copy code'}
             disabled={streaming}
@@ -118,6 +128,7 @@ export default function HighlightedCode({
               try {
                 await navigator.clipboard.writeText(text);
                 setCopied(true);
+                setError('');
                 setTimeout(() => setCopied(false), 1800);
               } catch {
                 setError('Select code to copy');
@@ -125,10 +136,11 @@ export default function HighlightedCode({
             }}
           >
             {copied ? <Check size={14} /> : <Copy size={14} />}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
         </div>
       </div>
-      {error && <small role="status">{error}</small>}
+      {error && <small className="code-action-error" role="status">{error}</small>}
       <pre
         className={wrap ? 'code-wrap' : ''}
         tabIndex={0}

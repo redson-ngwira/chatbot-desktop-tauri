@@ -28,7 +28,7 @@ function CodeBlock({ children, streaming }: { children?: ReactNode; streaming: b
     return <pre>{children}</pre>;
   const text = String(child.props.children ?? '').replace(/\n$/, '');
   const language = /language-([^\s]+)/.exec(child.props.className || '')?.[1] || '';
-  if (language === 'chat-artifact')
+  if (language.toLowerCase() === 'chat-artifact')
     return (
       <div className="artifact-building" role="status">
         {streaming

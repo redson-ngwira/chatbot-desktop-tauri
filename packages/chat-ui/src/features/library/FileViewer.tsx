@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ArrowUp, Check, ChevronDown, Download, FileText, GripVertical, History, Info, Mic, MoreVertical, Play, Plus, Share2, SlidersHorizontal, Star, X } from 'lucide-react';
-import { api } from '../../shared/lib/api';
+import { Check, ChevronDown, Download, FileText, FolderInput, History, Info, Mic, Play, Share2, Star, X } from 'lucide-react';
+import { api, APIError } from '../../shared/lib/api';
 import DownloadLink from '../../shared/ui/DownloadLink';
 import { useFileURL } from '../../shared/ui/PrivateMedia';
 import { libraryAPI } from '../../shared/graphql/library';
@@ -30,6 +30,15 @@ type Preview = {
   sheets?: WorkbookSheet[];
   truncated: boolean;
 };
+type SpeechInput = {
+  lang: string;
+  onresult: (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+  start: () => void;
+};
+const speech = globalThis as typeof globalThis & {
+  SpeechRecognition?: new () => SpeechInput;
+  webkitSpeechRecognition?: new () => SpeechInput;
+};
 
 export default function FileViewer({
   id,
@@ -42,12 +51,17 @@ export default function FileViewer({
   id: string;
   userId: string;
   onClose: () => void;
-  onAttach?: (file: Attachment) => void;
+  onAttach?: (file: Attachment, question?: string) => void;
   onSource?: (source: LibrarySource) => void;
   onOpenFile?: (id: string) => void;
 }) {
   const state = useLibraryDetail(id);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState('');
+  const [previewVersion, setPreviewVersion] = useState(0);
+  const [actionError, setActionError] = useState('');
+  const [savingFavorite, setSavingFavorite] = useState(false);
   const [menu, setMenu] = useState('');
   const [infoOpen, setInfoOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -59,22 +73,45 @@ export default function FileViewer({
   const [present, setPresent] = useState<'audience' | 'notes' | null>(null);
   const [filmCollapsed, setFilmCollapsed] = useState(false);
   const file = state.data?.file;
+  const revision = file?.revision;
+  const mime = file?.mime;
+  const pdf = mime === 'application/pdf';
+  const image = mime?.startsWith('image/') ?? false;
+  const audio = mime?.startsWith('audio/') ?? false;
+  const video = mime?.startsWith('video/') ?? false;
+  const Recognition = speech.SpeechRecognition || speech.webkitSpeechRecognition;
 
   useEffect(() => {
+    if (!mime || pdf || image || audio || video) {
+      setPreview(null);
+      setPreviewLoading(false);
+      setPreviewError('');
+      return;
+    }
     const controller = new AbortController();
+    setPreviewLoading(true);
+    setPreview(null);
+    setPreviewError('');
     void api<Preview>(`/uploads/${id}/preview`, { signal: controller.signal })
       .then((value) => { if (!controller.signal.aborted) setPreview(value); })
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted && !(error instanceof APIError && error.status === 415)) {
+          setPreviewError(error instanceof Error ? error.message : 'Could not open the preview.');
+        }
+      })
+      .finally(() => { if (!controller.signal.aborted) setPreviewLoading(false); });
     return () => controller.abort();
-  }, [id]);
+  }, [id, mime, pdf, image, audio, video, previewVersion, revision]);
 
-  const media = useFileURL(id ? `/api/uploads/${id}` : '');
-  const pdfMedia = useFileURL(id ? `/api/uploads/${id}/inline` : '');
+  const media = useFileURL(
+    pdf || image || audio || video ? `/api/uploads/${id}/inline?revision=${revision}` : '',
+  );
   const slides = preview?.slides ?? [];
 
   useEffect(() => {
     if (!slides.length || present) return;
     const keys = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return;
       if (event.key === 'ArrowRight') setSlide((value) => Math.min(value + 1, slides.length - 1));
       if (event.key === 'ArrowLeft') setSlide((value) => Math.max(value - 1, 0));
     };
@@ -82,16 +119,39 @@ export default function FileViewer({
     return () => window.removeEventListener('keydown', keys);
   }, [slides.length, present]);
 
-  if (!file) return <p role="status">Opening file…</p>;
+  if (!file) return (
+    <section className="viewer-feedback">
+      {state.error ? (
+        <>
+          <p role="alert">{state.error}</p>
+          <button type="button" className="secondary-button" onClick={state.reload}>Retry</button>
+        </>
+      ) : <p role="status">Opening file…</p>}
+      <button type="button" className="secondary-button" onClick={onClose}>Back to library</button>
+    </section>
+  );
 
   async function favorite() {
     const current = state.data?.file;
-    if (!current) return;
+    if (!current || savingFavorite) return;
+    setActionError('');
+    setSavingFavorite(true);
     try {
       const updated = await libraryAPI.update({ id: current.id, revision: current.revision, starred: !current.starred });
       state.setData((previous) => (previous ? { ...previous, file: updated } : previous));
-    } catch { /* keep previous state */ }
+      libraryChanged(userId);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not change favorites.');
+      state.reload();
+    } finally {
+      setSavingFavorite(false);
+    }
     setMenu('');
+  }
+
+  function attach(prompt?: string) {
+    if (!file) return;
+    onAttach?.({ id: file.id, name: file.name, mime: file.mime, size: file.size }, prompt);
   }
 
   return (
@@ -105,13 +165,14 @@ export default function FileViewer({
             <div className="viewer-menu">
               <div className="viewer-file-id"><strong>{file.name}</strong><small>Library</small></div>
               <button onClick={() => { setInfoOpen(true); setMenu(''); }}><Info size={15} /> File info</button>
-              <button onClick={() => void favorite()}><Star size={15} /> {file.starred ? 'Remove from Favorites' : 'Add to Favorites'}</button>
+              <button disabled={savingFavorite} onClick={() => void favorite()}><Star size={15} /> {file.starred ? 'Remove from favorites' : 'Add to favorites'}</button>
+              <button onClick={() => { setMenu(''); setMoveOpen(true); }}><FolderInput size={15} /> Move to folder</button>
               <button onClick={() => { setInfoOpen(true); setMenu('versions'); }}><History size={15} /> Version history</button>
             </div>
           )}
         </div>
         <div className="viewer-actions">
-          <div className="viewer-menu-wrap">
+          {!pdf && !audio && !video && <div className="viewer-menu-wrap">
             <button className="viewer-pill" onClick={() => setMenu(menu === 'zoom' ? '' : 'zoom')}>{zoom} <ChevronDown size={13} /></button>
             {menu === 'zoom' && (
               <div className="viewer-menu viewer-zoom-menu">
@@ -120,7 +181,7 @@ export default function FileViewer({
                 ))}
               </div>
             )}
-          </div>
+          </div>}
           {slides.length > 0 && (
             <div className="viewer-menu-wrap">
               <button className="viewer-pill" onClick={() => setMenu(menu === 'present' ? '' : 'present')}><Play size={14} /> Present <ChevronDown size={13} /></button>
@@ -141,6 +202,7 @@ export default function FileViewer({
           <button className="viewer-icon" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
       </header>
+      {actionError && <p className="form-error viewer-action-error" role="alert">{actionError}</p>}
       <div className="viewer-body">
         {slides.length > 0 && (
           <SlideFilmstrip
@@ -154,23 +216,43 @@ export default function FileViewer({
         <div className="viewer-stage">
           <div
             className="viewer-zoom"
-            style={{ zoom: zoom === 'Fit' ? 1 : Number.parseInt(zoom, 10) / 100 }}
+            style={{ zoom: zoom === 'Fit' || pdf || audio || video ? 1 : Number.parseInt(zoom, 10) / 100 }}
           >
-          {slides.length > 0 ? (
+          {previewLoading && !preview ? (
+            <p role="status">Loading preview…</p>
+          ) : media.error || previewError ? (
+            <div className="viewer-unavailable">
+              <p role="alert">{media.error || previewError}</p>
+              {previewError && (
+                <button type="button" className="secondary-button" onClick={() => setPreviewVersion((current) => current + 1)}>Retry preview</button>
+              )}
+              <DownloadLink href={`/api/uploads/${file.id}`} download={file.name}>Download file</DownloadLink>
+            </div>
+          ) : slides.length > 0 ? (
             <SlideSurface slide={slides[slide] ?? slides[0]} />
           ) : preview?.pages?.some((page) => page.length) ? (
             <WordPreview pages={preview.pages} />
           ) : preview?.sheets?.length ? (
             <WorkbookPreview sheets={preview.sheets} />
-          ) : file.mime === 'application/pdf' && media.url ? (
-            <PdfPreview url={pdfMedia.url || media.url} />
-          ) : file.mime.startsWith('image/') && media.url ? (
+          ) : pdf ? (
+            <PdfPreview url={media.url} />
+          ) : audio ? (
+            media.url ? <audio controls src={media.url} aria-label={file.name} /> : <p role="status">Loading audio…</p>
+          ) : video ? (
+            media.url ? <video className="viewer-image" controls playsInline src={media.url} aria-label={file.name} /> : <p role="status">Loading video…</p>
+          ) : image && media.url ? (
             <ImageTools
               fileId={file.id}
               url={media.url}
-              onEdited={(nextId) => (onOpenFile ? onOpenFile(nextId) : window.location.assign(`/library/${nextId}`))}
+              onEdited={(nextId) => {
+                libraryChanged(userId);
+                if (onOpenFile) onOpenFile(nextId);
+                else window.location.assign(`/library/${nextId}`);
+              }}
               onError={(message) => setImageError(message)}
             />
+          ) : image ? (
+            <p role="status">Loading image…</p>
           ) : preview?.kind === 'markdown' ? (
             <MarkdownContent content={preview.text ?? ''} />
           ) : preview?.text ? (
@@ -180,7 +262,6 @@ export default function FileViewer({
               <FileTextIcon />
               <h3>Preview not available</h3>
               <p>{file.name}</p>
-              <p>This file type can be downloaded or attached to ChatGPT.</p>
               <DownloadLink href={`/api/uploads/${file.id}`} download={file.name}>Download file</DownloadLink>
             </div>
           )}
@@ -198,13 +279,12 @@ export default function FileViewer({
           {menu === 'versions' ? (
             <div>
               <button onClick={() => setMenu('')}>← File info</button>
-              <VersionHistory file={file} />
+              <VersionHistory file={file} userId={userId} onChanged={state.reload} />
             </div>
           ) : (
             <>
               <h3>File info</h3>
               <p className="viewer-info-name">{file.name}</p>
-              <p className="viewer-info-path">Library /</p>
               <dl className="viewer-meta">
                 <dt>Type</dt><dd>{filePresentation(file).label}</dd>
                 <dt>Size</dt><dd>{(file.size / 1024).toFixed(1)} kB</dd>
@@ -215,113 +295,79 @@ export default function FileViewer({
                 <button onClick={() => setShareOpen(true)}>Share</button>
                 <button
                   disabled={!onAttach}
-                  onClick={() => {
-                    onAttach?.({ id: file.id, name: file.name, mime: file.mime, size: file.size });
-                    onClose();
-                  }}
+                  onClick={() => attach()}
                 >
                   Use in chat
                 </button>
-                <button
-                  onClick={() => {
-                    void libraryAPI
-                      .update({ id: file.id, revision: file.revision, starred: !file.starred })
-                      .then(() => {
-                        libraryChanged(file.id);
-                        state.reload();
-                      });
-                  }}
-                >
+                <button onClick={() => setMoveOpen(true)}>Move to folder</button>
+                <button disabled={savingFavorite} onClick={() => void favorite()}>
                   {file.starred ? 'Remove from favorites' : 'Add to favorites'}
                 </button>
               </div>
               <h4>Related chats</h4>
-              <button
-                disabled={!state.data?.sources[0] || !onSource}
-                onClick={() => state.data?.sources[0] && onSource?.(state.data.sources[0])}
-              >
-                {state.data?.sources[0]?.title ?? 'No related chats'}
-              </button>
-              <h4>Your access</h4><p>Owner</p>
+              {state.data?.sources.length ? (
+                <ul className="viewer-related-chats">
+                  {state.data.sources.map((source) => (
+                    <li key={`${source.conversationId}:${source.messageId}:${source.versionId || ''}`}>
+                      <button type="button" disabled={!onSource} onClick={() => onSource?.(source)}>{source.title}</button>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p>No related chats</p>}
+              {state.data?.hasMoreSources && (
+                <button type="button" disabled={state.loadingMore} onClick={() => void state.loadMore()}>
+                  {state.loadingMore ? 'Loading…' : 'More related chats'}
+                </button>
+              )}
             </>
           )}
         </aside>
         )}
       </div>
-      <div className="viewer-composer">
-        <div className="viewer-composer-top">
-          <button aria-label="Move to folder" title="Move to folder" onClick={() => setMoveOpen(true)}>
-            <GripVertical size={15} />
-          </button>
-          <span>New chat</span>
-          <button
-            aria-label="Options"
-            title="File options"
-            onClick={() => { setInfoOpen(true); setMenu(''); }}
-          >
-            <MoreVertical size={15} />
-          </button>
-        </div>
+      {onAttach && <div className="viewer-composer">
         <form
           className="viewer-composer-bottom"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!file || !onAttach || !question.trim()) return;
-            onAttach({ id: file.id, name: file.name, mime: file.mime, size: file.size });
-            onClose();
+            if (question.trim()) attach(question);
           }}
         >
-          <button
-            type="button"
-            aria-label="File options"
-            onClick={() => setInfoOpen(true)}
-            title="File options"
-          >
-            <Plus size={16} />
-          </button>
           <input
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
             placeholder="Ask about this file"
             aria-label="Ask about this file"
+            maxLength={2000}
           />
-          <button
-            type="button"
-            aria-label="File info"
-            onClick={() => { setInfoOpen(true); setMenu(''); }}
-          >
-            <SlidersHorizontal size={15} />
-          </button>
-          <button
-            type="button"
-            aria-label="Dictate"
-            disabled={!('SpeechRecognition' in globalThis || 'webkitSpeechRecognition' in globalThis)}
-            onClick={() => {
-              const Recognition =
-                (globalThis as unknown as { SpeechRecognition?: new () => any }).SpeechRecognition ||
-                (globalThis as unknown as { webkitSpeechRecognition?: new () => any }).webkitSpeechRecognition;
-              if (!Recognition) return;
-              const recognition = new Recognition();
-              recognition.lang = navigator.language || 'en-US';
-              recognition.onresult = (event: any) => {
-                const text = event.results?.[0]?.[0]?.transcript;
-                if (text) setQuestion((previous) => `${previous}${previous ? ' ' : ''}${text}`);
-              };
-              recognition.start();
-            }}
-          >
-            <Mic size={15} />
-          </button>
-          <button className="viewer-send" type="submit" disabled={!question.trim() || !onAttach} aria-label="Send">
-            <ArrowUp size={15} />
-          </button>
+          {Recognition && (
+            <button
+              type="button"
+              aria-label="Dictate"
+              onClick={() => {
+                try {
+                  const recognition = new Recognition();
+                  recognition.lang = navigator.language;
+                  recognition.onresult = (event) => {
+                    const transcript = event.results[0]?.[0]?.transcript;
+                    if (transcript) setQuestion((current) => [current, transcript].filter(Boolean).join(' ').slice(0, 2000));
+                  };
+                  recognition.start();
+                } catch {
+                  setActionError('Dictation could not start. You can type your question.');
+                }
+              }}
+            >
+              <Mic size={15} />
+            </button>
+          )}
+          <button className="viewer-open-chat" type="submit" disabled={!question.trim()}>Open in chat</button>
         </form>
-      </div>
+      </div>}
       {shareOpen && file && (
         <FileShareDialog file={file} onClose={() => setShareOpen(false)} />
       )}
       {moveOpen && file && (
-        <MoveFileDialog file={file} userId={userId} onClose={() => setMoveOpen(false)} />
+        <MoveFileDialog file={file} userId={userId} onMoved={state.reload} onClose={() => setMoveOpen(false)} />
       )}
       {present && slides.length > 0 && (
         <PresentationOverlay

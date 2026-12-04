@@ -56,7 +56,7 @@ export default function RunPlan({
       try {
         const value = await api<WorkPlan>(path, { signal: controller.signal });
         if (controller.signal.aborted || version !== requestVersion.current) return;
-        setPlan(value);
+        setPlan((existing) => existing && existing.revision > value.revision ? existing : value);
       } catch (err) {
         if (!controller.signal.aborted && version === requestVersion.current) {
           setError(err instanceof Error ? err.message : 'Could not load the work plan.');

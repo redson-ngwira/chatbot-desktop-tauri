@@ -127,8 +127,37 @@
   width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
   border: 0; border-radius: 6px; background: none; color: var(--muted, #777);
 }
-.viewer-composer .viewer-send { width: 28px; height: 28px; border-radius: 50%; background: #111; color: #fff; opacity: .45; }
-@media (max-width: 1100px) { .viewer-filmstrip, .viewer-info { display: none; } }
+.viewer-composer .viewer-open-chat {
+  min-height: 32px;
+  padding: 5px 12px;
+  width: auto;
+  border-radius: 18px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.viewer-open-chat:disabled { opacity: 0.45; }
+.viewer-feedback { display: grid; justify-items: start; gap: 10px; padding: 24px; }
+.viewer-related-chats { padding: 0; margin: 0 0 10px; list-style: none; }
+.viewer-related-chats button {
+  text-align: left;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.viewer-action-error { margin: 8px 16px; }
+@media (max-width: 1100px) {
+  .viewer-filmstrip { display: none; }
+  .viewer-body { position: relative; }
+  .viewer-body .viewer-info {
+    position: absolute;
+    z-index: 2;
+    inset: 0 0 0 auto;
+    width: min(320px, 100%);
+    background: var(--surface);
+    box-shadow: -8px 0 24px rgb(0 0 0 / 12%);
+  }
+}
 .viewer-image-wrap {
   position: relative;
   display: inline-flex;

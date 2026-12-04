@@ -161,8 +161,58 @@
   border: 0;
   border-radius: 0;
 }
+.workbook-formula-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 12px;
+}
+.workbook-address {
+  padding: 3px 7px;
+  background: var(--hover);
+  border-radius: 4px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.workbook-cell-content {
+  flex: 1 1 7ch;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.workbook-saved-value {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
 .workbook-grid {
   width: 100%;
+}
+.workbook-preview .workbook-grid td {
+  padding: 0;
+}
+.workbook-cell {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 11px;
+  font: inherit;
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.workbook-cell:hover,
+.workbook-grid td[data-selected] {
+  background: var(--hover);
+}
+.workbook-grid td[data-selected],
+.workbook-cell:focus-visible {
+  outline: 1px solid var(--muted);
+  outline-offset: -1px;
 }
 .workbook-preview .workbook-grid thead th {
   position: sticky;
@@ -176,6 +226,11 @@
 }
 .workbook-preview .workbook-grid thead th:first-child {
   z-index: 2;
+}
+.workbook-preview .workbook-grid th:first-child {
+  min-width: 44px;
+  width: 44px;
+  text-align: center;
 }
 .workbook-footer,
 .workbook-sheets,

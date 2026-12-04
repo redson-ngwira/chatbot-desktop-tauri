@@ -11,6 +11,7 @@ interface Props {
   work?: { assistantId?: string; panel: ReactNode };
   readOnly?: boolean;
   trimmed: boolean;
+  handoffBusy?: boolean;
   canSpeak: boolean;
   highlightedID?: string;
   bottomRef?: RefObject<HTMLDivElement | null>;
@@ -19,6 +20,8 @@ interface Props {
   onEdit: (message: Message) => void;
   onHistory: (message: Message) => void;
   onFork: (message: Message) => void;
+  onWorkDraft?: (message: Message) => void;
+  onContextHandoff?: () => void;
 }
 export default function ConversationView({
   messages,
@@ -28,6 +31,7 @@ export default function ConversationView({
   work,
   readOnly = false,
   trimmed,
+  handoffBusy,
   canSpeak,
   highlightedID,
   bottomRef,
@@ -36,12 +40,17 @@ export default function ConversationView({
   onEdit,
   onHistory,
   onFork,
+  onWorkDraft,
+  onContextHandoff,
 }: Props) {
   const workReplyIndex = work?.assistantId
     ? messages.findIndex(({ id }) => id === work.assistantId)
     : -1;
   let turnStart = workReplyIndex;
   while (turnStart > 0 && messages[turnStart - 1].role === 'assistant') turnStart--;
+  const contextTrimmed =
+    trimmed ||
+    [...messages].reverse().find((message) => message.role === 'assistant')?.meta?.contextTrimmed;
   function hasOutput(message: Message) {
     return Boolean(
       message.content.trim() ||
@@ -82,6 +91,7 @@ export default function ConversationView({
                   onHistory={() => onHistory(m)}
                   onFork={() => onFork(m)}
                   onContinue={onContinue}
+                  onWorkDraft={onWorkDraft && m.role === 'assistant' ? () => onWorkDraft(m) : undefined}
                 />
               )}
             </Fragment>
@@ -90,11 +100,15 @@ export default function ConversationView({
       </Suspense>
       {workReplyIndex < 0 && work?.panel}
       {chatStreaming && messages.at(-1)?.status !== 'streaming' && <ResponseActivity />}
-      {trimmed && (
-        <p className="context-note">
-          This response uses the most recent portion of your conversation. Older messages are still
-          saved.
-        </p>
+      {contextTrimmed && (
+        <div className="context-note">
+          <span>Some earlier messages or source material may be outside the model’s context. Your conversation is still saved.</span>
+          {onContextHandoff && (
+            <button type="button" onClick={onContextHandoff} disabled={busy || handoffBusy}>
+              {handoffBusy ? 'Preparing summary…' : 'Continue in a new chat with a summary'}
+            </button>
+          )}
+        </div>
       )}
       <div ref={bottomRef} />
     </div>

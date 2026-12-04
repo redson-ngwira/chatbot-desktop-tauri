@@ -1,6 +1,6 @@
 import SkillResources, { type SkillResource } from './SkillResources';
 import { exportSkillPackage } from './exportPackage';
-import { hasServerFeature } from '../../shared/lib/client';
+import { clientError, hasServerFeature } from '../../shared/lib/client';
 import { useState } from 'react';
 import { workspace } from '../../shared/graphql/workspace';
 import { downloadText } from '../../shared/lib/api';
@@ -246,7 +246,7 @@ export default function SkillEditor({
             downloadText(
               `${slug.replace(/[^a-z0-9-]/g, '').slice(0, 64) || 'skill'}.md`,
               `---\nname: ${JSON.stringify(name)}\nslug: ${JSON.stringify(slug)}\ndescription: ${JSON.stringify(description)}\n---\n\n${instructions}\n`,
-            )
+            ).catch(clientError)
           }
         >
           Export Markdown

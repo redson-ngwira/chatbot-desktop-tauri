@@ -108,7 +108,7 @@ export function useChat({
         onPluginSelection?.(pluginMeta?.pluginIds ?? [], pluginMeta?.pluginsPaused ?? false);
         setDraft('');
         setFiles([]);
-        setTrimmed(false);
+        setTrimmed(!!pluginMeta?.contextTrimmed);
         replaceChatLocation(id);
         onFollow();
         onLoaded?.(chat);
@@ -302,6 +302,7 @@ export function useChat({
         const body = await response
           .json()
           .catch(() => ({ error: 'The server could not start a response. Try again shortly.' }));
+        if (body.code === 'context_limit') setTrimmed(true);
         throw new APIError(body.error || 'Could not start the response.', response.status);
       }
       await readEvents(response, (event, payload) => {
@@ -367,7 +368,11 @@ export function useChat({
           accumulated += (payload as { text: string }).text;
           if (!timer) timer = setTimeout(flush, 40);
         }
-        if (event === 'error') setStreamError((payload as { error: string }).error);
+        if (event === 'error') {
+          const failure = payload as { error: string; code?: string };
+          setStreamError(failure.error);
+          if (failure.code === 'context_limit') setTrimmed(true);
+        }
         if (event === 'done') {
           clearTimeout(timer);
           timer = undefined;

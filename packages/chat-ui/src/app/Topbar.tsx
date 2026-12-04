@@ -57,7 +57,7 @@ export default function Topbar({
   if (projectId) workParams.set('project', projectId);
   if (model) workParams.set('model', model);
   const scheduleFromChat =
-    session?.user && current && !empty && !current.archived
+    session?.user && !workMode && current && !empty && !current.archived
       ? () => onSchedule(workParams.toString())
       : undefined;
 

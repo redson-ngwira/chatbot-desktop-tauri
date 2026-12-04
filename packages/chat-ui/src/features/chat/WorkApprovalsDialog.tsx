@@ -14,14 +14,17 @@ type Approval = {
 
 export default function WorkApprovalsDialog({
   runId,
+  onChange,
   onClose,
 }: {
   runId: string;
+  onChange: () => void;
   onClose: () => void;
 }) {
   const [items, setItems] = useState<Approval[] | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -29,13 +32,16 @@ export default function WorkApprovalsDialog({
       signal: controller.signal,
     })
       .then((data) => {
-        if (!controller.signal.aborted) setItems(data);
+        if (!controller.signal.aborted) {
+          setItems(data);
+          setError('');
+        }
       })
       .catch((err: Error) => {
         if (!controller.signal.aborted) setError(err.message);
       });
     return () => controller.abort();
-  }, [runId]);
+  }, [runId, refresh]);
 
   async function decide(id: string, decision: 'approve' | 'reject') {
     if (busy) return;
@@ -50,6 +56,7 @@ export default function WorkApprovalsDialog({
         (previous) =>
           previous?.map((item) => (item.id === id ? { ...item, ...result } : item)) ?? null,
       );
+      onChange();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not record the decision.');
     } finally {
@@ -59,21 +66,22 @@ export default function WorkApprovalsDialog({
 
   return (
     <Modal title="Connector approvals" onClose={onClose} wide className="work-approvals-dialog">
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert">{error}{' '}
+          <button type="button" onClick={() => setRefresh((value) => value + 1)}>Refresh approvals</button>
+        </p>
+      )}
       {!items && !error && <p role="status">Loading approvals…</p>}
       {items?.length === 0 && <p>No actions need approval.</p>}
       {!!items?.length && (
         <ul className="work-approval-list">
           {items.map((item) => {
-            const settled = item.status !== 'pending' && item.status !== 'running';
             return (
               <li key={item.id}>
                 <strong>{item.pluginName}</strong>
                 <span>{item.tool.replaceAll('_', ' ')}</span>
                 <pre>{JSON.stringify(item.arguments, null, 2)}</pre>
-                {settled ? (
-                  <span className="work-muted">Decision recorded: {item.status}</span>
-                ) : (
+                {item.status === 'pending' ? (
                   <div className="work-approval-actions">
                     <button
                       type="button"
@@ -90,6 +98,10 @@ export default function WorkApprovalsDialog({
                       Reject
                     </button>
                   </div>
+                ) : (
+                  <span className="work-muted">
+                    {item.status === 'running' ? 'Action in progress' : `Decision recorded: ${item.status}`}
+                  </span>
                 )}
               </li>
             );

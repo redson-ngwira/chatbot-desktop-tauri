@@ -16,7 +16,15 @@ function time(timestamp: number) {
   return timestamp ? new Date(timestamp).toLocaleString() : '';
 }
 
-export default function VersionHistory({ file }: { file: LibraryFile }) {
+export default function VersionHistory({
+  file,
+  userId,
+  onChanged,
+}: {
+  file: LibraryFile;
+  userId: string;
+  onChanged: () => void;
+}) {
   const [items, setItems] = useState<Version[]>([]);
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
@@ -52,8 +60,8 @@ export default function VersionHistory({ file }: { file: LibraryFile }) {
         const body = (await response.json().catch(() => ({}))) as { error?: string };
         throw new Error(body.error || 'Could not save this version.');
       }
-      libraryChanged(file.id);
-      await load();
+      libraryChanged(userId);
+      onChanged();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not save this version.');
     } finally {
@@ -74,8 +82,8 @@ export default function VersionHistory({ file }: { file: LibraryFile }) {
         const body = (await response.json().catch(() => ({}))) as { error?: string };
         throw new Error(body.error || 'Could not restore this version.');
       }
-      libraryChanged(file.id);
-      await load();
+      libraryChanged(userId);
+      onChanged();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not restore this version.');
     } finally {
@@ -87,11 +95,7 @@ export default function VersionHistory({ file }: { file: LibraryFile }) {
     <div className="version-history">
       <h3>Version history</h3>
       <p>Current revision {file.revision}</p>
-      <button
-        className="version-upload"
-        disabled={working}
-        onClick={() => input.current?.click()}
-      >
+      <button className="version-upload" disabled={working} onClick={() => input.current?.click()}>
         <Upload size={15} /> Upload a new version
       </button>
       <input
@@ -106,15 +110,19 @@ export default function VersionHistory({ file }: { file: LibraryFile }) {
       <ul>
         {items.map((version) => (
           <li key={version.id} className={version.current ? 'is-current' : ''}>
-            <span className="version-mark">
-              {version.current ? <Check size={14} /> : <span />}
-            </span>
+            <span className="version-mark">{version.current ? <Check size={14} /> : <span />}</span>
             <span className="version-text">
               <strong>{version.current ? 'Current version' : version.name}</strong>
-              <small>{time(version.createdAt)} · {(version.size / 1024).toFixed(1)} kB</small>
+              <small>
+                {time(version.createdAt)} · {(version.size / 1024).toFixed(1)} kB
+              </small>
             </span>
             {!version.current && (
-              <button disabled={working} onClick={() => void restore(version.id)} aria-label="Restore version">
+              <button
+                disabled={working}
+                onClick={() => void restore(version.id)}
+                aria-label="Restore version"
+              >
                 <RotateCcw size={14} /> Restore
               </button>
             )}
@@ -122,7 +130,11 @@ export default function VersionHistory({ file }: { file: LibraryFile }) {
         ))}
         {!items.length && <li>No versions yet.</li>}
       </ul>
-      {error && <p className="form-error" role="alert">{error}</p>}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

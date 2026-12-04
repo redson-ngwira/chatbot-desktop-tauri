@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import type { CreationMode } from '../../shared/types';
 import type { LibraryState } from './useLibrary';
-import { kinds } from './types';
+import { kinds, type Filters } from './types';
 export default function LibraryToolbar({
   state,
   layout,
@@ -44,7 +44,7 @@ export default function LibraryToolbar({
   page?: boolean;
   folders?: boolean;
   section?: 'files' | 'folders';
-  onSection?: (value: 'files' | 'folders') => void;
+  onSection?: (value: 'files' | 'folders', filters: Filters) => void;
   onNewFolder?: () => void;
 }) {
   const { filters, setFilters } = state;
@@ -57,8 +57,14 @@ export default function LibraryToolbar({
             type="search"
             autoFocus={!page}
             data-autofocus={!page || undefined}
-            aria-label="Search file names"
-            placeholder={filters.folderId ? 'Search folder' : 'Search library'}
+            aria-label={section === 'folders' ? 'Search folder names' : 'Search file names'}
+            placeholder={
+              section === 'folders'
+                ? 'Search folders'
+                : filters.folderId
+                  ? 'Search folder'
+                  : 'Search library'
+            }
             maxLength={200}
             value={state.query}
             onChange={(e) => state.setQuery(e.target.value)}
@@ -210,7 +216,10 @@ export default function LibraryToolbar({
             <button
               type="button"
               aria-current={section === 'folders' ? 'page' : undefined}
-              onClick={() => onSection?.('folders')}
+              disabled={busy || uploading}
+              onClick={() =>
+                onSection?.('folders', { ...filters, folderId: undefined, search: '' })
+              }
             >
               Folders
             </button>
@@ -220,9 +229,15 @@ export default function LibraryToolbar({
               type="button"
               key={kind.id}
               aria-current={section !== 'folders' && filters.kind === kind.id ? 'page' : undefined}
+              disabled={busy || uploading}
               onClick={() => {
-                onSection?.('files');
-                setFilters({ ...filters, kind: kind.id });
+                const next = {
+                  ...filters,
+                  kind: kind.id,
+                  search: section === 'folders' ? '' : state.query,
+                };
+                if (onSection) onSection('files', next);
+                else setFilters(next);
               }}
             >
               {kind.label}
@@ -241,27 +256,28 @@ export default function LibraryToolbar({
           </button>
         )}
       </div>
-      {(filters.origin !== 'all' || filters.starred || state.query.trim()) && (
-        <div className="library-applied-filters">
-          <span>
-            {filters.origin === 'generated'
-              ? 'Generated files'
-              : filters.origin === 'uploaded'
-                ? 'Uploaded files'
-                : 'All sources'}
-            {filters.starred ? ' in favorites' : ''}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              state.setQuery('');
-              setFilters({ ...filters, search: '', origin: 'all', starred: false });
-            }}
-          >
-            Clear filters
-          </button>
-        </div>
-      )}
+      {section !== 'folders' &&
+        (filters.origin !== 'all' || filters.starred || state.query.trim()) && (
+          <div className="library-applied-filters">
+            <span>
+              {filters.origin === 'generated'
+                ? 'Generated files'
+                : filters.origin === 'uploaded'
+                  ? 'Uploaded files'
+                  : 'All sources'}
+              {filters.starred ? ' in favorites' : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                state.setQuery('');
+                setFilters({ ...filters, search: '', origin: 'all', starred: false });
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
     </div>
   );
 }

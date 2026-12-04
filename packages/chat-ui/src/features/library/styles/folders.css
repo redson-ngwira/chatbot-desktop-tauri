@@ -17,7 +17,15 @@
   gap: 10px;
   text-align: left;
   width: 100%;
-  padding: 24px 20px;
+  padding: 18px 40px 18px 16px;
+  border-radius: inherit;
+}
+.library-folder-open > svg {
+  color: var(--muted);
+}
+.library-folder-open:focus-visible {
+  outline: 2px solid var(--muted);
+  outline-offset: -2px;
 }
 .library-folder-open strong {
   font-size: 14px;
@@ -71,6 +79,11 @@
   align-items: center;
   padding: 16px 48px 16px 4px;
   gap: 16px;
+}
+.library-folders-list .library-folder-open > svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
 }
 .library-folders-list .library-folder-open > span {
   margin-left: auto;

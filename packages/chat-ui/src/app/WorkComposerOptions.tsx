@@ -1,43 +1,10 @@
-import { Check, Cloud, Folder, FolderPlus, Library, ListChecks } from 'lucide-react';
+import { Check, Folder, FolderPlus, Library, Puzzle } from 'lucide-react';
 import type { Attachment } from '../shared/types';
 import WorkPicker from './work-composer/Picker';
 import WorkFiles from './work-composer/Files';
 import './work-composer/work-composer.css';
 
 type Choice = { id: string; name: string };
-
-export function WorkApproval({
-  review,
-  onReview,
-  disabled,
-}: {
-  review: boolean;
-  onReview: (review: boolean) => void;
-  disabled: boolean;
-}) {
-  return (
-    <WorkPicker
-      label={review ? 'Review plan' : 'Approvals'}
-      icon={<ListChecks size={15} />}
-      disabled={disabled}
-    >
-      {(_, close) => (
-        <button
-          className="work-picker-footer"
-          type="button"
-          role="switch"
-          aria-checked={review}
-          onClick={() => {
-            onReview(!review);
-            close();
-          }}
-        >
-          Review a plan before starting {review && <Check size={14} />}
-        </button>
-      )}
-    </WorkPicker>
-  );
-}
 
 export default function WorkComposerOptions({
   disabled,
@@ -48,6 +15,7 @@ export default function WorkComposerOptions({
   files,
   onFile,
   onLibrary,
+  onPlugins,
 }: {
   disabled: boolean;
   projectId: string;
@@ -57,6 +25,7 @@ export default function WorkComposerOptions({
   files: Attachment[];
   onFile: (file: Attachment) => void;
   onLibrary?: () => void;
+  onPlugins?: () => void;
 }) {
   const match = (name: string, query: string) =>
     name.toLowerCase().includes(query.trim().toLowerCase());
@@ -64,7 +33,7 @@ export default function WorkComposerOptions({
     <div className="work-context" role="group" aria-label="Work context">
       {projects && (
         <WorkPicker
-          label={projects.find(({ id }) => id === projectId)?.name ?? 'Project'}
+          label={projects.find(({ id }) => id === projectId)?.name ?? 'Choose project'}
           icon={<Folder size={15} />}
           disabled={disabled}
           placeholder="Search projects"
@@ -137,13 +106,11 @@ export default function WorkComposerOptions({
           )}
         </WorkPicker>
       )}
-      <span
-        className="work-context-location"
-        title="Runs in the cloud"
-        aria-label="Runs in the cloud"
-      >
-        <Cloud size={15} aria-hidden />
-      </span>
+      {onPlugins && (
+        <button type="button" className="work-picker-trigger" disabled={disabled} onClick={onPlugins}>
+          <Puzzle size={15} aria-hidden /> Plugins
+        </button>
+      )}
     </div>
   );
 }

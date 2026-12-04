@@ -3,6 +3,7 @@ import { Library, Upload } from 'lucide-react';
 import type { CreationMode } from '../../shared/types';
 import { fileSize } from '../../shared/lib/fileSize';
 import type { LibraryState } from './useLibrary';
+import type { Filters } from './types';
 import { useLibraryUpload } from './useLibraryUpload';
 import LibraryToolbar from './LibraryToolbar';
 import LibraryGrid from './LibraryGrid';
@@ -32,7 +33,7 @@ export default function LibraryPanel({
   onWorking: (value: boolean) => void;
   page?: boolean;
   section?: 'files' | 'folders';
-  onSection?: (value: 'files' | 'folders') => void;
+  onSection?: (value: 'files' | 'folders', filters: Filters) => void;
   layout?: 'grid' | 'list';
   onLayout?: (value: 'grid' | 'list') => void;
 }) {
@@ -67,6 +68,29 @@ export default function LibraryPanel({
     state.filters.origin !== 'all' ||
     state.filters.starred ||
     !!state.query.trim();
+  const browse = (section: 'files' | 'folders', filters: Filters) => {
+    state.setQuery(filters.search);
+    if (onSection) onSection(section, filters);
+    else state.setFilters(filters);
+  };
+  const openFolder = (id: string) =>
+    browse('files', {
+      folderId: id,
+      kind: 'all',
+      origin: 'all',
+      starred: false,
+      sort: state.filters.sort,
+      search: '',
+    });
+  const backToFolders = () =>
+    browse('folders', {
+      folderId: undefined,
+      kind: 'all',
+      origin: 'all',
+      starred: false,
+      sort: state.filters.sort,
+      search: '',
+    });
   const clear = () => {
     state.setQuery('');
     state.setFilters({
@@ -85,11 +109,11 @@ export default function LibraryPanel({
           <h1>
             {state.filters.folderId ? (
               <>
-                <button onClick={() => state.setFilters({ ...state.filters, folderId: undefined })}>
-                  Library
+                <button type="button" onClick={backToFolders} disabled={busy || upload.uploading}>
+                  Folders
                 </button>
                 <span aria-hidden="true">›</span>
-                {folder?.name || 'Folder'}
+                <span className="library-folder-heading-name">{folder?.name || 'Folder'}</span>
               </>
             ) : (
               'Library'
@@ -109,15 +133,10 @@ export default function LibraryPanel({
         canImage={canImage}
         folders={page && folders.enabled}
         section={section}
-        onSection={(value) => {
-          onSection?.(value);
-          if (value === 'folders') state.setFilters({ ...state.filters, folderId: undefined });
-        }}
-        onNewFolder={() => {
-          onSection?.('folders');
-          state.setFilters({ ...state.filters, folderId: undefined });
-          setCreating(true);
-        }}
+        onSection={(section, next) =>
+          section === 'folders' ? backToFolders() : browse(section, next)
+        }
+        onNewFolder={() => setCreating(true)}
       />
       <input
         type="file"
@@ -125,7 +144,7 @@ export default function LibraryPanel({
         multiple
         ref={upload.picker}
         disabled={busy || upload.uploading}
-        accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.xlsx,.pptx,.wav,.mp3,.m4a,.ogg,.webm,.flac,.aac,.txt,.md,.csv,.json,.js,.jsx,.ts,.tsx,.py,.go,.html,.css,.sql,.yaml,.yml,.xml,.log,.rs,.java,.c,.cpp,.sh"
+        accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.xlsx,.pptx,.mp4,.wav,.mp3,.m4a,.ogg,.webm,.flac,.aac,.txt,.md,.csv,.json,.js,.jsx,.ts,.tsx,.py,.go,.html,.css,.sql,.yaml,.yml,.xml,.log,.rs,.java,.c,.cpp,.sh"
         onChange={(e) => {
           void upload.upload(Array.from(e.target.files || []));
           e.target.value = '';
@@ -150,9 +169,10 @@ export default function LibraryPanel({
           </button>
         </p>
       )}
-      {showFolders ? (
+      {page && folders.enabled && (
         <LibraryFolders
           state={folders}
+          browsing={showFolders}
           busy={busy || upload.uploading}
           onWorking={onWorking}
           creating={creating}
@@ -160,21 +180,11 @@ export default function LibraryPanel({
           sort={state.filters.sort}
           layout={layout}
           onClear={() => state.setQuery('')}
-          onCreated={() => setCreating(false)}
-          onOpen={(id) => {
-            state.setFilters({
-              ...state.filters,
-              folderId: id,
-              search: '',
-              kind: 'all',
-              origin: 'all',
-              starred: false,
-            });
-            state.setQuery('');
-            onSection?.('files');
-          }}
+          onCloseCreate={() => setCreating(false)}
+          onOpen={openFolder}
         />
-      ) : (
+      )}
+      {!showFolders && (
         <>
           {state.loading && (
             <div className="library-loading-state" role="status">
@@ -191,7 +201,16 @@ export default function LibraryPanel({
           )}
           {state.error && (
             <p className="form-error" role="alert">
-              {state.error} <button onClick={state.retry}>Try again</button>
+              {state.error}{' '}
+              {state.filters.folderId && !folder && !folders.loading && !folders.error ? (
+                <button type="button" onClick={backToFolders}>
+                  Back to folders
+                </button>
+              ) : (
+                <button type="button" onClick={state.retry}>
+                  Try again
+                </button>
+              )}
             </p>
           )}
           {!state.loading && !state.error && !state.items.length && (
@@ -199,11 +218,19 @@ export default function LibraryPanel({
               <div className="library-empty-symbol">
                 <Library size={36} strokeWidth={1.3} />
               </div>
-              <h2>{filtered ? 'No matching files' : 'Your library is empty'}</h2>
+              <h2>
+                {filtered
+                  ? 'No matching files'
+                  : state.filters.folderId
+                    ? 'This folder is empty'
+                    : 'Your library is empty'}
+              </h2>
               <p>
                 {filtered
                   ? 'Try another search or clear your filters.'
-                  : 'Keep uploaded files and work you create in chat together.'}
+                  : state.filters.folderId
+                    ? 'Upload here or move a file into this folder from All files.'
+                    : 'Files you upload and files you create in chat appear here.'}
               </p>
               {filtered ? (
                 <button className="secondary-button" onClick={clear}>

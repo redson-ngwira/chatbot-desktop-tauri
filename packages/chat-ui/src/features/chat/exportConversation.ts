@@ -1,5 +1,6 @@
 import { parsePresentation } from '../../shared/lib/presentation';
 import { downloadText } from '../../shared/lib/api';
+import { clientError } from '../../shared/lib/client';
 import type { Conversation, Message } from '../../shared/types';
 
 export function conversationText(
@@ -19,8 +20,8 @@ export function conversationText(
 }
 
 export function exportConversation(current: Conversation, messages: Message[]) {
-  downloadText(
+  void downloadText(
     `${current.title.replace(/[^a-zA-Z0-9 -]/g, '').slice(0, 70) || 'redchats-chat'}.md`,
     conversationText(current, messages),
-  );
+  ).catch(clientError);
 }

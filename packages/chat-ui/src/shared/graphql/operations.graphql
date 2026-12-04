@@ -79,6 +79,7 @@ fragment MetaFields on MessageMeta {
   durationMs
   firstTokenMs
   finishReason
+  contextTrimmed
   sources {
     url
     title
@@ -124,6 +125,8 @@ query Session {
       provider
       vision
       pdf
+      audio
+      video
       webSearch
       configured
     }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { uploadFile } from '../../shared/lib/media';
 import { libraryChanged } from './events';
 import { libraryAPI } from '../../shared/graphql/library';
+import { hasServerFeature } from '../../shared/lib/client';
 export type UploadEntry = {
   name: string;
   size: number;
@@ -59,18 +60,23 @@ export function useLibraryUpload(
     controller.current = abort;
     const saved: string[] = [];
     const failures: string[] = [];
+    const direct = hasServerFeature('library-folder-upload');
     try {
       for (let i = 0; i < files.length; i++) {
         if (abort.signal.aborted) break;
         if (active.current) setProgress({ completed: i, total: files.length, name: files[i].name });
         try {
           update(i, { status: 'uploading' });
-          const result = await uploadFile(files[i], abort.signal, (percent) =>
-            update(i, { percent, status: percent === 100 ? 'processing' : 'uploading' }),
+          const result = await uploadFile(
+            files[i],
+            abort.signal,
+            (percent) =>
+              update(i, { percent, status: percent === 100 ? 'processing' : 'uploading' }),
+            direct ? { folderId } : false,
           );
           if (!result.id) throw new Error('The upload did not return a file ID.');
           saved.push(result.id);
-          if (folderId) {
+          if (folderId && !direct) {
             try {
               const file = await libraryAPI.file(result.id, 0, abort.signal);
               await libraryAPI.moveFile(result.id, folderId, file.file.revision);

@@ -1,4 +1,4 @@
-import { clientFetch, isNativeClient, saveClientFile, clientError } from './client';
+import { clientFetch, isNativeClient, saveClientFile } from './client';
 export class APIError extends Error {
   constructor(
     message: string,
@@ -71,10 +71,10 @@ export async function readEvents(
 export function modelLabel(id: string) {
   return (id.split('/').pop() || id).replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
-export function downloadText(filename: string, text: string, type = 'text/markdown') {
+export async function downloadText(filename: string, text: string, type = 'text/markdown') {
   const blob = new Blob([text], { type });
   if (isNativeClient()) {
-    void saveClientFile(filename, blob).catch(clientError);
+    await saveClientFile(filename, blob);
     return;
   }
   const url = URL.createObjectURL(blob);

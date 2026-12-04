@@ -9,7 +9,7 @@ import { useCommandMenu } from './composer/commands/useCommandMenu';
 import { Puzzle } from 'lucide-react';
 import type { CommandContext } from './composer/commands/types';
 import { useEffect, useRef, type Dispatch, type SetStateAction, type ReactNode } from 'react';
-import { ArrowUp, FileText, Square, X, Globe, Mic } from 'lucide-react';
+import { ArrowUp, FileText, LoaderCircle, Square, X, Globe, Mic } from 'lucide-react';
 import type { Attachment, CreationMode, Message } from '../../shared/types';
 import { creationModeLabels } from '../../shared/types';
 import ComposerTools from './composer/ComposerTools';
@@ -35,6 +35,7 @@ export default function Composer({
   files,
   setFiles,
   busy,
+  stopping = false,
   onSend,
   onStop,
   onError,
@@ -47,6 +48,8 @@ export default function Composer({
   canUpload,
   onLogin,
   canPDF,
+  canNativeAudio = false,
+  canVideo = false,
   canVision = true,
   maxImages = 20,
   mode,
@@ -58,9 +61,7 @@ export default function Composer({
   onDictate,
   workMode = false,
   workControls,
-  workApproval,
   modelControl,
-  workProgress,
 }: {
   messages?: Message[];
   commandContext?: CommandContext;
@@ -78,6 +79,7 @@ export default function Composer({
   files: Attachment[];
   setFiles: Dispatch<SetStateAction<Attachment[]>>;
   busy: boolean;
+  stopping?: boolean;
   onSend: () => void;
   onStop: () => void;
   onError: (s: string) => void;
@@ -90,6 +92,8 @@ export default function Composer({
   canUpload: boolean;
   onLogin: () => void;
   canPDF: boolean;
+  canNativeAudio?: boolean;
+  canVideo?: boolean;
   canVision?: boolean;
   maxImages?: number;
   mode: CreationMode;
@@ -101,9 +105,7 @@ export default function Composer({
   onDictate: () => void;
   workMode?: boolean;
   workControls?: ReactNode;
-  workApproval?: ReactNode;
   modelControl?: ReactNode;
-  workProgress?: ReactNode;
 }) {
   const text = useRef<HTMLTextAreaElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -112,8 +114,11 @@ export default function Composer({
     setFiles,
     setDraft,
     busy,
+    work: workMode,
     canUpload,
     canPDF,
+    canNativeAudio: mode !== 'image' && canNativeAudio,
+    canVideo: mode !== 'image' && canVideo,
     canVision: mode === 'image' || canVision,
     maxImages: mode === 'image' ? 20 : Math.min(attachmentPolicy().maxFiles, maxImages),
     canTranscribe,
@@ -214,7 +219,6 @@ export default function Composer({
           </div>,
           drop.root,
         )}
-      {workProgress}
       <form
         ref={form}
         className={`composer ${workMode ? 'composer-work' : ''} ${busy ? 'composer-busy' : ''}`}
@@ -276,7 +280,7 @@ export default function Composer({
               type="file"
               hidden
               multiple
-              accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.xlsx,.pptx,.wav,.mp3,.m4a,.ogg,.webm,.flac,.aac,.txt,.md,.csv,.json,.js,.jsx,.ts,.tsx,.py,.go,.html,.css,.sql,.yaml,.yml,.xml,.log,.rs,.java,.c,.cpp,.sh"
+              accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.xlsx,.pptx,.mp4,.wav,.mp3,.m4a,.ogg,.webm,.flac,.aac,.txt,.md,.csv,.json,.js,.jsx,.ts,.tsx,.py,.go,.html,.css,.sql,.yaml,.yml,.xml,.log,.rs,.java,.c,.cpp,.sh"
               onChange={(e) => void attach(e.target.files)}
             />
             <ComposerTools
@@ -286,7 +290,7 @@ export default function Composer({
                 attachmentPolicy().maxFiles
               }
               onAttach={() => (canUpload ? picker.current?.click() : onLogin())}
-              onLibrary={workMode ? undefined : onLibrary}
+              onLibrary={onLibrary}
               appsMenu={mode === 'image' ? undefined : appsMenu}
               skillsMenu={mode === 'image' ? undefined : skillsMenu}
               onImage={
@@ -298,20 +302,19 @@ export default function Composer({
                     }
                   : undefined
               }
-              onSearch={canSearch && mode !== 'image' ? () => setWebSearch(!webSearch) : undefined}
+              onSearch={!workMode && canSearch && mode !== 'image' ? () => setWebSearch(!webSearch) : undefined}
               searching={webSearch}
               memoryLocked={memoryLocked}
               disableMemory={disableMemory}
               onMemory={setDisableMemory}
               onHistory={!workMode && canUpload && mode !== 'image' ? setSearchHistory : undefined}
               searchHistory={searchHistory}
-              projects={commandContext?.projects}
+              projects={workMode ? undefined : commandContext?.projects}
               projectId={commandContext?.projectId}
               onProject={commandContext?.onProject}
               onNewProject={commandContext?.onProjects}
             />
-            {workApproval}
-            {webSearch && canSearch && (
+            {!workMode && webSearch && canSearch && (
               <button
                 type="button"
                 className="composer-search-chip"
@@ -397,11 +400,12 @@ export default function Composer({
               <button
                 type="button"
                 className="send-button stop-button"
-                aria-label="Stop response"
-                title="Stop response"
+                aria-label={stopping ? 'Stopping Work' : workMode ? 'Stop Work' : 'Stop response'}
+                title={stopping ? 'Stopping Work' : workMode ? 'Stop Work' : 'Stop response'}
+                disabled={stopping}
                 onClick={onStop}
               >
-                <Square size={15} fill="currentColor" />
+                {stopping ? <LoaderCircle size={15} className="spin" aria-hidden /> : <Square size={15} fill="currentColor" />}
               </button>
             ) : draft.trim() || files.length || !canVoice ? (
               <button

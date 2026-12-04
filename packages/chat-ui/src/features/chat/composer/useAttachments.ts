@@ -10,6 +10,7 @@ export type UploadTask = {
   error?: string;
   attachment?: Attachment;
   inFlight?: boolean;
+  work?: boolean;
 };
 export type AttachmentPreview = { key: string; file: File };
 type Options = {
@@ -17,8 +18,11 @@ type Options = {
   setFiles: Dispatch<SetStateAction<Attachment[]>>;
   setDraft: Dispatch<SetStateAction<string>>;
   busy: boolean;
+  work: boolean;
   canUpload: boolean;
   canPDF: boolean;
+  canNativeAudio: boolean;
+  canVideo: boolean;
   canVision: boolean;
   maxImages: number;
   canTranscribe: boolean;
@@ -26,7 +30,8 @@ type Options = {
   onError: (message: string) => void;
 };
 const supported =
-  /\.(png|jpe?g|webp|pdf|docx|xlsx|pptx|wav|mp3|m4a|ogg|webm|flac|aac|txt|md|csv|json|js|jsx|ts|tsx|py|go|html|css|sql|yaml|yml|xml|log|rs|java|c|cpp|sh)$/i;
+  /\.(png|jpe?g|webp|pdf|docx|xlsx|pptx|mp4|wav|mp3|m4a|ogg|webm|flac|aac|txt|md|csv|json|js|jsx|ts|tsx|py|go|html|css|sql|yaml|yml|xml|log|rs|java|c|cpp|sh)$/i;
+const audioExtension = /\.(wav|mp3|m4a|ogg|webm|flac|aac)$/i;
 export function useAttachments(options: Options) {
   const latest = useRef(options);
   latest.current = options;
@@ -69,9 +74,9 @@ export function useAttachments(options: Options) {
         task.error = '';
         sync();
         try {
-          const attachment = task.attachment || (await uploadFile(task.file, abort.signal));
+          const attachment = task.attachment || (await uploadFile(task.file, abort.signal, undefined, task.work));
           task.attachment = attachment;
-          if (/\.(wav|mp3|m4a|ogg|webm|flac|aac)$/i.test(task.file.name)) {
+          if (attachment.mime?.startsWith('audio/') && !latest.current.canNativeAudio) {
             task.status = 'transcribing';
             sync();
             const transcript = await api<{ text: string }>('/audio/transcribe', {
@@ -142,23 +147,28 @@ export function useAttachments(options: Options) {
       return;
     }
     for (const file of selected) {
+      const video = /\.mp4$/i.test(file.name) && !file.type.startsWith('audio/');
+      const audio = audioExtension.test(file.name) ||
+        (/\.mp4$/i.test(file.name) && file.type.startsWith('audio/'));
       const error =
         file.size > MAX_FILE_BYTES
           ? `${file.name} is too large. Use a file under 8 MB.`
           : !supported.test(file.name)
-            ? `Unsupported file: ${file.name}. Choose an image, PDF, Office document, audio, or text/code file.`
+            ? `Unsupported file: ${file.name}. Choose an image, PDF, Office document, audio, MP4 video, or text/code file.`
             : /\.(png|jpe?g|webp)$/i.test(file.name) && !current.canVision
               ? 'Choose an image-capable model before attaching an image.'
               : /\.pdf$/i.test(file.name) && !current.canPDF
                 ? 'Choose a PDF-capable model before attaching a PDF.'
-                : /\.(wav|mp3|m4a|ogg|webm|flac|aac)$/i.test(file.name) && !current.canTranscribe
-                  ? 'Audio transcription is not configured.'
-                  : '';
+                : video && !current.canVideo
+                  ? 'Choose a model that accepts video before attaching this MP4.'
+                  : audio && !current.canNativeAudio && !current.canTranscribe
+                    ? 'Choose a model that accepts audio, or attach a transcript.'
+                    : '';
       if (error) {
         current.onError(error);
         continue;
       }
-      queue.current.push({ id: crypto.randomUUID(), file, status: 'queued' });
+      queue.current.push({ id: crypto.randomUUID(), file, status: 'queued', work: current.work });
     }
     if (picker.current) picker.current.value = '';
     sync();

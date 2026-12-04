@@ -123,8 +123,12 @@ export default function LibraryWorkspace({
             section={page?.location.section}
             onSection={
               page
-                ? (section) =>
-                    page.onLocation({ ...readLibraryLocation(new URL(location.href)), section })
+                ? (section, filters) =>
+                    page.onLocation({
+                      ...readLibraryLocation(new URL(location.href)),
+                      section,
+                      filters,
+                    })
                 : undefined
             }
             layout={page?.location.view}

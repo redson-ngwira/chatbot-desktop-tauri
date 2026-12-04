@@ -10,12 +10,6 @@
   background: var(--surface);
   font-size: 13px;
 }
-.work-context-location {
-  display: inline-flex;
-  margin-inline-start: auto;
-  padding-inline: 6px;
-  color: var(--muted);
-}
 .work-picker {
   position: relative;
   min-width: 0;
@@ -166,9 +160,4 @@
   border-radius: 8px;
   background: var(--active);
   color: var(--brand-ink);
-}
-@media (max-width: 395px) {
-  .composer-work .composer-controls-start .work-picker-trigger > span {
-    display: none;
-  }
 }

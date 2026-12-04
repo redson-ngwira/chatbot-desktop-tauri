@@ -106,6 +106,7 @@ export type MetaFieldsFragment = {
   durationMs: number;
   firstTokenMs: number;
   finishReason: string;
+  contextTrimmed: boolean;
   work: {
     outcome: string;
     steps: Array<{ tool: string; status: string; durationMs: number; cached: boolean }>;
@@ -170,6 +171,7 @@ export type MessageFieldsFragment = {
     durationMs: number;
     firstTokenMs: number;
     finishReason: string;
+    contextTrimmed: boolean;
     work: {
       outcome: string;
       steps: Array<{ tool: string; status: string; durationMs: number; cached: boolean }>;
@@ -236,6 +238,8 @@ export type SessionQuery = {
       provider: string;
       vision: boolean;
       pdf: boolean;
+      audio: boolean;
+      video: boolean;
       webSearch: boolean;
       configured: boolean;
     }>;
@@ -319,6 +323,7 @@ export type ConversationQuery = {
         durationMs: number;
         firstTokenMs: number;
         finishReason: string;
+        contextTrimmed: boolean;
         work: {
           outcome: string;
           steps: Array<{ tool: string; status: string; durationMs: number; cached: boolean }>;
@@ -403,6 +408,7 @@ export type ResponseVersionsQuery = {
       durationMs: number;
       firstTokenMs: number;
       finishReason: string;
+      contextTrimmed: boolean;
       work: {
         outcome: string;
         steps: Array<{ tool: string; status: string; durationMs: number; cached: boolean }>;
@@ -557,6 +563,7 @@ export type ForkConversationMutation = {
         durationMs: number;
         firstTokenMs: number;
         finishReason: string;
+        contextTrimmed: boolean;
         work: {
           outcome: string;
           steps: Array<{ tool: string; status: string; durationMs: number; cached: boolean }>;
@@ -637,6 +644,7 @@ export type RestoreResponseMutation = {
       durationMs: number;
       firstTokenMs: number;
       finishReason: string;
+      contextTrimmed: boolean;
       work: {
         outcome: string;
         steps: Array<{ tool: string; status: string; durationMs: number; cached: boolean }>;
@@ -1395,6 +1403,7 @@ export const MetaFieldsFragmentDoc = new TypedDocumentString(
   durationMs
   firstTokenMs
   finishReason
+  contextTrimmed
   sources {
     url
     title
@@ -1494,6 +1503,7 @@ fragment MetaFields on MessageMeta {
   durationMs
   firstTokenMs
   finishReason
+  contextTrimmed
   sources {
     url
     title
@@ -1629,6 +1639,8 @@ export const SessionDocument = new TypedDocumentString(`
       provider
       vision
       pdf
+      audio
+      video
       webSearch
       configured
     }
@@ -1763,6 +1775,7 @@ fragment MetaFields on MessageMeta {
   durationMs
   firstTokenMs
   finishReason
+  contextTrimmed
   sources {
     url
     title
@@ -1887,6 +1900,7 @@ fragment MetaFields on MessageMeta {
   durationMs
   firstTokenMs
   finishReason
+  contextTrimmed
   sources {
     url
     title
@@ -2056,6 +2070,7 @@ fragment MetaFields on MessageMeta {
   durationMs
   firstTokenMs
   finishReason
+  contextTrimmed
   sources {
     url
     title
@@ -2160,6 +2175,7 @@ fragment MetaFields on MessageMeta {
   durationMs
   firstTokenMs
   finishReason
+  contextTrimmed
   sources {
     url
     title

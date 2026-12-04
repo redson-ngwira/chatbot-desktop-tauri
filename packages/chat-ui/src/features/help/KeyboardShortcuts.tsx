@@ -1,6 +1,19 @@
+import { isNativeClient } from '../../shared/lib/client';
+
 export default function KeyboardShortcuts({ sendWithEnter }: { sendWithEnter: boolean }) {
   const modifier = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '') ? '⌘' : 'Ctrl';
   const groups = [
+    ...(isNativeClient() ? [{
+      label: 'Desktop menus',
+      rows: [
+        ['New chat', `${modifier} + N`],
+        ['New temporary chat', `${modifier} + Shift + N`],
+        ['Find', `${modifier} + F`],
+        ['Settings', `${modifier} + ,`],
+        ['Keyboard shortcuts', `${modifier} + /`],
+        ['Toggle full screen', 'F11'],
+      ],
+    }] : []),
     {
       label: 'Anywhere in chat',
       rows: [

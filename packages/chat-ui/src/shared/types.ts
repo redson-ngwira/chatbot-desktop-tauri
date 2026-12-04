@@ -6,6 +6,7 @@ export const creationModeLabels = {
   xlsx: 'Excel workbook',
   markdown: 'Markdown document',
   pptx: 'PowerPoint presentation',
+  pdf: 'PDF',
   website: 'Website ZIP',
   image: 'Create image',
 } as const;
@@ -29,6 +30,8 @@ export type ModelInfo = {
   provider: string;
   vision: boolean;
   pdf: boolean;
+  audio?: boolean;
+  video?: boolean;
   webSearch: boolean;
   configured: boolean;
   tools?: boolean;
@@ -92,6 +95,7 @@ export type ResponseWork = {
 export type MessageMeta = {
   work?: ResponseWork | null;
   orchestration?: ResponseWork;
+  contextTrimmed?: boolean;
 
   pluginDraft?: string;
   pluginIds?: string[];

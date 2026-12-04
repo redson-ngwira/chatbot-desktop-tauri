@@ -1,13 +1,13 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 
-const query = '(max-width: 760px)';
+export const navigationDrawerQuery = '(max-width: 760px)';
 function subscribe(update: () => void) {
-  const media = window.matchMedia(query);
+  const media = window.matchMedia(navigationDrawerQuery);
   media.addEventListener('change', update);
   return () => media.removeEventListener('change', update);
 }
-const narrowSnapshot = () => window.matchMedia(query).matches;
+const narrowSnapshot = () => window.matchMedia(navigationDrawerQuery).matches;
 const serverSnapshot = () => false;
 
 export default function ResponsiveNavigation({

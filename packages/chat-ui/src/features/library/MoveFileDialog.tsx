@@ -8,10 +8,12 @@ import type { LibraryFile } from './types';
 export default function MoveFileDialog({
   file,
   userId,
+  onMoved,
   onClose,
 }: {
   file: LibraryFile;
   userId: string;
+  onMoved?: () => void;
   onClose: () => void;
 }) {
   const [folder, setFolder] = useState('__choose__');
@@ -19,12 +21,13 @@ export default function MoveFileDialog({
   const [error, setError] = useState('');
 
   async function move() {
-    if (folder === '__choose__') return;
+    if (folder === '__choose__' || working) return;
     setWorking(true);
     setError('');
     try {
       await libraryAPI.moveFile(file.id, folder, file.revision);
       libraryChanged(userId);
+      onMoved?.();
       onClose();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not move this file.');
@@ -34,7 +37,12 @@ export default function MoveFileDialog({
   }
 
   return (
-    <Modal title={`Move “${file.name}”`} onClose={onClose}>
+    <Modal
+      title={`Move “${file.name}”`}
+      onClose={() => {
+        if (!working) onClose();
+      }}
+    >
       <form
         className="form-stack"
         onSubmit={(event) => {
@@ -43,7 +51,11 @@ export default function MoveFileDialog({
         }}
       >
         <FolderDestination userId={userId} value={folder} onChange={setFolder} disabled={working} />
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="library-dialog-actions">
           <button type="button" className="secondary-button" onClick={onClose} disabled={working}>
             Cancel

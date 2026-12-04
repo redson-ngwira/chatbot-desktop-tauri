@@ -35,6 +35,7 @@ export const builtinCommands = new Set([
   'xlsx',
   'markdown',
   'pptx',
+  'pdf',
   'website',
   'image',
 ]);

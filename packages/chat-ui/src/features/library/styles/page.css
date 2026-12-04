@@ -6,6 +6,14 @@
   container-type: inline-size;
   container-name: library;
 }
+.library-screen-host > .library-page[hidden] {
+  display: none;
+}
+.library-screen-host .library-page > .library-collection-scroll {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
 .library-page-navigation {
   height: 48px;
   flex-shrink: 0;
@@ -65,10 +73,34 @@
   min-height: 44px;
 }
 .library-page-heading h1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  min-width: 0;
+  gap: 6px 12px;
   font-size: 28px;
   line-height: 1.2;
   font-weight: 500;
   letter-spacing: -0.035em;
+}
+.library-page-heading h1 button {
+  font: inherit;
+  font-size: 0.68em;
+  color: var(--muted);
+  padding: 0;
+}
+.library-page-heading h1 button:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.library-page-heading h1 > [aria-hidden] {
+  font-size: 0.75em;
+  color: var(--muted);
+}
+.library-folder-heading-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .library-page-heading > span {
   display: flex;
@@ -78,14 +110,17 @@
   color: var(--muted);
 }
 .library-page .library-toolbar {
-  margin-top: -44px;
-  margin-left: 275px;
+  margin: 16px 0 0;
   min-height: 44px;
-  justify-content: flex-end;
+  justify-content: flex-start;
+}
+.library-page .library-search {
+  max-width: 380px;
+  margin-right: auto;
 }
 .library-page .library-filters {
-  margin-top: 22px;
-  margin-bottom: 6px;
+  margin-top: 12px;
+  margin-bottom: 8px;
 }
 .library-page .library-file-detail > h1 {
   font-size: 24px;
@@ -289,39 +324,6 @@
   min-height: 240px;
   color: var(--muted);
   font-size: 13px;
-}
-/* Align the collection directly with the app's primary header rhythm. */
-.library-page-navigation {
-  display: none;
-}
-.sidebar-collapsed .library-page-navigation {
-  display: flex;
-  height: 40px;
-}
-.library-page .library-collection-scroll,
-.library-page .library-detail-scroll {
-  padding-top: 30px;
-}
-.library-page-heading h1 {
-  font-size: 24px;
-  font-weight: 400;
-  letter-spacing: -0.45px;
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  min-width: 0;
-}
-.library-page-heading h1 > button,
-.library-page-heading h1 > span {
-  color: var(--muted);
-  padding: 0;
-}
-.library-page-heading h1 > button:hover {
-  color: var(--text);
-}
-.library-page .library-filters {
-  margin-top: 18px;
-  margin-bottom: 16px;
 }
 .library-page .library-empty {
   min-height: 50dvh;

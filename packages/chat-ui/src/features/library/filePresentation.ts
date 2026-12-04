@@ -18,6 +18,7 @@ export function filePresentation(file: Pick<LibraryFile, 'mime' | 'name'>) {
     return { label: 'PowerPoint presentation', tone: 'document' };
   if (mime === 'application/zip') return { label: 'Website ZIP', tone: 'file' };
   if (mime.startsWith('audio/')) return { label: 'Audio', tone: 'audio' };
+  if (mime.startsWith('video/')) return { label: 'Video', tone: 'file' };
   if (isMarkdownFile(file)) return { label: 'Markdown document', tone: 'text' };
   if (mime.startsWith('text/') || /\.(json|csv|md|py|go|js|ts|css|html)$/i.test(file.name))
     return { label: 'Text & code', tone: 'text' };
@@ -53,6 +54,7 @@ export function canPreviewDocument(file: { name: string; mime?: string }) {
   return (
     isMarkdownFile(file) ||
     isOfficeFile(file.mime) ||
+    file.mime === 'application/pdf' ||
     !!file.mime?.startsWith('text/') ||
     file.mime === 'application/json'
   );

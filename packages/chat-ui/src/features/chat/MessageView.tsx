@@ -11,7 +11,7 @@ import ReadAloud from '../voice/ReadAloud';
 import MemoryActivity from '../memory/MemoryActivity';
 import FileCards from '../files/FileCards';
 import SentAttachments from '../files/SentAttachments';
-import { Check, Copy, RotateCcw, PenLine, GitBranch, History, ArrowRight } from 'lucide-react';
+import { Briefcase, Check, Copy, RotateCcw, PenLine, GitBranch, History, ArrowRight } from 'lucide-react';
 import type { Message } from '../../shared/types';
 import ResponseActivity from './ResponseActivity';
 import ResponseWork from './ResponseWork';
@@ -52,6 +52,7 @@ const MessageView = memo(function MessageView({
   onFork,
   onHistory,
   onContinue,
+  onWorkDraft,
   highlighted = false,
   canSpeak = false,
   conversationId,
@@ -66,6 +67,7 @@ const MessageView = memo(function MessageView({
   onFork?: () => void;
   onHistory?: () => void;
   onContinue?: () => void;
+  onWorkDraft?: () => void;
   highlighted?: boolean;
   canSpeak?: boolean;
   conversationId?: string;
@@ -221,6 +223,13 @@ const MessageView = memo(function MessageView({
       {m.status !== 'streaming' && (
         <div className="message-actions">
           {copyText && !automaticImageText && <CopyButton text={copyText} />}
+          {onWorkDraft && m.status !== 'error' && m.status !== 'stopped' &&
+            (!!m.content.trim() || m.attachments?.some((file) => file.id)) && (
+              <button type="button" className="icon-button" aria-label="Use this reply in Work"
+                title="Use this reply in Work" onClick={onWorkDraft} disabled={busy}>
+                <Briefcase size={15} aria-hidden />
+              </button>
+          )}
           {canSpeak && m.content && !automaticImageText && (
             <ReadAloud
               key={`${m.id}-${m.versionCount}`}
@@ -266,8 +275,8 @@ const MessageView = memo(function MessageView({
           ) : (
             <ResponseDetails message={m} />
           )}
-          {m.status === 'stopped' && <span className="message-status">Stopped</span>}
-          {m.status === 'error' && <span className="message-status">Incomplete</span>}
+          {!workReply && m.status === 'stopped' && <span className="message-status">Stopped</span>}
+          {!workReply && m.status === 'error' && <span className="message-status">Incomplete</span>}
         </div>
       )}
       {last &&

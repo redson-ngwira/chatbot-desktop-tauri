@@ -6,6 +6,7 @@ import { libraryAPI } from '../../shared/graphql/library';
 import type { LibraryFolder, useLibraryFolders } from './useLibraryFolders';
 export default function LibraryFolders({
   state,
+  browsing,
   busy,
   onOpen,
   onWorking,
@@ -14,9 +15,10 @@ export default function LibraryFolders({
   sort,
   layout,
   onClear,
-  onCreated,
+  onCloseCreate,
 }: {
   state: ReturnType<typeof useLibraryFolders>;
+  browsing: boolean;
   busy: boolean;
   onOpen: (id: string) => void;
   onWorking: (value: boolean) => void;
@@ -25,7 +27,7 @@ export default function LibraryFolders({
   sort: 'newest' | 'oldest' | 'name';
   layout: 'grid' | 'list';
   onClear: () => void;
-  onCreated: () => void;
+  onCloseCreate: () => void;
 }) {
   const [editing, setEditing] = useState<LibraryFolder | null>(null),
     [deleting, setDeleting] = useState<LibraryFolder | null>(null);
@@ -38,7 +40,7 @@ export default function LibraryFolders({
     setDeleting(null);
     setError('');
     setName('');
-    onCreated();
+    onCloseCreate();
   };
   const save = async () => {
     if (working || busy || !name.trim()) return;
@@ -46,11 +48,12 @@ export default function LibraryFolders({
     onWorking(true);
     setError('');
     try {
-      await libraryAPI.saveFolder(editing?.id || '', name, editing?.revision || 0);
+      const folder = await libraryAPI.saveFolder(editing?.id || '', name, editing?.revision || 0);
       state.changed();
       setEditing(null);
       setName('');
-      onCreated();
+      onCloseCreate();
+      if (!editing?.id) onOpen(folder.id);
     } catch (e) {
       setError((e as Error).message);
       state.reload();
@@ -87,94 +90,100 @@ export default function LibraryFolders({
     );
   return (
     <>
-      {state.error && (
+      {browsing && state.error && (
         <p className="form-error" role="alert">
           {state.error} <button onClick={state.reload}>Retry</button>
         </p>
       )}
-      {state.loading && !state.items.length ? (
-        <p className="library-folder-loading" role="status">
-          Loading folders…
-        </p>
-      ) : !visible.length && !state.error ? (
-        <div className="library-empty">
-          <FolderPlus size={28} strokeWidth={1.4} />
-          <h2>{query.trim() ? 'No matching folders' : 'Create your first folder'}</h2>
-          <p>
-            {query.trim()
-              ? 'Try another name or clear your search.'
-              : 'Keep related files together in your library.'}
+      {browsing &&
+        (state.loading && !state.items.length ? (
+          <p className="library-folder-loading" role="status">
+            Loading folders…
           </p>
-          <button
-            className="library-new-button"
-            disabled={busy}
-            onClick={() => {
-              if (query.trim()) {
-                onClear();
-                return;
-              }
-              setName('');
-              setEditing({ id: '', name: '', revision: 0, createdAt: 0, count: 0 });
-            }}
-          >
-            {query.trim() ? 'Clear search' : 'Create folder'}
-          </button>
-        </div>
-      ) : (
-        <div className={`library-folder-grid ${layout === 'list' ? 'library-folders-list' : ''}`}>
-          {visible.map((folder) => (
-            <article className="library-folder-card" key={folder.id}>
-              <button className="library-folder-open" onClick={() => onOpen(folder.id)}>
-                <Folder size={32} strokeWidth={1.3} />
-                <strong>{folder.name}</strong>
-                <span>
-                  {folder.count} {folder.count === 1 ? 'file' : 'files'}
-                </span>
-              </button>
-              <Dropdown.Root>
-                <Dropdown.Trigger
-                  className="icon-button"
-                  aria-label={`Options for ${folder.name}`}
+        ) : !visible.length && !state.error ? (
+          <div className="library-empty">
+            <FolderPlus size={28} strokeWidth={1.4} />
+            <h2>{query.trim() ? 'No matching folders' : 'Create your first folder'}</h2>
+            <p>
+              {query.trim()
+                ? 'Try another name or clear your search.'
+                : 'Keep related files together in your library.'}
+            </p>
+            <button
+              className="library-new-button"
+              disabled={busy}
+              onClick={() => {
+                if (query.trim()) {
+                  onClear();
+                  return;
+                }
+                setName('');
+                setEditing({ id: '', name: '', revision: 0, createdAt: 0, count: 0 });
+              }}
+            >
+              {query.trim() ? 'Clear search' : 'Create folder'}
+            </button>
+          </div>
+        ) : (
+          <div className={`library-folder-grid ${layout === 'list' ? 'library-folders-list' : ''}`}>
+            {visible.map((folder) => (
+              <article className="library-folder-card" key={folder.id}>
+                <button
+                  type="button"
+                  className="library-folder-open"
                   disabled={busy}
+                  onClick={() => onOpen(folder.id)}
                 >
-                  <MoreHorizontal size={18} />
-                </Dropdown.Trigger>
-                <Dropdown.Portal>
-                  <Dropdown.Content
-                    className="library-menu"
-                    align="end"
-                    sideOffset={6}
-                    onCloseAutoFocus={(e) => {
-                      if (editing || deleting) e.preventDefault();
-                    }}
+                  <Folder size={32} strokeWidth={1.3} />
+                  <strong>{folder.name}</strong>
+                  <span>
+                    {folder.count} {folder.count === 1 ? 'file' : 'files'}
+                  </span>
+                </button>
+                <Dropdown.Root>
+                  <Dropdown.Trigger
+                    className="icon-button"
+                    aria-label={`Options for ${folder.name}`}
+                    disabled={busy}
                   >
-                    <Dropdown.Item
-                      onSelect={() => {
-                        setEditing(folder);
-                        setName(folder.name);
-                        setError('');
+                    <MoreHorizontal size={18} />
+                  </Dropdown.Trigger>
+                  <Dropdown.Portal>
+                    <Dropdown.Content
+                      className="library-menu"
+                      align="end"
+                      sideOffset={6}
+                      onCloseAutoFocus={(e) => {
+                        if (editing || deleting) e.preventDefault();
                       }}
                     >
-                      <Pencil size={16} />
-                      Rename
-                    </Dropdown.Item>
-                    <Dropdown.Item
-                      className="danger-text"
-                      onSelect={() => {
-                        setDeleting(folder);
-                        setError('');
-                      }}
-                    >
-                      <Trash2 size={16} />
-                      Delete folder
-                    </Dropdown.Item>
-                  </Dropdown.Content>
-                </Dropdown.Portal>
-              </Dropdown.Root>
-            </article>
-          ))}
-        </div>
-      )}
+                      <Dropdown.Item
+                        onSelect={() => {
+                          setEditing(folder);
+                          setName(folder.name);
+                          setError('');
+                        }}
+                      >
+                        <Pencil size={16} />
+                        Rename
+                      </Dropdown.Item>
+                      <Dropdown.Item
+                        className="danger-text"
+                        onSelect={() => {
+                          setDeleting(folder);
+                          setError('');
+                        }}
+                      >
+                        <Trash2 size={16} />
+                        Delete folder
+                      </Dropdown.Item>
+                    </Dropdown.Content>
+                  </Dropdown.Portal>
+                </Dropdown.Root>
+              </article>
+            ))}
+          </div>
+        ))}
       {(creating || editing) && (
         <Modal title={editing?.id ? 'Rename folder' : 'New folder'} onClose={close}>
           <form
@@ -205,7 +214,7 @@ export default function LibraryFolders({
                 Cancel
               </button>
               <button className="library-new-button" disabled={working || busy || !name.trim()}>
-                {working ? 'Saving…' : editing?.id ? 'Save' : 'Create'}
+                {working ? 'Saving…' : editing?.id ? 'Save name' : 'Create folder'}
               </button>
             </div>
           </form>

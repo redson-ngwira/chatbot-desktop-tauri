@@ -57,7 +57,10 @@
   background: #fff;
   box-shadow: 0 2px 12px rgb(0 0 0 / 12%);
 }
-.pdf-page-note,
+.pdf-page-host {
+  max-width: 100%;
+  text-align: center;
+}
 .pdf-error {
   color: var(--muted, #777);
   font-size: 12px;
@@ -82,5 +85,27 @@
   color: inherit;
   cursor: pointer;
 }
-.pdf-controls button:disabled { opacity: .35; }
-.pdf-controls-sep { width: 1px; height: 16px; margin: 0 3px; background: var(--border, #e6e6e6); }
+.pdf-controls button:disabled {
+  opacity: 0.35;
+}
+.pdf-controls-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--border, #e6e6e6);
+}
+.pdf-controls form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pdf-controls input {
+  width: 4ch;
+  padding: 2px;
+  border: 1px solid var(--border, #e6e6e6);
+  border-radius: 4px;
+  background: var(--surface, #fff);
+  color: inherit;
+  text-align: center;
+  font: inherit;
+}

@@ -36,7 +36,9 @@ export function useWorkspaceRoute() {
     if (inPlugins) setPluginsVisited(true);
     if (inLibrary) {
       setVisited(true);
-      setLibrary(readLibraryLocation(new URL(location.href)));
+      const nextLibrary = readLibraryLocation(new URL(location.href));
+      latestLibrary.current = nextLibrary;
+      setLibrary(nextLibrary);
     }
     document.title = inLibrary
       ? 'Library · Redchats'
@@ -73,7 +75,8 @@ export function useWorkspaceRoute() {
         libraryURL({
           ...latestLibrary.current,
           fileId: null,
-          filters: { ...latestLibrary.current.filters, kind },
+          section: 'files',
+          filters: { ...latestLibrary.current.filters, kind, folderId: undefined },
         }),
       );
     },
@@ -85,16 +88,25 @@ export function useWorkspaceRoute() {
         history.back();
         return;
       }
-      commit(libraryURL({ ...latestLibrary.current, fileId }), !fileId);
+      const fromCollection = !latestLibrary.current.fileId && !!fileId;
+      const returnToCollection = fromCollection || !!history.state?.redchatsLibraryPreview;
+      commit(libraryURL({ ...latestLibrary.current, fileId }), !fromCollection);
       history.replaceState(
-        { ...history.state, redchatsLibraryPreview: !!fileId },
+        { ...history.state, redchatsLibraryPreview: !!fileId && returnToCollection },
         '',
         location.href,
       );
     },
     [commit],
   );
-  const update = useCallback((value: LibraryLocation) => commit(libraryURL(value), true), [commit]);
+  const update = useCallback(
+    (updateLocation: (current: LibraryLocation) => LibraryLocation, replace = true) => {
+      if (!isLibraryPath(location.pathname)) return;
+      const href = libraryURL(updateLocation(latestLibrary.current));
+      if (href !== location.pathname + location.search) commit(href, replace);
+    },
+    [commit],
+  );
   useEffect(() => {
     const pop = () => {
       const destination = location.pathname + location.search + location.hash;

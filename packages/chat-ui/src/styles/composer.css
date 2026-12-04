@@ -247,11 +247,3 @@
 .composer-tools-panel .tool-option small {
   margin-top: 1px;
 }
-.composer-work-progress {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 8px;
-  color: var(--muted);
-  font-size: 12px;
-}

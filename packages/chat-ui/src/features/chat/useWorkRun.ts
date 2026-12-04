@@ -30,11 +30,14 @@ export function useWorkRun(
   linkedRun = '',
 ) {
   const [run, setRun] = useState<WorkRun | null>(null);
+  const [selectedRun, setSelectedRun] = useState<WorkRun | null>(null);
   const [checkedConversation, setCheckedConversation] = useState('');
   const [pending, setPending] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState('');
+  const [stopping, setStopping] = useState(false);
   const submitting = useRef(false);
+  const stopRequested = useRef(false);
   const request = useRef<{ body: string; key: string }>(undefined);
   const saved = useRef(onSaved);
   const generation = useRef(0);
@@ -59,8 +62,9 @@ export function useWorkRun(
       let again = true;
       let delay = 1500;
       try {
+        const next = await api<WorkRun | null>(runPath(conversationId), { signal });
         const selected =
-          linkedRun && new URLSearchParams(location.search).get('run') === linkedRun
+          linkedRun && linkedRun !== next?.id
             ? await api<WorkRun>(`/work/runs/${encodeURIComponent(linkedRun)}`, { signal }).catch(
                 (err) => {
                   if (err instanceof APIError && err.status === 404) return null;
@@ -68,15 +72,16 @@ export function useWorkRun(
                 },
               )
             : null;
-        const next =
-          selected?.conversationId === conversationId
-            ? selected
-            : await api<WorkRun | null>(runPath(conversationId), { signal });
         if (signal.aborted) return;
         if (version !== generation.current) return;
         setRun(next);
+        setSelectedRun(selected?.conversationId === conversationId ? selected : null);
         setCheckedConversation(conversationId);
-        setError('');
+        setError(
+          linkedRun && linkedRun !== next?.id && selected?.conversationId !== conversationId
+            ? 'That Work task is no longer available in this conversation.'
+            : '',
+        );
         const complete = !active(next);
         if (
           next?.planPhase === 'review' ||
@@ -84,9 +89,10 @@ export function useWorkRun(
           (next?.state === 'queued' && next.approvalPending)
         )
           delay = 5000;
+        const update = next ?? (selected?.conversationId === conversationId ? selected : null);
         const stamp =
-          next && (complete || next.assistantId)
-            ? `${next.id}:${next.state}:${next.assistantId ?? ''}:${next.outputFiles ?? 0}:${next.evidenceRevision ?? 0}:${active(next) ? (next.updatedAt ?? '') : ''}`
+          update && (complete || update.assistantId)
+            ? `${update.id}:${update.state}:${update.assistantId ?? ''}:${update.outputFiles ?? 0}:${update.evidenceRevision ?? 0}:${active(update) ? (update.updatedAt ?? '') : ''}`
             : '';
         if (stamp && loaded !== stamp) {
           const chat = await workspace.conversation(conversationId, signal);
@@ -94,7 +100,8 @@ export function useWorkRun(
           saved.current(chat);
           loaded = stamp;
         }
-        again = !complete;
+        again = !!update;
+        if (complete) delay = 15000;
       } catch (err) {
         if (err instanceof APIError && err.status === 404) {
           again = false;
@@ -141,9 +148,11 @@ export function useWorkRun(
       setError('');
       setRefresh((value) => value + 1);
       request.current = undefined;
-      return result;
+      return (stopRequested.current && active(result) ? await cancel(result.id) : undefined) ?? result;
     } finally {
       submitting.current = false;
+      stopRequested.current = false;
+      setStopping(false);
       setPending(false);
     }
   }
@@ -153,25 +162,48 @@ export function useWorkRun(
       ? run
       : null;
   async function stop() {
+    if (stopRequested.current) return;
+    if (submitting.current) {
+      stopRequested.current = true;
+      setStopping(true);
+      return;
+    }
     if (!current || !active(current) || current.cancelRequested) return;
+    stopRequested.current = true;
+    setStopping(true);
+    try {
+      await cancel(current.id);
+    } finally {
+      stopRequested.current = false;
+      setStopping(false);
+    }
+  }
+
+  async function cancel(runId: string) {
     try {
       generation.current++;
       const stopped = await api<WorkRun>(
-        `/work/runs/${encodeURIComponent(current.id)}/cancel`,
+        `/work/runs/${encodeURIComponent(runId)}/cancel`,
         post({}),
       );
       generation.current++;
-      setRun(stopped);
+      setRun((previous) => previous?.id === runId ? stopped : previous);
+      setSelectedRun((previous) => previous?.id === runId ? stopped : previous);
       setRefresh((value) => value + 1);
+      return stopped;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Couldn’t stop Work.');
     }
   }
   return {
     run: current,
+    displayRun: enabled && selectedRun && selectedRun.id === linkedRun && selectedRun.conversationId === conversationId
+      ? selectedRun
+      : current,
     checking: enabled && !!conversationId && !current && checkedConversation !== conversationId,
     running: active(current),
     pending,
+    stopping,
     start,
     stop,
     error,

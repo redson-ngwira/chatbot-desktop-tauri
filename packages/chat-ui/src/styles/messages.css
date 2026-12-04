@@ -104,29 +104,41 @@
 }
 .code-block {
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: 12px;
   overflow: hidden;
+  background: var(--code);
 }
 .code-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 3px 13px;
-  background: var(--code);
-  font-size: 10px;
+  gap: 8px;
+  padding: 4px 8px 4px 14px;
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 550;
   color: var(--muted);
   border-bottom: 1px solid var(--border);
 }
+.code-toolbar > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .code-block pre {
   background: var(--code);
-  padding: 16px;
+  padding: 14px 16px;
   margin: 0;
-  overflow-x: auto;
+  max-height: min(34rem, 65dvh);
+  overflow: auto;
+  overscroll-behavior-inline: contain;
   line-height: 1.65;
+  tab-size: 4;
 }
 .code-block pre code {
   padding: 0;
-  font-size: 13px;
+  background: transparent;
+  border-radius: 0;
+  font-size: 0.84rem;
 }
 .markdown table {
   width: max-content;
@@ -258,9 +270,27 @@
   padding: 0 0 20px;
 }
 .context-note {
-  font-size: 10px;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 12px;
   color: var(--muted);
   margin: 0 0 20px;
+}
+.context-note button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 2px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.context-note button:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 .loading-chat {
   display: flex;

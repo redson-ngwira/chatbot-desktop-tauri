@@ -144,6 +144,7 @@ export function commandCatalog(options: {
     format('markdown', 'Markdown document', 'Create a downloadable Markdown file', FileText);
     format('xlsx', 'Excel workbook', 'Create a downloadable spreadsheet', Table2);
     format('pptx', 'PowerPoint presentation', 'Create an editable slide deck', Presentation);
+    format('pdf', 'PDF', 'Create a downloadable PDF report', FileText);
     format('website', 'Website ZIP', 'Create downloadable HTML, CSS and JavaScript files', Globe);
   }
   if (options.canImage && !context?.selectedSkills.length)

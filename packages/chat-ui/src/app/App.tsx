@@ -38,15 +38,14 @@ import type { SettingsPage } from '../features/settings/types';
 import type { HelpPage } from '../features/help/types';
 import type { SearchHit } from '../features/search/useConversationSearch';
 import { useChat } from '../features/chat/useChat';
+import { useContextHandoff } from '../features/chat/useContextHandoff';
 import { useWorkRun } from '../features/chat/useWorkRun';
-import WorkResources from '../features/chat/WorkResources';
 import WorkRunStatus from '../features/chat/WorkRunStatus';
-import WorkComposerProgress from '../features/chat/WorkComposerProgress';
-import { projectRuleFromPrompt } from '../features/chat/workIntent';
+import { draftWorkFromReply } from '../features/chat/workHandoff';
 import { hasServerFeature } from '../shared/lib/client';
 import { subscribeHostActions } from '../shared/lib/hostActions';
 import Sidebar from '../features/conversations/Sidebar';
-import ResponsiveNavigation from '../features/conversations/ResponsiveNavigation';
+import ResponsiveNavigation, { navigationDrawerQuery } from '../features/conversations/ResponsiveNavigation';
 import type { ConversationActionHandlers } from '../features/conversations/ConversationActionItems';
 import { useConversationTitles } from '../features/conversations/useConversationTitles';
 import { useConversationList } from '../features/conversations/useConversationList';
@@ -55,7 +54,7 @@ import { useAccountPreferences } from '../features/settings/useAccountPreference
 import Welcome from '../features/chat/Welcome';
 import Topbar from './Topbar';
 import EphemeralChat from '../features/chat/ephemeral/EphemeralChat';
-import WorkComposerOptions, { WorkApproval } from './WorkComposerOptions';
+import WorkComposerOptions from './WorkComposerOptions';
 import ModelPicker from './ModelPicker';
 import { usePreferredModel } from '../features/models/usePreferredModel';
 import { useBrowserSearchDraft } from './navigation/useBrowserSearchDraft';
@@ -71,20 +70,12 @@ import WorkspaceStartup from './WorkspaceStartup';
 const ScheduleWorkspace = lazy(() => import('../features/schedules/ScheduleWorkspace'));
 const PluginsWorkspace = lazy(() => import('../features/plugins/PluginsWorkspace'));
 const VoiceDock = lazy(() => import('../features/voice/VoiceDock'));
-const WorkSideChat = lazy(() => import('../features/chat/WorkSideChat'));
 const WorkPlan = lazy(() => import('../features/chat/WorkPlan'));
-const WorkProjectRule = lazy(() => import('../features/projects/WorkProjectRule'));
 
-function App() {
+function App({ visible = true }: { visible?: boolean } = {}) {
   const route = useWorkspaceRoute();
   const { theme, setTheme } = useTheme();
   const [mode, setMode] = useState<CreationMode>('chat');
-  const [sideConversationId, setSideConversationId] = useState('');
-  const [ruleDraft, setRuleDraft] = useState<{
-    projectId: string;
-    original: string;
-    rule: string;
-  }>();
   const [reviewWorkPlan, setReviewWorkPlan] = useState(false);
   const [retrySources, setRetrySources] = useState<{
     projectId: string;
@@ -94,7 +85,6 @@ function App() {
   const [linkedRun, setLinkedRun] = useState(() =>
     typeof location === 'undefined' ? '' : (new URLSearchParams(location.search).get('run') ?? ''),
   );
-  const sideButton = useRef<HTMLButtonElement>(null);
   const [workDraft, setWorkDraft] = useState(
     () =>
       typeof location !== 'undefined' &&
@@ -171,8 +161,6 @@ function App() {
       });
   }, []);
   const onNavigate = useCallback(() => {
-    setSideConversationId('');
-    setRuleDraft(undefined);
     setReviewWorkPlan(false);
     setRetrySources(undefined);
     route.leave();
@@ -267,6 +255,10 @@ function App() {
     onSessionExpired,
     onSettings,
   });
+  const retryDraft = useRef({ draft, files });
+  useEffect(() => {
+    retryDraft.current = { draft, files };
+  }, [draft, files]);
   useBrowserSearchDraft(setDraft);
   useEffect(() => {
     if (!session?.user || location.pathname !== '/' || !linkedRun) return;
@@ -293,12 +285,17 @@ function App() {
     setDraft('Help me set up a recurring schedule. Ask what should happen and when it should run.');
   }, [setDraft]);
   useEffect(() => {
-    if (!current?.id || loadingChat || !session?.user) return;
+    if (!visible || !current?.id || loadingChat || !session?.user) return;
     const url = new URL(location.href);
     const retry = url.searchParams.get('retry');
     if (!retry) return;
     const controller = new AbortController();
     async function restore() {
+      if (retryDraft.current.draft.trim() || retryDraft.current.files.length) {
+        clearRetryLink();
+        notify('Send or clear your current draft before restoring a task.');
+        return;
+      }
       const restored = await api<{
         conversationId: string;
         content: string;
@@ -314,6 +311,11 @@ function App() {
       if (restored.conversationId !== current?.id) return;
       const results = await Promise.allSettled(savedFiles(restored.fileIds));
       if (controller.signal.aborted) return;
+      if (retryDraft.current.draft.trim() || retryDraft.current.files.length) {
+        clearRetryLink();
+        notify('Your current draft was kept. Clear it to restore the task.');
+        return;
+      }
       const available = results.flatMap((result) =>
         result.status === 'fulfilled' ? [result.value.file] : [],
       );
@@ -328,19 +330,24 @@ function App() {
         notes.push('Some original attachments are no longer available.');
       if (restored.requiresReview) notes.push('Review which plugins and skills to use.');
       notify(notes.join(' '));
-      url.searchParams.delete('retry');
-      history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+      clearRetryLink();
       requestAnimationFrame(() => window.dispatchEvent(new Event('chat:focus')));
+    }
+    function clearRetryLink() {
+      const activeURL = new URL(location.href);
+      if (activeURL.searchParams.get('retry') === retry) {
+        activeURL.searchParams.delete('retry');
+        history.replaceState(history.state, '', activeURL.pathname + activeURL.search + activeURL.hash);
+      }
     }
     function savedFiles(ids: string[]) {
       return ids.map((id) => libraryAPI.file(id, 0, controller.signal));
     }
     void restore().catch((err) => {
-      if (!controller.signal.aborted)
-        notify(err instanceof Error ? err.message : 'Could not restore the task.');
+      if (!controller.signal.aborted) notify(err instanceof Error ? err.message : 'Could not restore the task.');
     });
     return () => controller.abort();
-  }, [current?.id, loadingChat, session?.user?.id]);
+  }, [visible, current?.id, loadingChat, session?.user?.id]);
   const startChatDraft = useCallback(() => {
     setWorkDraft(false);
     startNewChat();
@@ -357,8 +364,17 @@ function App() {
     () =>
       subscribeHostActions((action) => {
         if (action === 'new-chat') newChat();
-        if (action === 'find') setFindOpen(true);
-        if (action === 'toggle-sidebar') setSidebar((value) => !value);
+        if (action === 'find') {
+          if (messages.length && !route.active && !route.pluginsActive && route.schedules === null) {
+            setFindOpen(true);
+            setDialog(null);
+          } else onSearch();
+        }
+        if (action === 'help' || action === 'shortcuts' || action === 'about' || action === 'report') onAccountNavigate(action);
+        if (action === 'toggle-sidebar') {
+          if (window.matchMedia(navigationDrawerQuery).matches) setSidebar((value) => !value);
+          else setCollapsed((value) => !value);
+        }
         if (action === 'settings') onSettings();
         if (action === 'back') history.back();
         if (action === 'forward') history.forward();
@@ -370,10 +386,12 @@ function App() {
           if (target) void openChat(target.id);
         }
       }),
-    [chats, current?.id, newChat, onSettings, openChat],
+    [chats, current?.id, newChat, onSettings, openChat, onAccountNavigate, onSearch,
+      messages.length, route.active, route.pluginsActive, route.schedules],
   );
   const currentID = useRef(current?.id);
   currentID.current = current?.id;
+  const activeLinkedRun = new URLSearchParams(location.search).get('run') === linkedRun ? linkedRun : '';
   const work = useWorkRun(
     current?.id ?? '',
     !!session?.user,
@@ -383,10 +401,70 @@ function App() {
       setMessages(chat.messages);
       void refreshChats();
     },
-    linkedRun,
+    activeLinkedRun,
   );
-  const workMode = current ? !!work.run : workDraft;
+  const displayRun = work.displayRun;
+  const workMode = current ? !!(displayRun || work.run) : workDraft;
   const workBusy = work.pending || work.running;
+  const contextHandoff = useContextHandoff({
+    conversationId: session?.user ? current?.id : undefined,
+    draft,
+    blocked: busy || workBusy || work.checking || loadingChat,
+    notify,
+    openDraft: (next) => {
+      const project = current?.projectId ?? projectID;
+      route.navigate(() => {
+        startNewChat();
+        updateWorkDraftMode(workMode);
+        setProjectID(project);
+        setModel(model);
+        setFiles(files);
+        setDraft(next);
+        notify('Review the continuation summary and add your next request.');
+      });
+    },
+  });
+
+  useEffect(() => {
+    const restore = () => setLinkedRun(new URLSearchParams(location.search).get('run') ?? '');
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, []);
+
+  function openWorkRun(conversationId: string, runId?: string) {
+    if (busy || loadingChat || work.pending) {
+      notify('Wait for the current request before opening another task.');
+      return;
+    }
+    const ownConversation = current?.id === conversationId;
+    if (!ownConversation && (draft.trim() || files.length)) {
+      notify('Send or clear your current draft before opening another task.');
+      return;
+    }
+    const show = () => {
+      if (runId) {
+        const url = new URL(location.href);
+        url.searchParams.set('mode', 'work');
+        url.searchParams.set('run', runId);
+        history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+        setLinkedRun(runId);
+        stick.current = false;
+        requestAnimationFrame(() => {
+          const heading = document.getElementById(`work-run-${runId}`);
+          heading?.scrollIntoView({ block: 'center' });
+          heading?.focus({ preventScroll: true });
+        });
+      }
+    };
+    if (ownConversation) {
+      route.navigate(() => {
+        route.leave();
+        show();
+      });
+      return;
+    }
+    void openChat(conversationId, show);
+  }
 
   useEffect(() => {
     if (!current || !work.run || location.pathname !== `/c/${current.id}`) return;
@@ -414,11 +492,13 @@ function App() {
   });
   function chooseWork(value: boolean) {
     if (current || loadingChat || workBusy) return;
-    if (!value) {
-      setSideConversationId('');
+    updateWorkDraftMode(value);
+  }
+
+  function updateWorkDraftMode(value: boolean) {
+    if (!value || current) {
       setRetrySources(undefined);
     }
-    setRuleDraft(undefined);
     setReviewWorkPlan(false);
     setWorkDraft(value);
     setMode('chat');
@@ -432,15 +512,6 @@ function App() {
     if (!session?.user || !session.configured || !model || loadingChat || busy || workBusy) return;
     const content = draft.trim();
     if (!content && !files.length) return;
-    const rule = !files.length && projectRuleFromPrompt(content);
-    if (rule) {
-      if (!projectID) {
-        notify('Choose a project to save a rule for future work.');
-        return;
-      }
-      setRuleDraft({ projectId: projectID, original: draft, rule });
-      return;
-    }
     try {
       const next = await work.start({
         content,
@@ -454,11 +525,6 @@ function App() {
         automaticApps: !plugins.paused,
         disableApps: plugins.paused,
         skillIds: skills.selected.filter((skill) => !skill.automatic).map((skill) => skill.id),
-        webSearch:
-          mode !== 'image' &&
-          webSearch &&
-          (session.modelCatalog?.find((item) => item.id === model)?.webSearch ??
-            !!session.capabilities?.webSearch),
       });
       if (!next || currentID.current !== current?.id) return;
       setDraft('');
@@ -516,6 +582,7 @@ function App() {
     loadingChat,
     files,
     setFiles,
+    setDraft,
     newChat,
     setMode,
     openChat,
@@ -608,6 +675,12 @@ function App() {
     setMenu(null);
     setDialog('projects');
   }, []);
+  useEffect(() => subscribeHostActions((action) => {
+    if (action === 'new-project') {
+      if (session?.user) route.navigate(() => onProjects(undefined, true));
+      else onAuth();
+    }
+  }), [session?.user, route.navigate, onProjects, onAuth]);
   const onProjectChat = (id: string, input: { prompt: string; work: boolean }) => {
     if (busy || workBusy || loadingChat) return false;
     if (!session?.configured || !model) {
@@ -691,6 +764,7 @@ function App() {
       bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
   }, [messages, busy, route.active, route.pluginsActive, route.schedules]);
   useEffect(() => {
+    if (!visible) return;
     const handler = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing) return;
       if (dialog || route.active || route.pluginsActive || route.schedules !== null) return;
@@ -709,7 +783,7 @@ function App() {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [newChat, dialog, onSearch, route.active, route.pluginsActive, route.schedules]);
+  }, [visible, newChat, dialog, onSearch, route.active, route.pluginsActive, route.schedules]);
   async function openSearchHit(hit: SearchHit) {
     if (busy) return;
     await openChat(hit.conversation.id);
@@ -903,7 +977,10 @@ function App() {
       session?.modelCatalog?.find((m) => m.id === model)?.webSearch ??
       !!session?.capabilities?.webSearch,
     canPDF:
-      session?.modelCatalog?.find((item) => item.id === model)?.pdf ?? !!session?.capabilities?.pdf,
+      hasServerFeature('pdf-text-input') ||
+      (session?.modelCatalog?.find((item) => item.id === model)?.pdf ?? !!session?.capabilities?.pdf),
+    canNativeAudio: !!session?.modelCatalog?.find((item) => item.id === model)?.audio,
+    canVideo: !!session?.modelCatalog?.find((item) => item.id === model)?.video,
     maxImages: session?.modelCatalog?.find((item) => item.id === model)?.maxImages ?? 20,
     canVision:
       session?.modelCatalog?.find((item) => item.id === model)?.vision ??
@@ -972,7 +1049,7 @@ function App() {
     </Suspense>
   );
   const composer =
-    session && !session.user ? (
+    !visible ? null : session && !session.user ? (
       <EphemeralChat mode="guest" onLogin={onAuth} />
     ) : work.checking ? (
       <p className="loading-chat" role="status">
@@ -1000,15 +1077,6 @@ function App() {
           setFiles={setFiles}
           busy={busy || workBusy}
           workMode={workMode}
-          workApproval={
-            workMode && (
-              <WorkApproval
-                review={reviewWorkPlan}
-                onReview={setReviewWorkPlan}
-                disabled={busy || workBusy}
-              />
-            )
-          }
           modelControl={
             workMode && (
               <ModelPicker
@@ -1020,22 +1088,19 @@ function App() {
               />
             )
           }
-          workProgress={
-            workMode && (work.pending || work.run || work.error) ? (
-              <WorkComposerProgress run={work.run} pending={work.pending} error={work.error} />
-            ) : undefined
-          }
+          stopping={work.stopping || !!work.run?.cancelRequested && work.running}
           workControls={
-            workMode && (
+            workMode && !current && (
               <WorkComposerOptions
                 disabled={busy || workBusy}
                 projectId={projectID}
-                projects={current ? undefined : projects.items}
+                projects={projects.items}
                 onProject={setProjectID}
                 onNewProject={() => onProjects(undefined, true)}
                 files={files}
                 onFile={onLibraryAttach}
                 onLibrary={session?.user ? onLibraryPicker : undefined}
+                onPlugins={plugins.supported ? onPlugins : undefined}
               />
             )
           }
@@ -1048,26 +1113,23 @@ function App() {
   if (!session) return <WorkspaceStartup error={bootError} retry={() => void boot()} />;
 
   const chatWork =
-    work.pending || work.run || (workMode && work.error)
+    visible && (work.pending || displayRun || ((workMode || activeLinkedRun) && work.error))
       ? {
-          assistantId: work.run?.assistantId,
+          assistantId: work.pending ? undefined : displayRun?.assistantId,
           panel: (
             <WorkRunStatus
+              key={displayRun?.id ?? 'submitting'}
               pending={work.pending}
-              run={work.run}
+              stopping={work.stopping}
+              run={displayRun}
+              focusRun={!!activeLinkedRun && activeLinkedRun === displayRun?.id}
+              onApprovalChange={work.refresh}
               error={work.error}
-              sideButton={sideButton}
-              sideOpen={!!current && sideConversationId === current.id}
-              onSide={() =>
-                setSideConversationId((open) =>
-                  current && open === current.id ? '' : (current?.id ?? ''),
-                )
-              }
             >
-              {work.run?.planPhase && (
+              {displayRun?.planPhase && (
                 <div className="chat-work-plan">
                   <Suspense fallback={<p role="status">Loading plan…</p>}>
-                    <WorkPlan key={work.run.id} run={work.run} onControl={work.refresh} />
+                    <WorkPlan key={displayRun.id} run={displayRun} onControl={work.refresh} />
                   </Suspense>
                 </div>
               )}
@@ -1079,9 +1141,9 @@ function App() {
   return (
     <div className={`app ${collapsed ? 'sidebar-collapsed' : ''}`}>
       <DetailPanelHost
-        hidden={!!dialog || route.active || route.pluginsActive || route.schedules !== null}
+        hidden={!visible || !!dialog || route.active || route.pluginsActive || route.schedules !== null}
       />
-      <ResponsiveNavigation open={sidebar} dialogOpen={!!dialog} onOpenChange={onSidebarChange}>
+      <ResponsiveNavigation open={visible && sidebar} dialogOpen={!!dialog} onOpenChange={onSidebarChange}>
         <Sidebar
           libraryActive={
             route.active ? (route.library.filters.kind === 'images' ? 'images' : 'all') : undefined
@@ -1128,7 +1190,7 @@ function App() {
         className={`main ${empty ? 'empty-main' : ''}`}
         hidden={route.active || route.pluginsActive || route.schedules !== null}
         inert={
-          !!dialog || !!ruleDraft || route.active || route.pluginsActive || route.schedules !== null
+          !!dialog || route.active || route.pluginsActive || route.schedules !== null
         }
       >
         <Topbar
@@ -1233,6 +1295,12 @@ function App() {
                 chatStreaming={busy}
                 work={chatWork}
                 trimmed={trimmed}
+                handoffBusy={contextHandoff.loading}
+                onContextHandoff={
+                  session.user && current?.id && hasServerFeature('context-handoff')
+                    ? contextHandoff.start
+                    : undefined
+                }
                 canSpeak={!!session?.capabilities?.speech}
                 highlightedID={
                   findOpen
@@ -1251,6 +1319,22 @@ function App() {
                   setDialog('history');
                 }}
                 onFork={(message) => void branch(message).catch((e) => notify(e.message))}
+                onWorkDraft={session.user && !workMode && !current?.archived ? (message) => {
+                  if (busy || workBusy || loadingChat || work.checking) return;
+                  const next = draftWorkFromReply(messages, message.id, draft, files);
+                  if (!next) return;
+                  const project = current?.projectId ?? projectID;
+                  route.navigate(() => {
+                    startNewChat();
+                    updateWorkDraftMode(true);
+                    setProjectID(project);
+                    setModel(model);
+                    setDraft(next.draft);
+                    setFiles(next.files);
+                    notify(next.skipped ? 'Review the Work draft. Some source files exceeded the attachment limit.' : 'Review the Work draft before starting it.');
+                    requestAnimationFrame(() => window.dispatchEvent(new Event('chat:focus')));
+                  });
+                } : undefined}
                 onContinue={
                   work.checking
                     ? undefined
@@ -1299,9 +1383,6 @@ function App() {
               />
             </div>
           </div>
-          {workMode && current && !loadingChat && (
-            <WorkResources key={current.id} messages={messages} />
-          )}
         </div>
         {streamError && (
           <div className="stream-error" role="alert">
@@ -1333,39 +1414,6 @@ function App() {
           </div>
         )}
       </main>
-      {ruleDraft && session?.user && (
-        <Suspense fallback={null}>
-          <WorkProjectRule
-            projectId={ruleDraft.projectId}
-            userId={session.user.id}
-            initialRule={ruleDraft.rule}
-            onClose={() => setRuleDraft(undefined)}
-            onSaved={() => {
-              setDraft((currentDraft) => (currentDraft === ruleDraft.original ? '' : currentDraft));
-              setRuleDraft(undefined);
-              notify('Project rule saved.');
-            }}
-          />
-        </Suspense>
-      )}
-      {session?.user &&
-        current?.id === sideConversationId &&
-        model &&
-        !route.active &&
-        !route.pluginsActive &&
-        route.schedules === null && (
-          <Suspense fallback={null}>
-            <WorkSideChat
-              key={sideConversationId}
-              conversationId={sideConversationId}
-              model={model}
-              onClose={() => {
-                setSideConversationId('');
-                sideButton.current?.focus();
-              }}
-            />
-          </Suspense>
-        )}
       <LibraryScreen
         route={route}
         session={session}
@@ -1394,16 +1442,7 @@ function App() {
               setCollapsed(false);
               setSidebar(true);
             }}
-            onOpenChat={(id, run) => {
-              void openChat(id, () => {
-                if (!run) return;
-                const url = new URL(location.href);
-                url.searchParams.set('mode', 'work');
-                url.searchParams.set('run', run);
-                history.replaceState(history.state, '', url.pathname + url.search);
-                setLinkedRun(run);
-              });
-            }}
+            onOpenChat={openWorkRun}
           />
         </Suspense>
       )}
@@ -1464,7 +1503,7 @@ function App() {
           </button>
         </div>
       )}
-      <WorkspaceDialogs
+      {visible && <WorkspaceDialogs
         libraryKind={libraryKind}
         onLibrary={onLibraryPicker}
         onLibrarySource={onLibrarySource}
@@ -1515,7 +1554,7 @@ function App() {
         setTitle={setTitle}
         mutationBusy={mutationBusy}
         mutate={() => mutate(dialog === 'delete' ? 'delete' : 'rename')}
-      />
+      />}
     </div>
   );
 }

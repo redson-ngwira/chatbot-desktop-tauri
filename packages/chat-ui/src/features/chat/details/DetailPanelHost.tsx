@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { X, ExternalLink, Download } from 'lucide-react';
 import { detailStore, closeDetail } from './store';
@@ -8,7 +8,19 @@ import PlaceDetails from './PlaceDetails';
 import MarkdownContent from '../rendering/MarkdownContent';
 import DocumentPreview from '../../library/DocumentPreview';
 import DownloadLink from '../../../shared/ui/DownloadLink';
+import { useFileURL } from '../../../shared/ui/PrivateMedia';
 import './details.css';
+const PdfPreview = lazy(() => import('../../library/PdfPreview'));
+
+function ChatPdfPreview({ id }: { id: string }) {
+  const file = useFileURL(`/api/uploads/${encodeURIComponent(id)}/inline`);
+  if (file.error) return <p role="alert">{file.error}</p>;
+  return (
+    <Suspense fallback={<p role="status">Preparing PDF preview…</p>}>
+      {file.url ? <PdfPreview url={file.url} /> : <p role="status">Loading PDF…</p>}
+    </Suspense>
+  );
+}
 export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }) {
   const detail = useSyncExternalStore(
       detailStore.subscribe,
@@ -143,7 +155,9 @@ export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }
           }
         >
           {detail.kind === 'document' ? (
-            <DocumentPreview id={detail.file.id} />
+            detail.file.mime === 'application/pdf'
+              ? <ChatPdfPreview id={detail.file.id} />
+              : <DocumentPreview id={detail.file.id} />
           ) : detail.kind === 'sources' ? (
             <SourceList sources={detail.sources} />
           ) : detail.kind === 'source' ? (

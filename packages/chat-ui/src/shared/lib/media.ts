@@ -5,7 +5,13 @@ export async function uploadFile(
   file: File,
   signal?: AbortSignal,
   onProgress?: (percent: number) => void,
+  mode: boolean | { folderId?: string } = false,
 ): Promise<Attachment> {
+  const library = typeof mode === 'object';
+  const path = library ? '/api/uploads?mode=library' : mode ? '/api/uploads?mode=work' : '/api/uploads';
+  const form = new FormData();
+  form.append('file', file);
+  if (library && mode.folderId) form.append('folderId', mode.folderId);
   if (onProgress && !isNativeClient() && typeof XMLHttpRequest !== 'undefined') {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -18,7 +24,7 @@ export async function uploadFile(
         if (error) reject(error);
         else resolve(value!);
       };
-      xhr.open('POST', '/api/uploads');
+      xhr.open('POST', path);
       xhr.withCredentials = true;
       xhr.timeout = 120000;
       xhr.upload.onprogress = (event) => {
@@ -42,14 +48,10 @@ export async function uploadFile(
         return;
       }
       signal?.addEventListener('abort', abort, { once: true });
-      const form = new FormData();
-      form.append('file', file);
       xhr.send(form);
     });
   }
-  const form = new FormData();
-  form.append('file', file);
-  const response = await clientFetch('/api/uploads', {
+  const response = await clientFetch(path, {
     method: 'POST',
     body: form,
     credentials: 'same-origin',
