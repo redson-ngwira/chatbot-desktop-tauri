@@ -96,6 +96,7 @@ export type ResponseWork = {
 export type MessageMeta = {
   work?: ResponseWork | null;
   orchestration?: ResponseWork;
+  liveActivity?: NonNullable<ResponseWork['steps']>;
   contextTrimmed?: boolean;
 
   pluginDraft?: string;

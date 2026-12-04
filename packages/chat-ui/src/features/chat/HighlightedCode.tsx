@@ -27,6 +27,7 @@ import ruby from 'highlight.js/lib/languages/ruby';
 import swift from 'highlight.js/lib/languages/swift';
 import markdown from 'highlight.js/lib/languages/markdown';
 import { downloadText } from '../../shared/lib/api';
+import SourceDocument, { type SourceSuggestion } from '../files/SourceDocument';
 for (const [name, grammar] of Object.entries({
   javascript,
   typescript,
@@ -94,11 +95,15 @@ export default function HighlightedCode({
   language,
   streaming = false,
   filePreview = false,
+  filename,
+  onSuggest,
 }: {
   text: string;
   language: string;
   streaming?: boolean;
   filePreview?: boolean;
+  filename?: string;
+  onSuggest?: (suggestion: SourceSuggestion) => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
@@ -126,11 +131,22 @@ export default function HighlightedCode({
       return null;
     }
   }, [text, lang, streaming, extended]);
+  if (filePreview) {
+    return (
+      <SourceDocument
+        text={text}
+        highlighted={html}
+        filename={filename}
+        language={lang}
+        onSuggest={onSuggest}
+      />
+    );
+  }
   return (
     <div className="code-block">
       <div className="code-toolbar">
         <span>
-          {(filePreview ? lang : language) || 'Plain text'}
+          {language || 'Plain text'}
           {streaming && ' · Receiving code…'}
         </span>
         <div className="code-controls">
@@ -144,29 +160,27 @@ export default function HighlightedCode({
           >
             <WrapText size={14} />
           </button>
-          {!filePreview && (
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Download code"
-              title="Download code"
-              disabled={streaming}
-              onClick={async () => {
-                try {
-                  await downloadText(
-                    `snippet.${extensions[lang] || (/^[a-z0-9]+$/.test(lang) ? lang : 'txt')}`,
-                    text,
-                    'text/plain',
-                  );
-                  setError('');
-                } catch {
-                  setError('Couldn’t download the code. Try copying it instead.');
-                }
-              }}
-            >
-              <Download size={14} />
-            </button>
-          )}
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Download code"
+            title="Download code"
+            disabled={streaming}
+            onClick={async () => {
+              try {
+                await downloadText(
+                  `snippet.${extensions[lang] || (/^[a-z0-9]+$/.test(lang) ? lang : 'txt')}`,
+                  text,
+                  'text/plain',
+                );
+                setError('');
+              } catch {
+                setError('Couldn’t download the code. Try copying it instead.');
+              }
+            }}
+          >
+            <Download size={14} />
+          </button>
           <button
             type="button"
             className="icon-button"

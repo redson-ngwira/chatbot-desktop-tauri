@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import DownloadLink from '../../shared/ui/DownloadLink';
 import { useFileURL } from '../../shared/ui/PrivateMedia';
 import { isNativeClient } from '../../shared/lib/client';
@@ -18,9 +18,10 @@ import {
 import type { Attachment } from '../../shared/types';
 import { fileSize } from './FileLibrary';
 import { canPreviewDocument, filePresentation } from '../library/filePresentation';
-import { openDetail, type DetailFile } from '../chat/details/store';
+import { detailStore, openDetail, type DetailFile } from '../chat/details/store';
 import FileTextPreview from './FileTextPreview';
 import SourceFileMark from './SourceFileMark';
+import FileBundleDownload from './FileBundleDownload';
 import { sourceFileType } from './sourceFile';
 export default function FileCards({
   files,
@@ -33,6 +34,7 @@ export default function FileCards({
   const previewFiles = files.filter(
     (file): file is DetailFile => !!file.id && canPreviewDocument(file),
   );
+  const bundleIds = [...new Set(files.flatMap((file) => file.id ? [file.id] : []))];
   return (
     <div className={`file-cards ${generated ? 'generated-files' : ''}`}>
       {files.map((file, i) => (
@@ -43,6 +45,7 @@ export default function FileCards({
           previewFiles={previewFiles}
         />
       ))}
+      {generated && bundleIds.length > 1 && <FileBundleDownload ids={bundleIds} />}
     </div>
   );
 }
@@ -57,6 +60,14 @@ function FileCard({
   previewFiles: DetailFile[];
 }) {
   const documentId = canPreviewDocument(file) ? file.id : undefined;
+  const selected = useSyncExternalStore(
+    detailStore.subscribe,
+    () => {
+      const detail = detailStore.snapshot();
+      return !!documentId && detail?.kind === 'document' && detail.file.id === documentId;
+    },
+    () => false,
+  );
   const { label, tone } = filePresentation({ mime: file.mime || '', name: file.name });
   const Mark =
     file.mime === 'application/pdf'
@@ -128,6 +139,7 @@ function FileCard({
               type="button"
               className="file-card-preview"
               aria-label={`Preview ${file.name}`}
+              aria-pressed={selected}
               onClick={() =>
                 openDetail({
                   kind: 'document',

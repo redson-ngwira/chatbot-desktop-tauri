@@ -1,4 +1,4 @@
-import { Check, CircleAlert, Clock3, Wrench } from 'lucide-react';
+import { Check, ChevronRight, CircleAlert, Clock3, LoaderCircle } from 'lucide-react';
 import type { ResponseWork as Work } from '../../shared/types';
 import './response-work.css';
 const labels: Record<string, string> = {
@@ -13,31 +13,41 @@ const labels: Record<string, string> = {
   create_document_illustration: 'Illustrate a document',
   create_image: 'Create an image',
   render_ui: 'Prepare interactive content',
+  read_work_file: 'Read a source file',
 };
 export default function ResponseWork({
   value,
   responseStatus,
+  live,
+  durationMs,
 }: {
   value?: Work | null;
   responseStatus?: string;
+  live?: Work['steps'];
+  durationMs?: number;
 }) {
-  const steps = Array.isArray(value?.steps)
-    ? value.steps.filter(
+  const recorded = live ?? value?.steps;
+  const steps = Array.isArray(recorded)
+    ? recorded.filter(
         (step) => step && typeof step.tool === 'string' && typeof step.status === 'string',
       )
     : [];
   if (!steps.length) return null;
+  const running = responseStatus === 'streaming';
+  const current = steps.slice().reverse().find((step) => step.status === 'running');
+  const seconds = typeof durationMs === 'number' && durationMs > 0 ? Math.max(1, Math.round(durationMs / 1000)) : 0;
+  const elapsed = seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
   return (
     <details className="response-work">
       <summary>
-        <Wrench size={14} aria-hidden />
-        {responseStatus === 'error' || value?.outcome === 'error'
+        {running ? <LoaderCircle size={14} className="spin" aria-hidden /> : <ChevronRight size={14} className="response-work-chevron" aria-hidden />}
+        {running ? (current ? labels[current.tool] ?? 'Use a connected tool' : 'Preparing the reply') : responseStatus === 'error' || value?.outcome === 'error'
           ? 'Work interrupted'
           : responseStatus === 'stopped' || value?.outcome === 'cancelled'
             ? 'Work stopped'
-            : 'Tool activity'}{' '}
+            : 'Activity'}{' '}
         <span>
-          {steps.length} tool {steps.length === 1 ? 'step' : 'steps'}
+          {running || !seconds ? `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}` : elapsed}
         </span>
       </summary>
       <ol>
@@ -51,9 +61,9 @@ export default function ResponseWork({
               <Clock3 size={15} aria-hidden />
             )}
             <span>
-              {labels[step.tool] ?? step.tool.replaceAll('_', ' ')}
+              {labels[step.tool] ?? 'Use a connected tool'}
               <small>
-                {step.status.replaceAll('_', ' ')}
+                {step.status === 'complete' || step.status === 'success' ? 'Done' : step.status === 'running' && !running ? 'Started' : step.status.replaceAll('_', ' ')}
                 {step.cached ? ' · Reused result' : ''}
                 {step.durationMs > 0 ? ` · ${(step.durationMs / 1000).toFixed(1)}s` : ''}
               </small>

@@ -99,6 +99,22 @@
   max-width: 100%;
   width: 100%;
 }
+.file-bundle-download button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 12px;
+}
+.file-bundle-download p {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
 .file-card {
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -217,6 +233,9 @@
 }
 .file-card-openable:has(.file-card-preview:hover) {
   background: var(--hover);
+}
+.file-card-openable:has(.file-card-preview[aria-pressed='true']) {
+  background: color-mix(in srgb, var(--text) 6%, var(--surface));
 }
 .file-card-preview:focus-visible {
   outline-offset: -3px;

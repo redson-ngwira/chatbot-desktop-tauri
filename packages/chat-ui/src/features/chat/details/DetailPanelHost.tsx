@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ExternalLink, Download, FileText } from 'lucide-react';
-import { detailStore, closeDetail } from './store';
+import { X, ExternalLink, Download, FileText, Maximize2, Minimize2 } from 'lucide-react';
+import { detailStore, closeDetail, type DetailFile } from './store';
 import { SourceDetails, SourceList } from './SourceDetails';
 import VideoDetails from './VideoDetails';
 import PlaceDetails from './PlaceDetails';
@@ -9,6 +9,7 @@ import MarkdownContent from '../rendering/MarkdownContent';
 import DocumentPreview from '../../library/DocumentPreview';
 import FilePreviewTabs from './FilePreviewTabs';
 import SourceFileMark from '../../files/SourceFileMark';
+import type { SourceSuggestion } from '../../files/SourceDocument';
 import { sourceFileType } from '../../files/sourceFile';
 import DownloadLink from '../../../shared/ui/DownloadLink';
 import { fileSize } from '../../../shared/lib/fileSize';
@@ -22,7 +23,10 @@ function ChatPdfPreview({ id, name }: { id: string; name: string }) {
     </Suspense>
   );
 }
-export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }) {
+export default function DetailPanelHost({ hidden = false, onSuggest }: {
+  hidden?: boolean;
+  onSuggest?: (file: DetailFile, suggestion: SourceSuggestion) => void;
+}) {
   const detail = useSyncExternalStore(
       detailStore.subscribe,
       detailStore.snapshot,
@@ -33,6 +37,9 @@ export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1100px)').matches,
   );
   const open = !!detail && !hidden;
+  const [expanded, setExpanded] = useState(false);
+  const full = expanded && detail?.kind === 'document' && !mobile;
+  const modal = mobile || full;
   useEffect(() => {
     const media = window.matchMedia('(max-width: 1100px)'),
       change = () => setMobile(media.matches);
@@ -44,21 +51,22 @@ export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }
     document.documentElement.dataset.chatDetails = 'open';
     const app = document.querySelector<HTMLElement>('.app'),
       wasInert = app?.inert ?? false;
-    if (mobile && app) app.inert = true;
+    if (modal && app) app.inert = true;
     const panel = root.current;
     panel?.focus();
     const key = (event: KeyboardEvent) => {
       if (panel?.querySelector('dialog[open]')) return;
       if (event.key === 'Escape') {
         event.preventDefault();
-        closeDetail();
+        if (full) setExpanded(false);
+        else closeDetail();
       }
-      if (event.key === 'Tab' && mobile && panel) {
+      if (event.key === 'Tab' && modal && panel) {
         const items = [
           ...panel.querySelectorAll<HTMLElement>(
-            'button:not(:disabled),a[href],iframe,[tabindex="0"]',
+            'button:not(:disabled),a[href],input,select,textarea,iframe,[tabindex="0"]',
           ),
-        ];
+        ].filter((item) => item.tabIndex >= 0 && item.getClientRects().length);
         const first = items[0],
           last = items.at(-1);
         if (
@@ -76,10 +84,13 @@ export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }
     document.addEventListener('keydown', key);
     return () => {
       delete document.documentElement.dataset.chatDetails;
-      if (mobile && app) app.inert = wasInert;
+      if (modal && app) app.inert = wasInert;
       document.removeEventListener('keydown', key);
     };
-  }, [open, mobile]);
+  }, [open, modal, full]);
+  useEffect(() => {
+    if (!detail || detail.kind !== 'document') setExpanded(false);
+  }, [detail]);
   useEffect(() => () => closeDetail(), []);
   useEffect(() => {
     if (open) {
@@ -119,8 +130,9 @@ export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }
             ? ' detail-presentation'
             : ''
         }`}
-        role={mobile ? 'dialog' : 'complementary'}
-        aria-modal={mobile || undefined}
+        data-expanded={full || undefined}
+        role={modal ? 'dialog' : 'complementary'}
+        aria-modal={modal || undefined}
         aria-label={title}
         tabIndex={-1}
       >
@@ -165,6 +177,13 @@ export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }
             >
               <X size={19} />
             </button>
+            {detail.kind === 'document' && !mobile && (
+              <button type="button" className="icon-button" onClick={() => setExpanded(!full)}
+                aria-label={full ? 'Show conversation beside file' : 'Expand file preview'}
+                title={full ? 'Show conversation' : 'Expand file preview'}>
+                {full ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+              </button>
+            )}
           </div>
         </header>
         {fileTabs && detail.kind === 'document' && (
@@ -195,7 +214,8 @@ export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }
             detail.file.mime === 'application/pdf' ? (
               <ChatPdfPreview id={detail.file.id} name={detail.file.name} />
             ) : (
-              <DocumentPreview id={detail.file.id} name={detail.file.name} />
+              <DocumentPreview id={detail.file.id} name={detail.file.name}
+                onSuggest={onSuggest ? (suggestion) => onSuggest(detail.file, suggestion) : undefined} />
             )
           ) : detail.kind === 'sources' ? (
             <SourceList sources={detail.sources} />

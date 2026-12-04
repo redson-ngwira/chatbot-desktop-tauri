@@ -231,6 +231,9 @@
     border-radius: 0;
     border-right: 0;
   }
+  .detail-document {
+    width: 100vw;
+  }
 }
 
 .detail-header-actions {
@@ -241,8 +244,19 @@
 }
 
 .detail-document .detail-body {
-  padding: clamp(1.25rem, 3vw, 2rem);
+  padding: 12px;
+  flex: 1;
 }
+.detail-document .detail-body:has(.source-document) { padding: 0; }
+.detail-document[data-expanded='true'] {
+  inset: 16px;
+  width: auto;
+}
+.detail-document[data-expanded='true'] .source-document-content {
+  height: calc(100dvh - 185px);
+  max-height: none;
+}
+.detail-document[data-expanded='true'] .website-preview iframe { height: calc(100dvh - 205px); }
 
 .detail-document header h2 {
   overflow-wrap: anywhere;

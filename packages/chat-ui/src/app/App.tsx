@@ -1157,6 +1157,17 @@ function App({
     <div className={`app ${collapsed ? 'sidebar-collapsed' : ''}`}>
       <DetailPanelHost
         hidden={!visible || !!dialog || route.active || route.pluginsActive || route.schedules !== null}
+        onSuggest={current ? (file, suggestion) => {
+          setDraft((draft) => {
+            const location = `${suggestion.file}, line ${suggestion.line}`;
+            const reference = JSON.stringify(suggestion.text);
+            const next = `In ${location} (current line ${reference}), please ${suggestion.request}`;
+            return draft.trim() ? `${draft}\n\n${next}` : next;
+          });
+          setFiles((files) => files.some((item) => item.id === file.id) ? files : [...files, file]);
+          dismissDetail();
+          requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus());
+        } : undefined}
       />
       <ResponsiveNavigation open={visible && sidebar} dialogOpen={!!dialog} onOpenChange={onSidebarChange}>
         <Sidebar

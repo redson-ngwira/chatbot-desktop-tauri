@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import HighlightedCode from '../chat/HighlightedCode';
+import type { SourceSuggestion } from '../files/SourceDocument';
+import { downloadText } from '../../shared/lib/api';
+import { Download } from 'lucide-react';
 import './website-preview.css';
 
 export type WebsiteData = {
@@ -7,10 +10,15 @@ export type WebsiteData = {
   files: { name: string; text: string }[];
 };
 
-export default function WebsitePreview({ website }: { website: WebsiteData }) {
+export default function WebsitePreview({ website, name, onSuggest }: {
+  website: WebsiteData;
+  name?: string;
+  onSuggest?: (suggestion: SourceSuggestion) => void;
+}) {
   const [url, setURL] = useState('');
   const [showSource, setShowSource] = useState(false);
   const [active, setActive] = useState(0);
+  const [error, setError] = useState('');
   useEffect(() => {
     const preview = URL.createObjectURL(
       new Blob([website.html], { type: 'text/html;charset=utf-8' }),
@@ -41,12 +49,26 @@ export default function WebsitePreview({ website }: { website: WebsiteData }) {
             ))}
           </select>
         )}
+        <button type="button" className="website-export" onClick={async () => {
+          try {
+            if (showSource && selected) await downloadText(selected.name.split('/').at(-1) ?? 'source.txt', selected.text, 'text/plain');
+            else await downloadText(`${(name ?? 'website').replace(/\.[^.]+$/, '')}-preview.html`, website.html, 'text/html');
+            setError('');
+          } catch {
+            setError('Couldn’t save the file. Try again.');
+          }
+        }}>
+          <Download size={14} aria-hidden /> {showSource ? 'Save source' : 'Save preview HTML'}
+        </button>
       </div>
+      {error && <p role="alert">{error}</p>}
       {showSource && selected ? (
         <HighlightedCode
           key={selected.name}
           text={selected.text}
           language={selected.name.split('.').at(-1) ?? 'html'}
+          filename={selected.name}
+          onSuggest={onSuggest}
           filePreview
         />
       ) : (
@@ -59,7 +81,7 @@ export default function WebsitePreview({ website }: { website: WebsiteData }) {
               referrerPolicy="no-referrer"
             />
             <small className="field-help">
-              Static preview. Download the site to use scripts or live forms.
+              Layout preview. Download the original site to run scripts and forms.
             </small>
           </>
         )

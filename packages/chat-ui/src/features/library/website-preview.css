@@ -7,6 +7,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
 }
 .website-preview-toolbar button {
   padding: 5px 10px;
@@ -21,6 +22,12 @@
 .website-preview-toolbar button[aria-pressed='true'] {
   background: var(--hover);
   color: var(--text);
+}
+.website-preview-toolbar .website-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: auto;
 }
 .website-preview iframe {
   box-sizing: border-box;
