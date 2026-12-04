@@ -14,6 +14,7 @@ import { stopPlayback } from '../features/voice/playback';
 import { closeActiveVoice } from '../features/voice/session';
 import { useVoiceOptions } from '../features/voice/useVoiceOptions';
 import { authResultMessages } from '../features/auth/options';
+import GoogleProfileSetup from '../features/auth/GoogleProfileSetup';
 import DetailPanelHost from '../features/chat/details/DetailPanelHost';
 import { dismissDetail } from '../features/chat/details/store';
 import type { Kind } from '../features/library/types';
@@ -1506,6 +1507,10 @@ function App({
         </div>
       )}
       <SpeechPlayer />
+      {session.user && (
+        <GoogleProfileSetup key={session.user.id} userId={session.user.id}
+          active={visible && !dialog} onSaved={onUser} />
+      )}
       {toast && (
         <div className="toast" role="status">
           <span>{toast}</span>

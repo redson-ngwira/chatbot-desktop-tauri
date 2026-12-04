@@ -45,6 +45,26 @@ export const helpArticles: {
     ],
   },
   {
+    id: 'connect-apps',
+    title: 'Connect and use apps',
+    summary: 'Link an account, choose tools, and use the app in Chat or Work.',
+    paragraphs: [
+      'Open Apps, choose a service, then select Connect account. For sign-in connections, complete authorization in your browser while signed in to the same Redchats account. Desktop opens your default browser and updates when it sees the saved connection.',
+      'After connecting, select the app in the composer or enable it for automatic use in the app settings. Describe what you want to do. Redchats discovers matching granted tools and asks you to approve Composio actions before running them.',
+      'If the account is connected but no tools are available, open its settings and choose Refresh tools. To switch accounts, disconnect the old account first.',
+    ],
+  },
+  {
+    id: 'google-sign-in',
+    title: 'Sign in with Google',
+    summary: 'Use Google on the web or from the desktop app.',
+    paragraphs: [
+      'Choose Continue with Google. On desktop, Redchats opens your default browser. Sign in to Google, then enter the one-time code shown in the browser back in Redchats Desktop.',
+      'On your first Google sign-in, review your display name and choose whether to share your age. Google sign-in does not require a Redchats password.',
+      'If the email is already registered with Redchats, sign in using your existing method and link Google in account settings.',
+    ],
+  },
+  {
     id: 'getting-started',
     title: 'Start a conversation',
     summary: 'Choose a model, write a message and keep your conversations organized.',

@@ -33,6 +33,29 @@ pub fn open_app_connection(origin: String, app_id: String) -> Result<(), String>
         .map_err(|_| "Could not open your browser. Open Apps on the Redchats website.".into())
 }
 
+#[tauri::command]
+pub fn open_google_sign_in(url: String) -> Result<(), String> {
+    let url = Url::parse(&url).map_err(|_| "Invalid sign-in address.")?;
+    let mut query = url.query_pairs();
+    let ticket = query.next();
+    if url.scheme() != "https"
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+        || url.path() != "/api/auth/google/desktop/open"
+        || !ticket.is_some_and(|(key, value)| {
+            key == "ticket"
+                && value.len() == 64
+                && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+        || query.next().is_some()
+    {
+        return Err("Invalid Redchats sign-in address.".into());
+    }
+    open_url(&url).map_err(|_| "Could not open your browser for Google sign-in.".into())
+}
+
 pub(crate) fn open_url(url: &Url) -> std::io::Result<()> {
     #[cfg(target_os = "macos")]
     let executable = "/usr/bin/open";

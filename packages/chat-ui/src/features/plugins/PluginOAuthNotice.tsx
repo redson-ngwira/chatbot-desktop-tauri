@@ -5,7 +5,7 @@ const messages = {
   denied: 'Account access was declined. You can connect again when you’re ready.',
   expired: 'The sign-in request expired. Start the connection again.',
   'verifier-required':
-    'Composio account verification needs administrator setup. Ask the administrator to set the Redchats OAuth callback verifier in Composio, then reconnect.',
+    'This connection is missing its Redchats verification. Start a new connection from Apps and stay signed in to the same Redchats account.',
   failed: 'Account connection failed. Try connecting again.',
 };
 

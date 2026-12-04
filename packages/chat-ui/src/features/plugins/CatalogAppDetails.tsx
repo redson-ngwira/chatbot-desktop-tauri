@@ -115,7 +115,7 @@ export default function CatalogAppDetails({
               <span>Account connected</span>
               {!usable && (
                 <button onClick={() => onSettings(true)}>
-                  {plugin?.enabled ? 'Review permissions' : 'Enable in settings'}
+                  {!plugin?.enabled ? 'Enable in settings' : plugin.connection?.tools.length ? 'Review permissions' : 'Refresh tools in settings'}
                 </button>
               )}
             </div>

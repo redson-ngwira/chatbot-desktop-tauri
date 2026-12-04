@@ -27,6 +27,7 @@ export const pluginAPI = {
     return data as PluginManifest;
   },
   directory: (signal?: AbortSignal) => api<PluginDirectory>('/apps', { signal }),
+  connection: (id: string, signal: AbortSignal) => api<Plugin>(`/apps/${encodeURIComponent(id)}`, { signal }),
   install: (catalogSlug: string) => api<Plugin>('/apps/install', post({ catalogSlug })),
   import: (manifest: PluginManifest) => api<Plugin>('/apps/install', post({ manifest })),
   updateManifest: (plugin: Plugin, manifest: PluginManifest) =>

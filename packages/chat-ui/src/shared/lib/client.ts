@@ -5,6 +5,7 @@ export interface ClientRuntime {
   saveFile: (name: string, data: Blob) => Promise<void>;
   clipboardFiles?: () => Promise<File[]>;
   openAppConnection?: (origin: string, appId: string) => Promise<void>;
+  openGoogleSignIn?: (url: string) => Promise<void>;
   reportError?: (message: string) => void;
 }
 let runtime: ClientRuntime | undefined;
@@ -55,4 +56,9 @@ export async function openClientAppConnection(origin: string | undefined, appId:
     throw new Error('This desktop build cannot open the account connection.');
   }
   await runtime.openAppConnection(origin, appId);
+}
+
+export async function openClientGoogleSignIn(url: string) {
+  if (!runtime?.openGoogleSignIn) throw new Error('Update Redchats Desktop to use Google sign-in.');
+  await runtime.openGoogleSignIn(url);
 }

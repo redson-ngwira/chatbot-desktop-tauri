@@ -15,6 +15,7 @@ pub fn run() {
         folders::pick_folder,
         clipboard::clipboard_files,
         browser::open_app_connection,
+        browser::open_google_sign_in,
         code::changes::code_stage_document,
         code::changes::code_changes,
         code::changes::code_review,
