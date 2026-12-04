@@ -207,16 +207,16 @@ export const workspace = {
   async clearMemory() {
     return (await execute({ document: ClearMemoryDocument })).clearMemory;
   },
-  async session(signal?: AbortSignal) {
+  async session(signal?: AbortSignal, waitForCatalog = true) {
     const negotiated = hasServerFeature('model-catalog');
     const discoveryNegotiated = hasServerFeature('model-discovery');
     const result = (await execute({ document: SessionDocument, signal })).session;
     // The first response advertises API support. Fetch the additive fields once
     // after that handshake, so initial page loads also receive provider labels.
-    if (
+    if (waitForCatalog && (
       (!negotiated && hasServerFeature('model-catalog')) ||
       (!discoveryNegotiated && hasServerFeature('model-discovery'))
-    ) {
+    )) {
       return (await execute({ document: SessionDocument, signal })).session;
     }
     return result;

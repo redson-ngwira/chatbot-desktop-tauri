@@ -11,7 +11,7 @@ interface Account {
   execution: ExecutionCapabilities;
 }
 
-export function useCodeAccount(visible: boolean) {
+export function useCodeAccount(enabled: boolean) {
   const [account, setAccount] = useState<Account>();
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState('');
@@ -28,7 +28,14 @@ export function useCodeAccount(visible: boolean) {
   }, []);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!enabled) return;
+    if (!navigator.onLine) {
+      setChecking(false);
+      setError('Reconnect to use your account models.');
+      const reconnect = () => setAttempt((value) => value + 1);
+      window.addEventListener('online', reconnect, { once: true });
+      return () => window.removeEventListener('online', reconnect);
+    }
     const controller = new AbortController();
     setChecking(true);
     setError('');
@@ -75,15 +82,19 @@ export function useCodeAccount(visible: boolean) {
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setAccount(undefined);
           setError('Could not confirm your account.');
         }
       })
       .finally(() => {
         if (!controller.signal.aborted) setChecking(false);
       });
-    return () => controller.abort();
-  }, [attempt, visible]);
+    const reconnect = () => setAttempt((value) => value + 1);
+    window.addEventListener('online', reconnect);
+    return () => {
+      controller.abort();
+      window.removeEventListener('online', reconnect);
+    };
+  }, [attempt, enabled]);
 
   return { account, checking, error, retry: () => setAttempt((value) => value + 1) };
 }

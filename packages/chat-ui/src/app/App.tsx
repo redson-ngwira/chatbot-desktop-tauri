@@ -42,7 +42,7 @@ import { useContextHandoff } from '../features/chat/useContextHandoff';
 import { useWorkRun } from '../features/chat/useWorkRun';
 import WorkRunStatus from '../features/chat/WorkRunStatus';
 import { draftWorkFromReply } from '../features/chat/workHandoff';
-import { hasServerFeature } from '../shared/lib/client';
+import { hasServerFeature, isNativeClient } from '../shared/lib/client';
 import { subscribeHostActions } from '../shared/lib/hostActions';
 import Sidebar from '../features/conversations/Sidebar';
 import ResponsiveNavigation, { navigationDrawerQuery } from '../features/conversations/ResponsiveNavigation';
@@ -62,7 +62,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { ArrowDown, LoaderCircle, X } from 'lucide-react';
 import { api, post, modelLabel } from '../shared/lib/api';
 import { libraryAPI } from '../shared/graphql/library';
-import { isCreationMode, type Message, type User, type CreationMode } from '../shared/types';
+import { isCreationMode, type Message, type Session, type User, type CreationMode } from '../shared/types';
 import Composer from '../features/chat/Composer';
 import { usePresentationFollowUp } from '../features/chat/presentation/usePresentationFollowUp';
 import WorkspaceStartup from './WorkspaceStartup';
@@ -72,7 +72,12 @@ const PluginsWorkspace = lazy(() => import('../features/plugins/PluginsWorkspace
 const VoiceDock = lazy(() => import('../features/voice/VoiceDock'));
 const WorkPlan = lazy(() => import('../features/chat/WorkPlan'));
 
-function App({ visible = true }: { visible?: boolean } = {}) {
+const desktopStartingSession: Session = { user: null, models: [], configured: false, registration: false };
+
+function App({
+  visible = true,
+  onModelChange,
+}: { visible?: boolean; onModelChange?: (model: string) => void } = {}) {
   const route = useWorkspaceRoute();
   const { theme, setTheme } = useTheme();
   const [mode, setMode] = useState<CreationMode>('chat');
@@ -99,7 +104,12 @@ function App({ visible = true }: { visible?: boolean } = {}) {
   const [findText, setFindText] = useState('');
   const [findIndex, setFindIndex] = useState(0);
   const [model, setModel] = useState('');
-  const { session, setSession, bootError, boot, refreshModels } = useSession(setModel);
+  const { session: accountSession, setSession, bootError, online, boot, refreshModels } = useSession(setModel);
+  const desktop = isNativeClient();
+  const openingSession = desktop && !accountSession;
+  const session = accountSession ?? (desktop ? desktopStartingSession : null);
+  const cloudAvailable = online && !openingSession;
+  useEffect(() => onModelChange?.(model), [model, onModelChange]);
   const voiceOptions = useVoiceOptions(session?.user?.id);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const voiceOpenRef = useRef(false);
@@ -147,10 +157,10 @@ function App({ visible = true }: { visible?: boolean } = {}) {
   } = useConversationList(session?.user?.id, notify);
   const dialogReturnFocus = useRef<HTMLElement | null>(null);
   const onSearch = useCallback(() => {
-    if (!session) return;
+    if (!session || !cloudAvailable) return;
     dialogReturnFocus.current = document.activeElement as HTMLElement | null;
     setDialog(session.user ? 'search' : 'auth');
-  }, [session]);
+  }, [session, cloudAvailable]);
   const closeDialog = useCallback(() => {
     setDialog(null);
     const previous = dialogReturnFocus.current;
@@ -181,8 +191,8 @@ function App({ visible = true }: { visible?: boolean } = {}) {
     setMenu(null);
   }, []);
   const onAuth = useCallback(() => {
-    if (session && !session.user) setDialog('auth');
-  }, [session]);
+    if (cloudAvailable && session && !session.user) setDialog('auth');
+  }, [cloudAvailable, session]);
   const onSessionExpired = useCallback(async () => {
     const next = await boot();
     if (next && !next.user) notify('Your session expired. Sign in to continue.');
@@ -985,13 +995,13 @@ function App({ visible = true }: { visible?: boolean } = {}) {
     canVision:
       session?.modelCatalog?.find((item) => item.id === model)?.vision ??
       !!session?.capabilities?.images,
-    canUpload: !!session?.user,
+    canUpload: cloudAvailable && !!session?.user,
     onLogin: onAuth,
     mode,
     setMode,
     canImage: !!session?.capabilities?.imageGeneration,
     canTranscribe: voiceOptions.dictation,
-    canVoice: !workMode && !workBusy && (voiceOptions.realtime || voiceOptions.standard),
+    canVoice: cloudAvailable && !workMode && !workBusy && (voiceOptions.realtime || voiceOptions.standard),
     onVoice: () => {
       if (!session?.user) {
         onAuth();
@@ -1049,9 +1059,9 @@ function App({ visible = true }: { visible?: boolean } = {}) {
     </Suspense>
   );
   const composer =
-    !visible ? null : session && !session.user ? (
-      <EphemeralChat mode="guest" onLogin={onAuth} />
-    ) : work.checking ? (
+    !visible ? null : accountSession && !accountSession.user ? (
+      <EphemeralChat mode="guest" initialDraft={draft} canSend={cloudAvailable} onLogin={onAuth} />
+    ) : work.checking && cloudAvailable ? (
       <p className="loading-chat" role="status">
         {work.error || 'Opening composer…'}
       </p>
@@ -1076,6 +1086,7 @@ function App({ visible = true }: { visible?: boolean } = {}) {
           files={files}
           setFiles={setFiles}
           busy={busy || workBusy}
+          canSend={cloudAvailable}
           workMode={workMode}
           modelControl={
             workMode && (
@@ -1162,6 +1173,7 @@ function App({ visible = true }: { visible?: boolean } = {}) {
           dialogOpen={!!dialog}
           busy={busy || voiceOpen}
           session={session}
+          cloudAvailable={cloudAvailable}
           chats={chats}
           current={current}
           onSearch={onSearch}
@@ -1208,6 +1220,7 @@ function App({ visible = true }: { visible?: boolean } = {}) {
           projectId={projectID}
           empty={empty}
           workMode={workMode}
+          showLocalModes={openingSession}
           onWorkMode={chooseWork}
           theme={theme}
           exportChat={exportChat}
@@ -1228,6 +1241,14 @@ function App({ visible = true }: { visible?: boolean } = {}) {
             })()
           }
         />
+        {desktop && (!cloudAvailable || bootError) && (
+          <div className="desktop-connection" role="status">
+            <span>{!online ? 'Offline. You can still write a draft or open Code.' :
+              bootError ? 'Redchats couldn’t connect. Your workspace is still open.' :
+                'Connecting to Redchats…'}</span>
+            {bootError && online && <button type="button" onClick={() => void boot()}>Reconnect</button>}
+          </div>
+        )}
         {findOpen && !empty && (
           <Findbar
             text={findText}
@@ -1260,7 +1281,7 @@ function App({ visible = true }: { visible?: boolean } = {}) {
             ) : empty ? (
               <Welcome
                 name={session?.user?.name}
-                workMode={!!session.user && workMode}
+                workMode={(!!session.user || openingSession) && workMode}
                 onImage={
                   !!session.user && !voiceOpen && composerFeatures.canImage
                     ? () => {

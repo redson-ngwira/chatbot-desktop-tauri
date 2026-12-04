@@ -20,6 +20,7 @@ interface Props {
   projectId?: string;
   empty: boolean;
   workMode: boolean;
+  showLocalModes?: boolean;
   onWorkMode: (value: boolean) => void;
   theme: Theme;
   exportChat: () => void;
@@ -43,6 +44,7 @@ export default function Topbar({
   projectId,
   empty,
   workMode,
+  showLocalModes = false,
   onWorkMode,
   theme,
   exportChat,
@@ -91,7 +93,7 @@ export default function Topbar({
           />
         )}
       </div>
-      {session?.user && !current && (
+      {(session?.user || showLocalModes) && !current && (
         <div className="chat-mode-switch" role="group" aria-label="Conversation mode">
           <button
             type="button"

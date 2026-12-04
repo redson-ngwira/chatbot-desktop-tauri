@@ -35,6 +35,7 @@ export default function Composer({
   files,
   setFiles,
   busy,
+  canSend = true,
   stopping = false,
   onSend,
   onStop,
@@ -79,6 +80,7 @@ export default function Composer({
   files: Attachment[];
   setFiles: Dispatch<SetStateAction<Attachment[]>>;
   busy: boolean;
+  canSend?: boolean;
   stopping?: boolean;
   onSend: () => void;
   onStop: () => void;
@@ -177,7 +179,7 @@ export default function Composer({
     onError,
   });
   const submit = () => {
-    if (!busy && !reading && !(draft.startsWith('@') && mentions.submit()) && !slash.submit())
+    if (canSend && !busy && !reading && !(draft.startsWith('@') && mentions.submit()) && !slash.submit())
       onSend();
   };
   const recall = usePromptRecall(messages, setDraft, busy || reading);
@@ -412,7 +414,7 @@ export default function Composer({
                 className="send-button"
                 aria-label="Send message"
                 title="Send message"
-                disabled={reading || (!draft.trim() && !files.length)}
+                disabled={!canSend || reading || (!draft.trim() && !files.length)}
               >
                 <ArrowUp size={19} strokeWidth={2.2} />
               </button>

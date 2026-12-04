@@ -1,22 +1,16 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ChatApp, EphemeralChat, onFolderRequest, publishFolderResult } from '@workspace/chat-ui';
-import CodeWorkspace from '../code/CodeWorkspace';
-import { callAPI } from '../runtime';
 import MenuBar, { type HostSurface, type NativeAction } from './MenuBar';
 import './styles.css';
+
+const CodeWorkspace = lazy(() => import('../code/CodeWorkspace'));
 
 export default function HostApp() {
   const [surface, setSurface] = useState<HostSurface>('chat');
   const [codeVisited, setCodeVisited] = useState(false);
   const [model, setModel] = useState('');
-
-  useEffect(() => {
-    void callAPI<{ models?: string[] }>('/session')
-      .then((session) => setModel(session.models?.[0] ?? ''))
-      .catch(() => undefined);
-  }, []);
 
   useEffect(
     () =>
@@ -71,11 +65,15 @@ export default function HostApp() {
         {surface === 'temporary' && <span>Temporary chat</span>}
       </nav>
       <main className="host-content">
-        {surface === 'chat' && <ChatApp />}
-        {surface === 'temporary' && <EphemeralChat mode="temporary" model={model} />}
+        <div className="host-chat-surface" hidden={surface !== 'chat'}>
+          <ChatApp visible={surface === 'chat'} onModelChange={setModel} />
+        </div>
+        {surface === 'temporary' && <EphemeralChat mode="temporary" model={model} canSend={!!model && navigator.onLine} />}
         {codeVisited && (
           <div className="host-code-surface" hidden={surface !== 'code'}>
-            <CodeWorkspace visible={surface === 'code'} onChat={() => openSurface('chat')} />
+            <Suspense fallback={<p className="host-loading-surface" role="status">Opening Code…</p>}>
+              <CodeWorkspace visible={surface === 'code'} onChat={() => openSurface('chat')} />
+            </Suspense>
           </div>
         )}
       </main>

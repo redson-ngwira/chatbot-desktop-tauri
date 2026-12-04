@@ -38,14 +38,14 @@ export default function CodeWorkspace({
   onChat: () => void;
 }) {
   const [error, setError] = useState('');
-  const [localCode, setLocalCode] = useState(false);
+  const [localCode, setLocalCode] = useState(() => !navigator.onLine);
   const [panel, setPanel] = useState<Panel>('files');
   const reviewButton = useRef<HTMLButtonElement>(null);
   const refreshRef = useRef<() => void>(() => undefined);
   const onError = useCallback((value: string) => setError(value), []);
   const onChanged = useCallback(() => refreshRef.current(), []);
 
-  const connected = useCodeAccount(visible && !localCode);
+  const connected = useCodeAccount(!localCode);
   const local = useLocalCodeProfile(localCode);
   const account = localCode ? local.account : connected.account;
   const { checking, error: accountError, retry } = connected;

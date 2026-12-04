@@ -143,7 +143,7 @@ async function attempt(path: string, options: RequestInit = {}): Promise<Respons
 // Retry idempotent GraphQL reads before the UI collapses them into a generic
 // "couldn't connect" error.
 export async function request(path: string, options: RequestInit = {}): Promise<Response> {
-  const maximum = retryCount(path);
+  const maximum = retryCount(path, options.body);
   let lastError: unknown;
   for (let index = 0; index < maximum; index += 1) {
     try {

@@ -7,11 +7,17 @@ import MarkdownContent from '../rendering/MarkdownContent';
 import './ephemeral.css';
 
 type Turn = { role: 'user' | 'assistant'; content: string };
-type Props = { mode: 'guest' | 'temporary'; model?: string; onLogin?: () => void };
+type Props = {
+  mode: 'guest' | 'temporary';
+  model?: string;
+  initialDraft?: string;
+  canSend?: boolean;
+  onLogin?: () => void;
+};
 
-export default function EphemeralChat({ mode, model, onLogin }: Props) {
+export default function EphemeralChat({ mode, model, initialDraft = '', canSend = true, onLogin }: Props) {
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialDraft);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [limit, setLimit] = useState(0);
@@ -20,7 +26,7 @@ export default function EphemeralChat({ mode, model, onLogin }: Props) {
   const tail = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (mode !== 'guest') return;
+    if (mode !== 'guest' || !canSend) return;
     const controller = new AbortController();
     void clientFetch('/api/chat/ephemeral', { signal: controller.signal })
       .then(async (response) => {
@@ -35,7 +41,7 @@ export default function EphemeralChat({ mode, model, onLogin }: Props) {
         if (!controller.signal.aborted) setLocked(true);
       });
     return () => controller.abort();
-  }, [mode]);
+  }, [canSend, mode]);
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
     if (turns.length) tail.current?.scrollIntoView({ block: 'nearest' });
@@ -43,6 +49,7 @@ export default function EphemeralChat({ mode, model, onLogin }: Props) {
 
   async function send(event: FormEvent) {
     event.preventDefault();
+    if (!canSend) return;
     if (request.current || !draft.trim() || locked) return;
     const input = draft.trim();
     if (new TextEncoder().encode(input).length > 6000) {
@@ -154,7 +161,7 @@ export default function EphemeralChat({ mode, model, onLogin }: Props) {
               <Square size={15} />
             </button>
           ) : (
-            <button aria-label="Send" className="ephemeral-send" disabled={!draft.trim()}>
+            <button aria-label="Send" className="ephemeral-send" disabled={!canSend || !draft.trim()}>
               <ArrowUp size={18} />
             </button>
           )}
