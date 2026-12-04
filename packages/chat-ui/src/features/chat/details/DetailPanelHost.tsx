@@ -12,10 +12,10 @@ import { fileSize } from '../../../shared/lib/fileSize';
 import './details.css';
 const PdfPreview = lazy(() => import('../../library/PdfPreview'));
 
-function ChatPdfPreview({ id }: { id: string }) {
+function ChatPdfPreview({ id, name }: { id: string; name: string }) {
   return (
     <Suspense fallback={<p role="status">Preparing PDF preview…</p>}>
-      <PdfPreview url={`/api/uploads/${encodeURIComponent(id)}/inline`} />
+      <PdfPreview url={`/api/uploads/${encodeURIComponent(id)}/inline`} name={name} />
     </Suspense>
   );
 }
@@ -164,7 +164,7 @@ export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }
         >
           {detail.kind === 'document' ? (
             detail.file.mime === 'application/pdf'
-              ? <ChatPdfPreview id={detail.file.id} />
+              ? <ChatPdfPreview id={detail.file.id} name={detail.file.name} />
               : <DocumentPreview id={detail.file.id} />
           ) : detail.kind === 'sources' ? (
             <SourceList sources={detail.sources} />

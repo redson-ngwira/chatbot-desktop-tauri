@@ -16,7 +16,7 @@ GlobalWorkerOptions.workerSrc = new URL(
 
 const RAIL_SIZE = 12;
 
-export default function PdfPreview({ url }: { url: string }) {
+export default function PdfPreview({ url, name }: { url: string; name: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState<{ url: string; document: PDFDocumentProxy }>();
   const [loadError, setLoadError] = useState('');
@@ -115,7 +115,7 @@ export default function PdfPreview({ url }: { url: string }) {
       <div className="viewer-feedback">
         <p role="alert" className="pdf-error">{loadError}</p>
         <button type="button" className="secondary-button" onClick={() => setAttempt((value) => value + 1)}>Retry preview</button>
-        <DownloadLink href={url.replace('/inline', '')} download>Download PDF</DownloadLink>
+        <DownloadLink href={url.replace('/inline', '')} download={name}>Download PDF</DownloadLink>
       </div>
     );
   if (!pdf) return <p role="status">Preparing PDF…</p>;

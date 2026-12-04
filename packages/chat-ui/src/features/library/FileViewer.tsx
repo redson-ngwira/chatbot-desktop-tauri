@@ -235,7 +235,7 @@ export default function FileViewer({
           ) : preview?.sheets?.length ? (
             <WorkbookPreview sheets={preview.sheets} />
           ) : pdf ? (
-            <PdfPreview url={`/api/uploads/${id}/inline?revision=${revision}`} />
+            <PdfPreview url={`/api/uploads/${id}/inline?revision=${revision}`} name={file.name} />
           ) : audio ? (
             media.url ? <audio controls src={media.url} aria-label={file.name} /> : <p role="status">Loading audio…</p>
           ) : video ? (

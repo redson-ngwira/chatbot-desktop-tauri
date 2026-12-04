@@ -33,5 +33,5 @@ redchats-code-search = { path = "../crates/code-search" }
 libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-gtk = "0.18"
+gtk = "0.19"
 tempfile = "3.27"
