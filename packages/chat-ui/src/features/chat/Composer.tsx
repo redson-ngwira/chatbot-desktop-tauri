@@ -4,6 +4,7 @@ import { useFileDrop } from './composer/useFileDrop';
 import { attachmentPolicy } from './composer/attachmentPolicy';
 import CommandMenu from './composer/commands/CommandMenu';
 import { parseCommand } from './composer/commands/parser';
+import { appAlias, appMentionQuery } from './composer/commands/appMentions';
 import { commandCatalog } from './composer/commands/catalog';
 import { useCommandMenu } from './composer/commands/useCommandMenu';
 import { Eye, Pencil, Puzzle } from 'lucide-react';
@@ -166,7 +167,7 @@ export default function Composer({
     onError,
   });
   const mentions = useCommandMenu({
-    draft: draft.startsWith('@') ? '/' + draft.slice(1) : '',
+    draft,
     setDraft,
     entries: (commandContext?.plugins ?? []).map((plugin) => ({
       id: plugin.id,
@@ -175,15 +176,16 @@ export default function Composer({
       description: plugin.description,
       group: 'Apps',
       icon: Puzzle,
-      prefix: `@${plugin.slug} `,
+      prefix: `@${appAlias(plugin.slug)} `,
       choose: () => commandContext?.onSelectPlugin?.(plugin.id),
     })),
     editor: text,
-    disabled: busy || reading || !draft.startsWith('@'),
+    disabled: busy || reading || !commandContext?.plugins?.length,
     onError,
+    matchToken: appMentionQuery,
   });
   const submit = () => {
-    if (canSend && !busy && !reading && !(draft.startsWith('@') && mentions.submit()) && !slash.submit())
+    if (canSend && !busy && !reading && !(mentions.open && mentions.submit()) && !slash.submit())
       onSend();
   };
   const recall = usePromptRecall(messages, setDraft, busy || reading);
@@ -462,8 +464,9 @@ export default function Composer({
       <CommandMenu
         state={mentions.open ? mentions : slash}
         anchor={form}
-        loading={commandContext?.skillsLoading}
-        error={commandContext?.skillsError}
+        appMentions={mentions.open}
+        loading={!mentions.open && commandContext?.skillsLoading}
+        error={mentions.open ? undefined : commandContext?.skillsError}
       />
       <p className="composer-disclaimer">
         Redchats can make mistakes. Check important information.

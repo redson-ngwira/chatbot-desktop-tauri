@@ -10,11 +10,13 @@ export default function CommandMenu({
   anchor,
   loading,
   error,
+  appMentions = false,
 }: {
   state: ReturnType<typeof useCommandMenu>;
   anchor: RefObject<HTMLFormElement | null>;
   loading?: boolean;
   error?: string;
+  appMentions?: boolean;
 }) {
   const { refs, floatingStyles, isPositioned } = useFloating({
     open: state.open,
@@ -71,7 +73,7 @@ export default function CommandMenu({
       <div
         id={state.id}
         role="listbox"
-        aria-label={state.page ?? 'Commands and skills'}
+        aria-label={appMentions ? 'Mention an app' : (state.page ?? 'Commands and skills')}
         className="slash-results"
       >
         {state.results.map((entry, index) => {
@@ -114,14 +116,20 @@ export default function CommandMenu({
         })}
         {!state.results.length && (
           <div className="slash-empty" role="option" aria-disabled="true">
-            {loading ? 'Loading your skills…' : 'No matching commands or skills.'}
+            {appMentions
+              ? 'No matching connected apps.'
+              : loading
+                ? 'Loading your skills…'
+                : 'No matching commands or skills.'}
           </div>
         )}
       </div>
       <div className="slash-footer">
         <p className="slash-preview">
           {state.current?.description ??
-            'Choose an installed skill, or start with // to send slash text literally.'}
+            (appMentions
+              ? 'Type an app name to narrow the list.'
+              : 'Choose an installed skill, or start with // to send slash text literally.')}
         </p>
         {loading && state.results.length > 0 && <p role="status">Loading your skills…</p>}
         {error && <p role="status">Skills could not load. Open Skills to retry.</p>}

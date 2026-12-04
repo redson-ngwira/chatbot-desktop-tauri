@@ -214,3 +214,47 @@
   font-size: 15px;
   background: var(--bg);
 }
+
+.plugin-action-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.plugin-action-card > .plugin-action-title {
+  color: var(--text);
+}
+.plugin-action-card > .plugin-action-fields {
+  display: block;
+  margin-top: 8px;
+}
+.plugin-action-fields dl {
+  display: grid;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.plugin-action-fields dl > div {
+  display: grid;
+  grid-template-columns: minmax(76px, 1fr) minmax(0, 3fr);
+  gap: 12px;
+  padding: 7px 10px;
+}
+.plugin-action-fields dl > div + div {
+  border-top: 1px solid var(--border);
+}
+.plugin-action-fields dt {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.plugin-action-fields dd {
+  min-width: 0;
+  max-height: 15rem;
+  margin: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.plugin-action-outcome {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}

@@ -3,12 +3,15 @@
 import { useEffect, useState } from 'react';
 import { api, post } from '../../shared/lib/api';
 import Modal from '../../shared/ui/Modal';
+import PluginActionArguments, { actionLabel } from '../plugins/PluginActionArguments';
+import PluginResult from '../plugins/PluginResult';
 
 type Approval = {
   id: string;
   pluginName: string;
   tool: string;
   status: string;
+  result?: string;
   arguments: Record<string, unknown>;
 };
 
@@ -67,8 +70,11 @@ export default function WorkApprovalsDialog({
   return (
     <Modal title="Connector approvals" onClose={onClose} wide className="work-approvals-dialog">
       {error && (
-        <p role="alert">{error}{' '}
-          <button type="button" onClick={() => setRefresh((value) => value + 1)}>Refresh approvals</button>
+        <p role="alert">
+          {error}{' '}
+          <button type="button" onClick={() => setRefresh((value) => value + 1)}>
+            Refresh approvals
+          </button>
         </p>
       )}
       {!items && !error && <p role="status">Loading approvals…</p>}
@@ -79,8 +85,8 @@ export default function WorkApprovalsDialog({
             return (
               <li key={item.id}>
                 <strong>{item.pluginName}</strong>
-                <span>{item.tool.replaceAll('_', ' ')}</span>
-                <pre>{JSON.stringify(item.arguments, null, 2)}</pre>
+                <span className="plugin-action-title">{actionLabel(item.tool)}</span>
+                <PluginActionArguments action={item} />
                 {item.status === 'pending' ? (
                   <div className="work-approval-actions">
                     <button
@@ -88,19 +94,27 @@ export default function WorkApprovalsDialog({
                       disabled={!!busy}
                       onClick={() => void decide(item.id, 'approve')}
                     >
-                      Approve once
+                      Allow once
                     </button>
                     <button
                       type="button"
                       disabled={!!busy}
                       onClick={() => void decide(item.id, 'reject')}
                     >
-                      Reject
+                      Decline
                     </button>
                   </div>
+                ) : item.result && item.status === 'complete' ? (
+                  <PluginResult result={item.result} />
+                ) : item.result ? (
+                  <p className="plugin-action-outcome" role="status">
+                    {item.result}
+                  </p>
                 ) : (
                   <span className="work-muted">
-                    {item.status === 'running' ? 'Action in progress' : `Decision recorded: ${item.status}`}
+                    {item.status === 'running'
+                      ? 'Action in progress'
+                      : `Decision recorded: ${item.status}`}
                   </span>
                 )}
               </li>

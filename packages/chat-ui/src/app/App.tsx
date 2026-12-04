@@ -1,3 +1,4 @@
+import { removeAppMentions } from '../features/chat/composer/commands/appMentions';
 import { useChatNavigation } from './navigation/useChatNavigation';
 import LibraryScreen from './LibraryScreen';
 import { usePlugins } from '../features/plugins/state';
@@ -563,7 +564,8 @@ function App({
       notify,
       onClose: closeDialog,
     });
-  useConversationTitles(session?.user?.id, chats, current, setChats, setCurrent);
+  const responseCompleted = messages.some((message) => message.role === 'assistant' && message.status === 'complete');
+  useConversationTitles(session?.user?.id, chats, current, responseCompleted, setChats, setCurrent);
   useHistorySync({
     userID: session?.user?.id,
     current,
@@ -971,7 +973,13 @@ function App({
         onManage={() => onSkills()}
       />
     ) : null,
-    pluginsSlot: session?.user ? <SelectedPlugins state={plugins} busy={busy || workBusy} /> : null,
+    pluginsSlot: session?.user ? (
+      <SelectedPlugins
+        state={plugins}
+        busy={busy || workBusy}
+        onRemove={(slug) => setDraft((value) => removeAppMentions(value, slug))}
+      />
+    ) : null,
     onSkills: () => (session?.user ? onSkills(true) : onAuth()),
     onLibrary: () => (session?.user ? onLibraryPicker() : onAuth()),
     skillsSlot: <SkillSelection state={skills} disabled={busy || loadingChat} />,

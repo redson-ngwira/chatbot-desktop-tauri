@@ -3,7 +3,7 @@ import { Check, ShieldCheck, X } from 'lucide-react';
 import { pluginAPI } from './api';
 import { hasServerFeature } from '../../shared/lib/client';
 import type { PluginAction } from './types';
-import PluginActionArguments from './PluginActionArguments';
+import PluginActionArguments, { actionLabel } from './PluginActionArguments';
 import PluginResult from './PluginResult';
 export default function PluginActions({
   userId,
@@ -79,19 +79,22 @@ export default function PluginActions({
                 ? 'Needs approval'
                 : action.status === 'complete'
                   ? 'Completed'
-                  : action.status}
+                  : action.status === 'unknown'
+                    ? 'Result unconfirmed'
+                    : action.status === 'failed'
+                      ? 'Failed'
+                      : action.status}
             </span>
           </header>
-          <p>{action.tool.replace(/_/g, ' ')}</p>
+          <p className="plugin-action-title">{actionLabel(action.tool)}</p>
           <PluginActionArguments action={action} />
           {action.status === 'complete' && action.result ? (
             <PluginResult result={action.result} />
           ) : (
             action.result && (
-              <details>
-                <summary>Execution details</summary>
-                <pre>{action.result}</pre>
-              </details>
+              <p className="plugin-action-outcome" role="status">
+                {action.result}
+              </p>
             )
           )}
           {action.status === 'pending' && (
@@ -104,9 +107,9 @@ export default function PluginActions({
                 <Check size={14} />
                 {working === action.id
                   ? 'Working…'
-                  : action.tool === 'send_message'
+                  : /(?:^|_)(?:send_email|send_message)$/i.test(action.tool)
                     ? 'Approve and send'
-                    : 'Approve once'}
+                    : 'Allow once'}
               </button>
               <button
                 className="secondary-button"
@@ -114,7 +117,7 @@ export default function PluginActions({
                 onClick={() => void decide(action, 'reject')}
               >
                 <X size={14} />
-                Reject
+                Decline
               </button>
             </div>
           )}
@@ -122,12 +125,6 @@ export default function PluginActions({
             <button className="plugin-use-result" disabled={busy} onClick={() => onUse(action)}>
               Use result in chat
             </button>
-          )}
-          {action.status === 'unknown' && (
-            <p className="plugin-help">
-              Check the external service before retrying. This action will not run again
-              automatically.
-            </p>
           )}
         </article>
       ))}

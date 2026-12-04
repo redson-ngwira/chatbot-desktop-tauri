@@ -104,6 +104,7 @@ export default memo(function MarkdownContent({
   citations = noCitations,
   showSourceDetails = true,
   canReviewSkills = false,
+  hideReferences = false,
 }: {
   content: string;
   streaming?: boolean;
@@ -111,8 +112,12 @@ export default memo(function MarkdownContent({
   citations?: Citation[];
   showSourceDetails?: boolean;
   canReviewSkills?: boolean;
+  hideReferences?: boolean;
 }) {
-  const prepared = useMemo(() => prepareMarkdown(content), [content]);
+  const prepared = useMemo(
+    () => prepareMarkdown(content, hideReferences),
+    [content, hideReferences],
+  );
   const plugins = useMemo(
     () =>
       [

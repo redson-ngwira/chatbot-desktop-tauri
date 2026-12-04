@@ -187,6 +187,7 @@ const MessageView = memo(function MessageView({
           sources={m.meta?.sources}
           citations={m.meta?.citations}
           canReviewSkills={!readOnly}
+          hideReferences
         />
       ) : m.status === 'streaming' || imageResponse || workReply ? null : (
         <p className="muted">

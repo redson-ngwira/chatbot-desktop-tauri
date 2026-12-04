@@ -48,7 +48,7 @@ export default function LibraryPreview({
   return supported ? (
     <section className="library-read-preview">
       {read ? (
-        <DocumentPreview id={file.id} />
+        <DocumentPreview id={file.id} name={file.name} />
       ) : (
         <button className="secondary-button" onClick={() => setRead(true)}>
           Read file preview

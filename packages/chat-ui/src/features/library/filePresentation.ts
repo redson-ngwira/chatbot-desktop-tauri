@@ -14,6 +14,8 @@ export function filePresentation(file: Pick<LibraryFile, 'mime' | 'name'>) {
   if (mime === 'application/pdf') return { label: 'PDF', tone: 'pdf' };
   if (mime.includes('wordprocessing')) return { label: 'Word document', tone: 'document' };
   if (mime.includes('spreadsheet')) return { label: 'Spreadsheet', tone: 'spreadsheet' };
+  if (mime === 'text/csv' || (mime.startsWith('text/') && /\.csv$/i.test(file.name)))
+    return { label: 'CSV', tone: 'spreadsheet' };
   if (mime.includes('presentationml'))
     return { label: 'PowerPoint presentation', tone: 'document' };
   if (mime === 'application/zip') return { label: 'Website ZIP', tone: 'file' };

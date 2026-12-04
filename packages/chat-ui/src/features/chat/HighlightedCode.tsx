@@ -14,6 +14,17 @@ import sql from 'highlight.js/lib/languages/sql';
 import yaml from 'highlight.js/lib/languages/yaml';
 import java from 'highlight.js/lib/languages/java';
 import cpp from 'highlight.js/lib/languages/cpp';
+import csharp from 'highlight.js/lib/languages/csharp';
+import dart from 'highlight.js/lib/languages/dart';
+import elixir from 'highlight.js/lib/languages/elixir';
+import ini from 'highlight.js/lib/languages/ini';
+import kotlin from 'highlight.js/lib/languages/kotlin';
+import latex from 'highlight.js/lib/languages/latex';
+import lua from 'highlight.js/lib/languages/lua';
+import php from 'highlight.js/lib/languages/php';
+import r from 'highlight.js/lib/languages/r';
+import ruby from 'highlight.js/lib/languages/ruby';
+import swift from 'highlight.js/lib/languages/swift';
 import markdown from 'highlight.js/lib/languages/markdown';
 import { downloadText } from '../../shared/lib/api';
 for (const [name, grammar] of Object.entries({
@@ -30,6 +41,17 @@ for (const [name, grammar] of Object.entries({
   yaml,
   java,
   cpp,
+  csharp,
+  dart,
+  elixir,
+  ini,
+  kotlin,
+  latex,
+  lua,
+  php,
+  r,
+  ruby,
+  swift,
   markdown,
 }))
   hljs.registerLanguage(name, grammar);
@@ -46,6 +68,14 @@ const aliases: Record<string, string> = {
   yml: 'yaml',
   rs: 'rust',
   c: 'cpp',
+  h: 'cpp',
+  cs: 'csharp',
+  ex: 'elixir',
+  exs: 'elixir',
+  kt: 'kotlin',
+  rb: 'ruby',
+  tex: 'latex',
+  toml: 'ini',
   md: 'markdown',
 };
 const extensions: Record<string, string> = {
@@ -63,10 +93,12 @@ export default function HighlightedCode({
   text,
   language,
   streaming = false,
+  filePreview = false,
 }: {
   text: string;
   language: string;
   streaming?: boolean;
+  filePreview?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
@@ -84,7 +116,7 @@ export default function HighlightedCode({
     <div className="code-block">
       <div className="code-toolbar">
         <span>
-          {language || 'Plain text'}
+          {(filePreview ? lang : language) || 'Plain text'}
           {streaming && ' · Receiving code…'}
         </span>
         <div className="code-controls">
@@ -98,27 +130,29 @@ export default function HighlightedCode({
           >
             <WrapText size={14} />
           </button>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Download code"
-            title="Download code"
-            disabled={streaming}
-            onClick={async () => {
-              try {
-                await downloadText(
-                  `snippet.${extensions[lang] || (/^[a-z0-9]+$/.test(lang) ? lang : 'txt')}`,
-                  text,
-                  'text/plain',
-                );
-                setError('');
-              } catch {
-                setError('Couldn’t download the code. Try copying it instead.');
-              }
-            }}
-          >
-            <Download size={14} />
-          </button>
+          {!filePreview && (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Download code"
+              title="Download code"
+              disabled={streaming}
+              onClick={async () => {
+                try {
+                  await downloadText(
+                    `snippet.${extensions[lang] || (/^[a-z0-9]+$/.test(lang) ? lang : 'txt')}`,
+                    text,
+                    'text/plain',
+                  );
+                  setError('');
+                } catch {
+                  setError('Couldn’t download the code. Try copying it instead.');
+                }
+              }}
+            >
+              <Download size={14} />
+            </button>
+          )}
           <button
             type="button"
             className="icon-button"
@@ -140,7 +174,11 @@ export default function HighlightedCode({
           </button>
         </div>
       </div>
-      {error && <small className="code-action-error" role="status">{error}</small>}
+      {error && (
+        <small className="code-action-error" role="status">
+          {error}
+        </small>
+      )}
       <pre
         className={wrap ? 'code-wrap' : ''}
         tabIndex={0}

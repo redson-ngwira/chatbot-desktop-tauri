@@ -7,6 +7,7 @@ import VideoDetails from './VideoDetails';
 import PlaceDetails from './PlaceDetails';
 import MarkdownContent from '../rendering/MarkdownContent';
 import DocumentPreview from '../../library/DocumentPreview';
+import FilePreviewTabs from './FilePreviewTabs';
 import DownloadLink from '../../../shared/ui/DownloadLink';
 import { fileSize } from '../../../shared/lib/fileSize';
 import './details.css';
@@ -80,7 +81,6 @@ export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }
   useEffect(() => () => closeDetail(), []);
   useEffect(() => {
     if (open) {
-      root.current?.focus();
       const body = root.current?.querySelector<HTMLElement>('.detail-body');
       if (body) body.scrollTop = 0;
     }
@@ -91,13 +91,15 @@ export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }
       ? detail.file.name
       : detail.kind === 'sources'
         ? 'Sources'
-      : detail.kind === 'source'
-        ? 'Source details'
-        : detail.kind === 'topic'
-          ? 'About this topic'
-          : detail.kind === 'video'
-            ? 'Video details'
-            : 'Place details';
+        : detail.kind === 'source'
+          ? 'Source details'
+          : detail.kind === 'topic'
+            ? 'About this topic'
+            : detail.kind === 'video'
+              ? 'Video details'
+              : 'Place details';
+  const fileTabs =
+    detail.kind === 'document' && (detail.files?.length ?? 0) > 1 ? detail.files : undefined;
   return createPortal(
     <>
       {mobile && (
@@ -111,7 +113,9 @@ export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }
       <aside
         ref={root}
         className={`detail-panel ${detail.kind === 'document' ? 'detail-document' : ''}${
-          detail.kind === 'document' && detail.file.mime?.includes('presentationml') ? ' detail-presentation' : ''
+          detail.kind === 'document' && detail.file.mime?.includes('presentationml')
+            ? ' detail-presentation'
+            : ''
         }`}
         role={mobile ? 'dialog' : 'complementary'}
         aria-modal={mobile || undefined}
@@ -121,15 +125,21 @@ export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }
         <header>
           {detail.kind === 'document' ? (
             <div className="detail-file-heading">
-              <span className="detail-file-icon"><FileText size={18} aria-hidden /></span>
+              <span className="detail-file-icon">
+                <FileText size={18} aria-hidden />
+              </span>
               <div>
                 <h2>{title}</h2>
                 {typeof detail.file.size === 'number' && (
-                  <small title={`${detail.file.size.toLocaleString()} bytes`}>{fileSize(detail.file.size)}</small>
+                  <small title={`${detail.file.size.toLocaleString()} bytes`}>
+                    {fileSize(detail.file.size)}
+                  </small>
                 )}
               </div>
             </div>
-          ) : <h2>{title}</h2>}
+          ) : (
+            <h2>{title}</h2>
+          )}
           <div className="detail-header-actions">
             {detail.kind === 'document' && (
               <DownloadLink
@@ -141,31 +151,46 @@ export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }
                 <Download size={17} />
               </DownloadLink>
             )}
-            <button type="button" className="icon-button" aria-label="Close details" onClick={closeDetail}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Close details"
+              onClick={closeDetail}
+            >
               <X size={19} />
             </button>
           </div>
         </header>
+        {fileTabs && detail.kind === 'document' && (
+          <FilePreviewTabs files={fileTabs} active={detail.file.id} />
+        )}
         <div
           className="detail-body"
+          id={fileTabs ? 'detail-file-content' : undefined}
+          role={fileTabs ? 'tabpanel' : undefined}
+          aria-labelledby={
+            fileTabs && detail.kind === 'document' ? `detail-tab-${detail.file.id}` : undefined
+          }
           key={
             detail.kind === 'document'
               ? detail.file.id
               : detail.kind === 'video'
-              ? detail.video.id
-              : detail.kind === 'place'
-                ? detail.place.id
-                : detail.kind === 'source'
-                  ? detail.source.url
-                  : detail.kind === 'topic'
-                    ? detail.topic.source.url + detail.topic.title
-                    : title
+                ? detail.video.id
+                : detail.kind === 'place'
+                  ? detail.place.id
+                  : detail.kind === 'source'
+                    ? detail.source.url
+                    : detail.kind === 'topic'
+                      ? detail.topic.source.url + detail.topic.title
+                      : title
           }
         >
           {detail.kind === 'document' ? (
-            detail.file.mime === 'application/pdf'
-              ? <ChatPdfPreview id={detail.file.id} name={detail.file.name} />
-              : <DocumentPreview id={detail.file.id} />
+            detail.file.mime === 'application/pdf' ? (
+              <ChatPdfPreview id={detail.file.id} name={detail.file.name} />
+            ) : (
+              <DocumentPreview id={detail.file.id} name={detail.file.name} />
+            )
           ) : detail.kind === 'sources' ? (
             <SourceList sources={detail.sources} />
           ) : detail.kind === 'source' ? (
