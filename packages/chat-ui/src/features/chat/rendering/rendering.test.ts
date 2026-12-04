@@ -50,7 +50,8 @@ describe('response rendering', () => {
     const html = render(
       '| Name | Value |\n| --- | --- |\n| A | 1 |\n\n<img src=x onerror=alert(1)>\n\n\\(\\href{javascript:alert(1)}{click}\\)',
     );
-    expect(html).toContain('Response table, scroll horizontally');
+    expect(html).toContain('aria-label="Response table"');
+    expect(html).toContain('tabindex="0"');
     expect(html).toContain('Download table as CSV');
     expect(html).not.toContain('<img');
     expect(html).not.toContain('href="javascript:');
