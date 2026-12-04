@@ -8,6 +8,8 @@ import PlaceDetails from './PlaceDetails';
 import MarkdownContent from '../rendering/MarkdownContent';
 import DocumentPreview from '../../library/DocumentPreview';
 import FilePreviewTabs from './FilePreviewTabs';
+import SourceFileMark from '../../files/SourceFileMark';
+import { sourceFileType } from '../../files/sourceFile';
 import DownloadLink from '../../../shared/ui/DownloadLink';
 import { fileSize } from '../../../shared/lib/fileSize';
 import './details.css';
@@ -126,7 +128,11 @@ export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }
           {detail.kind === 'document' ? (
             <div className="detail-file-heading">
               <span className="detail-file-icon">
-                <FileText size={18} aria-hidden />
+                {sourceFileType(detail.file.name) ? (
+                  <SourceFileMark name={detail.file.name} />
+                ) : (
+                  <FileText size={18} aria-hidden />
+                )}
               </span>
               <div>
                 <h2>{title}</h2>

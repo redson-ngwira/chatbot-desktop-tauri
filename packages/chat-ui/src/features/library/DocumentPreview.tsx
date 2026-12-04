@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import MarkdownContent from '../chat/rendering/MarkdownContent';
 import HighlightedCode from '../chat/HighlightedCode';
+import { sourceFileType } from '../files/sourceFile';
 import { api } from '../../shared/lib/api';
 import PresentationPreview, { type Slide } from './PresentationPreview';
 import WordPreview, { type WordBlock } from './WordPreview';
 import WorkbookPreview, { type WorkbookSheet } from './WorkbookPreview';
+import WebsitePreview, { type WebsiteData } from './WebsitePreview';
 import './document-preview.css';
 type Preview = {
   kind: string;
@@ -13,10 +15,8 @@ type Preview = {
   sheets?: WorkbookSheet[];
   slides?: Slide[];
   pages?: WordBlock[][];
+  website?: WebsiteData;
 };
-const sourceExtensions =
-  /\.(js|jsx|ts|tsx|py|go|rs|java|kt|swift|c|h|cpp|cs|sql|sh|ya?ml|toml|xml|tex|svg|rb|dart|lua|r|php|exs?|json|css|html)$/i;
-
 export default function DocumentPreview({ id, name }: { id: string; name?: string }) {
   const [data, setData] = useState<Preview>();
   const [error, setError] = useState('');
@@ -42,7 +42,7 @@ export default function DocumentPreview({ id, name }: { id: string; name?: strin
     );
   if (!data) return <p role="status">Preparing preview…</p>;
   const hasWordPages = data.pages?.some((p) => p.length);
-  const language = name && sourceExtensions.exec(name)?.[1]?.toLowerCase();
+  const language = name ? sourceFileType(name)?.syntax : undefined;
   return (
     <section className="library-document-preview" aria-label="File content preview">
       {hasWordPages && data.pages && <WordPreview pages={data.pages} />}
@@ -58,6 +58,7 @@ export default function DocumentPreview({ id, name }: { id: string; name?: strin
           </pre>
         ))}
       {data.slides && <PresentationPreview slides={data.slides} />}
+      {data.website && <WebsitePreview key={id} website={data.website} />}
       {data.sheets && (
         <WorkbookPreview key={id} sheets={data.sheets} csv={/\.csv$/i.test(name ?? '')} />
       )}

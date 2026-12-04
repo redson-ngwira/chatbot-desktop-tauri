@@ -1,4 +1,5 @@
 import { openDetail, type DetailFile } from './store';
+import SourceFileMark from '../../files/SourceFileMark';
 
 export default function FilePreviewTabs({
   files,
@@ -36,7 +37,8 @@ export default function FilePreviewTabs({
             }
           }}
         >
-          {file.name}
+          <SourceFileMark name={file.name} />
+          <span className="detail-file-tab-name">{file.name}</span>
         </button>
       ))}
     </div>

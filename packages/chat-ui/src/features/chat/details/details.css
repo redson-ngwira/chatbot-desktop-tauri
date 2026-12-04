@@ -45,6 +45,9 @@
   border-bottom: 1px solid var(--border);
 }
 .detail-file-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex: 0 0 auto;
   max-width: min(20rem, 75%);
   overflow: hidden;
@@ -59,6 +62,10 @@
   font: inherit;
   font-size: 0.8rem;
   cursor: pointer;
+}
+.detail-file-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .detail-file-tabs button[aria-selected='true'] {
   border-bottom-color: currentColor;

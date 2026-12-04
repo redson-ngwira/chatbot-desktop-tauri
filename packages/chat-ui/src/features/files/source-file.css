@@ -1,0 +1,19 @@
+.source-file-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  min-width: 22px;
+  height: 21px;
+  padding-inline: 2px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--source-file-color) 12%, var(--surface));
+  color: light-dark(
+    var(--source-file-color),
+    color-mix(in srgb, var(--source-file-color) 55%, white)
+  );
+  font:
+    700 10px/1 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+}

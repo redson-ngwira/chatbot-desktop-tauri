@@ -9,7 +9,14 @@ function OriginalMedia({ file }: { file: LibraryFile }) {
   return media.error ? (
     <p role="status">{media.error}</p>
   ) : file.mime.startsWith('video/') ? (
-    <video className="library-original" controls playsInline preload="metadata" src={media.url} aria-label={file.name} />
+    <video
+      className="library-original"
+      controls
+      playsInline
+      preload="metadata"
+      src={media.url}
+      aria-label={file.name}
+    />
   ) : file.mime.startsWith('image/') ? (
     <img className="library-original" src={media.url} alt={file.name} />
   ) : (
@@ -40,11 +47,15 @@ export default function LibraryPreview({
         )}
       </section>
     );
-  if (file.mime.startsWith('audio/') || file.mime.startsWith('video/')) return <OriginalMedia file={file} />;
+  if (file.mime.startsWith('audio/') || file.mime.startsWith('video/'))
+    return <OriginalMedia file={file} />;
   const supported =
-    file.mime.startsWith('text/') || file.mime === 'application/json' ||
+    file.mime === 'application/zip' ||
+    file.mime.startsWith('text/') ||
+    file.mime === 'application/json' ||
     file.mime.includes('wordprocessingml') ||
-    file.mime.includes('spreadsheetml') || file.mime.includes('presentationml');
+    file.mime.includes('spreadsheetml') ||
+    file.mime.includes('presentationml');
   return supported ? (
     <section className="library-read-preview">
       {read ? (

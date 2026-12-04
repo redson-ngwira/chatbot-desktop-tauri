@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, WrapText } from 'lucide-react';
 import hljs from 'highlight.js/lib/core';
 import javascript from 'highlight.js/lib/languages/javascript';
@@ -103,15 +103,29 @@ export default function HighlightedCode({
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   const [wrap, setWrap] = useState(false);
+  const [extended, setExtended] = useState<typeof hljs | null>(null);
   const lang = aliases[language.toLowerCase()] || language.toLowerCase();
+  useEffect(() => {
+    if (!lang || streaming || extended || hljs.getLanguage(lang)) return;
+    let mounted = true;
+    void import('highlight.js')
+      .then(({ default: library }) => {
+        if (mounted) setExtended(library);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [lang, streaming, extended]);
   const html = useMemo(() => {
-    if (streaming || text.length > 100000 || !hljs.getLanguage(lang)) return null;
+    const highlighter = hljs.getLanguage(lang) ? hljs : extended;
+    if (streaming || text.length > 100000 || !highlighter?.getLanguage(lang)) return null;
     try {
-      return hljs.highlight(text, { language: lang, ignoreIllegals: true }).value;
+      return highlighter.highlight(text, { language: lang, ignoreIllegals: true }).value;
     } catch {
       return null;
     }
-  }, [text, lang, streaming]);
+  }, [text, lang, streaming, extended]);
   return (
     <div className="code-block">
       <div className="code-toolbar">

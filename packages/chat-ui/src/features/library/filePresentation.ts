@@ -1,4 +1,5 @@
 import type { LibraryFile } from './types';
+import { sourceFileType } from '../files/sourceFile';
 
 export function isMarkdownFile(file: { mime?: string; name: string }) {
   return (
@@ -22,6 +23,8 @@ export function filePresentation(file: Pick<LibraryFile, 'mime' | 'name'>) {
   if (mime.startsWith('audio/')) return { label: 'Audio', tone: 'audio' };
   if (mime.startsWith('video/')) return { label: 'Video', tone: 'file' };
   if (isMarkdownFile(file)) return { label: 'Markdown document', tone: 'text' };
+  const code = sourceFileType(file.name);
+  if (code) return { label: code.label, tone: 'text' };
   if (mime.startsWith('text/') || /\.(json|csv|md|py|go|js|ts|css|html)$/i.test(file.name))
     return { label: 'Text & code', tone: 'text' };
   return { label: 'File', tone: 'file' };
@@ -56,6 +59,7 @@ export function canPreviewDocument(file: { name: string; mime?: string }) {
   return (
     isMarkdownFile(file) ||
     isOfficeFile(file.mime) ||
+    file.mime === 'application/zip' ||
     file.mime === 'application/pdf' ||
     !!file.mime?.startsWith('text/') ||
     file.mime === 'application/json'

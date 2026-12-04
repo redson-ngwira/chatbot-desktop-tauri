@@ -20,6 +20,8 @@ import { fileSize } from './FileLibrary';
 import { canPreviewDocument, filePresentation } from '../library/filePresentation';
 import { openDetail, type DetailFile } from '../chat/details/store';
 import FileTextPreview from './FileTextPreview';
+import SourceFileMark from './SourceFileMark';
+import { sourceFileType } from './sourceFile';
 export default function FileCards({
   files,
   generated = false,
@@ -88,7 +90,11 @@ function FileCard({
       className="file-card-mark"
       data-type={file.mime?.includes('presentationml') ? 'presentation' : tone}
     >
-      <Mark size={19} aria-hidden="true" />
+      {tone === 'text' && sourceFileType(file.name) ? (
+        <SourceFileMark name={file.name} />
+      ) : (
+        <Mark size={19} aria-hidden="true" />
+      )}
     </span>
   );
   const description = (
