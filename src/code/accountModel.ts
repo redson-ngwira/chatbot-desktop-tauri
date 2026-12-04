@@ -90,7 +90,8 @@ export async function accountModelTurn(
         'X-Redchats-Local-Commands': `snapshot-v1:${execution.commands.join(',')}`,
       } : {}),
     },
-    body: JSON.stringify({ model, messages: modelTurns(messages), projectContext }),
+    body: JSON.stringify({ model, messages: modelTurns(messages), projectContext,
+      createDirectory: execution.directoryCreation || undefined }),
   });
   const type = response.headers.get('content-type')?.split(';', 1)[0].trim();
   if (response.ok && type === STREAM_TYPE && response.body) {

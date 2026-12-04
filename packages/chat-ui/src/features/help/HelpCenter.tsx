@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ChevronRight, Search } from 'lucide-react';
 import { helpArticles } from './articles';
+import { isNativeClient } from '../../shared/lib/client';
 import type { AccountDestination } from '../account/types';
 export default function HelpCenter({
   onNavigate,
@@ -75,6 +76,7 @@ export default function HelpCenter({
         </p>
       )}
       <div className="help-contact">
+        {!isNativeClient() && <p><a href="/docs">Open the documentation website</a></p>}
         <p>Something still isn’t working?</p>
         <button className="secondary-button" onClick={onReport}>
           Report a problem

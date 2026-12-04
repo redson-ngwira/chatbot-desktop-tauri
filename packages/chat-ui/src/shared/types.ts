@@ -37,6 +37,7 @@ export type ModelInfo = {
   tools?: boolean;
 };
 export type Session = {
+  product?: { name: string; creator: string; documentation: string };
   modelCatalog?: ModelInfo[];
   user: User | null;
   configured: boolean;

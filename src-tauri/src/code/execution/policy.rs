@@ -11,6 +11,7 @@ pub struct Permissions {
 pub(crate) enum ToolKind {
     Read,
     Edit,
+    Directory,
     Check,
 }
 
@@ -46,6 +47,7 @@ impl Permissions {
         match kind {
             ToolKind::Read => true,
             ToolKind::Edit => self.stage_edits,
+            ToolKind::Directory => false,
             ToolKind::Check => self.run_checks,
         }
     }
@@ -54,7 +56,7 @@ impl Permissions {
         match kind {
             ToolKind::Edit => self.stage_edits = true,
             ToolKind::Check => self.run_checks = true,
-            ToolKind::Read => {}
+            ToolKind::Read | ToolKind::Directory => {}
         }
     }
 }

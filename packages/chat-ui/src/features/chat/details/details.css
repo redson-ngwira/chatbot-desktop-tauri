@@ -227,3 +227,28 @@
     margin-right: calc(min(45vw, 920px) + 20px);
   }
 }
+
+.detail-file-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.detail-file-heading > div {
+  min-width: 0;
+}
+.detail-file-heading small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.detail-file-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--hover);
+}

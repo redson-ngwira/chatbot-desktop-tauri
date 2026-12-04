@@ -178,3 +178,22 @@
   background: transparent;
   text-align: start;
 }
+
+.code-model-select {
+  min-width: 0;
+  border: 1px solid var(--code-line);
+  border-radius: 8px;
+  background: var(--code-panel);
+  color: var(--code-text);
+}
+
+.code-model-select select {
+  min-width: 0;
+  padding: 2px 3px 2px 0;
+  text-overflow: ellipsis;
+}
+
+.code-model-select:focus-within {
+  outline: 2px solid var(--code-accent);
+  outline-offset: 2px;
+}

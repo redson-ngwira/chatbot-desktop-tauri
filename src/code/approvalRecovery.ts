@@ -5,7 +5,7 @@ export interface PendingApproval {
   directory: string;
 }
 
-const recoverableTools = new Set(['write_file', 'edit_file', 'run_project_check', 'run_project_command']);
+const recoverableTools = new Set(['write_file', 'edit_file', 'create_directory', 'run_project_check', 'run_project_command']);
 
 export function unresolvedCalls(turns: Turn[]): ToolCall[] {
   let tail = turns.length - 1;

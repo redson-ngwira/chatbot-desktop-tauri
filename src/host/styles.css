@@ -179,3 +179,7 @@
   padding: 16px;
   color: var(--muted, #555);
 }
+
+.host-content:has(> .ephemeral-temporary) {
+  background: var(--bg);
+}

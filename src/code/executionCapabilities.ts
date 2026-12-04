@@ -4,6 +4,7 @@ export interface ExecutionCapabilities {
   checks: string[];
   commands: string[];
   workspaceCommands: boolean;
+  directoryCreation?: boolean;
 }
 
 export const noExecution: ExecutionCapabilities = { checks: [], commands: [], workspaceCommands: false };

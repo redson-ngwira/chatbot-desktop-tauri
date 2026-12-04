@@ -13,8 +13,9 @@ export default function ApprovalCard({ request, onSubmit }: Props) {
   const [selected, setSelected] = useState(0);
   const [reason, setReason] = useState('');
 
+  const choices: ApprovalChoice[] = request.call.name === 'create_directory' ? ['yes', 'no', 'skip'] : CHOICES;
   function submit() {
-    const choice = CHOICES[selected];
+    const choice = choices[selected];
     onSubmit(choice, choice === 'no' ? reason : '');
   }
 
@@ -40,7 +41,7 @@ export default function ApprovalCard({ request, onSubmit }: Props) {
           </label>
         ))}
       </div>
-      {selected === 2 && (
+      {choices[selected] === 'no' && (
         <textarea
           aria-label="Reason for rejection"
           value={reason}

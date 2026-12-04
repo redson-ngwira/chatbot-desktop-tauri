@@ -6,6 +6,8 @@ import {
   type RenderTask,
 } from 'pdfjs-dist';
 import './pdf.css';
+import { clientFetch, isNativeClient } from '../../shared/lib/client';
+import DownloadLink from '../../shared/ui/DownloadLink';
 
 GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -14,7 +16,7 @@ GlobalWorkerOptions.workerSrc = new URL(
 
 const RAIL_SIZE = 12;
 
-export default function PdfPreview({ url }: { url?: string }) {
+export default function PdfPreview({ url }: { url: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState<{ url: string; document: PDFDocumentProxy }>();
   const [loadError, setLoadError] = useState('');
@@ -23,30 +25,42 @@ export default function PdfPreview({ url }: { url?: string }) {
   const [scale, setScale] = useState(1.25);
   const [active, setActive] = useState(1);
   const [pageInput, setPageInput] = useState('1');
+  const [attempt, setAttempt] = useState(0);
   const pdf = loaded?.url === url ? loaded?.document : undefined;
   const pages = pdf?.numPages ?? 0;
 
   useEffect(() => {
-    if (!url) return;
-    let cancelled = false;
+    const controller = new AbortController();
+    let task: ReturnType<typeof getDocument> | undefined;
+    setLoaded(undefined);
     setLoadError('');
-    const task = getDocument({ url, useSystemFonts: true });
-    void task.promise
+    async function open() {
+      if (isNativeClient()) {
+        const response = await clientFetch(url, { signal: controller.signal });
+        if (!response.ok) throw new Error('PDF download unavailable');
+        const data = new Uint8Array(await response.arrayBuffer());
+        controller.signal.throwIfAborted();
+        task = getDocument({ data, useSystemFonts: true });
+      } else {
+        task = getDocument({ url, useSystemFonts: true });
+      }
+      return task.promise;
+    }
+    void open()
       .then((document) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setActive(1);
         setPageInput('1');
         setLoaded({ url, document });
       })
-      .catch((error: unknown) => {
-        if (!cancelled)
-          setLoadError(error instanceof Error ? error.message : 'Could not open this PDF.');
+      .catch(() => {
+        if (!controller.signal.aborted) setLoadError('Could not open this PDF preview.');
       });
     return () => {
-      cancelled = true;
-      void task.destroy().catch(() => {});
+      controller.abort();
+      void task?.destroy().catch(() => {});
     };
-  }, [url]);
+  }, [url, attempt]);
 
   useEffect(() => {
     if (!pdf || !host.current) return;
@@ -98,9 +112,11 @@ export default function PdfPreview({ url }: { url?: string }) {
 
   if (loadError)
     return (
-      <p role="alert" className="pdf-error">
-        {loadError}
-      </p>
+      <div className="viewer-feedback">
+        <p role="alert" className="pdf-error">{loadError}</p>
+        <button type="button" className="secondary-button" onClick={() => setAttempt((value) => value + 1)}>Retry preview</button>
+        <DownloadLink href={url.replace('/inline', '')} download>Download PDF</DownloadLink>
+      </div>
     );
   if (!pdf) return <p role="status">Preparing PDF…</p>;
 

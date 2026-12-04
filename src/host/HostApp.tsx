@@ -68,7 +68,7 @@ export default function HostApp() {
         <div className="host-chat-surface" hidden={surface !== 'chat'}>
           <ChatApp visible={surface === 'chat'} onModelChange={setModel} />
         </div>
-        {surface === 'temporary' && <EphemeralChat mode="temporary" model={model} canSend={!!model && navigator.onLine} />}
+        {surface === 'temporary' && <EphemeralChat mode="temporary" model={model} canSend={navigator.onLine} onClose={() => openSurface('chat')} />}
         {codeVisited && (
           <div className="host-code-surface" hidden={surface !== 'code'}>
             <Suspense fallback={<p className="host-loading-surface" role="status">Opening Code…</p>}>

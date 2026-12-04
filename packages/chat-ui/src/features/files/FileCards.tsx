@@ -8,6 +8,7 @@ import {
   Download,
   ExternalLink,
   FileArchive,
+  FileType,
   FileSpreadsheet,
   FileText,
   Image,
@@ -39,7 +40,9 @@ export default function FileCards({
 function FileCard({ file, generated }: { file: Attachment; generated: boolean }) {
   const documentId = canPreviewDocument(file) ? file.id : undefined;
   const { label, tone } = filePresentation({ mime: file.mime || '', name: file.name });
-  const Mark = file.mime?.includes('presentationml')
+  const Mark = file.mime === 'application/pdf'
+    ? FileType
+    : file.mime?.includes('presentationml')
     ? Presentation
     : tone === 'spreadsheet'
       ? FileSpreadsheet
@@ -96,7 +99,7 @@ function FileCard({ file, generated }: { file: Attachment; generated: boolean })
               <strong>{file.name}</strong>
               <small>
                 {label}
-                {file.size ? ` · ${fileSize(file.size)}` : ''}
+                {typeof file.size === 'number' ? ` · ${fileSize(file.size)}` : ''}
               </small>
             </button>
           ) : (
@@ -104,7 +107,7 @@ function FileCard({ file, generated }: { file: Attachment; generated: boolean })
               <strong>{file.name}</strong>
               <small>
                 {label}
-                {file.size ? ` · ${fileSize(file.size)}` : ''}
+                {typeof file.size === 'number' ? ` · ${fileSize(file.size)}` : ''}
               </small>
             </span>
           )}

@@ -59,3 +59,56 @@
   font-size: 13px;
   text-align: center;
 }
+.ephemeral-temporary {
+  min-height: 0;
+  height: 100%;
+  padding: 18px 20px 24px;
+  gap: 16px;
+  color: var(--text);
+}
+.ephemeral-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 14px;
+  font-size: 13px;
+}
+.ephemeral-header span,
+.ephemeral-header a,
+.ephemeral-header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.ephemeral-header a,
+.ephemeral-header button {
+  color: var(--muted);
+}
+.ephemeral-intro {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+}
+.ephemeral-intro h1 {
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  letter-spacing: -.03em;
+  margin: 0 0 8px;
+}
+.ephemeral-intro p {
+  max-width: 43ch;
+  margin: 0;
+  color: var(--muted);
+}
+.ephemeral-temporary .ephemeral-transcript {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+.ephemeral-status {
+  color: var(--muted);
+  font-size: 13px;
+}

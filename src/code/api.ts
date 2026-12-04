@@ -45,6 +45,14 @@ export function buildApproval(call: ToolCall): ApprovalRequest {
       options: approvalOptions('Allow isolated commands and checks for this task'),
     };
   }
+  if (call.name === 'create_directory') {
+    return {
+      call,
+      prompt: `Create folder ${argument(call, 'path')}?`,
+      detail: 'This creates an empty folder in the open project.',
+      options: ['Create folder', 'Decline with feedback', 'Skip'],
+    };
+  }
   const path = argument(call, 'path') || argument(call, 'query') || 'this file';
   const prompts: Record<string, string> = {
     write_file: `Stage a write to ${path}?`,

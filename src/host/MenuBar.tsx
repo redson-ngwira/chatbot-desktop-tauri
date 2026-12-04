@@ -84,12 +84,12 @@ const ITEMS: Record<string, Item[]> = {
     { label: 'Toggle Full Screen', shortcut: 'F11', native: 'fullscreen' },
   ],
   Help: [
-    { label: 'Documentation', disabled: true },
-    { label: 'Keyboard Shortcuts', shortcut: 'Ctrl+/', disabled: true },
+    { label: 'Documentation', surface: 'chat', action: 'help' },
+    { label: 'Keyboard Shortcuts', shortcut: 'Ctrl+/', surface: 'chat', action: 'shortcuts' },
     { label: 'What’s New', disabled: true },
     { label: 'System Status', disabled: true },
-    { label: 'Send Feedback', disabled: true },
-    { label: 'About Redchats', disabled: true },
+    { label: 'Send Feedback', surface: 'chat', action: 'report' },
+    { label: 'About Redchats', surface: 'chat', action: 'about' },
   ],
 };
 

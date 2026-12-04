@@ -7,7 +7,6 @@ import ModelPicker from './ModelPicker';
 import ConversationMenu from './ConversationMenu';
 import { isNativeClient } from '../shared/lib/client';
 interface Props {
-  savingModel?: boolean;
   onRefreshModels?: () => Promise<void>;
   session: Session | null;
   messages: Message[];
@@ -31,7 +30,6 @@ interface Props {
   onSchedule: (search: string) => void;
 }
 export default function Topbar({
-  savingModel = false,
   onRefreshModels,
   session,
   messages,
@@ -87,7 +85,7 @@ export default function Topbar({
           <ModelPicker
             session={session}
             model={model}
-            disabled={busy || savingModel}
+            disabled={busy}
             onChange={setModel}
             onRefresh={onRefreshModels}
           />

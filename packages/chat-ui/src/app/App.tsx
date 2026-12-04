@@ -664,7 +664,7 @@ function App({
     setWorkDraft(false);
     setMode('chat');
     setDraft(
-      'Help me create a reusable skill. Ask what workflow I want to repeat and what the result should look like. Once we agree, draft it in a single fenced Markdown code block. Start with YAML front matter containing a lowercase hyphenated name and a description, then write the instructions. Let me review the draft before saving.',
+      'Help me create a reusable skill. Ask what workflow I want to repeat and what the result should look like. Once we agree, use the skill draft tool if available, or draft it in a single fenced Markdown code block. Start with YAML front matter containing a lowercase hyphenated name and a description, then write the instructions. Let me review the draft before saving.',
     );
   };
   const onSkillChat = (skill: SkillSummary) => {
@@ -732,13 +732,12 @@ function App({
     setProjectID('');
     setSearchHistory(true);
   }, [session?.user?.id]);
-  const { chooseModel, savingModel } = usePreferredModel({
+  const chooseModel = usePreferredModel({
     session,
     account,
     hasConversation: !!current,
     busy,
     setModel,
-    notify,
   });
   const closeVoice = useCallback(() => {
     stop();
@@ -1061,10 +1060,6 @@ function App({
   const composer =
     !visible ? null : accountSession && !accountSession.user ? (
       <EphemeralChat mode="guest" initialDraft={draft} canSend={cloudAvailable} onLogin={onAuth} />
-    ) : work.checking && cloudAvailable ? (
-      <p className="loading-chat" role="status">
-        {work.error || 'Opening composer…'}
-      </p>
     ) : current?.archived ? (
       <ArchivedNotice key={current.id} id={current.id} />
     ) : (
@@ -1086,14 +1081,14 @@ function App({
           files={files}
           setFiles={setFiles}
           busy={busy || workBusy}
-          canSend={cloudAvailable}
+          canSend={cloudAvailable && !work.checking}
           workMode={workMode}
           modelControl={
             workMode && (
               <ModelPicker
                 session={session}
                 model={model}
-                disabled={busy || workBusy || savingModel}
+                disabled={busy || workBusy}
                 onChange={(value) => void chooseModel(value)}
                 onRefresh={refreshModels}
               />
@@ -1214,7 +1209,6 @@ function App({
           onNewChat={newChat}
           model={model}
           setModel={(value) => void chooseModel(value)}
-          savingModel={savingModel}
           busy={busy || voiceOpen || workBusy}
           current={current}
           projectId={projectID}

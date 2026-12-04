@@ -41,6 +41,7 @@ function displayAction(call: ToolCall) {
     case 'list_files': return { kind: 'read', label: `List ${file}`, path } as const;
     case 'read_file': return { kind: 'read', label: `Read ${file}`, path } as const;
     case 'search_files': return { kind: 'read', label: `Search ${file}`, summary: typeof args.query === 'string' ? args.query : undefined } as const;
+    case 'create_directory': return { kind: 'edit', label: `Create folder ${file}` } as const;
     case 'write_file': return { kind: 'edit', label: `Propose ${file}`, path } as const;
     case 'edit_file': return { kind: 'edit', label: `Edit ${file}`, path } as const;
     case 'run_command':

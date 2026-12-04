@@ -2,6 +2,7 @@ import { ArrowUp, Folder, GitBranch, Plus, Square, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import ExecutionMode from './ExecutionMode';
 import AgentModeSelect from './AgentModeSelect';
+import type { CodingModel } from '../context/modelLimits';
 import type { AgentMode } from '../agentMode';
 import type { ExecutionPermissions } from '../execution';
 
@@ -9,7 +10,7 @@ interface Props {
   project: string;
   branch: string;
   model: string;
-  models: string[];
+  models: CodingModel[];
   modelReady: boolean;
   inputTokens?: number;
   mode: AgentMode;
@@ -129,9 +130,9 @@ export default function Composer({
                   {model ? `${model} (unavailable)` : 'No tool-capable model'}
                 </option>
               )}
-              {models.map((id) => (
+              {models.map(({ id, label }) => (
                 <option key={id} value={id}>
-                  {id}
+                  {label || id}
                 </option>
               ))}
             </select>

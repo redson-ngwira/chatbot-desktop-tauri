@@ -46,8 +46,10 @@ export function useCodeAccount(enabled: boolean) {
       desktopProjectChecks?: boolean;
       desktopProjectCommands?: boolean;
       desktopWorkspaceCommands?: boolean;
+      desktopDirectoryCreation?: boolean;
       modelCatalog?: {
         id: string;
+        label?: string;
         tools?: boolean;
         configured?: boolean;
         codingInputTokens?: number;
@@ -59,7 +61,7 @@ export function useCodeAccount(enabled: boolean) {
         const models = (session.models ?? []).flatMap((id) => {
           const item = metadata.get(id);
           return item?.tools === false || item?.configured === false
-            ? [] : [{ id, inputTokens: item?.codingInputTokens }];
+            ? [] : [{ id, label: item?.label, inputTokens: item?.codingInputTokens }];
         });
         const execution = session.user && (session.desktopProjectChecks || session.desktopProjectCommands)
           ? await readExecutionCapabilities()
@@ -74,6 +76,7 @@ export function useCodeAccount(enabled: boolean) {
                 execution: {
                   checks: session.desktopProjectChecks ? execution.checks : [],
                   commands: session.desktopProjectCommands ? execution.commands : [],
+                  directoryCreation: session.desktopDirectoryCreation === true,
                   workspaceCommands: session.desktopWorkspaceCommands === true && execution.workspaceCommands,
                 },
               }

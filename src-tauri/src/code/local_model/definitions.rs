@@ -24,9 +24,9 @@ pub(super) fn tools(checks: &[Check], workspace_commands: bool) -> Vec<Value> {
     let mut definitions = vec![
         tool(
             "list_files",
-            "List working files and this task’s proposed files. Pass an empty path for the project root.",
+            "List working files and this task’s proposed files. Omit the path or use a dot for the project root.",
             json!({ "path": path }),
-            &["path"],
+            &[],
         ),
         tool(
             "read_file",
@@ -40,9 +40,15 @@ pub(super) fn tools(checks: &[Check], workspace_commands: bool) -> Vec<Value> {
         ),
         tool(
             "search_files",
-            "Find literal text in working files and this task’s proposals. Use an empty path for the root.",
+            "Find literal text in working files and this task’s proposals. Omit the path or use a dot for the root.",
             json!({ "path": path, "query": text }),
-            &["path", "query"],
+            &["query"],
+        ),
+        tool(
+            "create_directory",
+            "Create one empty directory inside the selected project with approval. The parent must exist. Ask for a folder name if missing.",
+            json!({ "path": path }),
+            &["path"],
         ),
         tool(
             "write_file",

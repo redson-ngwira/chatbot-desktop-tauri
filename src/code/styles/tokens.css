@@ -44,8 +44,7 @@
 .code-workspace[data-tasks='false'] { --tasks-width: 0px; }
 .code-workspace[data-inspector='false'] { --inspector-track: 0px; --divider-track: 0px; }
 
-@media (prefers-color-scheme: dark) {
-  .code-workspace {
+:root[data-theme='dark'] .code-workspace {
     color-scheme: dark;
     --code-bg: #151719;
     --code-panel: #191c20;
@@ -56,5 +55,4 @@
     --code-accent: #ec8f7f;
     --code-add: #203a30;
     --code-remove: #442b31;
-  }
 }

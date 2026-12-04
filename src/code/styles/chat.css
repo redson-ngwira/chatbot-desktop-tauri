@@ -296,3 +296,22 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.code-empty-state p {
+  margin: 0 0 6px;
+  max-width: 34ch;
+}
+
+.code-open-project {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  padding: 8px 13px;
+  border: 1px solid var(--code-line);
+  border-radius: 8px;
+  background: var(--code-panel);
+}
+
+.code-open-project:hover:not(:disabled) {
+  background: var(--code-soft);
+}

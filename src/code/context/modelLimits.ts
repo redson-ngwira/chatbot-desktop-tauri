@@ -3,6 +3,7 @@ import { utf8Bytes } from './textLimits';
 
 export interface CodingModel {
   id: string;
+  label?: string;
   inputTokens?: number;
 }
 

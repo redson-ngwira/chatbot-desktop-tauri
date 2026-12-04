@@ -221,6 +221,8 @@ export default function CodeWorkspace({
       />
       <CodeChat
         project={project}
+        onOpenFolder={() => void openFolder()}
+        openingFolder={files.opening}
         branch={git.summary?.branch || ''}
         session={session}
         execution={account.execution}

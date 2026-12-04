@@ -23,6 +23,15 @@ import type { ApprovalChoice, ApprovalRequest, ProjectContext, Turn } from '../t
 
 const MAX_ROUNDS = 24;
 
+function directReply(prompt: string, mode: AgentMode): string | undefined {
+  if (/^(?:hi|hey|hello|good (?:morning|afternoon|evening))[!?.]*$/i.test(prompt)) {
+    return 'Hi! What would you like to work on in this project?';
+  }
+  if (mode === 'build' && /^(?:please )?(?:create|make) (?:a |new |a new )?(?:folder|directory)(?: (?:here|in this project))?[!?.]*$/i.test(prompt)) {
+    return 'What should I name the folder?';
+  }
+}
+
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -48,7 +57,7 @@ export function useCodeSession(
   const taskId = history.task?.id;
   const model = savedModel && (local || models.includes(savedModel))
     ? savedModel
-    : models[0] || '';
+    : (models.includes('nvidia-nemotron-super-vl') ? 'nvidia-nemotron-super-vl' : models[0]) || '';
   const modelReady = models.includes(model);
   const inputTokens = catalog.find(({ id }) => id === model)?.inputTokens;
   const draft = history.task?.draft ?? '';
@@ -267,6 +276,19 @@ export function useCodeSession(
         onError('This request is too large for the coding model. Shorten it or attach the relevant project files.');
         return;
       }
+      const reply = !resume && !approvePlan && !restore ? directReply(prompt, runMode) : undefined;
+      if (reply) {
+        onError('');
+        await editTask((task) => ({
+          turns: [
+            ...settleInterruptedTurns(task.turns, 'The previous run ended before this tool result was saved.'),
+            { role: 'user', content: prompt, calls: [], toolId: '' },
+            { role: 'assistant', content: reply, calls: [], toolId: '' },
+          ],
+          draft: '',
+        }), taskId);
+        return;
+      }
       const controller = new AbortController();
       const run: RunKey = { id: crypto.randomUUID(), taskId };
       active.current = { controller, key: run };
@@ -467,7 +489,7 @@ export function useCodeSession(
   }
 
   return {
-    models,
+    models: catalog,
     model,
     modelReady,
     inputTokens,

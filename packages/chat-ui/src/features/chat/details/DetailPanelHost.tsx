@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ExternalLink, Download } from 'lucide-react';
+import { X, ExternalLink, Download, FileText } from 'lucide-react';
 import { detailStore, closeDetail } from './store';
 import { SourceDetails, SourceList } from './SourceDetails';
 import VideoDetails from './VideoDetails';
@@ -8,16 +8,14 @@ import PlaceDetails from './PlaceDetails';
 import MarkdownContent from '../rendering/MarkdownContent';
 import DocumentPreview from '../../library/DocumentPreview';
 import DownloadLink from '../../../shared/ui/DownloadLink';
-import { useFileURL } from '../../../shared/ui/PrivateMedia';
+import { fileSize } from '../../../shared/lib/fileSize';
 import './details.css';
 const PdfPreview = lazy(() => import('../../library/PdfPreview'));
 
 function ChatPdfPreview({ id }: { id: string }) {
-  const file = useFileURL(`/api/uploads/${encodeURIComponent(id)}/inline`);
-  if (file.error) return <p role="alert">{file.error}</p>;
   return (
     <Suspense fallback={<p role="status">Preparing PDF preview…</p>}>
-      {file.url ? <PdfPreview url={file.url} /> : <p role="status">Loading PDF…</p>}
+      <PdfPreview url={`/api/uploads/${encodeURIComponent(id)}/inline`} />
     </Suspense>
   );
 }
@@ -121,7 +119,17 @@ export default function DetailPanelHost({ hidden = false }: { hidden?: boolean }
         tabIndex={-1}
       >
         <header>
-          <h2>{title}</h2>
+          {detail.kind === 'document' ? (
+            <div className="detail-file-heading">
+              <span className="detail-file-icon"><FileText size={18} aria-hidden /></span>
+              <div>
+                <h2>{title}</h2>
+                {typeof detail.file.size === 'number' && (
+                  <small title={`${detail.file.size.toLocaleString()} bytes`}>{fileSize(detail.file.size)}</small>
+                )}
+              </div>
+            </div>
+          ) : <h2>{title}</h2>}
           <div className="detail-header-actions">
             {detail.kind === 'document' && (
               <DownloadLink

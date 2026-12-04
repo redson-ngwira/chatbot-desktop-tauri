@@ -10,7 +10,7 @@ import './help.css';
 const ReportProblem = lazy(() => import('./ReportProblem'));
 const ReportHistory = lazy(() => import('./ReportHistory'));
 const pages: { id: HelpPage; label: string }[] = [
-  { id: 'help', label: 'Help center' },
+  { id: 'help', label: 'Documentation' },
   { id: 'shortcuts', label: 'Shortcuts' },
   { id: 'report', label: 'Report a problem' },
   { id: 'about', label: 'About' },

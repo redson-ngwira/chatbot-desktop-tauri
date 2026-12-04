@@ -1,5 +1,6 @@
 mod api;
 mod browser;
+mod clipboard;
 mod code;
 mod cookies;
 mod folders;
@@ -12,6 +13,7 @@ pub fn run() {
         api::commands::cancel_request,
         api::commands::save_file,
         folders::pick_folder,
+        clipboard::clipboard_files,
         browser::open_app_connection,
         code::changes::code_stage_document,
         code::changes::code_changes,

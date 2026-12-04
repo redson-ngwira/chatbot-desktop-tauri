@@ -6,14 +6,16 @@ import CommandMenu from './composer/commands/CommandMenu';
 import { parseCommand } from './composer/commands/parser';
 import { commandCatalog } from './composer/commands/catalog';
 import { useCommandMenu } from './composer/commands/useCommandMenu';
-import { Puzzle } from 'lucide-react';
+import { Eye, Pencil, Puzzle } from 'lucide-react';
+import MarkdownContent from './rendering/MarkdownContent';
 import type { CommandContext } from './composer/commands/types';
-import { useEffect, useRef, type Dispatch, type SetStateAction, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction, type ReactNode } from 'react';
 import { ArrowUp, FileText, LoaderCircle, Square, X, Globe, Mic } from 'lucide-react';
 import type { Attachment, CreationMode, Message } from '../../shared/types';
 import { creationModeLabels } from '../../shared/types';
 import ComposerTools from './composer/ComposerTools';
 import { clipboardFiles } from './composer/clipboard';
+import { readClientClipboardFiles } from '../../shared/lib/client';
 import { usePromptRecall } from './composer/usePromptRecall';
 import AttachmentTray from './composer/AttachmentTray';
 import { useAttachments } from './composer/useAttachments';
@@ -109,6 +111,8 @@ export default function Composer({
   workControls?: ReactNode;
   modelControl?: ReactNode;
 }) {
+  const [previewDraft, setPreviewDraft] = useState(false);
+  const showingPreview = previewDraft && !!draft.trim();
   const text = useRef<HTMLTextAreaElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const { picker, reading, attach, tasks, previews, retryUpload, dismiss } = useAttachments({
@@ -229,16 +233,29 @@ export default function Composer({
           if (pasted.length) {
             e.preventDefault();
             void attach(pasted);
-          } else if (e.clipboardData.getData('text/uri-list').trim().startsWith('file:')) {
-            e.preventDefault();
-            onError(
-              'Your browser did not provide the file bytes. Drag the file here or choose it with +.',
-            );
+          } else if (e.nativeEvent.isTrusted) {
+            const copiedFiles = e.clipboardData.getData('text/uri-list').split(/\r?\n/)
+              .some((entry) => entry.trimStart().startsWith('file:'));
+            if (!copiedFiles && e.clipboardData.getData('text/plain')) return;
+            if (busy || !canUpload) return;
+            const target = e.currentTarget;
+            const read = readClientClipboardFiles();
+            if (copiedFiles) e.preventDefault();
+            void Promise.resolve(read).then((nativeFiles) => {
+              if (!target.contains(document.activeElement)) return;
+              if (nativeFiles?.length) return attach(nativeFiles);
+              if (copiedFiles) onError('Drag the copied files here or attach them with +.');
+            }).catch((error: unknown) => {
+              if (target.contains(document.activeElement)) {
+                onError(error instanceof Error ? error.message : 'The copied files could not be opened.');
+              }
+            });
           }
         }}
         onSubmit={(e) => {
           e.preventDefault();
           submit();
+          setPreviewDraft(false);
         }}
       >
         <AttachmentTray
@@ -329,7 +346,11 @@ export default function Composer({
               </button>
             )}
           </div>
-          <textarea
+          {showingPreview ? (
+            <div className="composer-markdown-preview" aria-label="Markdown preview">
+              <MarkdownContent content={draft} showSourceDetails={false} />
+            </div>
+          ) : <textarea
             ref={text}
             {...(mentions.open ? mentions.inputProps : slash.inputProps)}
             onFocus={() => {
@@ -367,8 +388,23 @@ export default function Composer({
                 submit();
               }
             }}
-          />
+          />}
           <div className="composer-controls-end">
+            {!!draft.trim() && (
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={showingPreview ? 'Edit message' : 'Preview Markdown'}
+                aria-pressed={showingPreview}
+                title={showingPreview ? 'Edit message' : 'Preview Markdown'}
+                onClick={() => {
+                  setPreviewDraft(!showingPreview);
+                  if (showingPreview) requestAnimationFrame(() => text.current?.focus());
+                }}
+              >
+                {showingPreview ? <Pencil size={16} /> : <Eye size={16} />}
+              </button>
+            )}
             {modelControl}
             {(canTranscribe || canVoice) && (
               <>

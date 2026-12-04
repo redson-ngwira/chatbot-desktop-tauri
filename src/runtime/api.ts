@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { ClientRuntime } from '@workspace/chat-ui';
-import { toBase64 } from './encoding';
+import { fromBase64, toBase64 } from './encoding';
 import { request } from './request';
 
 export async function callAPI<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -27,6 +27,10 @@ export const tauriRuntime: ClientRuntime = {
     return response;
   },
   saveFile,
+  async clipboardFiles() {
+    const files = await invoke<{ name: string; data: string }[]>('clipboard_files');
+    return files.map(({ name, data }) => new File([Uint8Array.from(fromBase64(data))], name));
+  },
   openAppConnection: (origin, appId) => invoke('open_app_connection', { origin, appId }),
   reportError(message) {
     console.error(message);

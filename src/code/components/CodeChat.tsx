@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { ExecutionCapabilities } from '../executionCapabilities';
-import { Bot, Play } from 'lucide-react';
+import { FolderOpen, Play } from 'lucide-react';
 import { MarkdownContent } from '@workspace/chat-ui';
 import ApprovalCard from './ApprovalCard';
 import ChatMessage from './ChatMessage';
@@ -20,6 +20,8 @@ type Session = ReturnType<typeof useCodeSession>;
 
 interface Props {
   project: string;
+  openingFolder: boolean;
+  onOpenFolder: () => void;
   branch: string;
   session: Session;
   folderReady: boolean;
@@ -35,6 +37,8 @@ interface Props {
 
 export default function CodeChat({
   project,
+  openingFolder,
+  onOpenFolder,
   branch,
   session,
   folderReady,
@@ -96,10 +100,15 @@ export default function CodeChat({
       >
         {empty ? (
           <div className="code-empty-state">
-            <Bot aria-hidden size={38} strokeWidth={1.4} />
-            <h2>
-              {project ? `What should we build in ${project}?` : 'Open a folder to start coding'}
-            </h2>
+            <h2>{project ? `What should we build in ${project}?` : 'Open a project folder'}</h2>
+            {!project && (
+              <>
+                <p>Choose the folder you want Code to read and work in.</p>
+                <button className="code-open-project" type="button" onClick={onOpenFolder} disabled={openingFolder}>
+                  <FolderOpen size={16} aria-hidden /> {openingFolder ? 'Opening folder…' : 'Open folder'}
+                </button>
+              </>
+            )}
           </div>
         ) : (
           steps.map(({ message, index, actions }) => (
@@ -175,7 +184,7 @@ export default function CodeChat({
       {contextError && <p className="code-task-storage-error" role="alert">{contextError}</p>}
       {finding === attachScope && canAttach && <FileFinder title="Add a project file to the task"
         excluded={session.contextPaths} close={() => setFinding(undefined)} open={(path) => void attachFile(path)} />}
-      <Composer
+      {project && <Composer
         project={project}
         branch={branch}
         model={session.model}
@@ -202,7 +211,7 @@ export default function CodeChat({
         onDraft={session.setDraft}
         onModel={session.setModel}
         onSend={() => void session.send(directory)}
-      />
+      />}
     </section>
   );
 }
