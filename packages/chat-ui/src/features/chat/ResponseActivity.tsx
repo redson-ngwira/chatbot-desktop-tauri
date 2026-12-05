@@ -22,10 +22,12 @@ export default function ResponseActivity({ message }: { message?: Message }) {
   if (message?.content && meta?.toolStatus !== 'running') return null;
   const label =
     meta?.toolStatus === 'running'
-      ? activities[meta.toolName || ''] || 'Working'
+      ? meta.mode === 'website' && meta.toolName === 'create_document'
+        ? 'Packaging the website'
+        : activities[meta.toolName || ''] || 'Working'
       : meta?.searchStatus === 'searching'
         ? 'Searching the web'
-        : 'Thinking';
+        : meta?.mode === 'website' ? 'Preparing the website' : 'Thinking';
   return (
     <div className="response-activity" role="status" aria-live="polite">
       <LoaderCircle size={16} className="spin" aria-hidden="true" />

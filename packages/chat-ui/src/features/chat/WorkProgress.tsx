@@ -14,6 +14,7 @@ const stepNames: Record<string, string> = {
   place_search: 'Find places',
   create_document: 'Create a file',
   create_document_illustration: 'Illustrate a file',
+  website_retry: 'Retry with a smaller website',
   create_image: 'Create an image',
   render_ui: 'Prepare an interactive result',
   read_skill: 'Read a skill',

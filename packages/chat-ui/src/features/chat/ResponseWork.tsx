@@ -14,17 +14,20 @@ const labels: Record<string, string> = {
   create_image: 'Create an image',
   render_ui: 'Prepare interactive content',
   read_work_file: 'Read a source file',
+  website_retry: 'Retry with a smaller website',
 };
 export default function ResponseWork({
   value,
   responseStatus,
   live,
   durationMs,
+  mode,
 }: {
   value?: Work | null;
   responseStatus?: string;
   live?: Work['steps'];
   durationMs?: number;
+  mode?: string;
 }) {
   const recorded = live ?? value?.steps;
   const steps = Array.isArray(recorded)
@@ -37,11 +40,22 @@ export default function ResponseWork({
   const current = steps.slice().reverse().find((step) => step.status === 'running');
   const seconds = typeof durationMs === 'number' && durationMs > 0 ? Math.max(1, Math.round(durationMs / 1000)) : 0;
   const elapsed = seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
+  const label = (tool: string) =>
+    mode === 'website' && tool === 'create_document' ? 'Package the website' : labels[tool] ?? 'Use a connected tool';
+  const pending = current ? label(current.tool) : mode === 'website' ? 'Preparing the website' : 'Preparing the reply';
+  function stepStatus(tool: string, status: string) {
+    if (status === 'error' || status === 'failed') {
+      return mode === 'website' && tool === 'create_document' ? 'Couldn’t package this attempt' : 'Failed';
+    }
+    if (status === 'complete' || status === 'success') return 'Done';
+    if (status === 'running') return running ? 'In progress' : 'Started';
+    return status.replaceAll('_', ' ');
+  }
   return (
     <details className="response-work">
       <summary>
         {running ? <LoaderCircle size={14} className="spin" aria-hidden /> : <ChevronRight size={14} className="response-work-chevron" aria-hidden />}
-        {running ? (current ? labels[current.tool] ?? 'Use a connected tool' : 'Preparing the reply') : responseStatus === 'error' || value?.outcome === 'error'
+        {running ? pending : responseStatus === 'error' || value?.outcome === 'error'
           ? 'Work interrupted'
           : responseStatus === 'stopped' || value?.outcome === 'cancelled'
             ? 'Work stopped'
@@ -61,9 +75,9 @@ export default function ResponseWork({
               <Clock3 size={15} aria-hidden />
             )}
             <span>
-              {labels[step.tool] ?? 'Use a connected tool'}
+              {label(step.tool)}
               <small>
-                {step.status === 'complete' || step.status === 'success' ? 'Done' : step.status === 'running' && !running ? 'Started' : step.status.replaceAll('_', ' ')}
+                {stepStatus(step.tool, step.status)}
                 {step.cached ? ' · Reused result' : ''}
                 {step.durationMs > 0 ? ` · ${(step.durationMs / 1000).toFixed(1)}s` : ''}
               </small>

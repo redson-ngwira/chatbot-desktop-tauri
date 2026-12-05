@@ -168,6 +168,7 @@ const MessageView = memo(function MessageView({
           live={m.status === 'streaming' ? m.meta?.liveActivity : undefined}
           responseStatus={m.status}
           durationMs={m.meta?.durationMs}
+          mode={m.meta?.mode}
         />
       )}
       {webLayout && !!searchImages?.length && (
