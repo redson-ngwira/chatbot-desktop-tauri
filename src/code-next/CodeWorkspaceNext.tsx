@@ -5,11 +5,15 @@ import WorkspaceToolbar from './shell/WorkspaceToolbar';
 import InspectorTabs from './shell/InspectorTabs';
 import ActivityRail from './features/tasks/ActivityRail';
 import Timeline from './features/conversation/Timeline';
+import StepRow from './features/conversation/StepRow';
+import { MarkdownContent } from '@workspace/chat-ui';
 import { groupTurns, type Step } from './features/conversation/steps';
 import ComposerNext from './features/conversation/ComposerNext';
 import ApprovalCardNext from './features/conversation/ApprovalCardNext';
 import FilesPaneNext from './features/files/FilesPaneNext';
 import ReviewPaneNext from './features/review/ReviewPaneNext';
+import WorktreePanelNext from './features/review/WorktreePanelNext';
+import PullRequestPanelNext from './features/review/PullRequestPanelNext';
 import TerminalPaneNext from './features/verification/TerminalPaneNext';
 import BrowserPaneNext from './features/verification/BrowserPaneNext';
 import TracePaneNext, { type TraceAction } from './features/verification/TracePaneNext';
@@ -23,9 +27,12 @@ import { useSavedProjectsNext } from './features/files/useSavedProjectsNext';
 import { useProjectInstructionsNext } from './features/files/useProjectInstructionsNext';
 import { useCodeChangesNext } from './features/review/useCodeChangesNext';
 import { useCodeGitNext } from './features/review/useCodeGitNext';
+import { useWorktreesNext } from './features/review/useWorktreesNext';
+import { usePullRequestNext } from './features/review/usePullRequestNext';
 import { noExecution, projectMatches } from './bridge/api';
 import './styles/index.css';
 import './shell-bridge.css';
+import './styles/features.css';
 
 /** Minimal project search (bridge-backed) — dedicated slice may replace this. */
 function ProjectSearchNext({ root, directory, onOpen }: {
@@ -132,6 +139,10 @@ function WorkspaceInner({ visible, onChat }: { visible: boolean; onChat: () => v
   const documents = useCodeDocumentsNext(files.root, files.activeTab, changedInEditor, files.selectedLine);
   const changes = useCodeChangesNext(scope, setError, onChanged);
   const git = useCodeGitNext(scope, accountId, files.root);
+  const worktrees = useWorktreesNext(accountId, files.root, visible && panel === 'review', (root) => {
+    void files.adoptRoot(root);
+  });
+  const pullRequest = usePullRequestNext(accountId, files.root);
   const instructions = useProjectInstructionsNext(
     scope, files.directory, !!account?.projectContext && session.includeInstructions,
   );
@@ -248,6 +259,13 @@ function WorkspaceInner({ visible, onChat }: { visible: boolean; onChat: () => v
           <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
             <Timeline
               steps={steps}
+              renderStep={(step) => (
+                <StepRow
+                  step={step}
+                  onOpenFile={openProjectFile}
+                  renderText={(text) => <MarkdownContent content={text} showSourceDetails={false} />}
+                />
+              )}
               emptyState={<p className="cn-pane-empty" role="status">Describe the change you want in this project.</p>}
             />
             {session.streamingText && <pre aria-live="polite" style={{ whiteSpace: 'pre-wrap', padding: '0 var(--cn-space-12)' }}>{session.streamingText}</pre>}
@@ -287,6 +305,8 @@ function WorkspaceInner({ visible, onChat }: { visible: boolean; onChat: () => v
             onSend={() => void session.send(files.directory)}
             onQueue={() => session.queueFollowUp()}
             onStop={session.stop}
+            onAttachFile={(path) => session.attachFile(path)}
+            mentionExcludedPaths={session.contextPaths}
             mode={session.mode}
             onModeChange={session.setMode}
             executionPermissions={session.permissions}
@@ -308,6 +328,7 @@ function WorkspaceInner({ visible, onChat }: { visible: boolean; onChat: () => v
               tabs={files.tabs}
               activeTab={files.activeTab}
               document={documents.document}
+              documents={documents}
               onOpenFile={openProjectFile}
               onCloseTab={files.closeTab}
               onOpenFolder={() => { if (canChangeFolder()) void files.openFolder(); }}
@@ -324,21 +345,30 @@ function WorkspaceInner({ visible, onChat }: { visible: boolean; onChat: () => v
             />
           )}
           {panel === 'review' && (
-            <ReviewPaneNext
-              changes={changes.changes}
-              workingTree={git.workingTree}
-              staged={git.staged}
-              gitError={git.gitError || undefined}
-              notice={git.notice}
-              onReview={(id, revision, approve) => void changes.review(id, revision, approve)}
-              onUndo={(id) => void changes.undo(id)}
-              onForget={(id) => void changes.forget(id)}
-              onOpenFile={(path) => openProjectFile(path)}
-              onGitAction={git.act}
-              onRefresh={() => git.refresh()}
-              busy={changes.busy || git.mutating}
-              disabled={!canSwitchFolder || git.refreshing}
-            />
+            <div style={{ overflow: 'auto', minHeight: 0 }}>
+              <ReviewPaneNext
+                changes={changes.changes}
+                workingTree={git.workingTree}
+                staged={git.staged}
+                gitError={git.gitError || undefined}
+                notice={git.notice}
+                onReview={(id, revision, approve) => void changes.review(id, revision, approve)}
+                onUndo={(id) => void changes.undo(id)}
+                onForget={(id) => void changes.forget(id)}
+                onOpenFile={(path) => openProjectFile(path)}
+                onGitAction={git.act}
+                onRefresh={() => git.refresh()}
+                busy={changes.busy || git.mutating}
+                disabled={!canSwitchFolder || git.refreshing}
+              />
+              <WorktreePanelNext worktrees={worktrees} disabled={!canSwitchFolder} />
+              {files.root && (
+                <PullRequestPanelNext
+                  controller={pullRequest}
+                  disabled={!canSwitchFolder && !pullRequest.publishing}
+                />
+              )}
+            </div>
           )}
           {panel === 'search' && (
             <ProjectSearchNext root={files.root} directory={files.directory} onOpen={openProjectFile} />

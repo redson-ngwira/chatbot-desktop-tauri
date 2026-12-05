@@ -130,6 +130,12 @@ export function useCodeFilesNext(accountId: string, onError: (value: string) => 
     [accountId, changeFolder, root],
   );
 
+  // Adopt a root another hook already switched to in Rust (no bridge call).
+  const adoptRoot = useCallback(
+    (path: string) => changeFolder(async () => path),
+    [changeFolder],
+  );
+
   const navigate = useCallback(
     (path: string) => {
       setDirectory(path);
@@ -174,6 +180,7 @@ export function useCodeFilesNext(accountId: string, onError: (value: string) => 
     openFolder,
     reopenProject,
     switchWorktree,
+    adoptRoot,
     navigate,
     refreshEntries,
     openFile,
