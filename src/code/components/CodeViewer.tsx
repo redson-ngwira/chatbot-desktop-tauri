@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import hljs from 'highlight.js/lib/core';
 import bash from 'highlight.js/lib/languages/bash';
 import css from 'highlight.js/lib/languages/css';
@@ -72,7 +72,7 @@ const LANGUAGES: Record<string, string> = {
   ini: 'ini',
 };
 
-export default function CodeViewer({ path, content }: { path: string; content: string }) {
+export default function CodeViewer({ path, content, initialLine }: { path: string; content: string; initialLine?: number }) {
   const [line, setLine] = useState('');
   const [selectedLine, setSelectedLine] = useState<number>();
   const [copyState, setCopyState] = useState('');
@@ -90,6 +90,11 @@ export default function CodeViewer({ path, content }: { path: string; content: s
   }, [content, path]);
 
   const lines = content.split('\n');
+  useEffect(() => {
+    if (!initialLine || initialLine < 1 || initialLine > lines.length) return;
+    setSelectedLine(initialLine);
+    numbers.current?.children[initialLine - 1]?.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }, [initialLine, lines.length]);
   async function copy() {
     try {
       await navigator.clipboard.writeText(content);

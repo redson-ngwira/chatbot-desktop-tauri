@@ -1,9 +1,10 @@
 import type { Ref } from 'react';
-import { CircleCheck, Files, GitCompare, Globe, SquareTerminal } from 'lucide-react';
+import { CircleCheck, Files, GitCompare, Globe, Search, SquareTerminal } from 'lucide-react';
 import type { Panel } from './workspaceLayout';
 
 const tabs = [
   { id: 'files', label: 'Files', Icon: Files },
+  { id: 'search', label: 'Search', Icon: Search },
   { id: 'review', label: 'Review', Icon: GitCompare },
   { id: 'checks', label: 'Trace', Icon: CircleCheck },
   { id: 'terminal', label: 'Terminal', Icon: SquareTerminal },

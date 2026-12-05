@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export type Panel = 'files' | 'review' | 'checks' | 'terminal' | 'browser';
+export type Panel = 'files' | 'search' | 'review' | 'checks' | 'terminal' | 'browser';
 export type WorkspaceView = 'tasks' | 'conversation' | 'inspector';
 
 export const MIN_INSPECTOR = 320;

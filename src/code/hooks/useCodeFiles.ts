@@ -17,6 +17,7 @@ export function useCodeFiles(accountId: string, onError: (value: string) => void
   const [filter, setFilter] = useState('');
   const [tabs, setTabs] = useState<EditorTab[]>([]);
   const [activeTab, setActiveTab] = useState('');
+  const [selectedLine, setSelectedLine] = useState<number>();
 
   const refreshEntries = useCallback(
     (path: string) => {
@@ -38,6 +39,7 @@ export function useCodeFiles(accountId: string, onError: (value: string) => void
     setTabs([]);
     setDirectory('');
     setActiveTab('');
+    setSelectedLine(undefined);
     setFilter('');
     if (!accountId) return;
     let current = true;
@@ -67,6 +69,7 @@ export function useCodeFiles(accountId: string, onError: (value: string) => void
       setDirectory('');
       setTabs([]);
       setActiveTab('');
+      setSelectedLine(undefined);
       refreshEntries('');
       onError('');
       return true;
@@ -100,18 +103,22 @@ export function useCodeFiles(accountId: string, onError: (value: string) => void
     refreshEntries(path);
   }
 
-  function openFile(path: string) {
+  function openFile(path: string, line?: number) {
     const label = path.split('/').pop() || path;
     setTabs((current) =>
       current.some((tab) => tab.path === path) ? current : [...current, { path, label }],
     );
     setActiveTab(path);
+    setSelectedLine(line);
   }
 
   function closeTab(path: string) {
     const remaining = tabs.filter((tab) => tab.path !== path);
     setTabs(remaining);
-    if (path === activeTab) setActiveTab(remaining[remaining.length - 1]?.path ?? '');
+    if (path === activeTab) {
+      setActiveTab(remaining[remaining.length - 1]?.path ?? '');
+      setSelectedLine(undefined);
+    }
   }
 
   return {
@@ -123,6 +130,7 @@ export function useCodeFiles(accountId: string, onError: (value: string) => void
     setFilter,
     tabs: root ? tabs : [],
     activeTab: root ? activeTab : '',
+    selectedLine,
     openFolder,
     reopenProject,
     switchWorktree,

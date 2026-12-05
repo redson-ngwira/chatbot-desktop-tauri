@@ -156,12 +156,17 @@ export default function FilesPane({
           <p className="code-viewer-empty" role="alert">
             {document.error}
           </p>
+        ) : document?.excerpt !== undefined ? (
+          <div className="code-viewer-shell">
+            <p className="code-viewer-empty">Read-only excerpt near line {document.line}</p>
+            <pre className="code-source" tabIndex={0}>{document.excerpt}</pre>
+          </div>
         ) : document?.text === undefined ? (
           <p className="code-viewer-empty" role="status">
             Loading file…
           </p>
         ) : (
-          <CodeViewer key={files.activeTab} path={files.activeTab} content={document.text} />
+          <CodeViewer key={files.activeTab} path={files.activeTab} content={document.text} initialLine={files.selectedLine} />
         )}
       </div>
       <FileTree

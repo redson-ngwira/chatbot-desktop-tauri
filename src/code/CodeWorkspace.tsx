@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import BrowserPane from './components/BrowserPane';
 import TracePane from './components/TracePane';
+import ProjectSearch from './components/ProjectSearch';
 import { noExecution } from './executionCapabilities';
 import CodeChat from './components/CodeChat';
 import CodeSidebar from './components/CodeSidebar';
@@ -90,11 +91,11 @@ export default function CodeWorkspace({
     requestAnimationFrame(() => reviewButton.current?.focus());
   }
 
-  const documents = useCodeDocuments(scope, files.activeTab, changedInEditor);
+  const documents = useCodeDocuments(scope, files.activeTab, changedInEditor, files.selectedLine);
   const canSwitchFolder =
     !session.busy && !files.opening && !documents.staging && !changes.busy && !preview.opening && !git.mutating && !pullRequest.publishing;
-  function openProjectFile(path: string) {
-    files.openFile(path);
+  function openProjectFile(path: string, line?: number) {
+    files.openFile(path, line);
     showPanel('files');
   }
 
@@ -111,6 +112,10 @@ export default function CodeWorkspace({
 
   useEffect(() => {
     if (!visible) return;
+    const openSearch = () => {
+      layout.show('inspector');
+      setPanel('search');
+    };
     function switchTerminal(event: KeyboardEvent) {
       if (
         !event.defaultPrevented &&
@@ -125,8 +130,14 @@ export default function CodeWorkspace({
       }
     }
     window.addEventListener('keydown', switchTerminal, true);
-    return () => window.removeEventListener('keydown', switchTerminal, true);
-  }, [visible, panel, layout.inspector, layout.show]);
+    window.addEventListener('redchats:code-search', openSearch);
+    window.addEventListener('redchats:code-toggle-tasks', layout.toggleTasks);
+    return () => {
+      window.removeEventListener('keydown', switchTerminal, true);
+      window.removeEventListener('redchats:code-search', openSearch);
+      window.removeEventListener('redchats:code-toggle-tasks', layout.toggleTasks);
+    };
+  }, [visible, panel, layout.inspector, layout.show, layout.toggleTasks]);
 
   const project = files.root.split(/[\\/]/).filter(Boolean).pop() || '';
   function canChangeFolder() {
@@ -284,6 +295,7 @@ export default function CodeWorkspace({
         )}
         {panel === 'checks' && <TracePane key={session.taskId} actions={steps.flatMap((step) => step.actions)}
           live={session.liveTool} restoredId={session.recovered?.call.id} onOpenFile={openProjectFile} />}
+        {panel === 'search' && <ProjectSearch key={scope} root={files.root} directory={files.directory} onOpen={openProjectFile} />}
         <TerminalPane
           key={scope}
           scope={scope}

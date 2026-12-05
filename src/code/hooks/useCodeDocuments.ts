@@ -11,13 +11,15 @@ interface LoadedDocument {
   path: string;
   text?: string;
   error?: string;
+  excerpt?: string;
+  line?: number;
 }
 
 function editorText(text: string) {
   return text.replace(/\r\n?/g, '\n');
 }
 
-export function useCodeDocuments(root: string, path: string, onStaged: () => void) {
+export function useCodeDocuments(root: string, path: string, onStaged: () => void, line?: number) {
   const [loaded, setLoaded] = useState<LoadedDocument>();
   const [drafts, setDrafts] = useState<{ root: string; values: Record<string, Draft> }>({
     root: '',
@@ -28,7 +30,7 @@ export function useCodeDocuments(root: string, path: string, onStaged: () => voi
   const [stageError, setStageError] = useState<{ root: string; path: string; message: string }>();
   const stageInFlight = useRef(false);
   const reload = useCallback(() => setRevision((value) => value + 1), []);
-  const document = loaded?.root === root && loaded.path === path ? loaded : undefined;
+  const document = loaded?.root === root && loaded.path === path && loaded.line === line ? loaded : undefined;
   const edits = drafts.root === root ? drafts.values : {};
   const draft = Object.hasOwn(edits, path) ? edits[path] : undefined;
 
@@ -37,15 +39,25 @@ export function useCodeDocuments(root: string, path: string, onStaged: () => voi
     let current = true;
     void invoke<string>('code_read_document', { path })
       .then((text) => {
-        if (current) setLoaded({ root, path, text });
+        if (current) setLoaded({ root, path, text, line });
       })
-      .catch((error: unknown) => {
-        if (current) setLoaded({ root, path, error: String(error) });
+      .catch(async (error: unknown) => {
+        if (!current) return;
+        if (line !== undefined) {
+          try {
+            const excerpt = await invoke<string>('code_read_file', { path, startLine: Math.max(1, line - 6), lineCount: 16 });
+            if (current) setLoaded({ root, path, excerpt, line });
+            return;
+          } catch {
+            // Preserve the primary file error if a line excerpt is unavailable.
+          }
+        }
+        if (current) setLoaded({ root, path, error: String(error), line });
       });
     return () => {
       current = false;
     };
-  }, [root, path, revision]);
+  }, [root, path, revision, line]);
 
   function edit() {
     if (document?.text === undefined || draft) return;
