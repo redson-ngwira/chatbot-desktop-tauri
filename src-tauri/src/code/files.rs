@@ -166,11 +166,15 @@ pub async fn code_read_file(
     start_line: Option<usize>,
     line_count: Option<usize>,
 ) -> Result<String, String> {
-    let state = state.lock().await;
-    let root = root_of(&state)?;
-    let bytes =
-        snapshot(&resolve(root, &path)?)?.ok_or_else(|| "The file does not exist.".to_string())?;
-    read_lines(&text(&bytes)?, start_line, line_count)
+    let (root, file) = {
+        let state = state.lock().await;
+        let root = root_of(&state)?.to_path_buf();
+        let file = resolve(&root, &path)?;
+        (root, file)
+    };
+    tauri::async_runtime::spawn_blocking(move || super::search::read_range(&root, &file, start_line, line_count))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 pub(super) fn read_lines(

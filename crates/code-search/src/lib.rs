@@ -91,8 +91,57 @@ pub fn walk(root: &Path, start: &Path) -> impl Iterator<Item = DirEntry> {
         .filter_map(Result::ok)
 }
 
+#[derive(Default)]
+pub struct SearchResults {
+    pub hits: Vec<SearchHit>,
+    pub partial_files: Vec<String>,
+    pub limited: bool,
+    bytes: usize,
+}
+
+pub struct SearchHit {
+    pub path: String,
+    pub line: usize,
+    pub excerpt: String,
+    pub proposed: bool,
+}
+
+impl SearchHit {
+    fn description(&self) -> String {
+        let version = if self.proposed { " [proposed]" } else { "" };
+        format!("{}:{}{version}: {}\n", self.path, self.line, self.excerpt)
+    }
+}
+
+impl SearchResults {
+    fn reserve(&mut self, bytes: usize) -> bool {
+        if self.bytes + bytes > MAX_OUTPUT {
+            return false;
+        }
+        self.bytes += bytes;
+        true
+    }
+
+    fn text(&self) -> String {
+        let mut output = String::new();
+        for hit in &self.hits {
+            output.push_str(&hit.description());
+        }
+        if self.hits.is_empty() {
+            output.push_str("No matches found in the source searched.\n");
+        }
+        for path in &self.partial_files {
+            output.push_str(&format!("[Only part of {path} was searched]\n"));
+        }
+        if self.limited {
+            output.push_str("Search reached a safety limit. Narrow the directory or search phrase.\n");
+        }
+        output
+    }
+}
+
 fn add_matches(
-    out: &mut String,
+    out: &mut SearchResults,
     path: &str,
     source: &str,
     query: &str,
@@ -110,31 +159,30 @@ fn add_matches(
                 begin += 1;
             }
             let excerpt: String = line[begin..].trim().chars().take(280).collect();
-            let version = if proposed { " [proposed]" } else { "" };
             let prefix = if begin == 0 { "" } else { "…" };
-            let entry = format!("{path}:{}{version}: {prefix}{excerpt}\n", index + 1);
-            if out.len() + entry.len() > MAX_OUTPUT {
+            let hit = SearchHit { path: path.to_owned(), line: index + 1, excerpt: format!("{prefix}{excerpt}"), proposed };
+            if !out.reserve(hit.description().len()) {
                 return true;
             }
-            out.push_str(&entry);
+            out.hits.push(hit);
         }
     }
     false
 }
 
-pub fn source(
+pub fn find(
     root: &Path,
     start: &Path,
     query: &str,
     overlay: &BTreeMap<PathBuf, String>,
     cancel: &AtomicBool,
-) -> Result<String, String> {
+) -> Result<SearchResults, String> {
     if !start.is_dir() && !start.is_file() && !overlay.keys().any(|file| file.starts_with(start)) {
         return Err("Choose an existing file, directory, or proposed path to search.".into());
     }
     let now = Instant::now();
     let root_canonical = root.canonicalize().map_err(|error| error.to_string())?;
-    let mut out = String::new();
+    let mut out = SearchResults::default();
     let mut limited = overlay
         .iter()
         .filter(|(path, _)| path.starts_with(start))
@@ -215,23 +263,28 @@ pub fn source(
         }
         if partial {
             let note = format!("[Only part of {path} was searched]\n");
-            if note.len() + out.len() > MAX_OUTPUT {
+            if !out.reserve(note.len()) {
                 limited = true;
                 break;
             }
-            out.push_str(&note);
+            out.partial_files.push(path);
         }
     }
     if cancel.load(Ordering::Relaxed) {
         return Err("Search cancelled.".into());
     }
-    if out.is_empty() {
-        out.push_str("No matches found in the source searched.\n");
-    }
-    if limited {
-        out.push_str("Search reached a safety limit. Narrow the directory or search phrase.\n");
-    }
+    out.limited = limited;
     Ok(out)
+}
+
+pub fn source(
+    root: &Path,
+    start: &Path,
+    query: &str,
+    overlay: &BTreeMap<PathBuf, String>,
+    cancel: &AtomicBool,
+) -> Result<String, String> {
+    find(root, start, query, overlay, cancel).map(|results| results.text())
 }
 
 #[cfg(test)]

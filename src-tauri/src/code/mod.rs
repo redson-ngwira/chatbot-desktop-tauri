@@ -9,7 +9,7 @@ mod journal;
 pub(crate) mod local_model;
 mod paths;
 pub(crate) mod projects;
-mod search;
+pub(crate) mod search;
 mod state;
 #[cfg(test)]
 mod tests;
