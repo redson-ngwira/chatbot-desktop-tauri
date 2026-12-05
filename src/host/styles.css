@@ -174,3 +174,15 @@
 .host-code-surface {
   height: 100%;
 }
+
+.host-chat-surface, .host-chat-surface > .app { height: 100%; }
+.host-menu-notice {
+  position: absolute;
+  inset: 66px 12px auto auto;
+  z-index: 60;
+  max-width: min(320px, calc(100vw - 24px));
+  padding: 7px 10px;
+  border: 1px solid #ddd;
+  border-radius: 7px;
+  background: #fff;
+}

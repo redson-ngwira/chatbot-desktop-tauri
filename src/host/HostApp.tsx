@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ChatApp, EphemeralChat, onFolderRequest, publishFolderResult } from '@workspace/chat-ui';
 import CodeWorkspace from '../code/CodeWorkspace';
+import CodeWorkspaceNext from '../code-next/CodeWorkspaceNext';
 import { callAPI } from '../runtime';
 import MenuBar, { type HostSurface, type NativeAction } from './MenuBar';
 import './styles.css';
@@ -10,7 +11,16 @@ import './styles.css';
 export default function HostApp() {
   const [surface, setSurface] = useState<HostSurface>('chat');
   const [codeVisited, setCodeVisited] = useState(false);
+  const [temporaryChat, setTemporaryChat] = useState(0);
   const [model, setModel] = useState('');
+  // Rewrite preview flag: new src/code-next workspace only when explicitly enabled.
+  const [codeNext] = useState(() => {
+    try {
+      return globalThis.localStorage?.getItem('redchats:code-next') === '1';
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     void callAPI<{ models?: string[] }>('/session')
@@ -28,12 +38,13 @@ export default function HostApp() {
     [],
   );
 
-  function openSurface(next: HostSurface) {
+  const openSurface = useCallback((next: HostSurface) => {
     if (next === 'code') setCodeVisited(true);
+    if (next === 'temporary') setTemporaryChat((value) => value + 1);
     setSurface(next);
-  }
+  }, []);
 
-  async function onNative(action: NativeAction) {
+  const onNative = useCallback(async (action: NativeAction) => {
     if (action === 'fullscreen') {
       const window = getCurrentWindow();
       await window.setFullscreen(!(await window.isFullscreen()));
@@ -48,11 +59,11 @@ export default function HostApp() {
           ? current + 0.1
           : Math.max(0.6, current - 0.1);
     root.style.zoom = String(Number(next.toFixed(2)));
-  }
+  }, []);
 
   return (
     <div className="host">
-      <MenuBar onSurface={openSurface} onNative={(action) => void onNative(action)} />
+      <MenuBar surface={surface} onSurface={openSurface} onNative={onNative} />
       <nav className="host-surfaces" aria-label="Redchats workspace">
         <button
           type="button"
@@ -71,11 +82,17 @@ export default function HostApp() {
         {surface === 'temporary' && <span>Temporary chat</span>}
       </nav>
       <main className="host-content">
-        {surface === 'chat' && <ChatApp />}
-        {surface === 'temporary' && <EphemeralChat mode="temporary" model={model} />}
+        <div className="host-chat-surface" hidden={surface !== 'chat'}>
+          <ChatApp visible={surface === 'chat'} />
+        </div>
+        {surface === 'temporary' && <EphemeralChat key={temporaryChat} mode="temporary" model={model} />}
         {codeVisited && (
           <div className="host-code-surface" hidden={surface !== 'code'}>
-            <CodeWorkspace visible={surface === 'code'} onChat={() => openSurface('chat')} />
+            {codeNext ? (
+              <CodeWorkspaceNext visible={surface === 'code'} onChat={() => openSurface('chat')} />
+            ) : (
+              <CodeWorkspace visible={surface === 'code'} onChat={() => openSurface('chat')} />
+            )}
           </div>
         )}
       </main>
