@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ChatApp, EphemeralChat, onFolderRequest, publishFolderResult } from '@workspace/chat-ui';
-import CodeWorkspace from '../code/CodeWorkspace';
 import CodeWorkspaceNext from '../code-next/CodeWorkspaceNext';
 import { callAPI } from '../runtime';
 import MenuBar, { type HostSurface, type NativeAction } from './MenuBar';
@@ -13,14 +12,8 @@ export default function HostApp() {
   const [codeVisited, setCodeVisited] = useState(false);
   const [temporaryChat, setTemporaryChat] = useState(0);
   const [model, setModel] = useState('');
-  // Rewrite preview flag: new src/code-next workspace only when explicitly enabled.
-  const [codeNext] = useState(() => {
-    try {
-      return globalThis.localStorage?.getItem('redchats:code-next') === '1';
-    } catch {
-      return false;
-    }
-  });
+  // Code surface: new from-scratch workspace (src/code-next) is now the default.
+  // The previous src/code tree remains in the repo until the P7 deletion slice.
 
   useEffect(() => {
     void callAPI<{ models?: string[] }>('/session')
@@ -88,11 +81,7 @@ export default function HostApp() {
         {surface === 'temporary' && <EphemeralChat key={temporaryChat} mode="temporary" model={model} />}
         {codeVisited && (
           <div className="host-code-surface" hidden={surface !== 'code'}>
-            {codeNext ? (
-              <CodeWorkspaceNext visible={surface === 'code'} onChat={() => openSurface('chat')} />
-            ) : (
-              <CodeWorkspace visible={surface === 'code'} onChat={() => openSurface('chat')} />
-            )}
+            <CodeWorkspaceNext visible={surface === 'code'} onChat={() => openSurface('chat')} />
           </div>
         )}
       </main>
