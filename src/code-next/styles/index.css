@@ -1,0 +1,406 @@
+/*
+ * Code Next — base classes (P1 shell slice)
+ *
+ * Import this file only; tokens.css is pulled in via the @import below.
+ * All resets are scoped under .cn-root — nothing here styles bare elements
+ * outside the Code Next tree. Class names are stable: later slices compose
+ * these blocks instead of restyling raw elements.
+ *
+ * Class inventory
+ *   Shell:  .cn-root                    scoping root (font/colour/bg, host
+ *                                       must give it a definite height)
+ *           .cn-shell                   3-region grid: toolbar / rail /
+ *                                       main / divider / inspector
+ *                                       [data-rail="false"],
+ *                                       [data-inspector="false"]
+ *           .cn-toolbar                 top bar (grid-area: toolbar)
+ *   Panes:  .cn-rail .cn-main .cn-inspector .cn-divider
+ *           .cn-pane-title              pane heading (use on h2/h3)
+ *           .cn-pane-body               scrolling pane content region
+ *           .cn-pane-empty              centred empty-state block
+ *   Button: .cn-btn                     base (bordered, soft fill)
+ *           .cn-btn--primary            accent fill
+ *           .cn-btn--danger             danger tint outline/fill
+ *           .cn-btn--ghost              transparent; hover/[aria-pressed]
+ *                                       gets panel fill (old toolbar button)
+ *           .cn-btn--sm                 small (12px, 24px min-height)
+ *           .cn-btn--icon               square icon-only (28px wide)
+ *           states: :disabled, [aria-disabled="true"],
+ *                   [aria-pressed="true"], :focus-visible
+ *   Input:  .cn-input .cn-select .cn-textarea
+ *           .cn-field                   label + control stack (controls
+ *                                       inside stretch to full width)
+ *           .cn-label                   small muted label text
+ *           states: :disabled, [aria-invalid="true"], ::placeholder
+ *   Badge:  .cn-badge                   base (soft fill, muted text)
+ *           .cn-badge--success .cn-badge--warning .cn-badge--danger
+ *           .cn-badge--info .cn-badge--accent
+ *           .cn-badge-dot               8px currentColor status dot
+ *
+ * Example: <div class="cn-root" data-theme="dark">
+ *            <div class="cn-shell">…</div>
+ *          </div>
+ *          <button class="cn-btn cn-btn--ghost" aria-pressed="true">…</button>
+ *
+ * Values are derived from the old tree (tokens.css / workspace.css /
+ * layout.css / sidebar.css / panes.css); old pixel gaps are snapped to
+ * the --cn-space-* scale in tokens.css.
+ */
+
+@import './tokens.css';
+
+/* --- Root scoping --------------------------------------------------------- */
+.cn-root,
+.cn-root *,
+.cn-root *::before,
+.cn-root *::after {
+  box-sizing: border-box;
+}
+
+.cn-root {
+  height: 100%;
+  min-width: 0;
+  background: var(--cn-bg);
+  color: var(--cn-text);
+  font-family: var(--cn-font-family);
+  font-size: var(--cn-font-base);
+  line-height: var(--cn-line-height);
+}
+
+.cn-root button,
+.cn-root input,
+.cn-root textarea,
+.cn-root select {
+  font: inherit;
+  color: inherit;
+}
+
+/* One visible focus treatment for every interactive base class, plus any
+   focusable element a slice puts inside the root (old layout.css rule). */
+.cn-root :is(
+  .cn-btn,
+  .cn-input,
+  .cn-select,
+  .cn-textarea,
+  .cn-divider,
+  [tabindex]
+):focus-visible {
+  outline: var(--cn-focus-ring-width) solid var(--cn-focus-ring-color);
+  outline-offset: var(--cn-focus-ring-offset);
+}
+
+/* --- Shell ---------------------------------------------------------------- */
+.cn-shell {
+  /* Shell-local sizing, from old .code-workspace custom properties. */
+  --cn-rail-width: 212px;
+  --cn-inspector-width: 460px;
+  --cn-inspector-track: min(var(--cn-inspector-width), 44%);
+  --cn-divider-width: 5px;
+
+  display: grid;
+  grid-template-columns:
+    var(--cn-rail-width) minmax(0, 1fr) var(--cn-divider-width)
+    var(--cn-inspector-track);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'toolbar toolbar toolbar toolbar'
+    'rail main divider inspector';
+  height: 100%;
+  min-height: 0;
+  background: var(--cn-bg);
+  color: var(--cn-text);
+}
+
+.cn-shell[data-rail='false'] {
+  --cn-rail-width: 0px;
+}
+
+.cn-shell[data-inspector='false'] {
+  --cn-inspector-track: 0px;
+  --cn-divider-width: 0px;
+}
+
+.cn-shell[data-rail='false'] .cn-rail,
+.cn-shell[data-inspector='false'] :is(.cn-inspector, .cn-divider) {
+  display: none;
+}
+
+.cn-toolbar {
+  grid-area: toolbar;
+  display: flex;
+  min-width: 0;
+  min-height: var(--cn-toolbar-min-height);
+  align-items: center;
+  gap: var(--cn-space-8);
+  padding: 0 var(--cn-space-10);
+  background: var(--cn-soft);
+  border-bottom: var(--cn-border-width) solid var(--cn-line);
+}
+
+/* --- Panes ---------------------------------------------------------------- */
+.cn-rail {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--cn-panel);
+  border-inline-end: var(--cn-border-width) solid var(--cn-line);
+}
+
+.cn-main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--cn-bg);
+}
+
+.cn-inspector {
+  grid-area: inspector;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--cn-panel);
+  border-inline-start: var(--cn-border-width) solid var(--cn-line);
+}
+
+.cn-divider {
+  grid-area: divider;
+  min-height: 0;
+  cursor: col-resize;
+  touch-action: none;
+  background: var(--cn-bg);
+}
+
+.cn-divider:hover {
+  background: var(--cn-accent);
+}
+
+/* Old divider indicated focus by fill rather than an outline ring. */
+.cn-divider:focus-visible {
+  outline: none;
+  background: var(--cn-accent);
+}
+
+.cn-pane-title {
+  margin: 0;
+  font-size: var(--cn-font-lg);
+  font-weight: 600;
+}
+
+.cn-pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--cn-space-12);
+}
+
+.cn-pane-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cn-space-8);
+  height: 100%;
+  padding: var(--cn-space-24);
+  color: var(--cn-muted);
+  text-align: center;
+}
+
+.cn-pane-empty strong {
+  color: var(--cn-text);
+  font-size: var(--cn-font-xl);
+  font-weight: 500;
+}
+
+.cn-pane-empty p {
+  margin: 0;
+  max-width: 300px;
+  font-size: var(--cn-font-sm);
+}
+
+.cn-pane-empty code {
+  font-family: var(--cn-font-mono);
+  font-size: var(--cn-font-sm);
+}
+
+/* --- Buttons -------------------------------------------------------------- */
+.cn-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cn-space-6);
+  min-height: var(--cn-control-height);
+  padding: 0 var(--cn-space-8);
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-soft);
+  color: var(--cn-text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cn-btn:hover,
+.cn-btn[aria-pressed='true'] {
+  background: var(--cn-panel);
+}
+
+.cn-btn--primary {
+  border-color: var(--cn-accent);
+  background: var(--cn-accent);
+  color: var(--cn-on-accent);
+  font-weight: 600;
+}
+
+.cn-btn--primary:hover,
+.cn-btn--primary[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--cn-accent) 92%, var(--cn-panel));
+}
+
+.cn-btn--danger {
+  border-color: var(--cn-danger);
+  background: var(--cn-danger-bg);
+  color: var(--cn-danger);
+}
+
+.cn-btn--danger:hover,
+.cn-btn--danger[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--cn-danger-bg) 80%, var(--cn-danger));
+}
+
+.cn-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--cn-muted);
+}
+
+.cn-btn--ghost:hover,
+.cn-btn--ghost[aria-pressed='true'] {
+  border-color: var(--cn-line);
+  background: var(--cn-panel);
+  color: var(--cn-text);
+}
+
+.cn-btn--sm {
+  min-height: var(--cn-space-24);
+  padding: 0 var(--cn-space-6);
+  font-size: var(--cn-font-sm);
+}
+
+.cn-btn--icon {
+  width: var(--cn-control-height);
+  padding-inline: 0;
+}
+
+.cn-btn:disabled,
+.cn-btn[aria-disabled='true'] {
+  cursor: default;
+  opacity: var(--cn-opacity-disabled);
+}
+
+/* --- Inputs --------------------------------------------------------------- */
+.cn-input,
+.cn-select,
+.cn-textarea {
+  min-width: 0;
+  min-height: var(--cn-control-height);
+  padding: var(--cn-space-4) var(--cn-space-8);
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-soft);
+  color: var(--cn-text);
+}
+
+.cn-textarea {
+  padding: var(--cn-space-6) var(--cn-space-8);
+  resize: vertical;
+}
+
+.cn-root .cn-input::placeholder,
+.cn-root .cn-textarea::placeholder {
+  color: var(--cn-muted);
+}
+
+.cn-root :is(.cn-input, .cn-select, .cn-textarea)[aria-invalid='true'] {
+  border-color: var(--cn-danger);
+}
+
+.cn-root :is(.cn-input, .cn-select, .cn-textarea):disabled {
+  cursor: default;
+  opacity: var(--cn-opacity-disabled);
+}
+
+.cn-field {
+  display: grid;
+  gap: var(--cn-space-4);
+  color: var(--cn-muted);
+  font-size: var(--cn-font-sm);
+}
+
+.cn-field > :is(.cn-input, .cn-select, .cn-textarea) {
+  width: 100%;
+}
+
+.cn-label {
+  color: var(--cn-muted);
+  font-size: var(--cn-font-sm);
+  font-weight: 600;
+}
+
+/* --- Badges --------------------------------------------------------------- */
+.cn-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cn-space-4);
+  padding: var(--cn-space-2) var(--cn-space-6);
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-lg);
+  background: var(--cn-soft);
+  color: var(--cn-muted);
+  font-size: var(--cn-font-2xs);
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.cn-badge--success {
+  border-color: transparent;
+  background: var(--cn-success-bg);
+  color: var(--cn-success);
+}
+
+.cn-badge--warning {
+  border-color: transparent;
+  background: var(--cn-warning-bg);
+  color: var(--cn-warning);
+}
+
+.cn-badge--danger {
+  border-color: transparent;
+  background: var(--cn-danger-bg);
+  color: var(--cn-danger);
+}
+
+.cn-badge--info {
+  border-color: transparent;
+  background: var(--cn-info-bg);
+  color: var(--cn-info);
+}
+
+.cn-badge--accent {
+  border-color: var(--cn-accent);
+  background: var(--cn-accent);
+  color: var(--cn-on-accent);
+}
+
+.cn-badge-dot {
+  flex: none;
+  width: var(--cn-space-8);
+  height: var(--cn-space-8);
+  border-radius: var(--cn-radius-full);
+  background: currentColor;
+}

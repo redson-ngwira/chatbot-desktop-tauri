@@ -1,0 +1,83 @@
+/* Integration bridge: maps CodeShell region classes/data-attrs onto the
+   design-token stylesheet (styles/index.css defines .cn-rail/.cn-main/etc.;
+   the shell slice emits .cn-shell-rail/.cn-shell-conversation/...).
+   Coordinator-owned integration seam — safe to fold into styles/index.css
+   once the class contract is frozen. */
+
+.cn-root .cn-shell {
+  display: grid;
+  grid-template-columns: 212px minmax(0, 1fr) 5px var(--cn-inspector-width, 460px);
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  background: var(--cn-bg);
+  color: var(--cn-text);
+}
+.cn-root .cn-shell[data-tasks-open="false"] {
+  grid-template-columns: 0 minmax(0, 1fr) 5px var(--cn-inspector-width, 460px);
+}
+.cn-root .cn-shell[data-inspector-open="false"] {
+  grid-template-columns: 212px minmax(0, 1fr) 0 0;
+}
+.cn-root .cn-shell[data-tasks-open="false"][data-inspector-open="false"] {
+  grid-template-columns: 0 minmax(0, 1fr) 0 0;
+}
+.cn-root .cn-shell-toolbar { grid-column: 1 / -1; min-width: 0; }
+.cn-root .cn-shell-rail,
+.cn-root .cn-shell-conversation,
+.cn-root .cn-shell-inspector {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+}
+.cn-root .cn-shell-rail { border-right: 1px solid var(--cn-line); background: var(--cn-panel); }
+.cn-root .cn-shell-inspector { border-left: 1px solid var(--cn-line); background: var(--cn-panel); }
+.cn-root .cn-shell[data-tasks-open="false"] .cn-shell-rail { visibility: hidden; }
+.cn-root .cn-shell[data-inspector-open="false"] .cn-shell-inspector { visibility: hidden; }
+.cn-root .cn-inspector-divider { cursor: col-resize; }
+
+@media (max-width: 900px) {
+  .cn-root .cn-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .cn-root .cn-inspector-divider { display: none; }
+  .cn-root .cn-shell-rail,
+  .cn-root .cn-shell-conversation,
+  .cn-root .cn-shell-inspector { display: none; }
+  .cn-root .cn-shell[data-view="tasks"] .cn-shell-rail { display: block; }
+  .cn-root .cn-shell[data-view="conversation"] .cn-shell-conversation { display: block; }
+  .cn-root .cn-shell[data-view="inspector"] .cn-shell-inspector { display: block; }
+}
+
+/* Feature slices emitted cn- BEM hooks not yet in styles/index.css. */
+.cn-root .cn-activity-rail,
+.cn-root .cn-tasks-rail {
+  display: flex; flex-direction: column; gap: var(--cn-space-12); padding: var(--cn-space-12);
+}
+.cn-root .cn-activity-rail__actions { display: flex; gap: var(--cn-space-8); flex-wrap: wrap; }
+.cn-root .cn-task-row,
+.cn-root .cn-project-row,
+.cn-root .cn-approval-row {
+  display: flex; align-items: center; gap: var(--cn-space-8); width: 100%;
+  text-align: left; padding: var(--cn-space-6) var(--cn-space-8);
+  border: 0; border-radius: var(--cn-radius-md); background: transparent; color: inherit;
+  font: inherit; cursor: pointer;
+}
+.cn-root .cn-task-row[aria-current="true"],
+.cn-root .cn-project-row[aria-current="location"] { background: var(--cn-soft); }
+.cn-root [class*="badge"] {
+  font-size: var(--cn-font-2xs); padding: 1px 6px; border-radius: var(--cn-radius-full);
+  background: var(--cn-soft); color: var(--cn-muted); white-space: nowrap;
+}
+.cn-root [class*="badge--awaiting-approval"],
+.cn-root [class*="badge--running"] { background: var(--cn-warning-bg, var(--cn-soft)); }
+.cn-root [class*="badge--failed"] { background: var(--cn-danger-bg, var(--cn-soft)); }
+.cn-root [class*="badge--completed"] { background: var(--cn-success-bg, var(--cn-soft)); }
+.cn-root .code-next-step-list,
+.cn-root .code-next-timeline { display: flex; flex-direction: column; gap: var(--cn-space-12); padding: var(--cn-space-12); }
+.cn-root .code-next-step.is-failed { border-left: 3px solid var(--cn-danger); }
+.cn-root .code-next-step.is-interrupted { border-left: 3px solid var(--cn-warning, var(--cn-muted)); }
+.cn-root .code-next-jump-latest {
+  position: sticky; bottom: var(--cn-space-12); align-self: center;
+}
