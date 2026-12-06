@@ -41,7 +41,7 @@ const BUDGETS = {
 // entry once the file is back within budget.
 const EXCEPTIONS = {
   'src/code-next/CodeWorkspaceNext.tsx': {
-    lines: 461,
+    lines: 413,
     date: '2026-12-06',
     reason: 'Composition root wiring panes; extract embedded ProjectSearchNext opportunistically.',
   },
@@ -60,35 +60,20 @@ const EXCEPTIONS = {
     date: '2026-12-06',
     reason: 'Single ~270-line component plus props; re-evaluate if editing lands here.',
   },
-  'src/code-next/features/review/DiffView.tsx': {
-    lines: 357,
+  'src/code-next/features/review/GitChangesNext.tsx': {
+    lines: 306,
     date: '2026-12-06',
-    reason: 'Pure diffLines algorithm + two views; move algorithm to a .ts sibling for render-free testing.',
-  },
-  'src/code-next/features/review/ReviewPaneNext.tsx': {
-    lines: 570,
-    date: '2026-12-06',
-    reason: 'Three subcomponents plus ~210-line main; split subcomponents when next touched.',
+    reason: 'Git working/staged lists + commit form extracted from ReviewPaneNext; 6 lines over tsx budget, split CommitForm when next touched.',
   },
   'src/code-next/features/session/contextBudget.ts': {
     lines: 352,
     date: '2026-12-06',
     reason: 'Small pure functions (bytes/clip/compact/checkpoint); breadth of one domain, highly testable.',
   },
-  'src/code-next/features/session/storage.ts': {
-    lines: 426,
-    date: '2026-12-06',
-    reason: 'Types + validation/repair + IndexedDB adapter; separate validation for testability without fake IDB.',
-  },
   'src/code-next/features/session/useCodeSessionNext.ts': {
     lines: 415,
     date: '2026-12-06',
     reason: 'Hook orchestration after transport/toolLoop/history extraction (was 1103); persistence wiring + approvals + wrappers. Split further only if it grows.',
-  },
-  'src/code-next/features/verification/TerminalPaneNext.tsx': {
-    lines: 478,
-    date: '2026-12-06',
-    reason: 'TerminalSessionNext (~270, xterm lifecycle) plus tab shell; move session to its own file.',
   },
   'src/code-next/features/verification/TracePaneNext.tsx': {
     lines: 358,
