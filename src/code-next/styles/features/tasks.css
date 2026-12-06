@@ -1,0 +1,306 @@
+/* ========================================================================= */
+/* Tasks / activity rail                                                     */
+/* ========================================================================= */
+
+.cn-root .cn-activity-rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-12);
+  min-width: 0;
+  padding: var(--cn-space-12);
+}
+
+.cn-root .cn-activity-rail__actions {
+  display: flex;
+  flex: none;
+  gap: var(--cn-space-8);
+}
+
+.cn-root .cn-activity-rail__action {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cn-space-6);
+  min-height: var(--cn-control-height);
+  padding: 0 var(--cn-space-8);
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-soft);
+  color: var(--cn-text);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cn-root .cn-activity-rail__action:hover:not(:disabled) {
+  background: var(--cn-panel);
+}
+
+.cn-root .cn-activity-rail__action:disabled {
+  cursor: default;
+  opacity: var(--cn-opacity-disabled);
+}
+
+.cn-root .cn-activity-rail__action--primary {
+  border-color: var(--cn-accent);
+  background: var(--cn-accent);
+  color: var(--cn-on-accent);
+}
+
+.cn-root .cn-activity-rail__action--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cn-accent) 92%, var(--cn-panel));
+}
+
+.cn-root .cn-activity-rail__message {
+  margin: 0;
+  padding: var(--cn-space-4) 0;
+  color: var(--cn-muted);
+  font-size: var(--cn-font-sm);
+}
+
+.cn-root .cn-activity-rail__message--loading {
+  color: var(--cn-muted);
+}
+
+.cn-root .cn-activity-rail__message--empty {
+  color: var(--cn-muted);
+}
+
+.cn-root .cn-activity-rail__message--error {
+  padding: 0;
+  color: var(--cn-danger);
+}
+
+.cn-root .cn-activity-rail__error {
+  display: grid;
+  gap: var(--cn-space-8);
+  padding: var(--cn-space-10);
+  border: var(--cn-border-width) solid var(--cn-danger);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-danger-bg);
+}
+
+.cn-root .cn-activity-rail__retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  min-height: var(--cn-space-24);
+  padding: 0 var(--cn-space-8);
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-panel);
+  color: var(--cn-text);
+  font-size: var(--cn-font-sm);
+  cursor: pointer;
+}
+
+.cn-root .cn-activity-rail__retry:hover {
+  background: var(--cn-soft);
+}
+
+.cn-root .cn-activity-rail__section {
+  min-width: 0;
+}
+
+.cn-root .cn-activity-rail__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-6);
+  margin: 0 0 var(--cn-space-8);
+  color: var(--cn-muted);
+  font-size: var(--cn-font-sm);
+  font-weight: 600;
+}
+
+.cn-root :is(.cn-projects__list, .cn-tasks__list, .cn-approval-inbox__list) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cn-root :is(.cn-projects__item, .cn-task-row-item, .cn-approval-inbox__item) {
+  margin: 0;
+  min-width: 0;
+}
+
+.cn-root :is(.cn-project-row, .cn-task-row) {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-8);
+  width: 100%;
+  min-height: var(--cn-control-height);
+  padding: var(--cn-space-6) var(--cn-space-8);
+  border: var(--cn-border-width) solid transparent;
+  border-radius: var(--cn-radius-md);
+  background: transparent;
+  color: var(--cn-text);
+  font: inherit;
+  font-size: var(--cn-font-sm);
+  cursor: pointer;
+  text-align: start;
+}
+
+.cn-root :is(.cn-project-row, .cn-task-row):hover:not(:disabled) {
+  background: var(--cn-soft);
+}
+
+.cn-root .cn-project-row--active,
+.cn-root .cn-task-row--active {
+  border-color: var(--cn-line);
+  background: var(--cn-soft);
+  box-shadow: inset calc(var(--cn-space-2) + var(--cn-border-width)) 0 0 var(--cn-accent);
+  font-weight: 600;
+}
+
+.cn-root :is(.cn-project-row, .cn-task-row):disabled {
+  cursor: default;
+  opacity: var(--cn-opacity-disabled);
+}
+
+.cn-root .cn-project-row__icon {
+  flex: none;
+  color: var(--cn-muted);
+}
+
+.cn-root .cn-project-row--active .cn-project-row__icon {
+  color: var(--cn-accent);
+}
+
+.cn-root .cn-project-row__name {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-root .cn-project-row__path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cn-muted);
+  font-family: var(--cn-font-mono);
+  font-size: var(--cn-font-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-root .cn-task-row__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-root .cn-task-row__badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: var(--cn-space-2) var(--cn-space-6);
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-full);
+  background: var(--cn-soft);
+  color: var(--cn-muted);
+  font-size: var(--cn-font-2xs);
+  white-space: nowrap;
+}
+
+.cn-root .cn-task-row__badge--running {
+  border-color: transparent;
+  background: var(--cn-info-bg);
+  color: var(--cn-info);
+}
+
+.cn-root .cn-task-row__badge--awaiting-approval {
+  border-color: var(--cn-danger);
+  background: var(--cn-warning-bg);
+  color: var(--cn-warning);
+}
+
+.cn-root .cn-task-row__badge--paused {
+  color: var(--cn-muted);
+}
+
+.cn-root .cn-task-row__badge--failed {
+  border-color: transparent;
+  background: var(--cn-danger-bg);
+  color: var(--cn-danger);
+}
+
+.cn-root .cn-task-row__badge--completed {
+  border-color: transparent;
+  background: var(--cn-success-bg);
+  color: var(--cn-success);
+}
+
+.cn-root .cn-approval-inbox__heading {
+  /* .cn-activity-rail__heading carries the layout; this hook is emitted
+     alongside it and needs no further decls. */
+  color: var(--cn-text);
+}
+
+.cn-root .cn-approval-inbox__count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--cn-space-20);
+  height: var(--cn-space-20);
+  margin-inline-start: auto;
+  padding-inline: var(--cn-space-4);
+  border-radius: var(--cn-radius-full);
+  background: var(--cn-danger-bg);
+  color: var(--cn-danger);
+  font-size: var(--cn-font-2xs);
+  font-weight: 700;
+}
+
+/* Emitted on either a <button> (actionable) or a <span> (informational). */
+.cn-root .cn-approval-inbox__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--cn-space-6) var(--cn-space-8);
+  border: var(--cn-border-width) solid transparent;
+  border-radius: var(--cn-radius-md);
+  background: transparent;
+  color: var(--cn-text);
+  font: inherit;
+  font-size: var(--cn-font-sm);
+  text-align: start;
+}
+
+.cn-root button.cn-approval-inbox__row {
+  cursor: pointer;
+}
+
+.cn-root button.cn-approval-inbox__row:hover {
+  background: var(--cn-soft);
+}
+
+.cn-root .cn-approval-inbox__title {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-root .cn-approval-inbox__meta {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cn-muted);
+  font-size: var(--cn-font-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+

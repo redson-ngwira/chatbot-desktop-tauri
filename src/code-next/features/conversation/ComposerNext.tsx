@@ -1,20 +1,15 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-  type Ref,
-} from 'react';
-import { findPaths as bridgeFindPaths } from '../../bridge/api';
-import type {
-  AgentMode,
-  ApprovalRequest,
-  ExecutionPermissions,
-  FileMatches,
-} from '../../bridge/types';
+import { useId, useRef, type KeyboardEvent } from 'react';
+import ComposerControlsNext from './ComposerControlsNext';
+import type { ComposerNextProps } from './composerTypes';
 import MentionPickerNext, { mentionOptionId } from './MentionPickerNext';
+import { useComposerStateNext } from './useComposerStateNext';
+import { useMentionPickerNext } from './useMentionPickerNext';
+
+export { DEFAULT_EXECUTION_OPTIONS, DEFAULT_MODE_OPTIONS } from './ComposerControlsNext';
+export type { ComposerExecutionOption, ComposerModeOption } from './ComposerControlsNext';
+export type { ComposerNextProps } from './composerTypes';
+export { findMentionAtCaret } from './mentionToken';
+export type { MentionToken } from './mentionToken';
 
 /**
  * Conversation composer for Code mode — props-driven only.
@@ -34,6 +29,8 @@ import MentionPickerNext, { mentionOptionId } from './MentionPickerNext';
  * - Mode and execution-permission selects render from caller-supplied
  *   `modeOptions` / `executionOptions` (pass `[]` to hide either select).
  *   Defaults matching the old AgentModeSelect/ExecutionMode are exported.
+ *   The selects live in `ComposerControlsNext`; draft/submit/queue state
+ *   in `useComposerStateNext`; @-mention search in `useMentionPickerNext`.
  * - A non-empty `queuedText` renders a labelled queued preview with
  *   Edit/Remove affordances; the caller owns the queue slot and decides
  *   what Edit does with the text (typically: load it back into `value`
@@ -56,213 +53,7 @@ import MentionPickerNext, { mentionOptionId } from './MentionPickerNext';
  * callbacks (the snapshot text is passed to them).
  */
 
-export interface ComposerModeOption {
-  value: AgentMode;
-  label: string;
-  description?: string;
-  disabled?: boolean;
-}
-
-export interface ComposerExecutionOption {
-  value: string;
-  label: string;
-  permissions: ExecutionPermissions;
-  description?: string;
-  disabled?: boolean;
-}
-
-export const DEFAULT_MODE_OPTIONS: readonly ComposerModeOption[] = [
-  { value: 'ask', label: 'Ask' },
-  { value: 'plan', label: 'Plan' },
-  { value: 'build', label: 'Build' },
-];
-
-export const DEFAULT_EXECUTION_OPTIONS: readonly ComposerExecutionOption[] = [
-  {
-    value: 'ask',
-    label: 'Ask first',
-    permissions: { stageEdits: false, runChecks: false },
-    description: 'Ask before staging edits or running isolated commands.',
-  },
-  {
-    value: 'stage',
-    label: 'Auto-stage edits',
-    permissions: { stageEdits: true, runChecks: false },
-    description: 'Stage edits automatically. Applying them still takes a review.',
-  },
-  {
-    value: 'checks',
-    label: 'Run checks automatically',
-    permissions: { stageEdits: false, runChecks: true },
-    description: 'Run available isolated commands automatically. Ask before staging edits.',
-  },
-  {
-    value: 'automatic',
-    label: 'Stage and check automatically',
-    permissions: { stageEdits: true, runChecks: true },
-    description: 'Stage edits and run isolated commands automatically. Applying edits still takes a review.',
-  },
-];
-
-/** The whitespace-delimited `@token` ending at the caret, if any. */
-export interface MentionToken {
-  /** Index of the `@` itself. */
-  start: number;
-  /** Text between `@` and the caret (may be empty right after typing `@`). */
-  query: string;
-}
-
-/**
- * Find the @-mention token at `caret` in `text`, or `null`.
- *
- * A mention starts at a word start — `@` at index 0 or directly after
- * whitespace (mirroring the old composer's `@` guard) — and runs, without
- * whitespace, up to the caret. So `mail a@b` and `@@x` do not open the
- * picker, while `fix @src/fo` with the caret after `fo` does. A caret in
- * the middle of a token still reports the token up to the caret; picking
- * replaces the whole whitespace-delimited word (see `selectMention`).
- */
-export function findMentionAtCaret(
-  text: string,
-  caret: number | null | undefined,
-): MentionToken | null {
-  if (caret === null || caret === undefined || caret <= 0) return null;
-  const clamped = Math.min(caret, text.length);
-  let start = -1;
-  for (let index = clamped - 1; index >= 0; index -= 1) {
-    const char = text[index] ?? '';
-    if (/\s/.test(char)) return null;
-    if (char === '@') {
-      start = index;
-      break;
-    }
-  }
-  if (start < 0) return null;
-  if (start > 0 && !/\s/.test(text[start - 1] ?? '')) return null;
-  return { start, query: text.slice(start + 1, clamped) };
-}
-
-interface MentionSearchState {
-  query: string;
-  paths: string[];
-  limited: boolean;
-  error?: string;
-}
-
 const EMPTY_MENTION_EXCLUDED: readonly string[] = [];
-
-/** Debounce for @-mention searches; matches the old FileFinder (180 ms). */
-const MENTION_SEARCH_DEBOUNCE_MS = 180;
-
-export interface ComposerNextProps {
-  /* Text value: controlled via `value`, or uncontrolled seed via `defaultValue`. */
-  value?: string;
-  defaultValue?: string;
-  /** Fired on every edit (and never synthetically on submit). */
-  onChange?: (value: string) => void;
-
-  /** A turn is running: textarea stays editable, Enter queues, Stop is available. */
-  busy?: boolean;
-  /**
-   * The single queued follow-up already waiting, if any. While set, Send
-   * and Queue are blocked with a reason, and a labelled preview is shown.
-   */
-  queuedText?: string | null;
-  /** Override for the queued preview label (defaults derive from `busy`). */
-  queuedLabel?: string;
-  /** Load the queued text back into the draft. Receives the queued text. */
-  onEditQueued?: (queuedText: string) => void;
-  /** Discard the queued follow-up. Receives the queued text. */
-  onRemoveQueued?: (queuedText: string) => void;
-
-  /**
-   * Pending approvals blocking submission. Either pass the requests or
-   * set `approvalPending`; when both are given `approvalPending` wins.
-   */
-  approvals?: readonly ApprovalRequest[];
-  approvalPending?: boolean;
-
-  /** Whole-composer disable (e.g. no folder open). Blocks typing too. */
-  disabled?: boolean;
-  /** Reason shown when `disabled` (and used as the textarea description). */
-  disabledReason?: string;
-  /**
-   * Gate for Send/Queue beyond the derived blockers (e.g. no model ready,
-   * no folder). Defaults to true; pair with `sendDisabledReason`.
-   */
-  canSend?: boolean;
-  sendDisabledReason?: string;
-
-  /** Submit callbacks; receive a snapshot of the current draft text. */
-  onSend?: (text: string) => void;
-  onQueue?: (text: string) => void;
-  /** Stop the running turn. */
-  onStop?: () => void;
-  /** Show the Queue seat while busy (default true). */
-  queueWhileBusy?: boolean;
-  /** Show Stop while busy (default true). */
-  stopWhileBusy?: boolean;
-
-  /* Agent mode select. Pass `modeOptions={[]}` to hide. */
-  mode?: AgentMode;
-  defaultMode?: AgentMode;
-  modeOptions?: readonly ComposerModeOption[];
-  onModeChange?: (mode: AgentMode) => void;
-  /** Defaults to `disabled || busy || approvalPending`. */
-  modeDisabled?: boolean;
-  modeDisabledReason?: string;
-
-  /* Execution-permission select. Pass `executionOptions={[]}` to hide. */
-  executionPermissions?: ExecutionPermissions;
-  defaultExecutionPermissions?: ExecutionPermissions;
-  executionOptions?: readonly ComposerExecutionOption[];
-  onExecutionPermissionsChange?: (
-    permissions: ExecutionPermissions,
-    option: ComposerExecutionOption,
-  ) => void;
-  /** Defaults to `disabled || busy`. */
-  executionDisabled?: boolean;
-  executionDisabledReason?: string;
-
-  /** Optional "add context" button (e.g. attach a project file). */
-  onAddContext?: () => void;
-  canAddContext?: boolean;
-  addContextLabel?: string;
-
-  /**
-   * Called with the project-relative path picked from the @-mention
-   * picker, after the `@<path>` token has been inserted into the draft.
-   * Intended wiring is the session's `attachFile(path)` (which dedupes
-   * and caps attachments itself). Omit for a text-only insert: the token
-   * still lands in the draft, nothing else happens.
-   */
-  onAttachFile?: (path: string) => void;
-  /**
-   * Search used by the @-mention picker. Defaults to the bridge
-   * `findPaths(query)` (`code_find_paths`). Pass `null` to disable
-   * @-mentions entirely — `@` then stays a plain typed character.
-   */
-  findPaths?: ((query: string) => Promise<FileMatches>) | null;
-  /** Paths hidden from the picker (e.g. already-attached `contextPaths`,
-   *  mirroring the old FileFinder `excluded` list). Defaults to none. */
-  mentionExcludedPaths?: readonly string[];
-
-  /** Slots owned by the shell: context/project bar above, attachment chips inside. */
-  header?: ReactNode;
-  context?: ReactNode;
-  /** Extra controls between the selects and the submit cluster (e.g. a model select). */
-  actions?: ReactNode;
-
-  placeholder?: string;
-  ariaLabel?: string;
-  rows?: number;
-  autoFocus?: boolean;
-  /** Footer hint override: `undefined` derives one, `null` hides it. */
-  hint?: string | null;
-  id?: string;
-  textareaRef?: Ref<HTMLTextAreaElement>;
-  className?: string;
-}
 
 export function ComposerNext({
   value,
@@ -314,74 +105,12 @@ export function ComposerNext({
   textareaRef,
   className,
 }: ComposerNextProps) {
-  const [internalText, setInternalText] = useState(defaultValue ?? '');
-  const text = value ?? internalText;
-  const hasText = text.trim().length > 0;
-
-  const resolvedModeOptions = modeOptions ?? DEFAULT_MODE_OPTIONS;
-  const [internalMode, setInternalMode] = useState<AgentMode>(defaultMode ?? 'ask');
-  const currentMode = mode ?? internalMode;
-
-  const resolvedExecutionOptions = executionOptions ?? DEFAULT_EXECUTION_OPTIONS;
-  const [internalExecution, setInternalExecution] = useState<ExecutionPermissions>(
-    () => defaultExecutionPermissions ?? resolvedExecutionOptions[0]?.permissions ?? { stageEdits: false, runChecks: false },
-  );
-  const currentExecution = executionPermissions ?? internalExecution;
-  const currentExecutionOption = resolvedExecutionOptions.find(
-    (option) =>
-      option.permissions.stageEdits === currentExecution.stageEdits &&
-      option.permissions.runChecks === currentExecution.runChecks,
-  );
-
-  const approvalBlocked = approvalPending ?? (approvals?.length ?? 0) > 0;
-  const queued = queuedText ?? null;
-  const hasQueued = queued !== null && queued.trim().length > 0;
-
   const internalTextareaRef = useRef<HTMLTextAreaElement>(null);
   const generatedId = useId().replace(/:/g, '');
   const textareaId = id ?? `cn-composer-input-${generatedId}`;
   const reasonId = `${textareaId}-reason`;
   const hintId = `${textareaId}-hint`;
   const mentionListboxId = `${textareaId}-mention-listbox`;
-
-  /* @-mention picker state. The textarea's caret (via onChange/onSelect)
-   * is the source of truth for `mention`; `dismissedMentionKey` remembers
-   * the exact token Esc dismissed so it stays closed until the token
-   * text changes or the caret leaves it. */
-  const [mention, setMention] = useState<MentionToken | null>(null);
-  const [dismissedMentionKey, setDismissedMentionKey] = useState<string | null>(null);
-  const [mentionComposing, setMentionComposing] = useState(false);
-  const [mentionSearch, setMentionSearch] = useState<MentionSearchState | null>(null);
-  const [mentionActiveIndex, setMentionActiveIndex] = useState(0);
-
-  const mentionsEnabled = findPathsProp !== null;
-  const mentionQuery = mention?.query ?? '';
-  const mentionKey = mention ? `${mention.start}:${mention.query}` : null;
-  const mentionDismissed = mentionKey !== null && dismissedMentionKey === mentionKey;
-  const mentionPopupOpen =
-    mentionsEnabled && !disabled && !mentionComposing && mention !== null && !mentionDismissed;
-
-  const searchForMentionQuery =
-    mention && mentionSearch?.query === mention.query ? mentionSearch : undefined;
-  const visibleMentionPaths = [
-    ...new Set(
-      (searchForMentionQuery?.paths ?? []).filter(
-        (path) => !mentionExcludedPaths.includes(path),
-      ),
-    ),
-  ];
-  const effectiveMentionActiveIndex = visibleMentionPaths.length
-    ? Math.min(mentionActiveIndex, visibleMentionPaths.length - 1)
-    : 0;
-  const activeMentionPath: string | undefined =
-    visibleMentionPaths[effectiveMentionActiveIndex];
-  const mentionStatus: string | null = visibleMentionPaths.length
-    ? null
-    : !mentionQuery
-      ? 'Type to search project files'
-      : searchForMentionQuery
-        ? (searchForMentionQuery.error ?? 'No matching paths.')
-        : 'Searching…';
 
   function setTextareaNode(node: HTMLTextAreaElement | null) {
     internalTextareaRef.current = node;
@@ -395,144 +124,62 @@ export function ComposerNext({
     internalTextareaRef.current?.focus();
   }
 
-  function updateText(next: string) {
-    if (value === undefined) setInternalText(next);
-    onChange?.(next);
-  }
+  const {
+    text,
+    hasText,
+    approvalBlocked,
+    queued,
+    hasQueued,
+    blockedReason,
+    resolvedHint,
+    canSubmitNow,
+    canQueueNow,
+    updateText,
+    loadDraft,
+    submit,
+  } = useComposerStateNext({
+    value,
+    defaultValue,
+    onChange,
+    busy,
+    queueWhileBusy,
+    disabled,
+    disabledReason,
+    canSend,
+    sendDisabledReason,
+    approvals,
+    approvalPending,
+    queuedText,
+    onSend,
+    onQueue,
+    hint,
+    focusTextarea,
+  });
 
-  /** Re-derive the mention token from a draft + caret position. */
-  function syncMention(nextText: string, caret: number | null) {
-    const next =
-      mentionsEnabled && !disabled ? findMentionAtCaret(nextText, caret) : null;
-    setMention(next);
-    if (!next) setDismissedMentionKey(null);
-  }
-
-  /* Reset the active row whenever the token under the caret changes;
-   * fresh search results reset it again on arrival (below). */
-  useEffect(() => {
-    setMentionActiveIndex(0);
-  }, [mentionKey]);
-
-  /* Debounced @-mention search via the bridge `findPaths` (or the
-   * caller's override). Empty queries never fetch — the bridge rejects
-   * them and the old FileFinder showed a hint instead. Results are only
-   * honoured for the exact query they were fetched for, and a superseded
-   * request never lands (cleanup flag, as in FileFinder). Composition
-   * suspends searching because `mentionPopupOpen` gates the query. */
-  const mentionSearchQuery = mentionPopupOpen && mentionQuery ? mentionQuery : null;
-  /* Read the finder through a ref so an inline override prop (new identity
-   * per parent render, e.g. while streaming) cannot reset the debounce. */
-  const mentionFinderRef = useRef(findPathsProp);
-  useEffect(() => {
-    mentionFinderRef.current = findPathsProp;
-  }, [findPathsProp]);
-  useEffect(() => {
-    if (!mentionSearchQuery) return;
-    const finder = mentionFinderRef.current ?? bridgeFindPaths;
-    const query = mentionSearchQuery;
-    let current = true;
-    const timer = window.setTimeout(() => {
-      finder(query).then(
-        (result) => {
-          if (!current) return;
-          setMentionSearch({ query, paths: result.paths, limited: result.limited });
-          setMentionActiveIndex(0);
-        },
-        (error: unknown) => {
-          if (!current) return;
-          setMentionSearch({
-            query,
-            paths: [],
-            limited: false,
-            error: error instanceof Error ? error.message : String(error),
-          });
-          setMentionActiveIndex(0);
-        },
-      );
-    }, MENTION_SEARCH_DEBOUNCE_MS);
-    return () => {
-      current = false;
-      window.clearTimeout(timer);
-    };
-  }, [mentionSearchQuery]);
-
-  // Persistent blockers, in display precedence. An empty draft is not a
-  // "reason" worth printing — it only disables via the trimmed-text check.
-  const blockedReason: string | undefined = disabled
-    ? (disabledReason ?? 'Composer is disabled.')
-    : !canSend
-      ? (sendDisabledReason ?? 'Sending is not available right now.')
-      : approvalBlocked
-        ? 'Resolve the pending approval before sending.'
-        : hasQueued
-          ? 'A queued follow-up is already waiting. Edit or remove it before adding another.'
-          : undefined;
-
-  const canSubmitNow =
-    !disabled && canSend && !approvalBlocked && !hasQueued && hasText && Boolean(onSend);
-  const canQueueNow =
-    busy &&
-    queueWhileBusy &&
-    !disabled &&
-    canSend &&
-    !approvalBlocked &&
-    !hasQueued &&
-    hasText &&
-    Boolean(onQueue);
-
-  function submit(kind: 'send' | 'queue') {
-    if (kind === 'send' ? !canSubmitNow : !canQueueNow) return;
-    const snapshot = text;
-    if (kind === 'send') onSend?.(snapshot);
-    else onQueue?.(snapshot);
-    // Uncontrolled drafts clear here; controlled callers clear `value`
-    // themselves inside onSend/onQueue.
-    if (value === undefined) setInternalText('');
-    focusTextarea();
-  }
-
-  /**
-   * Replace the current @-token (from its `@` through the end of its
-   * whitespace-delimited word, so a mid-token caret doesn't strand the
-   * remainder) with `@<path>`, adding a trailing space only when the
-   * token ran to the end of the draft. Then notify `onAttachFile`.
-   */
-  function selectMention(path: string) {
-    if (!mention) return;
-    const tokenCaret = mention.start + 1 + mention.query.length;
-    let tokenEnd = tokenCaret;
-    while (tokenEnd < text.length && !/\s/.test(text[tokenEnd] ?? '')) tokenEnd += 1;
-    const insertion = `@${path}${tokenEnd >= text.length ? ' ' : ''}`;
-    const next = text.slice(0, mention.start) + insertion + text.slice(tokenEnd);
-    const caretAfter = mention.start + insertion.length;
-    updateText(next);
-    setMention(null);
-    /* Dismiss the just-inserted token by its new key: mid-draft picks end
-     * with the caret right after the path (before existing whitespace),
-     * which would otherwise re-detect — and reopen for — the same token. */
-    setDismissedMentionKey(`${mention.start}:${path}`);
-    setMentionSearch(null);
-    setMentionActiveIndex(0);
-    onAttachFile?.(path);
-    // The new caret only exists once the (possibly controlled) value has
-    // re-rendered, so restore it on the next frame.
-    const restoreCaret = () => {
-      const node = internalTextareaRef.current;
-      if (!node) return;
-      node.focus();
-      try {
-        node.setSelectionRange(caretAfter, caretAfter);
-      } catch {
-        // Textarea may be mid-teardown in non-visual environments.
-      }
-    };
-    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-      window.requestAnimationFrame(restoreCaret);
-    } else {
-      restoreCaret();
-    }
-  }
+  const {
+    mentionComposing,
+    setMentionComposing,
+    mentionPopupOpen,
+    visibleMentionPaths,
+    effectiveMentionActiveIndex,
+    activeMentionPath,
+    mentionStatus,
+    mentionLimited,
+    syncMention,
+    selectMention,
+    handleMentionKeyDown,
+    closeMention,
+    clearMentionToken,
+    setMentionActiveIndex,
+  } = useMentionPickerNext({
+    disabled,
+    findPaths: findPathsProp,
+    mentionExcludedPaths,
+    text,
+    updateText,
+    onAttachFile,
+    textareaRef: internalTextareaRef,
+  });
 
   function handleTextareaKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     // IME composition owns the keyboard: no popup navigation, no submit.
@@ -543,47 +190,7 @@ export function ComposerNext({
     ) {
       return;
     }
-    if (mentionPopupOpen) {
-      if (
-        (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
-        !event.shiftKey &&
-        !event.altKey &&
-        !event.ctrlKey &&
-        !event.metaKey
-      ) {
-        if (visibleMentionPaths.length > 0) {
-          event.preventDefault();
-          setMentionActiveIndex(
-            event.key === 'ArrowDown'
-              ? (effectiveMentionActiveIndex + 1) % visibleMentionPaths.length
-              : (effectiveMentionActiveIndex - 1 + visibleMentionPaths.length) %
-                  visibleMentionPaths.length,
-          );
-        }
-        return;
-      }
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        if (mentionKey) setDismissedMentionKey(mentionKey);
-        return;
-      }
-      if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
-        if (activeMentionPath) {
-          event.preventDefault();
-          selectMention(activeMentionPath);
-          return;
-        }
-        if (event.key === 'Enter') {
-          // Popup open with nothing to pick (empty query / searching /
-          // no matches): swallow Enter so `@query` never sends by
-          // accident mid-pick. Esc closes the popup; Enter then sends.
-          event.preventDefault();
-          return;
-        }
-        // Tab with no active match falls through: focus moves on and
-        // the blur handler closes the popup.
-      }
-    }
+    if (handleMentionKeyDown(event)) return;
     if (event.key !== 'Enter' || event.shiftKey) return; // Shift+Enter: newline.
     if (event.repeat) {
       event.preventDefault();
@@ -599,45 +206,10 @@ export function ComposerNext({
 
   function handleEditQueued() {
     if (!hasQueued || queued === null) return;
-    if (value === undefined) setInternalText(queued);
-    setMention(null);
-    setDismissedMentionKey(null);
+    loadDraft(queued);
+    clearMentionToken();
     onEditQueued?.(queued);
   }
-
-  const resolvedModeDisabled = modeDisabled ?? (disabled || busy || approvalBlocked);
-  const currentModeDescription = resolvedModeOptions.find(
-    (option) => option.value === currentMode,
-  )?.description;
-  const resolvedModeTitle =
-    modeDisabledReason ??
-    (resolvedModeDisabled
-      ? approvalBlocked
-        ? 'Agent mode is locked while an approval is pending.'
-        : busy
-          ? 'Agent mode is locked while a task is running.'
-          : disabledReason
-      : currentModeDescription);
-
-  const resolvedExecutionDisabled = executionDisabled ?? (disabled || busy);
-  const resolvedExecutionTitle =
-    executionDisabledReason ??
-    (resolvedExecutionDisabled
-      ? busy
-        ? 'Approval mode is locked while a task is running.'
-        : disabledReason
-      : currentExecutionOption?.description);
-
-  const resolvedHint =
-    hint !== undefined
-      ? hint
-      : blockedReason
-        ? null
-        : busy
-          ? hasText
-            ? 'Enter queues the follow-up · Shift+Enter for a new line'
-            : 'Write a follow-up to queue it, or stop the task · Shift+Enter for a new line'
-          : 'Enter sends · Shift+Enter for a new line';
 
   const describedBy = blockedReason ? reasonId : resolvedHint ? hintId : undefined;
 
@@ -697,7 +269,7 @@ export function ComposerNext({
             className="cn-composer-input"
             aria-label={ariaLabel}
             aria-describedby={describedBy}
-            aria-autocomplete={mentionsEnabled ? 'list' : undefined}
+            aria-autocomplete={findPathsProp !== null ? 'list' : undefined}
             aria-expanded={mentionPopupOpen || undefined}
             aria-controls={mentionPopupOpen ? mentionListboxId : undefined}
             aria-activedescendant={
@@ -730,11 +302,7 @@ export function ComposerNext({
               setMentionComposing(false);
               syncMention(event.currentTarget.value, event.currentTarget.selectionStart);
             }}
-            onBlur={() => {
-              setMentionComposing(false);
-              setMention(null);
-              setDismissedMentionKey(null);
-            }}
+            onBlur={closeMention}
           />
           {mentionPopupOpen && (
             <MentionPickerNext
@@ -742,7 +310,7 @@ export function ComposerNext({
               paths={visibleMentionPaths}
               activeIndex={effectiveMentionActiveIndex}
               status={mentionStatus}
-              limited={searchForMentionQuery?.limited ?? false}
+              limited={mentionLimited}
               onSelect={selectMention}
               onHover={setMentionActiveIndex}
             />
@@ -776,64 +344,24 @@ export function ComposerNext({
             </button>
           )}
 
-          {resolvedModeOptions.length > 0 && (
-            <label className="cn-composer-select cn-composer-mode-select" title={resolvedModeTitle}>
-              <select
-                aria-label="Agent mode"
-                value={currentMode}
-                disabled={resolvedModeDisabled}
-                onChange={(event) => {
-                  const next = event.target.value as AgentMode;
-                  if (mode === undefined) setInternalMode(next);
-                  onModeChange?.(next);
-                }}
-              >
-                {!resolvedModeOptions.some((option) => option.value === currentMode) && (
-                  <option value={currentMode} disabled>
-                    {currentMode}
-                  </option>
-                )}
-                {resolvedModeOptions.map((option) => (
-                  <option key={option.value} value={option.value} disabled={option.disabled}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          {resolvedExecutionOptions.length > 0 && (
-            <label
-              className="cn-composer-select cn-composer-execution-select"
-              title={resolvedExecutionTitle}
-            >
-              <select
-                aria-label="Task approval mode"
-                aria-description={currentExecutionOption?.description}
-                value={currentExecutionOption?.value ?? ''}
-                disabled={resolvedExecutionDisabled}
-                onChange={(event) => {
-                  const option = resolvedExecutionOptions.find(
-                    (candidate) => candidate.value === event.target.value,
-                  );
-                  if (!option) return;
-                  if (executionPermissions === undefined) setInternalExecution(option.permissions);
-                  onExecutionPermissionsChange?.(option.permissions, option);
-                }}
-              >
-                {!currentExecutionOption && (
-                  <option value="" disabled>
-                    Custom permissions
-                  </option>
-                )}
-                {resolvedExecutionOptions.map((option) => (
-                  <option key={option.value} value={option.value} disabled={option.disabled}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <ComposerControlsNext
+            mode={mode}
+            defaultMode={defaultMode}
+            modeOptions={modeOptions}
+            onModeChange={onModeChange}
+            modeDisabled={modeDisabled}
+            modeDisabledReason={modeDisabledReason}
+            executionPermissions={executionPermissions}
+            defaultExecutionPermissions={defaultExecutionPermissions}
+            executionOptions={executionOptions}
+            onExecutionPermissionsChange={onExecutionPermissionsChange}
+            executionDisabled={executionDisabled}
+            executionDisabledReason={executionDisabledReason}
+            disabled={disabled}
+            disabledReason={disabledReason}
+            busy={busy}
+            approvalBlocked={approvalBlocked}
+          />
 
           {actions}
 

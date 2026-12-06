@@ -1,0 +1,499 @@
+/* ========================================================================= */
+/* Terminal                                                                  */
+/* ========================================================================= */
+
+/* Flex containers override the UA [hidden] rule, so every flex-laid-out
+   terminal/browser node re-asserts it. The pane itself is height:100% of
+   its (grid-area) host; sessions and the screen share that height. */
+.cn-root .cn-terminal {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--cn-panel);
+}
+
+.cn-root .cn-terminal[hidden],
+.cn-root .cn-terminal__session[hidden],
+.cn-root .cn-terminal__screen[hidden],
+.cn-root .cn-browser[hidden] {
+  display: none;
+}
+
+.cn-root .cn-terminal__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cn-space-8);
+  min-height: var(--cn-toolbar-min-height);
+  padding: var(--cn-space-4) var(--cn-space-10);
+  border-bottom: var(--cn-border-width) solid var(--cn-line);
+  background: var(--cn-soft);
+  color: var(--cn-text);
+}
+
+.cn-root .cn-terminal__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cn-space-8);
+  margin-inline-start: auto;
+}
+
+.cn-root .cn-terminal__tabs {
+  display: flex;
+  flex: none;
+  gap: var(--cn-space-4);
+  padding: var(--cn-space-4) var(--cn-space-8) 0;
+  overflow-x: auto;
+  border-bottom: var(--cn-border-width) solid var(--cn-line);
+  background: var(--cn-soft);
+}
+
+.cn-root .cn-terminal__tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--cn-control-height);
+  margin-bottom: var(--cn-space-4);
+  padding: 0 var(--cn-space-10);
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-md);
+  background: transparent;
+  color: var(--cn-muted);
+  font-size: var(--cn-font-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cn-root .cn-terminal__tab:hover {
+  background: var(--cn-panel);
+  color: var(--cn-text);
+}
+
+.cn-root .cn-terminal__tab[aria-selected='true'] {
+  background: var(--cn-panel);
+  color: var(--cn-text);
+  font-weight: 600;
+}
+
+.cn-root .cn-terminal__session {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.cn-root .cn-terminal__session-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--cn-toolbar-min-height);
+  padding: var(--cn-space-4) var(--cn-space-8);
+}
+
+/* role="alert" is a real error; role="status" reuses this class for the
+   neutral "Opening shell…" line. */
+.cn-root .cn-terminal__error {
+  flex: none;
+  margin: var(--cn-space-4) var(--cn-space-8);
+  padding: var(--cn-space-6) var(--cn-space-8);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-info-bg);
+  color: var(--cn-info);
+  font-size: var(--cn-font-sm);
+}
+
+.cn-root .cn-terminal__error[role='alert'] {
+  background: var(--cn-danger-bg);
+  color: var(--cn-danger);
+}
+
+.cn-root .cn-terminal__intro {
+  flex: none;
+  padding: var(--cn-space-24);
+  color: var(--cn-muted);
+  text-align: center;
+}
+
+.cn-root .cn-terminal__intro h2 {
+  margin: 0 0 var(--cn-space-8);
+  color: var(--cn-text);
+  font-size: var(--cn-font-lg);
+  font-weight: 600;
+}
+
+.cn-root .cn-terminal__intro p {
+  margin: 0;
+  font-size: var(--cn-font-sm);
+}
+
+/* Definite height for xterm's FitAddon: flex-basis from the pane height,
+   floored by an explicit min-height so a collapsed host still sizes it. */
+.cn-root .cn-terminal__screen {
+  flex: 1 1 auto;
+  min-height: calc(var(--cn-space-32) * 6);
+  min-width: 0;
+  padding: var(--cn-space-4);
+  background: var(--cn-bg);
+}
+
+/* ========================================================================= */
+/* Browser                                                                   */
+/* ========================================================================= */
+
+.cn-root .cn-browser {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-12);
+  min-width: 0;
+  padding: var(--cn-space-12);
+  background: var(--cn-panel);
+}
+
+.cn-root .cn-browser__head {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-8);
+  color: var(--cn-muted);
+}
+
+.cn-root .cn-browser__address {
+  display: grid;
+  gap: var(--cn-space-4);
+  color: var(--cn-muted);
+  font-size: var(--cn-font-sm);
+  font-weight: 600;
+}
+
+.cn-root .cn-browser__address-row {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-8);
+}
+
+/* The row's input carries .cn-input from index.css. */
+.cn-root .cn-browser__address-row > .cn-input {
+  flex: 1;
+}
+
+.cn-root .cn-browser__viewport {
+  display: grid;
+  gap: var(--cn-space-4);
+  color: var(--cn-muted);
+  font-size: var(--cn-font-sm);
+  font-weight: 600;
+}
+
+/* The viewport <select> carries .cn-select from index.css. */
+.cn-root .cn-browser__viewport > .cn-select {
+  width: 100%;
+}
+
+.cn-root .cn-browser__error {
+  margin: 0;
+  padding: var(--cn-space-8);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-danger-bg);
+  color: var(--cn-danger);
+  font-size: var(--cn-font-sm);
+}
+
+.cn-root .cn-browser > p {
+  margin: 0;
+  color: var(--cn-muted);
+  font-size: var(--cn-font-sm);
+}
+
+.cn-root .cn-browser__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cn-space-8);
+}
+
+.cn-root .cn-browser__details {
+  display: grid;
+  gap: var(--cn-space-4);
+  padding: var(--cn-space-10);
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-lg);
+  background: var(--cn-soft);
+}
+
+.cn-root .cn-browser__details > strong {
+  color: var(--cn-text);
+  font-size: var(--cn-font-base);
+  overflow-wrap: anywhere;
+}
+
+.cn-root .cn-browser__details > p {
+  margin: 0;
+  color: var(--cn-muted);
+  font-family: var(--cn-font-mono);
+  font-size: var(--cn-font-xs);
+  overflow-wrap: anywhere;
+}
+
+.cn-root .cn-browser__details > .cn-btn {
+  justify-self: start;
+}
+
+.cn-root .cn-browser__inspection {
+  display: grid;
+  gap: var(--cn-space-10);
+  padding-top: var(--cn-space-10);
+  border-top: var(--cn-border-width) solid var(--cn-line);
+}
+
+.cn-root .cn-browser__inspection > p {
+  margin: 0;
+  color: var(--cn-muted);
+  font-size: var(--cn-font-sm);
+}
+
+/* Layout report: a bordered definition-list block (the copyable text
+   version is produced by the component; any <pre> in here gets the same
+   treatment). */
+.cn-root .cn-browser__report {
+  display: grid;
+  margin: 0;
+  overflow: hidden;
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-panel);
+  font-family: var(--cn-font-mono);
+}
+
+.cn-root .cn-browser__report-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--cn-space-12);
+  padding: var(--cn-space-6) var(--cn-space-8);
+}
+
+.cn-root .cn-browser__report-row + .cn-browser__report-row {
+  border-top: var(--cn-border-width) solid var(--cn-line);
+}
+
+.cn-root .cn-browser__report-row dt {
+  color: var(--cn-muted);
+  font-family: var(--cn-font-family);
+  font-size: var(--cn-font-sm);
+}
+
+.cn-root .cn-browser__report-row dd {
+  margin: 0;
+  color: var(--cn-text);
+  font-size: var(--cn-font-sm);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.cn-root .cn-browser__inspection pre {
+  margin: 0;
+  padding: var(--cn-space-8);
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-soft);
+  color: var(--cn-text);
+  font-family: var(--cn-font-mono);
+  font-size: var(--cn-font-xs);
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.cn-root .cn-browser__overflow > summary {
+  color: var(--cn-text);
+  font-size: var(--cn-font-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cn-root .cn-browser__overflow ul {
+  margin: var(--cn-space-8) 0 0;
+  padding-inline-start: var(--cn-space-20);
+  color: var(--cn-muted);
+  font-family: var(--cn-font-mono);
+  font-size: var(--cn-font-xs);
+}
+
+.cn-root .cn-browser__overflow code {
+  font: inherit;
+}
+
+/* ========================================================================= */
+/* Trace                                                                     */
+/* ========================================================================= */
+
+.cn-root .cn-trace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-10);
+  min-width: 0;
+  padding: var(--cn-space-12);
+}
+
+.cn-root .cn-trace__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cn-space-6);
+}
+
+/* Filter buttons carry .cn-btn .cn-btn--sm from index.css. */
+.cn-root .cn-trace__filter {
+  flex: none;
+}
+
+.cn-root .cn-trace__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cn-root .cn-trace__row {
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-soft);
+}
+
+.cn-root .cn-trace__row.is-failed,
+.cn-root .cn-trace__row[data-state='failed'] {
+  border-inline-start: calc(var(--cn-space-2) + var(--cn-border-width)) solid var(--cn-danger);
+}
+
+.cn-root .cn-trace__row.is-interrupted,
+.cn-root .cn-trace__row[data-state='interrupted'] {
+  border-inline-start: calc(var(--cn-space-2) + var(--cn-border-width)) solid var(--cn-warning);
+}
+
+.cn-root .cn-trace__row > details > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-8);
+  padding: var(--cn-space-6) var(--cn-space-8);
+  border-radius: var(--cn-radius-md);
+  color: var(--cn-text);
+  font-size: var(--cn-font-sm);
+  cursor: pointer;
+}
+
+.cn-root .cn-trace__row > details > summary:hover {
+  background: var(--cn-panel);
+}
+
+.cn-root .cn-trace__kind {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cn-space-2);
+  color: var(--cn-muted);
+}
+
+/* The chevron is the second icon in the kind span. */
+.cn-root .cn-trace__row > details[open] .cn-trace__kind svg:last-child {
+  transform: rotate(90deg);
+}
+
+.cn-root .cn-trace__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-root .cn-trace__label code {
+  margin-inline-start: var(--cn-space-4);
+  color: var(--cn-muted);
+  font-family: var(--cn-font-mono);
+  font-size: var(--cn-font-xs);
+}
+
+.cn-root .cn-trace__status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cn-space-4);
+  color: var(--cn-muted);
+  font-size: var(--cn-font-xs);
+  white-space: nowrap;
+}
+
+.cn-root .cn-trace__row.is-succeeded .cn-trace__status,
+.cn-root .cn-trace__row[data-state='succeeded'] .cn-trace__status,
+.cn-root .cn-trace__row.is-complete .cn-trace__status,
+.cn-root .cn-trace__row[data-state='complete'] .cn-trace__status {
+  color: var(--cn-success);
+}
+
+.cn-root .cn-trace__row.is-failed .cn-trace__status,
+.cn-root .cn-trace__row[data-state='failed'] .cn-trace__status {
+  color: var(--cn-danger);
+}
+
+.cn-root .cn-trace__row.is-interrupted .cn-trace__status,
+.cn-root .cn-trace__row[data-state='interrupted'] .cn-trace__status {
+  color: var(--cn-warning);
+}
+
+.cn-root .cn-trace__row.is-running .cn-trace__status,
+.cn-root .cn-trace__row[data-state='running'] .cn-trace__status,
+.cn-root .cn-trace__row.is-preparing .cn-trace__status,
+.cn-root .cn-trace__row[data-state='preparing'] .cn-trace__status,
+.cn-root .cn-trace__row.is-approval .cn-trace__status,
+.cn-root .cn-trace__row[data-state='approval'] .cn-trace__status {
+  color: var(--cn-info);
+}
+
+.cn-root .cn-trace__row.is-queued .cn-trace__status,
+.cn-root .cn-trace__row[data-state='queued'] .cn-trace__status,
+.cn-root .cn-trace__row.is-skipped .cn-trace__status,
+.cn-root .cn-trace__row[data-state='skipped'] .cn-trace__status {
+  color: var(--cn-muted);
+}
+
+.cn-root .cn-trace__detail {
+  display: grid;
+  gap: var(--cn-space-8);
+  padding: var(--cn-space-8);
+  border-top: var(--cn-border-width) solid var(--cn-line);
+  background: var(--cn-panel);
+}
+
+.cn-root .cn-trace__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cn-space-8);
+  color: var(--cn-muted);
+  font-size: var(--cn-font-xs);
+}
+
+.cn-root .cn-trace__meta code {
+  font-family: var(--cn-font-mono);
+}
+
+.cn-root .cn-trace__arguments {
+  color: var(--cn-muted);
+}
+
+.cn-root .cn-trace__arguments > summary {
+  padding: var(--cn-space-4) 0;
+  font-size: var(--cn-font-xs);
+  cursor: pointer;
+}
+
+.cn-root .cn-trace__empty {
+  margin: 0;
+  padding: var(--cn-space-12);
+  color: var(--cn-muted);
+  font-size: var(--cn-font-sm);
+  text-align: center;
+}
+
