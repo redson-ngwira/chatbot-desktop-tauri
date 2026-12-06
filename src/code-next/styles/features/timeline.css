@@ -1,0 +1,282 @@
+/* ========================================================================= */
+/* Timeline + step rows (code-next-* emitted by StepRow/Timeline)            */
+/* ========================================================================= */
+
+/* The host owns scrolling in the current shell (see CodeWorkspaceNext);
+   the wrap stays a positioned column so the jump button can stick to the
+   bottom of whichever ancestor scrolls. */
+.cn-root .code-next-timeline-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cn-root .code-next-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-12);
+  padding: var(--cn-space-16);
+}
+
+.cn-root .code-next-timeline-step {
+  min-width: 0;
+  scroll-margin-top: var(--cn-space-12);
+}
+
+.cn-root .code-next-timeline-empty {
+  margin: 0;
+  padding: var(--cn-space-24);
+  color: var(--cn-muted);
+  text-align: center;
+}
+
+.cn-root .code-next-timeline-latest {
+  position: sticky;
+  bottom: var(--cn-space-12);
+  z-index: 1;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--cn-control-height);
+  margin-top: var(--cn-space-8);
+  padding: 0 var(--cn-space-12);
+  border: var(--cn-border-width) solid var(--cn-accent);
+  border-radius: var(--cn-radius-full);
+  background: var(--cn-accent);
+  color: var(--cn-on-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cn-root .code-next-timeline-latest:hover {
+  background: color-mix(in srgb, var(--cn-accent) 92%, var(--cn-panel));
+}
+
+.cn-root .code-next-step {
+  padding: var(--cn-space-12);
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-lg);
+  background: var(--cn-panel);
+  color: var(--cn-text);
+}
+
+.cn-root .code-next-step-user {
+  background: var(--cn-soft);
+}
+
+.cn-root .code-next-step-assistant {
+  background: var(--cn-panel);
+}
+
+.cn-root .code-next-step-tool-group {
+  background: var(--cn-soft);
+}
+
+.cn-root .code-next-step.is-failed,
+.cn-root .code-next-step[data-status='failed'] {
+  border-inline-start: calc(var(--cn-space-2) + var(--cn-border-width)) solid var(--cn-danger);
+}
+
+.cn-root .code-next-step.is-interrupted,
+.cn-root .code-next-step[data-status='interrupted'] {
+  border-inline-start: calc(var(--cn-space-2) + var(--cn-border-width)) solid var(--cn-warning);
+}
+
+.cn-root .code-next-step-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cn-space-8);
+  margin-bottom: var(--cn-space-6);
+}
+
+.cn-root .code-next-step-head > strong {
+  font-size: var(--cn-font-sm);
+}
+
+.cn-root .code-next-step-status {
+  color: var(--cn-muted);
+  font-size: var(--cn-font-2xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cn-root .code-next-step.is-failed .code-next-step-status,
+.cn-root .code-next-step[data-status='failed'] .code-next-step-status {
+  color: var(--cn-danger);
+}
+
+.cn-root .code-next-step.is-interrupted .code-next-step-status,
+.cn-root .code-next-step[data-status='interrupted'] .code-next-step-status {
+  color: var(--cn-warning);
+}
+
+.cn-root .code-next-step-duration {
+  margin-inline-start: auto;
+  color: var(--cn-muted);
+  font-size: var(--cn-font-xs);
+  white-space: nowrap;
+}
+
+.cn-root .code-next-step-text {
+  margin: 0;
+  font-size: var(--cn-font-base);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.cn-root .code-next-tool-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-6);
+  margin: var(--cn-space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cn-root .code-next-tool {
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-soft);
+}
+
+.cn-root .code-next-tool.is-failed,
+.cn-root .code-next-tool[data-state='failed'] {
+  border-inline-start: calc(var(--cn-space-2) + var(--cn-border-width)) solid var(--cn-danger);
+}
+
+.cn-root .code-next-tool.is-interrupted,
+.cn-root .code-next-tool[data-state='interrupted'] {
+  border-inline-start: calc(var(--cn-space-2) + var(--cn-border-width)) solid var(--cn-warning);
+}
+
+.cn-root .code-next-tool > details > summary,
+.cn-root .code-next-tool-arguments > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-8);
+  padding: var(--cn-space-6) var(--cn-space-8);
+  border-radius: var(--cn-radius-md);
+  color: var(--cn-text);
+  font-size: var(--cn-font-sm);
+  cursor: pointer;
+}
+
+.cn-root .code-next-tool > details > summary:hover {
+  background: var(--cn-panel);
+}
+
+.cn-root .code-next-tool-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-root .code-next-tool-label code {
+  color: var(--cn-muted);
+  font-family: var(--cn-font-mono);
+  font-size: var(--cn-font-xs);
+}
+
+.cn-root .code-next-tool-status {
+  flex: none;
+  color: var(--cn-muted);
+  font-size: var(--cn-font-xs);
+  white-space: nowrap;
+}
+
+.cn-root .code-next-tool.is-succeeded .code-next-tool-status,
+.cn-root .code-next-tool[data-state='succeeded'] .code-next-tool-status {
+  color: var(--cn-success);
+}
+
+.cn-root .code-next-tool.is-failed .code-next-tool-status,
+.cn-root .code-next-tool[data-state='failed'] .code-next-tool-status {
+  color: var(--cn-danger);
+}
+
+.cn-root .code-next-tool.is-interrupted .code-next-tool-status,
+.cn-root .code-next-tool[data-state='interrupted'] .code-next-tool-status {
+  color: var(--cn-warning);
+}
+
+.cn-root .code-next-tool.is-running .code-next-tool-status,
+.cn-root .code-next-tool[data-state='running'] .code-next-tool-status,
+.cn-root .code-next-tool.is-preparing .code-next-tool-status,
+.cn-root .code-next-tool[data-state='preparing'] .code-next-tool-status,
+.cn-root .code-next-tool.is-approval .code-next-tool-status,
+.cn-root .code-next-tool[data-state='approval'] .code-next-tool-status {
+  color: var(--cn-info);
+}
+
+.cn-root .code-next-tool.is-queued .code-next-tool-status,
+.cn-root .code-next-tool[data-state='queued'] .code-next-tool-status,
+.cn-root .code-next-tool.is-skipped .code-next-tool-status,
+.cn-root .code-next-tool[data-state='skipped'] .code-next-tool-status {
+  color: var(--cn-muted);
+}
+
+.cn-root .code-next-tool-detail {
+  display: grid;
+  gap: var(--cn-space-8);
+  padding: var(--cn-space-8);
+  border-top: var(--cn-border-width) solid var(--cn-line);
+  background: var(--cn-panel);
+}
+
+.cn-root .code-next-tool-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cn-space-8);
+  color: var(--cn-muted);
+  font-size: var(--cn-font-xs);
+}
+
+.cn-root .code-next-tool-meta code {
+  font-family: var(--cn-font-mono);
+}
+
+.cn-root .code-next-tool-meta > button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--cn-space-24);
+  padding: 0 var(--cn-space-6);
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-soft);
+  color: var(--cn-text);
+  font-size: var(--cn-font-sm);
+  cursor: pointer;
+}
+
+.cn-root .code-next-tool-meta > button:hover {
+  background: var(--cn-panel);
+}
+
+.cn-root .code-next-tool pre,
+.cn-root .cn-trace pre {
+  margin: 0;
+  padding: var(--cn-space-8);
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-soft);
+  color: var(--cn-text);
+  font-family: var(--cn-font-mono);
+  font-size: var(--cn-font-xs);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.cn-root .code-next-tool-arguments {
+  color: var(--cn-muted);
+}
+
+.cn-root .code-next-tool-arguments > summary {
+  padding-inline: 0;
+  font-size: var(--cn-font-xs);
+}
+

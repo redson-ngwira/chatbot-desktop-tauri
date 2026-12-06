@@ -1,0 +1,642 @@
+/* ========================================================================= */
+/* Files pane, file tree, code viewer                                        */
+/* ========================================================================= */
+
+.cn-root .cn-files-pane {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--cn-panel);
+}
+
+.cn-root .cn-files-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cn-root .cn-files-tabs {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: var(--cn-space-4);
+  padding: var(--cn-space-4) var(--cn-space-8) 0;
+  overflow-x: auto;
+  border-bottom: var(--cn-border-width) solid var(--cn-line);
+  background: var(--cn-soft);
+}
+
+.cn-root .cn-file-tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  max-width: calc(var(--cn-space-32) * 8);
+  border: var(--cn-border-width) solid transparent;
+  border-bottom: 0;
+  border-radius: var(--cn-radius-md) var(--cn-radius-md) 0 0;
+  color: var(--cn-muted);
+}
+
+.cn-root .cn-file-tab--active {
+  border-color: var(--cn-line);
+  background: var(--cn-panel);
+  color: var(--cn-text);
+  font-weight: 600;
+}
+
+.cn-root .cn-file-tab__select {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--cn-space-6);
+  min-width: 0;
+  min-height: var(--cn-control-height);
+  padding: 0 var(--cn-space-4) 0 var(--cn-space-8);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cn-root .cn-file-tab__select:disabled,
+.cn-root .cn-file-tab__close:disabled {
+  cursor: default;
+  opacity: var(--cn-opacity-disabled);
+}
+
+.cn-root .cn-file-tab__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Dirty dot: the component renders the character itself. */
+.cn-root .cn-file-tab__unsaved {
+  flex: none;
+  color: var(--cn-accent);
+  font-size: var(--cn-font-2xs);
+  line-height: 1;
+}
+
+.cn-root .cn-file-tab__close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--cn-space-24);
+  height: var(--cn-space-24);
+  margin-inline-end: var(--cn-space-4);
+  border: 0;
+  border-radius: var(--cn-radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cn-root .cn-file-tab__close:hover {
+  background: var(--cn-soft);
+  color: var(--cn-text);
+}
+
+.cn-root .cn-files-tabs__find {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--cn-control-height);
+  height: var(--cn-control-height);
+  margin-inline-start: auto;
+  border: var(--cn-border-width) solid transparent;
+  border-radius: var(--cn-radius-md);
+  background: transparent;
+  color: var(--cn-muted);
+  cursor: pointer;
+}
+
+.cn-root .cn-files-tabs__find:hover {
+  border-color: var(--cn-line);
+  background: var(--cn-panel);
+  color: var(--cn-text);
+}
+
+.cn-root .cn-files-tabs__find:disabled {
+  cursor: default;
+  opacity: var(--cn-opacity-disabled);
+}
+
+.cn-root .cn-files-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cn-space-8);
+  min-height: var(--cn-toolbar-min-height);
+  padding: var(--cn-space-4) var(--cn-space-8);
+  border-bottom: var(--cn-border-width) solid var(--cn-line);
+  background: var(--cn-panel);
+}
+
+.cn-root .cn-files-breadcrumbs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--cn-space-2);
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cn-muted);
+  font-size: var(--cn-font-sm);
+  white-space: nowrap;
+}
+
+.cn-root .cn-files-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cn-space-2);
+  min-width: 0;
+}
+
+.cn-root .cn-files-breadcrumb:last-child {
+  color: var(--cn-text);
+  font-weight: 600;
+}
+
+.cn-root .cn-files-breadcrumb__segment {
+  padding: var(--cn-space-2) var(--cn-space-4);
+  border: 0;
+  border-radius: var(--cn-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cn-root .cn-files-breadcrumb__segment:hover:not(:disabled) {
+  background: var(--cn-soft);
+  color: var(--cn-text);
+}
+
+.cn-root .cn-files-breadcrumb__segment:disabled {
+  cursor: default;
+  opacity: var(--cn-opacity-disabled);
+}
+
+.cn-root .cn-files-pane__open-folder {
+  flex: none;
+}
+
+.cn-root .cn-files-toolbar__actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cn-space-8);
+  margin-inline-start: auto;
+}
+
+.cn-root .cn-files-pane__edit {
+  flex: none;
+}
+
+/* Editable document form (FilesPaneNext draft mode). */
+.cn-root .cn-code-document-editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--cn-panel);
+}
+
+.cn-root .cn-code-document-editor--dirty {
+  box-shadow: inset 0 calc(var(--cn-space-2) + var(--cn-border-width)) 0 var(--cn-warning);
+}
+
+.cn-root .cn-code-document-editor:focus-within {
+  outline: var(--cn-focus-ring-width) solid var(--cn-focus-ring-color);
+  outline-offset: calc(var(--cn-focus-ring-offset) * -1);
+}
+
+.cn-root .cn-code-document-editor__input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--cn-space-12);
+  border: 0;
+  background: transparent;
+  color: var(--cn-text);
+  font-family: var(--cn-font-mono);
+  font-size: var(--cn-font-sm);
+  line-height: var(--cn-line-height);
+  resize: none;
+}
+
+/* The editor form carries the focus ring (see :focus-within above). */
+.cn-root .cn-code-document-editor__input:focus-visible {
+  outline: none;
+}
+
+.cn-root .cn-code-document-editor__input:disabled {
+  cursor: default;
+  opacity: var(--cn-opacity-disabled);
+}
+
+.cn-root .cn-code-document-editor__dirty {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-4);
+  margin: 0;
+  padding: var(--cn-space-6) var(--cn-space-12);
+  color: var(--cn-warning);
+  font-size: var(--cn-font-sm);
+}
+
+.cn-root .cn-code-document-editor__dirty-dot {
+  color: var(--cn-warning);
+  font-size: var(--cn-font-2xs);
+  line-height: 1;
+}
+
+.cn-root .cn-code-document-editor__error {
+  flex: none;
+  margin: var(--cn-space-8);
+  padding: var(--cn-space-8);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-danger-bg);
+  color: var(--cn-danger);
+  font-size: var(--cn-font-sm);
+}
+
+.cn-root .cn-code-document-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cn-space-8);
+  padding: var(--cn-space-8) var(--cn-space-10);
+  border-top: var(--cn-border-width) solid var(--cn-line);
+  background: var(--cn-panel);
+}
+
+.cn-root .cn-code-document-actions__stage {
+  flex: none;
+  border-color: var(--cn-accent);
+  background: var(--cn-accent);
+  color: var(--cn-on-accent);
+  font-weight: 600;
+}
+
+.cn-root .cn-code-document-actions__stage:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cn-accent) 92%, var(--cn-panel));
+}
+
+.cn-root .cn-code-document-actions__discard {
+  flex: none;
+}
+
+.cn-root .cn-files-pane__error {
+  flex: none;
+  margin: var(--cn-space-8);
+  padding: var(--cn-space-8);
+  border: var(--cn-border-width) solid var(--cn-danger);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-danger-bg);
+  color: var(--cn-danger);
+  font-size: var(--cn-font-sm);
+}
+
+.cn-root .cn-files-pane__message {
+  margin: 0;
+  padding: var(--cn-space-16);
+  color: var(--cn-muted);
+  font-size: var(--cn-font-sm);
+}
+
+.cn-root .cn-files-pane__message--empty {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.cn-root .cn-files-pane__message--loading {
+  color: var(--cn-muted);
+}
+
+.cn-root .cn-files-pane__message--error {
+  margin: var(--cn-space-8);
+  padding: var(--cn-space-8);
+  border: var(--cn-border-width) solid var(--cn-danger);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-danger-bg);
+  color: var(--cn-danger);
+}
+
+/* --- File tree ------------------------------------------------------------ */
+
+.cn-root .cn-file-tree {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--cn-space-4);
+  width: 176px;
+  min-height: 0;
+  padding: var(--cn-space-8);
+  overflow: auto;
+  border-inline-start: var(--cn-border-width) solid var(--cn-line);
+  background: var(--cn-panel);
+}
+
+.cn-root .cn-file-tree__filter {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cn-space-6);
+  min-height: var(--cn-control-height);
+  padding-inline: var(--cn-space-8);
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-md);
+  background: var(--cn-soft);
+  color: var(--cn-muted);
+}
+
+.cn-root .cn-file-tree__filter:focus-within {
+  border-color: var(--cn-accent);
+  outline: var(--cn-focus-ring-width) solid var(--cn-focus-ring-color);
+  outline-offset: var(--cn-focus-ring-offset);
+}
+
+.cn-root .cn-file-tree__filter-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cn-text);
+  font: inherit;
+}
+
+.cn-root .cn-file-tree__filter-input:focus-visible {
+  outline: none;
+}
+
+.cn-root .cn-file-tree__filter-input::placeholder {
+  color: var(--cn-muted);
+}
+
+.cn-root .cn-file-tree__filter-input:disabled {
+  cursor: default;
+  opacity: var(--cn-opacity-disabled);
+}
+
+.cn-root .cn-file-tree__parent {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cn-space-6);
+  min-height: var(--cn-control-height);
+  padding: 0 var(--cn-space-6);
+  border: 0;
+  border-radius: var(--cn-radius-md);
+  background: transparent;
+  color: var(--cn-muted);
+  font-size: var(--cn-font-sm);
+  cursor: pointer;
+  text-align: start;
+}
+
+.cn-root .cn-file-tree__parent:hover:not(:disabled) {
+  background: var(--cn-soft);
+  color: var(--cn-text);
+}
+
+.cn-root .cn-file-tree__parent:disabled {
+  cursor: default;
+  opacity: var(--cn-opacity-disabled);
+}
+
+.cn-root .cn-file-tree__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cn-root .cn-file-tree__item {
+  margin: 0;
+}
+
+/* Depth indent is an inline paddingInlineStart from the component; it wins
+   over the padding shorthand below for the start side. */
+.cn-root .cn-file-tree__row {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-6);
+  width: 100%;
+  min-height: var(--cn-control-height);
+  padding: var(--cn-space-4) var(--cn-space-6);
+  border: var(--cn-border-width) solid transparent;
+  border-radius: var(--cn-radius-md);
+  background: transparent;
+  color: var(--cn-text);
+  font-size: var(--cn-font-sm);
+  cursor: pointer;
+  text-align: start;
+}
+
+.cn-root .cn-file-tree__row:hover:not(:disabled) {
+  background: var(--cn-soft);
+}
+
+.cn-root .cn-file-tree__row--active {
+  border-color: var(--cn-line);
+  background: var(--cn-soft);
+  box-shadow: inset calc(var(--cn-space-2) + var(--cn-border-width)) 0 0 var(--cn-accent);
+  font-weight: 600;
+}
+
+.cn-root .cn-file-tree__row:disabled {
+  cursor: default;
+  opacity: var(--cn-opacity-disabled);
+}
+
+.cn-root .cn-file-tree__badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(var(--cn-space-16) + var(--cn-space-4));
+  height: calc(var(--cn-space-16) + var(--cn-space-4));
+  padding-inline: var(--cn-space-2);
+  border: var(--cn-border-width) solid var(--cn-line);
+  border-radius: var(--cn-radius-sm);
+  background: var(--cn-soft);
+  color: var(--cn-muted);
+  font-family: var(--cn-font-mono);
+  font-size: var(--cn-font-2xs);
+}
+
+.cn-root .cn-file-tree__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-root .cn-file-tree__message {
+  margin: 0;
+  padding: var(--cn-space-8) var(--cn-space-4);
+  color: var(--cn-muted);
+  font-size: var(--cn-font-xs);
+}
+
+.cn-root .cn-file-tree__message--loading {
+  color: var(--cn-muted);
+}
+
+.cn-root .cn-file-tree__message--empty {
+  color: var(--cn-muted);
+}
+
+/* --- Code viewer ---------------------------------------------------------- */
+
+.cn-root .cn-code-viewer-shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cn-root .cn-code-viewer-controls {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cn-space-8);
+  padding: var(--cn-space-6) var(--cn-space-8);
+  border-bottom: var(--cn-border-width) solid var(--cn-line);
+  background: var(--cn-panel);
+}
+
+.cn-root .cn-code-viewer__goto {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cn-space-6);
+}
+
+.cn-root .cn-code-viewer__goto-input {
+  width: calc(var(--cn-space-32) * 3);
+}
+
+.cn-root .cn-code-viewer__copy-status {
+  color: var(--cn-muted);
+  font-size: var(--cn-font-xs);
+}
+
+.cn-root .cn-code-viewer {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--cn-panel);
+}
+
+.cn-root .cn-code-line-numbers {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  align-self: flex-start;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding-block: var(--cn-space-8);
+  border-inline-end: var(--cn-border-width) solid var(--cn-line);
+  background: var(--cn-soft);
+}
+
+.cn-root .cn-code-line-number {
+  display: block;
+  width: 100%;
+  min-height: calc(var(--cn-space-16) + var(--cn-space-4));
+  padding: 0 var(--cn-space-8);
+  border: 0;
+  background: transparent;
+  color: var(--cn-muted);
+  font-family: var(--cn-font-mono);
+  font-size: var(--cn-font-xs);
+  line-height: calc(var(--cn-space-16) + var(--cn-space-4));
+  cursor: pointer;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.cn-root .cn-code-line-number:hover {
+  background: var(--cn-panel);
+  color: var(--cn-text);
+}
+
+.cn-root .cn-code-line-number--current {
+  background: var(--cn-panel);
+  box-shadow: inset calc(var(--cn-space-2) + var(--cn-border-width)) 0 0 var(--cn-accent);
+  color: var(--cn-accent);
+  font-weight: 700;
+}
+
+.cn-root .cn-code-source {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  margin: 0;
+  padding: var(--cn-space-8) var(--cn-space-12);
+  color: var(--cn-text);
+  font-family: var(--cn-font-mono);
+  font-size: var(--cn-font-sm);
+  line-height: var(--cn-line-height);
+  white-space: pre;
+}
+
+/* Excerpt mode: the shell is a direct files-main child and its <pre> scrolls. */
+.cn-root .cn-code-viewer-shell > .cn-code-source {
+  overflow: auto;
+  white-space: pre;
+}
+
+.cn-root .cn-code-source code {
+  font: inherit;
+}
+
+/* highlight.js tokens mapped onto --cn-* status hues (no new colours). */
+.cn-root .cn-code-source .hljs-keyword,
+.cn-root .cn-code-source .hljs-selector-tag,
+.cn-root .cn-code-source .hljs-type {
+  color: var(--cn-info);
+}
+
+.cn-root .cn-code-source .hljs-string,
+.cn-root .cn-code-source .hljs-attr {
+  color: var(--cn-success);
+}
+
+.cn-root .cn-code-source .hljs-number,
+.cn-root .cn-code-source .hljs-literal {
+  color: var(--cn-warning);
+}
+
+.cn-root .cn-code-source .hljs-title,
+.cn-root .cn-code-source .hljs-name {
+  color: var(--cn-accent);
+}
+
+.cn-root .cn-code-source .hljs-comment {
+  color: var(--cn-muted);
+  font-style: italic;
+}
+
