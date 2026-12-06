@@ -1,7 +1,7 @@
 import type { HostAction } from '@workspace/chat-ui';
 import type { EditAction } from './editActions';
 
-export type HostSurface = 'chat' | 'temporary' | 'code';
+export type HostSurface = 'chat' | 'temporary';
 export type NativeAction = 'fullscreen' | 'zoom-in' | 'zoom-out' | 'zoom-reset';
 
 export type MenuItem = {
@@ -19,7 +19,6 @@ export const menus: Record<string, MenuItem[]> = {
     { label: 'New Chat', shortcut: 'N', surface: 'chat', action: 'new-chat' },
     { label: 'New Temporary Chat', shortcut: 'Shift+N', surface: 'temporary' },
     { label: 'New Project…', surface: 'chat', action: 'new-project' },
-    { label: 'Code Workspace', surface: 'code' },
     { label: 'Settings', shortcut: ',', surface: 'chat', action: 'settings' },
     { label: 'Close Window', shortcut: 'W', close: true },
     { label: 'Quit', shortcut: 'Q', close: true },

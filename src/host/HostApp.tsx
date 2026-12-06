@@ -1,19 +1,18 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ChatApp, EphemeralChat, onFolderRequest, publishFolderResult } from '@workspace/chat-ui';
 import MenuBar, { type HostSurface, type NativeAction } from './MenuBar';
 import './styles.css';
 
-const CodeWorkspaceNext = lazy(() => import('../code-next/CodeWorkspaceNext'));
-
 export default function HostApp() {
   const [surface, setSurface] = useState<HostSurface>('chat');
-  const [codeVisited, setCodeVisited] = useState(false);
   const [temporaryChat, setTemporaryChat] = useState(0);
   const [model, setModel] = useState('');
-  // Code surface: new from-scratch workspace (src/code-next) is the default.
-  // The previous src/code tree was deleted in the rewrite (see git history).
+  // Code mode was deleted wholesale (UI + Rust) on 2026-12-06 per user
+  // order: it will be rebuilt from the researched specs in
+  // docs/implementation/, starting with the Rust crates. Until then this
+  // host mounts Chat/Work and Temporary chat only.
 
   useEffect(
     () =>
@@ -26,7 +25,6 @@ export default function HostApp() {
   );
 
   const openSurface = useCallback((next: HostSurface) => {
-    if (next === 'code') setCodeVisited(true);
     if (next === 'temporary') setTemporaryChat((value) => value + 1);
     setSurface(next);
   }, []);
@@ -59,13 +57,6 @@ export default function HostApp() {
         >
           Chat and Work
         </button>
-        <button
-          type="button"
-          aria-current={surface === 'code' ? 'page' : undefined}
-          onClick={() => openSurface('code')}
-        >
-          Code
-        </button>
         {surface === 'temporary' && <span>Temporary chat</span>}
       </nav>
       <main className="host-content">
@@ -80,13 +71,6 @@ export default function HostApp() {
             canSend={navigator.onLine}
             onClose={() => openSurface('chat')}
           />
-        )}
-        {codeVisited && (
-          <div className="host-code-surface" hidden={surface !== 'code'}>
-            <Suspense fallback={<p className="host-loading-surface" role="status">Opening Code…</p>}>
-              <CodeWorkspaceNext visible={surface === 'code'} onChat={() => openSurface('chat')} />
-            </Suspense>
-          </div>
         )}
       </main>
     </div>

@@ -42,9 +42,7 @@ export default function MenuBar({ surface, onSurface, onNative }: {
     try {
       if (item.edit && target.current) { setNotice(await runEdit(item.edit, target.current)); return; }
       if (item.surface) onSurface(item.surface);
-      if (item.action === 'find' && surface === 'code') window.dispatchEvent(new Event('redchats:code-search'));
-      else if (item.action === 'toggle-sidebar' && surface === 'code') window.dispatchEvent(new Event('redchats:code-toggle-tasks'));
-      else if (item.action) {
+      if (item.action) {
         if (surface === 'temporary' && (item.action === 'find' || item.action === 'toggle-sidebar')) {
           onSurface('chat');
         }
