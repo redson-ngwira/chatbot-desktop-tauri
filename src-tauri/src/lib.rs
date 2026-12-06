@@ -31,6 +31,7 @@ pub fn run() {
         code::files::code_read_document,
         code::file_finder::code_find_paths,
         code::files::code_search_files,
+        code::search::code_project_matches,
         code::git::code_git_status,
         code::git::actions::code_git_action,
         code::git::pull_request::code_pull_request_context,
