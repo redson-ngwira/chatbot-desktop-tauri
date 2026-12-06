@@ -38,7 +38,7 @@ distinction:
 Design drivers: one composition root frozen before mount, an explicit
 initialized latch, capability filtering, and host-vs-session plane ownership
 (set1-18 §Transferable); lazy mounting with host-kept state (set1-18 bullet
-9); derived-state rebuild and deferred materialization (set1-07
+9); derived-state rebuild and lazy materialization (set1-07
 §Transferable 4–6); events-are-a-view recovery discipline (set1-02
 §Transferable); profile re-keying on account/local switch (set3-07
 §Activation occasions, profile-switch row); seam-first and
@@ -79,8 +79,11 @@ Existing host platform (not Code mode; read for host contracts only):
 `src/host/HostApp.tsx` (currently mounts Chat/Work only; the future Code
 surface mounts behind this folder's readiness latch, §ST-07).
 
-Status vocabulary for every task: `to-implement` / `deferred` / `blocked`,
-always with the reason where it is not `to-implement`.
+Status vocabulary for every task: `to-implement` / `blocked`, always
+with the reason where it is not `to-implement`. No state task carries a
+parking status (2026-12-06 undefer revision, PLAN §9); this folder had
+none to sequence — its only former use of the word was the name of the
+set1-07 §Transferable 6 technique, renamed lazy materialization (ST-04).
 
 ## Frozen contract — layout persistence (implement against this)
 
@@ -126,8 +129,9 @@ bounds below are this spec's frozen v1 design parameters.
 
 ## Complete task list
 
-21 tasks: 21 `to-implement`, 0 `deferred`, 0 `blocked` (revised
-2026-12-06: +ST-20, ST-21; ST-07 pulled into Folder 3a per S-06/X-14).
+22 tasks: 22 `to-implement`, 0 `blocked` (revised 2026-12-06 flow-fix:
++ST-22 `keymapOverrides` (K8), sequenced for PLAN F21; earlier +ST-20,
+ST-21; ST-07 pulled into Folder 3a per S-06/X-14).
 
 ### Persisted preference: layout (ST-P)
 
@@ -148,7 +152,7 @@ bounds below are this spec's frozen v1 design parameters.
   sanctioned recovery; canonical task or journal data is never rebuilt
   by this folder. — set1-07 §Transferable 5 (backup-and-rebuild only for
   derived state). — status: to-implement.
-- [ ] **ST-04** Deferred materialization: reading a profile — including
+- [ ] **ST-04** Lazy materialization: reading a profile — including
   first mount of the provider — must not create or rewrite its storage
   key. Persistence happens only after an actual layout change. — set1-07
   §Transferable 6 (don't write until first real state exists). —
@@ -180,8 +184,9 @@ bounds below are this spec's frozen v1 design parameters.
   them. This folder defines the requirement and exposes no remount hooks;
   the shell folder wires placement. *Sequencing (S-06/X-14):* pulled
   into Folder 3a as a requirement built/tested here; live placement is
-  re-checked with fixture panes in Folder 5 — the old "deferred to
-  shell" status is deleted. — set1-18 bullets 1, 9 (lazy mounting,
+  re-checked with fixture panes in Folder 5 — the former sequencing
+  note is superseded by Folder 3a placement. — set1-18 bullets 1, 9
+  (lazy mounting,
   host-kept state). — status: to-implement.
 - [ ] **ST-08** Plane separation, store side: this store holds only
   selection/view/layout/readiness/summaries. It must never hold cookies,
@@ -215,6 +220,10 @@ bounds below are this spec's frozen v1 design parameters.
   stored booleans); `ProjectSummary { id, root, label?, taskCount }`.
   Derivation function lives in `summaries.ts`; its **inputs** (record
   fields above) are owned/guaranteed by session `record/schema.ts`.
+  *Structural-inputs rule (flow-fix F-12):* F3a `summaries.ts` defines
+  its input structurally from this field list and imports nothing from
+  `session/`; F4a `record/schema.ts` must satisfy that shape (checked
+  by A-08 at Folder 4 end).
   *Catalog boundary (research-gap a):* this folder never holds or
   persists catalog/modality fields — local capability fields flow
   bridge → session → picker data; summaries carry derived run facts
@@ -296,12 +305,29 @@ bounds below are this spec's frozen v1 design parameters.
   folder owns only the transition + guard. — status: to-implement.
 - [ ] **ST-21** Concrete profile ids + choice persistence (G-47):
   account profile id = the account id string supplied in the frozen
-  construction props (opaque to this folder); local profile id =
-  `redchats:desktop-local:v1` (shared with session LP-5). **Persistence
-  decision (recorded):** the account/local choice itself is **not**
-  persisted — a restart reverts to the account profile and the switch
-  control labels that lifetime; no silent local resurrection. —
-  status: to-implement.
+  construction props (opaque to this folder; **sole live profile**);
+  former local profile id `redchats:desktop-local:v1` (historically
+  shared with session LP-5) is **REJECTED/historical under D-LOCAL=B
+  (decided 2026-12-06)** — no local profile is created, session LP-5
+  rejected, id never instantiated. **Persistence
+  decision (recorded):** no profile choice is persisted — a restart
+  reverts to the account profile (former account/local-choice text
+  historical under B); no silent local resurrection. —
+  status: to-implement (account id; local id retagged rejected/B).
+- [ ] **ST-22** `keymapOverrides` preference (K8, PLAN F21):
+  user keybinding overrides on stable action ids, persisted via
+  `preferenceAdapter.ts` under its own profile-tagged key
+  `redchats:code-keymap:v1:<profile>` (shape
+  `{overrides: Record<string,string>}`; absent = no overrides;
+  malformed or wrong-typed entries are dropped per entry, never
+  thrown). **The frozen layout shape `{width, inspector, tasks}` and
+  its key are untouched** — overrides are a separate preference
+  record owned by the same adapter, never extra layout fields.
+  Sequenced at PLAN F21 start as the K8 remapping prerequisite
+  (keyboard K8 consumes via selectors; the keyboard-owned binding
+  table stays the only action-id source). — keyboard-focus K8
+  (stable ids); set1-18 §Transferable (persisted-preference
+  lifetime). — status: to-implement (F21).
 
 ## File manifest (greenfield — new structures, not copies)
 
@@ -314,7 +340,7 @@ This spec's own size rule: ≤300 lines target per file (review at 400).
 |---|---|---|
 | `src/code-mode/store/index.ts` | Public barrel: provider, selector hooks, types. No logic (§ST-17). | ≤60 |
 | `src/code-mode/store/preferences.ts` | Layout codec, pure: defaults, clamp/round, tolerant parse of unknown input (§ST-01, §ST-03). No React, no I/O. | ≤200 |
-| `src/code-mode/store/preferenceAdapter.ts` | Keyed persistence edge: profile-tagged read, write-on-change only (§ST-02, §ST-04, §ST-16). The only file that touches `localStorage`. | ≤200 |
+| `src/code-mode/store/preferenceAdapter.ts` | Keyed persistence edge: profile-tagged read, write-on-change only (§ST-02, §ST-04, §ST-16); also owns the ST-22 `keymapOverrides` preference under its own profile-tagged key (layout shape untouched). The only file that touches `localStorage`. | ≤200 |
 | `src/code-mode/store/selection.ts` | Pure selection reducer: active task/project, panels, view, removal-clears, `showView`, profile-change reset (§ST-11…§ST-13). No React, no storage. | ≤300 |
 | `src/code-mode/store/readiness.ts` | Readiness latch machine + scoped-error shape + await-guards (§ST-06, §ST-15). Pure transitions, named actions. | ≤200 |
 | `src/code-mode/store/summaries.ts` | Pure derivation of task/project summaries from session records; the single summary shape (§ST-10, §ST-14). | ≤250 |
@@ -387,11 +413,17 @@ delegation playbook §Boundaries).
   green; combined-tree gate on the integration branch green before any
   "done" claim — implemented-unverified until then (delegation playbook
   §Execution loop).
+- [ ] **A-11** `keymapOverrides` round-trip (ST-22): overrides set under
+  profile A read back identical under A and absent under B; malformed
+  entries dropped per entry; the layout record under
+  `redchats:code-layout:v1:<profile>` is byte-identical before/after
+  (frozen layout shape untouched).
 
 ## Status
 
 Spec complete 2026-12-06. Greenfield implementation not started.
-**21 tasks: 21 to-implement, 0 deferred, 0 blocked.** Everything else is implementable in this folder once the
+**22 tasks: 22 to-implement, 0 blocked** (ST-22 sequenced in PLAN F21 as
+the K8 prerequisite). Everything else is implementable in this folder once the
 bridge seam types it consumes are frozen; readiness *consumption* by
 session is owned by the session spec (its HST tasks), readiness *state*
 is owned here.

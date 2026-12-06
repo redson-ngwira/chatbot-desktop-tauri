@@ -79,8 +79,10 @@ Existing host platform (not Code mode; read for host contracts only):
 `src-tauri/src/cookies/{mod,store}.rs`. These define the account-plane
 transport bridge must consume unchanged (§Host platform contracts).
 
-Status vocabulary for every task: `to-implement` / `deferred` / `blocked`,
-always with the reason where it is not `to-implement`.
+Status vocabulary for every task: `to-implement` / `blocked`, always
+with the reason where it is not `to-implement`. Work sequenced in a later
+folder (PLAN F17–F22) is `to-implement` with its folder named — no task
+carries a parking status (2026-12-06 undefer revision, PLAN §9).
 
 ## Frozen contract — the future bridge surface (implement against this)
 
@@ -88,7 +90,7 @@ Source: `docs/code-rewrite-p0.md` §Frozen contract. These names are the
 surface the future Rust host must expose and this folder must wrap. They are
 contracts to implement, not code to copy.
 
-### Code commands (34)
+### Code commands (31 firm; +1 conditional worktree-create pin)
 
 Grouped here by operation lifetime, which is also the manifest grouping:
 
@@ -96,20 +98,27 @@ Grouped here by operation lifetime, which is also the manifest grouping:
 |---|---|
 | Projects & files (10) | `code_open_folder`, `code_root`, `code_projects`, `code_reopen_project`, `code_list_files`, `code_read_file`, `code_read_document`, `code_find_paths`, `code_search_files`, `code_project_matches` |
 | Proposals & project context (6) | `code_stage_document`, `code_changes`, `code_review`, `code_undo`, `code_forget_edit`, `code_project_context` |
-| Versioning: git, PRs, worktrees (6) | `code_git_status`, `code_git_action`, `code_pull_request_context`, `code_open_pull_request`, `code_worktrees`, `code_switch_worktree` |
+| Versioning: git, PRs, worktrees (6 +1†) | `code_git_status`, `code_git_action`, `code_pull_request_context`, `code_open_pull_request`, `code_worktrees`, `code_switch_worktree`, `code_worktree_create`† |
 | Runs & tool execution (5) | `code_begin_run`, `code_prepare_tool`, `code_execute_tool`, `code_end_run`, `code_execution_capabilities` |
-| Local runtime (3) | `code_local_models`, `code_local_turn`, `code_cancel_local_turn` |
 | Preview (4) | `code_open_preview`, `code_control_preview`, `code_inspect_preview`, `code_close_preview` |
+
+Former Local runtime row (3 `code_local_*`) **removed — rejected/absent
+under D-LOCAL=B (decided 2026-12-06)**, not a live group.
 
 P0 records one caveat the implementer must resolve at freeze time:
 `code_project_matches` joins the frozen list permanently only if that
 capability is approved for the new surface; otherwise the surface is 33 and
 the decision is recorded, never silent (P0 §Frozen contract, §Measured
 inventory). This spec plans for 34 with that single recorded-approval gate.
-*Decision-parameterised count (G-41/BL-08):* expected `code_*` set =
-27 (30 − 3 local) if the project-matches gate is approved, else 26, plus
-3 iff D-LOCAL=A — acceptance A-01 audits against the recorded outcome of
-both decisions, never a fixed 29/30.
+*Decision-parameterised count (G-41/BL-08, D-LOCAL=B decided
+2026-12-06):* expected firm `code_*` set = 27 (30 formerly listed − 3
+local removed under B) if the project-matches gate is approved, else
+26 — acceptance A-01 audits against the recorded outcome of the
+project-matches/P14 gates only, never a fixed 29/30, and never plus
+local commands (none exist under B). †`code_worktree_create` (next pin
+when ratified) is created **only if practices P14 ratifies** worktree
+creation in 16a, sequenced before F8 (rust RP-D7; wrapper B-U5 leg A);
+if P14 refuses, the string is absent and the counts above stand.
 
 Host commands outside Code scope, unchanged and **not** redefined by bridge:
 `api_request`, `cancel_request`, `save_file`, `pick_folder`,
@@ -121,14 +130,31 @@ platform-owned, created fresh in Folder 1 beside
 `src-tauri/src/terminal/**` (shapes pinned in rust RP-F9a: owner-scoped
 id `(owner, project, generation)`, ≤4 sessions, retained-buffer bound,
 exit via `wait()`), consumed here via `ports/terminal.ts`. These sit
-**beyond** the 34 Code pins; B-F1's command list is 34+5.
+**beyond** the 31 firm Code pins; B-F1's command list is 31+5
+(`code_worktree_create` is B-U5 leg A, not B-F1).
 
-**Conditional local port (G-06/BL-08):** `ports/localRuntime.ts` (the 3
-`code_local_*` wrappers) is built **only under D-LOCAL=A** and is a
-CONDITIONAL manifest row; session's producer-agnostic consumer
-(`catalog/localCatalog.ts`, LP-5) is firm either way. Under D-LOCAL=B the
-pins are retired by the recorded decision; under C they are carried as
-unregistered conditional pins.
+**Spill host command (additive pin, PLAN F22):** `code_read_spill` —
+wrapping the Rust private spill store (rust RP-U18). It appears only
+in `ports/spill.ts` (B-U4); A-01 audits it separately.
+
+**External-editor host command (additive pin, PLAN F21):**
+`code_open_external_editor` — appears only in `ports/hostSeams.ts`
+(B-U5 leg B, rust RP-U23); A-01 audits it from F21. All other
+flow-fix host seams (RP-U22 speech, RP-U24 `FolderResult`, RP-U25 LSP
+host, RP-U26 second-window, RP-U27 picker injection, RP-U28 drag-drop
+fallback) are **IPC-only — no new command string** (justification per
+task in rust §14A) and ride existing commands with additive fields.
+No extension, delegation, parallel, or actuation command strings are
+added beyond the pins named here — those ride existing commands with
+additive fields (B-U1…B-U3, B-S14).
+
+**Local port REJECTED under D-LOCAL=B (G-06/BL-08 as superseded,
+decided 2026-12-06):** `ports/localRuntime.ts` (the former 3
+`code_local_*` wrappers) is **REJECTED/absent — no conditional create**,
+no manifest row; session's former consumer (`catalog/localCatalog.ts`,
+LP-5) is likewise rejected/absent (PLAN §6 F4). The former local pins
+are retired by the recorded B decision (backend provides inference,
+account transport only).
 
 ### Persistence and journal (contracts bridge types must respect)
 
@@ -238,10 +264,11 @@ one task in §Task list.
 7. **Transport death ≠ HTTP failure (UI-side only).** Channel `error`
    before `status` rejects the status promise; an HTTP 5xx still yields an
    inspectable `Response`. No new `ApiEvent` variant encodes this split.
-8. **Bounded queues.** If Code streaming volume grows, optional progress is
-   dropped and only the slow consumer is disconnected — never the process
-   (set1-18 §Transferable bullet 3). Deferred until measured volume
-   justifies it (§B-S9).
+8. **Bounded queues.** Optional progress is dropped and only the slow
+   consumer is disconnected — never the process (set1-18 §Transferable
+   bullet 3). Caps are firm adopted constants (rust RP-F5: 128 optional
+   progress / 1,024 required); volume measurement that could raise them
+   is sequenced in PLAN F21 (rust RP-U16), not a precondition (§B-S9).
 
 ## Modality catalog schema (new design — bridge owns these types)
 
@@ -340,7 +367,8 @@ interface CodingModel {             // the ONE catalog entry type (account + loc
   maxImages?: number;
 }
 
-interface LocalCatalogEntry {       // producer-agnostic; see session spec §LP
+// REJECTED under D-LOCAL=B (2026-12-06) — historical type below, do not build (B-C11 rejected):
+interface LocalCatalogEntry {       // producer-agnostic; see session spec §LP (historical/rejected)
   id: string;
   inputTokens?: number;
   tools?: boolean;                  // tri-state until producer guarantees booleans
@@ -349,7 +377,7 @@ interface LocalCatalogEntry {       // producer-agnostic; see session spec §LP
   // Research-gap (a) additions: capability fields populated from
   // discovery (/api/show), never inferred from ids:
   thinking?: boolean;               // tri-state reasoning capability
-  contextLength?: number;           // allocated/resolved context (RP-E8 rules)
+  contextLength?: number;           // allocated/resolved context (RP-E8 historical rules — RP-E8 rejected under B)
   pdfHandling?: "native" | "extract-only" | "unknown";
 }
 
@@ -402,19 +430,26 @@ informational only and never a budgeting assumption (set3-06 §Transferable
 
 ## Complete task list
 
-41 tasks: 39 `to-implement`, 1 `deferred`, 1 `blocked` (revised
-2026-12-06: +B-F6, B-S13; B-S12/B-C11/B-C13 unblocked to internal
-dependencies per BL-01/BL-02/BL-04).
+48 tasks: 46 `to-implement`, 1 `rejected` (B-C11, local-only type
+rejected under D-LOCAL=B 2026-12-06), 1 `blocked` (B-C12/B-CAT) (revised
+2026-12-06 flow-fix: +B-C15 `reasoning?` field, +B-U5 host-seam +
+worktree-create wrappers; earlier undefer revision +B-S14, B-U1…B-U4
+in PLAN F17–F22; B-S9 firm; earlier +B-F6, B-S13; B-S12/B-C13
+internal dependencies per BL-01/BL-02 — B-C11 removed from that list,
+rejected under B).
 
 ### Frozen surface (B-F)
 
-- [ ] **B-F1** Implement one typed wrapper per frozen command — all 34 in
+- [ ] **B-F1** Implement one typed wrapper per frozen command — all 31 firm in
   §Frozen contract (projects/files 10, proposals/context 6, versioning 6,
-  runs 5, local runtime 3 **conditional on D-LOCAL=A**, preview 4) plus
+  runs 5, preview 4; local runtime 3 **rejected/absent under D-LOCAL=B**,
+  no wrappers) plus
   the 5 additive terminal pins via `ports/terminal.ts` — names/shapes
   unchanged, grouped by operation lifetime. Resolve the
   `code_project_matches` approval gate by recorded decision at freeze
-  time (decision-parameterised count, §Frozen contract). — P0
+  time (decision-parameterised count, §Frozen contract).
+  `code_worktree_create` is **not** part of B-F1 — it is B-U5 leg A
+  (P14-conditional, before F8). — P0
   §Frozen contract. — status: to-implement.
 - [ ] **B-F2** Mirror boundary record types additively: `Turn`, `ToolCall`,
   `ChangeView`, `GitSummary`, `ProjectContext` at the seam; new fields
@@ -493,11 +528,14 @@ dependencies per BL-01/BL-02/BL-04).
   channel error rejects the status promise; HTTP 5xx still yields an
   inspectable `Response`. — set1-14 §Transferable bullet 7. —
   status: to-implement.
-- [ ] **B-S9** Bounded-queue policy: drop optional progress, disconnect
-  only the slow consumer. — set1-18 §Transferable bullet 3; set1-14
-  §Failure (lag signalled, queues bounded). — status: deferred (trigger:
-  measured Code streaming volume; no evidence today justifies the work,
-  per delegation size discipline).
+- [ ] **B-S9** Bounded-queue policy (firm, F2): drop optional progress,
+  disconnect only the slow consumer, with the adopted caps (128
+  optional-progress / 1,024 required, rust RP-F5/G-20) enforced in the
+  channel wrappers and fixtures (slow consumer stalls progress while
+  required responses deliver). Raising caps on measured volume is a
+  sequenced F21 measurement task (RP-U16), not a precondition. —
+  set1-18 §Transferable bullet 3; set1-14 §Failure (lag signalled, queues
+  bounded). — status: to-implement (F2; measurement sequenced F21).
 - [ ] **B-S10** In-process by default: Tauri `invoke`+`Channel` plus the
   `request()` Response shim is the sole adapter; no localhost Code server,
   no bridge-issued `fetch`. — set1-18 §Transferable bullet 7. —
@@ -587,14 +625,16 @@ dependencies per BL-01/BL-02/BL-04).
   `tools`, `configured`, and every modality flag. — set3-07
   §Transferable 3; d1 §Transferable 1 (absent = unknown). — status:
   to-implement.
-- [ ] **B-C11** `LocalCatalogEntry` producer-agnostic type (§Modality
-  catalog schema): `vision?`/`tools?` tri-state, positive evidence only,
-  plus the research-gap-(a) discovery fields (`thinking?`,
-  `contextLength?`). Split per BL-04: the **type** is to-implement now;
-  only the producer populating it is conditional on D-LOCAL=A (RP-E8) —
-  do not resurrect any deleted local-model producer. — set4-07 §Catalog
-  schema bullet 7 (principle); set4-01 rule 8. — status: to-implement
-  (type; producer conditional).
+- [ ] **B-C11 [REJECTED under D-LOCAL=B]** `LocalCatalogEntry`
+  producer-agnostic type (§Modality catalog schema) — **not built**:
+  user decision 2026-12-06 (backend provides inference, account-only,
+  PLAN §2 D-LOCAL=B). The historical type (`vision?`/`tools?` tri-state
+  plus research-gap-(a) fields `thinking?`/`contextLength?`, producer
+  RP-E8) is local-only and rejected with the local profile; account
+  catalog tri-state fields remain B-C1…B-C10 on `CodingModel`. Do not
+  resurrect any deleted local-model producer. — set4-07 §Catalog
+  schema bullet 7 (principle, superseded for local entries); set4-01
+  rule 8. — status: **rejected**.
 - [ ] **B-C12** Backend contract ask, tracked by name (website backend):
   supply per-model tri-state `input/outputModalities`, per-modality
   limits, tools-with-media flags, `servedModel`/`fallbackFrom` in turn
@@ -602,7 +642,8 @@ dependencies per BL-01/BL-02/BL-04).
   request's modality+tools or the turn fails visibly. Until it exists,
   catalog claims read "advertised, not guaranteed". — set4-07
   §Transferable 4; set3-07 §Transferable 7; set4-07 Open question 9
-  (aggregator behavior unverifiable from this repo). — status: blocked.
+  (aggregator behavior unverifiable from this repo). — status:
+  **blocked on PLAN §2 B-CAT** (proposal: practices P13).
 - [ ] **B-C13** Origin-stamped catalog identity: cache keys scoped by
   `(accountHash, origin)`; catalog type may carry
   `{origin, source:"env"|"default"}` (origin is not secret; accountHash
@@ -615,6 +656,15 @@ dependencies per BL-01/BL-02/BL-04).
   backend, never fabricated client-side. — set3-07 §Transferable 7;
   set4-07 §Catalog schema bullet 6. — status: to-implement (type half;
   population blocked under B-C12).
+- [ ] **B-C15** `reasoning?` turn DTO field (C-30): additive optional
+  `reasoning?: string` on `Turn` in `shapes/session.ts` (per-turn
+  reasoning/effort echo, distinct from catalog `reasoningLevels`);
+  absent = unknown, never fabricated client-side, unknown values
+  preserved verbatim. Firm type here in F2; the consumer
+  (conversation C-30) mounts in PLAN F21 on this field and backend
+  population stays gated — B-C15 is the F21-T7 prerequisite seam
+  (flow-fix F-02). — conversation C-30; set3-07 effort honesty. —
+  status: to-implement (F2 type; population sequenced F21).
 
 ### Media wire types (B-M)
 
@@ -643,9 +693,10 @@ dependencies per BL-01/BL-02/BL-04).
   defines **no second taxonomy**. The normative code union is owned by
   errors-observability E1 (F14a): `connect | timeout | http-status |
   stream-interrupted | cancelled | auth-denied | sandbox |
-  capability-denied | cold-start-html | unknown`, plus conditional local
-  codes `local-unreachable | local-model-missing |
-  local-capability-unsupported` **only under D-LOCAL=A`. `faults.ts`
+  capability-denied | cold-start-html | unknown` (local codes
+  `local-unreachable | local-model-missing |
+  local-capability-unsupported` **REJECTED/absent under D-LOCAL=B**,
+  decided 2026-12-06 — never mirrored). `faults.ts`
   mirrors that union exactly (plus `willRetry` as a TS-side field on the
   surfaced error, X-04 — never a wire field) and the message renderings
   keyed on `code`; session/UI route on `code`, today's plain strings
@@ -672,6 +723,87 @@ dependencies per BL-01/BL-02/BL-04).
   folder (shared UI is website-first). — delegation playbook rules 2, 5 +
   Boundaries. — status: to-implement (process gate on the implementing PR).
 
+
+### Late phases sequenced by the undefer revision (B-U/B-S14 — PLAN F17–F22, before F16b)
+
+Sequenced after the firm F2 surface below; dependencies are earlier
+folders only (rust RP-U* host halves + session consumers land in the
+same folder). No new command strings except `code_read_spill` (B-U4).
+
+- [ ] **B-S14** Parallel-read admission types (PLAN F19): additive
+  fields on `shapes/run.ts` for a bounded ticket-keyed batch — batch id,
+  per-ticket order index, barrier kind (`read` only; edit/check are
+  barriers) — mirroring rust RP-H7 admission (cap 4) so session's
+  toolScheduler (S2-14) can submit a read batch and commit results in
+  ticket order. No new command: rides `code_prepare_tool`/
+  `code_execute_tool` per ticket. Fixture: batch envelope round-trips;
+  a write-kind ticket in a read batch is a type-level impossibility.
+  — eng-09 Phase 1. — status: to-implement (F19).
+- [ ] **B-U1** Extensions types + port (PLAN F17): `shapes/extensions.ts`
+  (skill summary `{name, description, path}`, policy flags
+  `allowImplicitInvocation`/`modelInvocable`/`userInvocable` as data,
+  MCP server descriptor `{id, name, generation, tools[]}` with
+  server-qualified names `mcp__<server>__<tool>`, hook checkpoint
+  result `continue|block(reason)|addContext`, ACP capability-negotiation
+  records with omitted = unsupported) + `ports/extensions.ts` wrappers
+  over existing commands only (skills catalogue rides
+  `code_project_context` notices/shape extension; MCP/checkpoint are
+  host-internal, surfaced via run results). Retire-loudly: a removed
+  skill appears as an explicit retirement entry in the next snapshot
+  type (`retiredSkills[]`), never silent absence. — ref-13 patterns
+  3–6; p6 patterns 1/2/5. — status: to-implement (F17).
+- [ ] **B-U2** Delegation types + port (PLAN F18): `shapes/delegation.ts`
+  (child descriptor snapshot `{version, provider, model, effort,
+  persona, toolFilter}`, reserve result, child result
+  `{output, structured?, diagnostic ≤4096 B, stopReason}`, depth floor,
+  job record `{id, kind, state: running|stopping|completed|failed,
+  reported}`, worktree-per-run `{worktreePath, branch, baseSha,
+  taskId}`) + `ports/delegation.ts` over existing commands only
+  (`code_begin_run` additive descriptor field, `code_worktrees`/
+  `code_switch_worktree` additive run fields — no new command strings,
+  per ref-11 "existing shapes"). — ref-11 six patterns; ref-08
+  patterns 1–6; x4 F1/F2. — status: to-implement (F18).
+- [ ] **B-U3** Actuation types + port (PLAN F20): `shapes/actuation.ts`
+  (closed browser action enum `navigate|click|type|fill|select|press|
+  snapshot|screenshot|console|network|tabs` — no arbitrary-JS action,
+  per-origin approval key `{environment, protocol, host, port}`,
+  screenshot ref `{path, width, height, costClass}`, agent-PTY session
+  ref + readiness reason `timeout|inferred_idle`) +
+  `ports/actuation.ts` over the ticket path only (`code_prepare_tool`/
+  `code_execute_tool` with new tool kinds; the model never calls
+  `terminal_write`). — eng-12b prerequisites 1–7; eng-11 pattern 4.
+  — status: to-implement (F20).
+- [ ] **B-U4** Spill port (PLAN F22, additive pin): `ports/spill.ts`
+  wrapping the one new command `code_read_spill(locator)` (+ shapes in
+  `shapes/media.ts`: spill locator `{locator, bytes, retrievalHint}`,
+  preview priced inside the 16 KiB model-facing cap). Locator reads are
+  exempt from re-spilling (read→spill→read loop guard, ref-05 spill).
+  — ref-05 spill model; eng-10 disk/spill rows. — status:
+  to-implement (F22; command pin in PLAN §1).
+- [ ] **B-U5** Worktree-create + host-seam wrappers (flow-fix
+  F-02/F-03/F-04), two sequenced legs: **Leg A (before F8):**
+  `code_worktree_create {root, name, branch, baseRef}` wrapper in the
+  existing `ports/versioning.ts` — built only on practices P14
+  ratification recorded in 16a (rust RP-D7 reopen-before-F8 slot;
+  PLAN §1 35th pin; refused ⇒ wrapper absent and A-01 expects no such
+  string). **Leg B (PLAN F21/F22):** new `ports/hostSeams.ts` —
+  RP-U22 speech seam (IPC-only: capability rides the existing
+  execution-capabilities additive field, transcripts enter via the
+  existing turn path), RP-U23 external-editor (`code_open_external_editor`
+  additive pin, sole occurrence here), RP-U24 typed `FolderResult`
+  return on the existing folder commands (no new string, F22),
+  RP-U25 LSP-host shapes on existing search/read responses (IPC-only,
+  F22), RP-U26 second-window seam via the platform window API
+  (IPC-only), RP-U27 V-22 picker injection via the existing preview
+  inspect channel (IPC-only; lands F11, before its F21 consumers),
+  RP-U28 native drag-drop fallback via platform drag-drop events
+  (IPC-only, F22). No other new command strings. Fixtures: leg-A
+  create-argument goldens (only when ratified); leg-B wrapper goldens
+  per seam plus the A-01 grep proof. — conversation C-32, multimodal
+  M-19, search SE-13, shell S-16, verification V-22, files F-12. —
+  status: to-implement (leg A before F8 iff P14 ratifies; leg B
+  F21/F22, RP-U27 leg F11).
+
 ## File manifest (greenfield — new structures, not copies)
 
 Grouping principle: one port file per operation lifetime; one shapes file
@@ -684,13 +816,12 @@ file (review at 400) so no file becomes a second seam.
 | `src/code-mode/bridge/index.ts` | Public barrel only; no logic (B-F1). | ≤80 |
 | `src/code-mode/bridge/ports/projects.ts` | Projects/files/search wrappers, 10 commands (B-F1). | ≤300 |
 | `src/code-mode/bridge/ports/proposals.ts` | Stage/changes/review/undo/forget + `code_project_context` (B-F1, B-F5). | ≤250 |
-| `src/code-mode/bridge/ports/versioning.ts` | Git status/actions, PR context/open, worktrees/switch (B-F1). | ≤300 |
+| `src/code-mode/bridge/ports/versioning.ts` | Git status/actions, PR context/open, worktrees/switch (B-F1); `code_worktree_create` wrapper, P14-conditional (B-U5 leg A, before F8). | ≤300 |
 | `src/code-mode/bridge/ports/runs.ts` | Begin/prepare/execute/end + execution capabilities, channel-typed (B-F1, B-F4, B-E2). | ≤300 |
-| `src/code-mode/bridge/ports/localRuntime.ts` | **CONDITIONAL (D-LOCAL=A only, G-06/BL-08):** local models/turn/cancel; fresh id per turn (B-F1, B-S2, B-S6). Under B/C the file is absent by recorded decision. | ≤200 |
 | `src/code-mode/bridge/ports/terminal.ts` | Terminal host commands (`terminal_start/write/resize/close/list`, M-13 additive pins; shapes RP-F9a) (B-F1). | ≤200 |
 | `src/code-mode/bridge/ports/preview.ts` | 4 preview wrappers with event channel (B-F1, B-F4). | ≤200 |
-| `src/code-mode/bridge/shapes/session.ts` | `Turn`, `ToolCall`, approvals, route-truth + attachment fields (B-F2, B-C14, B-M4). | ≤300 |
-| `src/code-mode/bridge/shapes/catalog.ts` | `CodingModel`, `LocalCatalogEntry`, all §Modality descriptors (B-C1…B-C13). | ≤400 |
+| `src/code-mode/bridge/shapes/session.ts` | `Turn` (incl. additive `reasoning?`, B-C15), `ToolCall`, approvals, route-truth + attachment fields (B-F2, B-C14, B-M4). | ≤300 |
+| `src/code-mode/bridge/shapes/catalog.ts` | `CodingModel`, all §Modality descriptors (B-C1…B-C10, B-C12, B-C13; `LocalCatalogEntry` **rejected under B-C11/D-LOCAL=B**, not defined here). | ≤400 |
 | `src/code-mode/bridge/shapes/media.ts` | Image representation, derived-text provenance, tool-image shapes (B-M1…B-M3). | ≤250 |
 | `src/code-mode/bridge/shapes/project.ts` | `ProjectContext`/`ProjectSource`, file/search result types (B-F5). | ≤300 |
 | `src/code-mode/bridge/shapes/proposal.ts` | `ChangeView` and proposal/review result types (B-F2). | ≤250 |
@@ -699,6 +830,14 @@ file (review at 400) so no file becomes a second seam.
 | `src/code-mode/bridge/shapes/preview.ts` | Preview event/action/report types (B-F2). | ≤250 |
 | `src/code-mode/bridge/approval.ts` | Pure approval prompt/detail/options builder (B-F3). | ≤250 |
 | `src/code-mode/bridge/faults.ts` | Exact mirror of errors-E1 code union + message renderings + diagnostics mapping; defines no second taxonomy (B-E1, B-E2, B-S7). | ≤200 |
+| `src/code-mode/bridge/ports/extensions.ts` | Skills/MCP/hooks/ACP wrappers over existing commands (B-U1, F17). | ≤250 |
+| `src/code-mode/bridge/shapes/extensions.ts` | Skill/MCP/checkpoint/ACP-negotiation types (B-U1). | ≤300 |
+| `src/code-mode/bridge/ports/delegation.ts` | Child-run/job/worktree-per-run wrappers over existing commands (B-U2, F18). | ≤250 |
+| `src/code-mode/bridge/shapes/delegation.ts` | Descriptor snapshot, child result, job + worktree-run records (B-U2). | ≤300 |
+| `src/code-mode/bridge/ports/actuation.ts` | Browser/agent-PTY tool wrappers via ticket path only (B-U3, F20). | ≤250 |
+| `src/code-mode/bridge/shapes/actuation.ts` | Closed action enum, per-origin approval key, screenshot/PTY refs (B-U3). | ≤300 |
+| `src/code-mode/bridge/ports/spill.ts` | `code_read_spill` wrapper only (B-U4, F22). | ≤150 |
+| `src/code-mode/bridge/ports/hostSeams.ts` | Host-seam wrappers: `code_open_external_editor` (RP-U23 pin) + IPC-only seams RP-U22/U24/U25/U26/U27/U28 wrappers/shapes (B-U5 leg B, F21/F22; RP-U27 leg F11). New file counted in PLAN §6 F21. | ≤250 |
 | `src/code-mode/bridge/*.test.ts` (beside modules) | Hand-authored golden fixtures (B-G1); no live backend. | ≤300 each |
 
 No other file may be created in this folder. Forbidden here: React,
@@ -730,12 +869,21 @@ IndexedDB/`localStorage`, bridge-issued `fetch` (account transport is
 
 ## Acceptance criteria (checkable)
 
-- [ ] **A-01** Command-string audit (decision-parameterised, G-41): the
-  `code_*` strings under `src/code-mode/bridge/` equal
-  27 `code_*` (project-matches approved) or 26 (declined), **plus 3 iff
-  D-LOCAL=A**, and the preview wrappers equal the 4-name list; the 5
-  `terminal_*` strings appear only in `ports/terminal.ts`. No other
-  command string exists in the folder.
+- [ ] **A-01** Command-string audit (decision-parameterised, G-41):
+  the `code_*` strings under `src/code-mode/bridge/` equal 28
+  `code_*` (project-matches approved **and** P14 `code_worktree_create`
+  ratified), 27 (exactly one of those gates), or 26 (neither) — **no
+  local addition** (`code_local_*` rejected/absent under D-LOCAL=B is
+  the expected audit result) — and the preview wrappers equal the 4-name list;
+  the 5 `terminal_*` strings appear only in `ports/terminal.ts`;
+  `code_worktree_create` appears only in `ports/versioning.ts` and
+  only after P14 ratification (refused ⇒ its absence is the expected
+  audit result); the F21 additive pin `code_open_external_editor`
+  appears only in `ports/hostSeams.ts` (counted from F21 onward —
+  before F21, its absence is expected); the F22 additive pin
+  `code_read_spill` appears only in `ports/spill.ts` (counted from
+  F22 onward — before F22 lands, its absence is the expected audit
+  result). No other command string exists in the folder.
 - [ ] **A-02** Every port wrapper is a one-line typed `invoke` delegation
   (or the pure builder in `approval.ts`); precise-pattern audit (G-42):
   grep for import/call sites — `from ".*(localStorage|indexedDB)"`,
@@ -748,9 +896,9 @@ IndexedDB/`localStorage`, bridge-issued `fetch` (account transport is
   `shapes/catalog.ts`) and carries every B-C1…B-C9 optional field; a
   fixture with `tools: undefined` is type-distinguishable from
   `tools: false` and from `inputModalities` absent vs `[]` (B-C4, B-C10).
-- [ ] **A-04** `LocalCatalogEntry` accepts `{id, inputTokens}` payloads
-  additively and carries optional tri-state `vision`/`tools` (B-C11 shape;
-  producer blocked, type not).
+- [ ] **A-04 [REJECTED under D-LOCAL=B]** `LocalCatalogEntry` — absent:
+  B-C11 rejected (2026-12-06), no such type is defined or accepted in
+  `shapes/catalog.ts`; account `CodingModel` tri-state is A-03 above.
 - [ ] **A-05** Frozen-boundary fixtures: string-content `Turn` records
   deserialize unchanged; `servedModel`/`fallbackFrom`/attachments
   round-trip when present and are absent (not invented) when not
@@ -777,8 +925,8 @@ IndexedDB/`localStorage`, bridge-issued `fetch` (account transport is
   hand-authored, not regenerated (B-F3, B-G1/V-10).
 - [ ] **A-10** Error-code fixtures: each E1-mirrored code in `faults.ts`
   renders its message, incl. `sandbox`, `capability-denied`,
-  `willRetry` carried TS-side, and conditional local codes iff
-  D-LOCAL=A; unknown Rust strings map to generic text without leaking
+  `willRetry` carried TS-side; local codes are **absent/rejected under
+  D-LOCAL=B** (no fixture, no rendering); unknown Rust strings map to generic text without leaking
   arguments (B-E1, B-S7).
 - [ ] **A-11** Size ratchet: every manifest file within budget, or a dated
   baseline reason recorded in the implementing PR; typecheck/build green.
@@ -787,12 +935,22 @@ IndexedDB/`localStorage`, bridge-issued `fetch` (account transport is
   live exercise — a build is not live proof (delegation playbook
   §Execution loop, §Boundaries).
 
+- [ ] **A-13** Late-phase types (F17–F22): extension/delegation/
+  actuation shape fixtures round-trip (skill retirement entry, child
+  result diagnostic cap 4096 B, closed action enum rejects arbitrary-JS
+  members at compile time, spill locator preview priced ≤16 KiB);
+  grep confirms no `code_*` string outside B-F1/A-01's audited set
+  except `code_read_spill` in `ports/spill.ts` and
+  `code_open_external_editor` in `ports/hostSeams.ts` (B-S14,
+  B-U1…B-U5).
+
 ## Status
 
-Spec complete 2026-12-06. Greenfield implementation not started.
-**41 tasks: 39 to-implement, 1 deferred (B-S9), 1 blocked** — B-C12
-(website backend modality/served-model contract). B-S12 (RP-F2), B-C11
-(type now; producer conditional on D-LOCAL=A), and B-C13 (RP-A9) are
+Spec complete 2026-12-06 (undefer revision same date). Greenfield implementation not started.
+**48 tasks: 46 to-implement, 1 rejected, 1 blocked** — B-C12, **blocked on PLAN §2
+B-CAT** (proposal: practices P13; website backend
+modality/served-model contract); B-C11 **rejected under D-LOCAL=B**
+(2026-12-06, local-only). B-S12 (RP-F2) and B-C13 (RP-A9) are
 internal dependencies, not blockers (BL-01/BL-02). Implementation order inside the
 folder: `shapes/*` → `approval.ts`/`faults.ts` → `ports/*` → barrel →
 fixtures, wired only against the frozen §Frozen contract.

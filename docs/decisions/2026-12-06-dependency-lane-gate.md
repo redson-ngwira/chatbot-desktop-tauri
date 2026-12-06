@@ -1,0 +1,54 @@
+# Dependency-lane gate (P5) — binary outcome still open
+
+Date: 2026-12-06
+Status: proposed
+Supersedes: —
+Superseded by: —
+Evidence tier: gate assigned to Folder 16a by practices P5; Step-1 evidence not yet recorded — no outcome claimed
+
+## Context
+
+Practices P5 assigns this gate to Folder 16a (Phase 0) with a **binary
+outcome recorded the same phase**: either a free dependency lane is
+created, or the paid/CI lane is rejected and the local-lane alternative
+ships. Step 1 is evidence: verify free-tier/GitHub-plan fit for
+`cargo-deny`/`cargo audit` + `deny.toml` and for the fixture-secret
+scanner (research gap d), and choose the scanner by **name, with
+licence and free-tier evidence date recorded** — an unnamed
+"equivalent" does not satisfy P5 (V-11).
+
+## Decision
+
+**None taken in this note.** The Step-1 evidence (tool name settled
+with licence + free-tier evidence date, GitHub-plan fit verified) is
+not recorded in the sources read for this Phase-0 pass, and this note
+does not invent it. Therefore neither binary outcome is asserted here:
+no lane is claimed created, and no lane is claimed rejected. This file
+records the gate, its required evidence, and its two lawful outcomes —
+the gate itself remains open until Step 1 evidence is filed.
+
+## Alternatives considered
+
+- **Record a named scanner + licence/free-tier claim without evidence**
+  — rejected: fabricating the V-11 evidence would complete P5 on
+  paper only. The shipped alternative is this open-gate record plus a
+  report line naming P5 still-open.
+- **Create the fixture-scanner config/step in 16a** — rejected on
+  sequencing, whatever Step 1 decides: practices P5/V-26 make Folder 11
+  (verification) the single first-creation home for `.gitleaks.toml` +
+  workflow step + planted-secret proof (re-gated at 14b with errors
+  E21); 16a records the tool decision only.
+- **Add a paid gate** — rejected permanently: free-tier only (map15
+  Never-list; no paid lane is ever added, P5).
+
+## Consequences
+
+- Lawful completions, once Step-1 evidence exists: (1) lane runs free
+  ⇒ create `.github/workflows/dependency-lane.yml` + `deny.toml` in
+  16a (outside this docs-only slice), scanner decision recorded here;
+  or (2) it does not ⇒ lane **[REJECTED]** recorded here, shipped
+  alternative = local lane (`cargo audit`/named scanner local mode in
+  the AGENTS.md check list, P1, plus the template's inspect-before-
+  adding item), evidenced at folder gates by recorded command output.
+- Until then: no dependency-lane claim may be made for any folder, and
+  every dependency addition still owes the inspect-before-adding check.

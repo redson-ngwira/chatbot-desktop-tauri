@@ -13,7 +13,7 @@ store → context window → catalog gates → loop — not by any earlier layou
 Numbers below (byte caps, checkpoint/synthesis budgets, round cap) are taken
 from the maps cited at each task, which are the legitimate md source for
 them; anything the maps do not fix is marked as a decision point, above all
-the local profile (§LP).
+the local profile (§LP — **rejected under D-LOCAL=B, 2026-12-06**).
 
 ## Purpose
 
@@ -22,7 +22,8 @@ task records (IndexedDB, frozen keys), load-time reconciliation (approval
 recovery, interrupted-turn settling, queue/plan/checkpoint validation),
 per-request context projection (limits → prune → checkpoint → optional LLM
 synthesis), the model/tool round loop (≤24 rounds, approvals via bridge
-tickets, queued follow-up steering), account/local transports, model
+tickets, queued follow-up steering), account transport only (local
+transport **rejected under D-LOCAL=B**, §LP), model
 catalog resolution, and modality gating. It consumes `bridge/` types and
 wrappers and `store/` selection/readiness; it renders nothing.
 
@@ -35,7 +36,8 @@ budget, smallest-route wins** (set3-06); **capability is checked at attach,
 switch, heal, resume, and send — fail-closed, never silently stripped**
 (set4-01, set4-07); **the account plane's weakest lever is transcript-tail
 text plus structured context, because the backend owns the system prompt**
-(set3-08) — the local plane is a fresh decision (§LP), and every asymmetry
+(set3-08) — the local plane is **rejected under D-LOCAL=B** (§LP
+historical design record), and every asymmetry
 is stated, never smoothed over.
 
 ## Evidence base (paths verified to exist, 2026-12-06)
@@ -70,7 +72,11 @@ Frozen contracts are owned by the bridge spec (§Frozen contract there) and
 the store spec (§Frozen contract there); this spec consumes them and
 restates only what session must never change (§Boundaries).
 
-Status vocabulary for every task: `to-implement` / `deferred` / `blocked`.
+Status vocabulary for every task: `to-implement` / `blocked` /
+`rejected` (rejected only for the two source-map not-planned records,
+C6-NP/MC-NP, whose safe alternatives are implemented here). Work
+sequenced in PLAN F17–F22 is `to-implement` with its folder named —
+no task carries a parking status (2026-12-06 undefer revision, PLAN §9).
 
 ## Complete designs
 
@@ -116,7 +122,7 @@ Status vocabulary for every task: `to-implement` / `deferred` / `blocked`.
 - **Per-task honesty (set1-07 §Transferable 2):** validation is per task.
   One malformed task fails loudly *for that task* (reported by id) and
   never discards sibling tasks in the scope. No key change.
-- **Deferred materialization (set1-07 §Transferable 6):** loading an
+- **Lazy materialization (set1-07 §Transferable 6):** loading an
   absent scope performs no write; the first write waits for the first
   turn/approval-bearing task creation.
 - **Clear ordering:** clear queues behind saves, deletes IDB + legacy
@@ -127,13 +133,13 @@ Status vocabulary for every task: `to-implement` / `deferred` / `blocked`.
 Load order: pending-write snapshot (if a failed write is outstanding) →
 IndexedDB → legacy read-through → per-task validation → reconcile →
 persist reconciled snapshot **only when something real exists** (D1
-deferred materialization). Reconcile, per task:
+lazy materialization). Reconcile, per task:
 
 - **Approval recovery:** a persisted pending approval
   `{callId, directory}` is restored only if the tail scan finds an
   unresolved tool call that is recoverable: tool in an explicit
   allowlist, arguments parseable and bounded, directory present. The
-  concrete allowlist is spec content here (audit G-60/V-10), not deferred
+  concrete allowlist is spec content here (audit G-60/V-10), not left
   to fixtures — fixtures verify it, they do not define it: read-only /
   idempotent tools only — `list_files`, `read_file`, `read_document`,
   `find_paths`, `search_files`, `project_matches`, `git_status`,
@@ -205,11 +211,13 @@ computed *before* window construction (set1-05 §Transferable 1):
    `[truncated: <N> bytes omitted; source <locator>]` where `<locator>`
    names the workspace file + line range or journal edit id when known
    (`unknown` otherwise). *Spill decision (G-56):* spill-to-disk with
-   later retrieval is **[REJECTED] for v1** — there is no spill store or
-   retrieval command in the frozen surface; pruned bytes remain
-   recoverable from the workspace/journal that produced them, and the
-   locator says where. Revisit only with a recorded decision adding a
-   retrieval seam. Producer-side check bounds (48 KiB / 7 KiB class) stay
+   later retrieval is **to-implement in PLAN F22 (C6-8)** — a private
+   Rust spill store (rust RP-U18) plus the one additive pin
+   `code_read_spill` (PLAN §1, bridge B-U4). F4 ships the marker +
+   workspace/journal locator first; F22 replaces the locator target
+   with the spill locator, marker format unchanged. Until F22, pruned
+   bytes remain recoverable from the workspace/journal that produced
+   them. Producer-side check bounds (48 KiB / 7 KiB class) stay
    Rust/tool-internal and are not model-facing caps.
 3. **Deterministic checkpoint.** Per-section excerpts ≤ 8,500 bytes over
    archived turns (set1-05 §Transferable baseline), recording
@@ -227,7 +235,9 @@ computed *before* window construction (set1-05 §Transferable 1):
 
 Budgets (set1-05 baseline; set3-06 §Transferable 1–3): account transport
 ceiling **148,000 wire bytes / 74 entries / 60,000 prompt bytes**; local
-**68,000 / 54 / 20,000** under the local request ceiling. Token-derived
+**68,000 / 54 / 20,000** under the local request ceiling (**local-only,
+rejected with D-LOCAL=B** — historical §D3 constants, not built).
+Token-derived
 budgets only ever scale *down* from the transport ceiling (`Math.min`
 semantics; `codingInputTokens × 3 − overhead` with overhead covering
 system/project framing — the ×3 conversion is an allowance, never a
@@ -245,7 +255,8 @@ live in `window/limits.ts`):**
 - **Wire budget:** `wireBytes = min(transportCeiling,
   codingInputTokens × 3 − overheadBytes)` (floor 0; token-derived only
   ever scales down).
-- **Prompt bytes:** `promptBytes = min(60,000 account / 20,000 local,
+- **Prompt bytes:** `promptBytes = min(60,000 account / 20,000 local
+  (local-only, rejected with B),
   floor(0.55 × wireBytes))` — prompt bytes are 55% of wire bytes
   (set3-06 §Transferable baseline), capped by the transport prompt cap.
 - **Conservative guard (absent `codingInputTokens`, present window):**
@@ -261,12 +272,15 @@ live in `window/limits.ts`):**
 - **Hard sub-caps (T-09, checked before window-building, in addition to
   the byte ceilings):** anchor ≤7% and checkpoint archive ≤18% of the
   effective wire budget.
-- **Local ceilings (named constants):** `LOCAL_REQUEST_CEILING_BYTES =
+- **Local ceilings (named constants; local-only, rejected with
+  D-LOCAL=B — historical accounting retained for cross-references, do
+  not build):** `LOCAL_REQUEST_CEILING_BYTES =
   224 KiB (229,376)`; `LOCAL_RESPONSE_CEILING_BYTES = 2 MiB (2,097,152)`;
-  output reserve `clamp(window / 4, 256, 8192)` tokens; allocated-context
+  output reserve `clamp(window / 4, 256, 8192)` tokens (reserve clamp
+  for local: local-only, rejected with B); allocated-context
   fallback **2,048** tokens (documented Ollama default — eng-10
   supplement; 4,096 is an example value, not the default) with the
-  stated UI copy consequence (§D7.3).
+  stated UI copy consequence (§D7.3, historical).
 - **Tool-execution caps (G-74, constants in `window/limits.ts`, mirrored
   by rust `checks/output.rs` duties):** model-facing tool-result string
   cap 16 KiB (prune rule above); live-output retention cap 32 KiB tail
@@ -474,17 +488,20 @@ refused at build time, never sent (providers reject it as a 400).
 ### D7. Local profile — fresh design decision point (§LP)
 
 There is no existing local-model producer to reuse; the previous local
-crate is deleted and must not be resurrected from history. The local
-profile is therefore a **decision this spec forces before producer code
-is written**. Session-side consumer duties that are producer-agnostic are
-specified now (§D7.3); everything producer-shaped is `blocked` on LP-1.
+crate is deleted and must not be resurrected from history. **D-LOCAL
+DECIDED B on 2026-12-06 (user: "drop it" — backend provides inference,
+account transport only, PLAN §2).** This whole §D7 (D7.1–D7.3, §D8 local
+column) is therefore a **historical design record, clearly superseded —
+rejected/not-applicable, do not build**; session ships account-only.
+LP-1…LP-6 are rejected below with that rationale.
 
-**D7.1 Options (evaluate at LP-1, record the decision) — letters are
+**D7.1 Options (historical record — B chosen 2026-12-06) — letters are
 PLAN D-LOCAL letters (G-05/X-10; the previous session-local A/B/C
 meanings are retired):**
 
-- **Option A — Fresh Ollama-native profile, loopback-only** (PLAN
-  D-LOCAL=A; research-gap (a) recommendation): a user-managed Ollama
+- **Option A — Fresh Ollama-native profile, loopback-only [HISTORICAL,
+  NOT CHOSEN — rejected 2026-12-06]** (research-gap (a)
+  recommendation, historical): a user-managed Ollama
   server on its default loopback bind `127.0.0.1:11434`, reached only
   from the future Rust bridge (never from webview JS directly).
   Capability discovery via `/api/show` `capabilities[]` + `/api/ps`
@@ -494,27 +511,33 @@ meanings are retired):**
   re-check at turn time, keyless by construction, no cloud fallback,
   no model pull/create/delete in v1. Costs: user must run Ollama;
   model inventory/version variance is the user's environment.
-- **Option B — Drop local entirely** (PLAN D-LOCAL=B): account-only;
-  the three `code_local_*` pins retired by recorded decision; the
-  producer-agnostic consumer hooks (LP-5/LP-6) are deleted with it.
-- **Option C — Defer with seam** (PLAN D-LOCAL=C): account-only now;
-  consumer hooks (LP-5/LP-6) stay as designed, producer paths stay
-  uncreated and enumerated in PLAN §6 COND; revisit on a named trigger.
+- **Option B — Drop local entirely [CHOSEN — DECIDED 2026-12-06]**:
+  account-only (backend provides inference); the three `code_local_*`
+  pins retired by recorded decision; the producer-agnostic consumer
+  hooks (LP-5/LP-6) are deleted with it. **This is the binding option.**
+- **Option C — Defer with seam [HISTORICAL, NOT CHOSEN — rejected
+  2026-12-06]**: would have kept account-only now with consumer hooks
+  (LP-5/LP-6) staying as designed and producer paths enumerated in
+  PLAN §6 COND — not adopted; do not build the seam.
 - **Embedded in-process inference, llama.cpp-server profile, and
   LM Studio profile are [REJECTED] for v1** (research-gap (a) findings
   5–9: template-mediated/undiscoverable tool calling, GUI-owned state);
   revisit only on the map15 second-consumer trigger, recorded as a new
   decision — never by silently building under Option A.
 
-**D7.2 Producer contract (whichever option wins; LP-2):** list models →
+**D7.2 Producer contract (HISTORICAL — rejected/not-applicable under
+B; LP-2 rejected, not built):** would have listed models →
 per-model details (tools tri-state, vision tri-state, context facts) →
 turn (streaming text + tool calls, fresh id per turn, cancel by id) →
-cancel. Bridge `code_local_models / code_local_turn /
-code_cancel_local_turn` shapes are frozen (bridge §Frozen contract);
-the producer behind them is LP's choice. No provider keys, no redirects
-off loopback, no non-loopback endpoint invention by the client.
+cancel. Former bridge `code_local_models / code_local_turn /
+code_cancel_local_turn` shapes are **removed under B** (bridge §Frozen);
+no producer behind them exists. No provider keys, no redirects
+off loopback, no non-loopback endpoint invention by the client
+[historical rules, moot under B].
 
-**D7.3 Producer-agnostic session duties (specified now):** context
+**D7.3 Producer-agnostic session duties (HISTORICAL — rejected/
+not-applicable under B; specified in the superseded design record):**
+context
 budget from *allocated* context with precedence running-instance >
 configured > conservative fallback **2,048** (G-55/T-09: the documented
 Ollama default; 4,096 is an example value in the docs, not the default),
@@ -539,9 +562,9 @@ serialisation (G-67):* the local adapter serialises requests with sorted
 object keys so the prefix is byte-stable across turns (LP-2 duty, Rust
 side).
 
-### D8. Account-vs-local asymmetry (normative)
+### D8. Account-vs-local asymmetry (account column normative; local column historical/rejected under D-LOCAL=B)
 
-| Axis | Account profile | Local profile (per §LP decision) |
+| Axis | Account profile | Local profile (**rejected under B** — historical §LP record) |
 |---|---|---|
 | Catalog source | Session catalog via Rust proxy; cookies Rust-only | Bridge local-runtime producer (§LP); loopback/keyless under Option A |
 | System prompt | **Backend-owned; client-supplied system prompts are rejected** — client levers are transcript-tail guidance + structured `projectContext` only (set3-08 spine) | Producer-owned system string under Option A/B; session still keeps guidance transcript-tail on both planes (P8-1) so behavior never diverges by profile |
@@ -561,9 +584,15 @@ structured context) so one session loop serves both (set3-08
 
 ## Complete task list
 
-103 tasks: 87 `to-implement`, 8 `deferred`, 8 `blocked` (revised
-2026-12-06: +S2-9…S2-11, C6-7, M7-10; C6-1/M7-3/P8-3/P8-4 split per
-BL-04; S7-1/D1-1/D1-5/MC-5 unblocked to internal dependencies). Grouped by
+122 tasks: 105 `to-implement`, 13 `rejected`, 4 `blocked` (D-LOCAL=B
+revision 2026-12-06: LP-1…LP-6 + local-only C6-4/D1-3/D1-6/T1-8/MC-5 →
+rejected, §Status below; earlier revised
+2026-12-06 flow-fix: +S2-16…S2-19, P8-9 (PLAN F21 prerequisites,
+F-02), +S2-20…S2-24 (F4-owned seams owed to F6/F10, F-07); earlier
+2026-12-06 undefer revision: +S2-12…S2-15, C6-8, D1-8, P8-7, P8-8,
+STR-7 in PLAN F17–F22; S2-8/S5-6/S7-5/I2-4a…c sequenced to-implement;
+C6-NP/MC-NP rejected records; earlier +S2-9…S2-11, C6-7, M7-10;
+C6-1/M7-3/P8-3/P8-4 split per BL-04). Grouped by
 source map; every transferable item of the assigned maps appears once,
 with cross-references where its consumer lives in bridge/store.
 
@@ -578,7 +607,11 @@ with cross-references where its consumer lives in bridge/store.
   current turn, late completions after terminal answer queue for next
   send; Steer is claimed before Mailbox at a step boundary; unknown
   fields preserved. Fixture: late completion after terminal answer ⇒
-  `nextTurn`, not drained into the finished round (G-51). —
+  `nextTurn`, not drained into the finished round (G-51).
+  *Steering-state note (flow-fix F-07):* `rejected-to-end-of-turn` is
+  **conversation-derived presentation** (conversation C-13), not
+  session persisted state; session owns only the
+  `deliveryPhase`/admission facts this task defines. —
   set1-02 §Transferable 2. — status: to-implement.
 - [ ] **S2-3** Two synthetic closers: started (outcome-unknown wording)
   vs not-started (safe re-offer) interrupted settling, tail scan as
@@ -603,10 +636,16 @@ with cross-references where its consumer lives in bridge/store.
 - [ ] **S2-7** Events are a view: streaming/live state ephemeral;
   recovery re-derives from persisted turns (§D2). — set1-02
   §Transferable 7. — status: to-implement.
-- [ ] **S2-8** Fork lineage *if* fork is ever added: optional
-  `parentTaskId` + `forkedThrough`; keys unchanged. — set1-02
-  §Transferable 8. — status: deferred (no fork in current product
-  direction; field designed, built only with a fork slice).
+- [ ] **S2-8** Fork lineage (PLAN F18): optional `parentTaskId` +
+  `forkedThrough` on the task record (Codex exclusive-ordinal /
+  DeepSeek `seedLength` pattern); fork creation copies turns through
+  the inclusive boundary into a new task in the same scope — keys
+  unchanged, inherited turns render as history, journal/storage keys
+  unchanged; a copied fork's lineage metadata never rewrites the
+  parent. Fork is the creation primitive subagents use (S2-12).
+  Fixture: fork at boundary N loads prefix-as-history + diverges
+  independently; parent record byte-identical after fork. — set1-02
+  §Transferable 8; ref-02 fork model. — status: to-implement (F18).
 - [ ] **S2-9** Job-completion notices (T-01, client half now): settled-
   unreported job completions are drained into the run at the round top
   **before** `queuedPrompt`, deduped by job id already found in turns,
@@ -621,6 +660,49 @@ with cross-references where its consumer lives in bridge/store.
   `requested` / `already-finished`; the UI (via session state) claims
   stopped only at settlement, never at request. — ref-08 pattern 4. —
   status: to-implement.
+- [ ] **S2-20** Title/archive/favorite record write-back (F4; tasks
+  T-13): additive optional `title?`, `archivedAt?`, `favorite?` fields
+  on the task record (`record/schema.ts`), written through the
+  coalescing writer at `strict` tier, unknown fields preserved;
+  defaults: title derived from first user turn when unset, not
+  archived, not favorite. F4-owned so the tasks folder (F10) never
+  writes records itself. Fixture: set title/archive/favorite, reload,
+  fields round-trip; sibling task records untouched. — PLAN §3.4
+  F4-T3a (flow-fix F-07). — status: to-implement (F4).
+- [ ] **S2-21** Task-content query seam (F4; tasks T-11): read-only
+  content query over persisted task records in the active scope
+  (text match over turns, returning task id + matched turn refs,
+  bounded scan with an explicit scanned/omitted count; derived scan,
+  no new store, no write on query — S7-6 discipline). Consumed by
+  the tasks folder's fuzzy/lifecycle surfaces. Lives in
+  `store/indexedAdapter.ts` duties (no new file). — PLAN §3.4
+  F4-T3a; tasks T-11 cross-folder request (flow-fix F-07). —
+  status: to-implement (F4).
+- [ ] **S2-22** Goal record (F4; tasks T-16): additive optional
+  `goal?: {text, updatedAt}` on the task record (`record/schema.ts`),
+  `strict`-tier write-back, preserved on fork/copy per S2-8 rules;
+  absent = no goal recorded, never inferred from plan text (P8-5
+  quoting stays separate). Consumed by the tasks folder goal chip.
+  — PLAN §3.4 F4-T3a; tasks T-16 (flow-fix F-07). — status:
+  to-implement (F4).
+- [ ] **S2-23** Draft-survival storage (F4; conversation C-42): per-task
+  draft text persisted in the draft adapter
+  (`store/draftAdapter.ts`, new firm file) under the same scope key
+  discipline — coalesced writes, `strict` flush on task switch,
+  survives restart, never model-visible until sent, cleared only on
+  successful send or explicit discard by the user. Unknown/legacy
+  records load with an absent draft (no write on read). — PLAN §3.4
+  F4-T3a; conversation C-42 named seam (flow-fix F-07). — status:
+  to-implement (F4).
+- [ ] **S2-24** Summary-creation seam (conversation C-46): creating a
+  new task from a summary reuses the fork primitive (S2-8) plus a
+  summary-origin record (`record/fork.ts` duties extended; optional
+  `summaryOrigin?: {sourceTaskId, through}` additive field). The
+  **creation leg is sequenced in PLAN F18 together with S2-8** — it
+  is not an F4 completion item; F4 owns only the additive field
+  shape so F6's fold-at-`turn/end` rendering has a stable target.
+  — PLAN §3.4 F4-T3a as amended; conversation C-46 (flow-fix F-07).
+  — status: to-implement (F18 creation; schema shape F4).
 
 ### S5 — Context management (set1-05, 6 items)
 
@@ -640,10 +722,16 @@ with cross-references where its consumer lives in bridge/store.
   `complete:false` (+reason) on clip/excerpt-drops, additive inside
   the existing checkpoint record. — set1-05 §Transferable 5. — status:
   to-implement.
-- [ ] **S5-6** Do-not-port enforced: no encrypted remote checkpoint, no
-  log-bracket-as-lock, no pointer-slice compaction hiding saved turns.
-  — set1-05 §Transferable 6. — status: deferred (rejection recorded;
-  acceptance greps the forbidden shapes).
+- [ ] **S5-6** Do-not-port enforced (PLAN F4 acceptance, no later
+  phase): no encrypted remote checkpoint, no log-bracket-as-lock, no
+  pointer-slice compaction hiding saved turns. **[REJECTED] forms**
+  per set1-05 §Transferable 6 (no provider contract for encrypted
+  checkpoints; the task store is not an append-only log; pointer
+  slicing would hide saved turns from review/replay); the safe
+  alternatives are implemented here — projection/compaction as view
+  (S2-5, §D3) with generation-stamped checkpoints (S5-4). Acceptance
+  A-06 greps the forbidden shapes. — set1-05 §Transferable 6. —
+  status: to-implement (enforced via A-06; forms rejected).
 
 ### S7 — Persistence & recovery (set1-07, 6 items)
 
@@ -666,11 +754,16 @@ with cross-references where its consumer lives in bridge/store.
 - [ ] **S7-4** Revision-checked writes inside existing records (§D1);
   cross-window locking explicitly not invented. — set1-07
   §Transferable 4. — status: to-implement.
-- [ ] **S7-5** Backup-and-rebuild only for derived state; session has no
-  derived index — rule recorded for the first future one. — set1-07
-  §Transferable 5. — status: deferred (trigger: first derived index;
-  layout instance is store-spec ST-03).
-- [ ] **S7-6** Deferred materialization (§D1/D2): absent scope performs
+- [ ] **S7-5** Backup-and-rebuild only for derived state (PLAN F22):
+  the first session-adjacent derived index is the F22 local search
+  index (rust RP-U19/U21); this task implements the session half —
+  a corrupt derived index is quarantined and rebuilt from
+  IndexedDB+journal sources, never the reverse; canonical task/journal
+  data is never rebuilt by an index repair (layout instance is
+  store-spec ST-03). Fixture: corrupted index file → quarantine +
+  rebuild → search results identical to pre-corruption oracle. —
+  set1-07 §Transferable 5. — status: to-implement (F22).
+- [ ] **S7-6** Lazy materialization (§D1/D2): absent scope performs
   no write. — set1-07 §Transferable 6. — status: to-implement.
 
 ### C6 — Context windows & budgeting (set3-06, 6 items + not-planned)
@@ -682,7 +775,7 @@ with cross-references where its consumer lives in bridge/store.
   — status: to-implement.
 - [ ] **C6-1b** Smallest-route backend semantics: the backend guarantees
   `codingInputTokens` is minimised over every servable route. — status:
-  blocked (B-C12).
+  **blocked on PLAN §2 B-CAT via bridge B-C12**.
 - [ ] **C6-2** 148,000 B ceiling-never-target: token budgets only scale
   down; S5-1 status computed once per round (§D3). — set3-06
   §Transferable 2. — status: to-implement.
@@ -690,11 +783,14 @@ with cross-references where its consumer lives in bridge/store.
   deterministic checkpoint → synthesis-only-if-still-over, with S5-3/
   S5-4; tool-batch atomicity + anchor preserved (§D3). — set3-06
   §Transferable 3. — status: to-implement.
-- [ ] **C6-4** Local allocated-context discipline (consumer half,
-  §D7.3): prefer delivered allocated budget; document fallback
-  understatement in session-owned copy; explicit exceed-error, never
-  silent truncation or allocation override. — set3-06 §Transferable 4.
-  — status: to-implement (producer half blocked on LP-1).
+- [ ] **C6-4 [REJECTED under D-LOCAL=B]** Local allocated-context
+  discipline (consumer half, §D7.3) — **not built**: user decision
+  2026-12-06: backend provides inference, account-only (PLAN §2
+  D-LOCAL=B). Historical scope was: prefer delivered allocated budget;
+  document fallback understatement in session-owned copy; explicit
+  exceed-error, never silent truncation or allocation override. —
+  set3-06 §Transferable 4. — status: **rejected** (account budget
+  discipline remains C6-1…C6-3/C6-7).
 - [ ] **C6-5** Passive caching: stable prefix order, checkpoint frozen
   between boundary moves, **budget as if caching does not exist**;
   aggregator cache behaviour measured before any saving claimed. —
@@ -708,10 +804,15 @@ with cross-references where its consumer lives in bridge/store.
   (errors E7); absence reported as unknown; no cost figure until the
   backend reports exact cost. — eng-10 budget plan. — status:
   to-implement.
-- [ ] **C6-NP** Explicitly not planned: raising byte caps toward
-  1M-token windows; per-provider client tokenizers; server-side
-  compaction contracts. — set3-06 §Transferable closing list. —
-  status: deferred (recorded; acceptance A-06).
+- [ ] **C6-NP** Explicitly not planned **[REJECTED]**: raising byte
+  caps toward 1M-token windows; per-provider client tokenizers;
+  server-side compaction contracts. Rationale (set3-06 closing list):
+  degradation/cost knees make the space low-value and transport limits
+  bind first; aggregator opacity makes per-provider tokenizers
+  dishonest. Safe alternatives implemented here: smallest-route guard
+  + ×3-minus-overhead allowance (C6-1a/C6-2, §D3) and client
+  checkpoint/synthesis (§D4). Acceptance A-06 pins the ceilings. —
+  status: rejected (record; alternatives to-implement above).
 
 ### M7 — Model selection (set3-07, 9 items)
 
@@ -726,8 +827,8 @@ with cross-references where its consumer lives in bridge/store.
 - [ ] **M7-3a** Unknown tools labelling (split per BL-04): `undefined`
   labelled "(tools unknown)" and excluded from defaults/fallbacks. —
   set3-07 §Transferable 3. — status: to-implement.
-- [ ] **M7-3b** Backend tools-boolean guarantee. — status: blocked
-  (B-C12).
+- [ ] **M7-3b** Backend tools-boolean guarantee. — status:
+  **blocked on PLAN §2 B-CAT via bridge B-C12**.
 - [ ] **M7-4** Picker data at pick time (§D6): per-model draft verdict
   before selection. — set3-07 §Transferable 4. — status: to-implement.
 - [ ] **M7-5** Refresh without flicker, both planes: stale list kept,
@@ -739,7 +840,8 @@ with cross-references where its consumer lives in bridge/store.
 - [ ] **M7-7** Backend-boundary fallback accounting (session half):
   record `servedModel`/`fallbackFrom` per turn when B-C12 exists; never
   across the profile seam; no client mid-turn simulation. — set3-07
-  §Transferable 7. — status: blocked (B-C12).
+  §Transferable 7. — status: **blocked on PLAN §2 B-CAT via bridge
+  B-C12**.
 - [ ] **M7-8** Purpose + effort honesty: synthesis purpose-tagged
   `code-synthesis`, effort suppressed (§D4); user-turn effort validated
   against catalog `reasoningLevels` when exposed (error lists levels),
@@ -833,17 +935,21 @@ with cross-references where its consumer lives in bridge/store.
   first sufficient stage wins; never vision-stage work a text route
   cannot consume; material pipeline cost surfaced in the record. —
   set4-01 rule 5. — status: to-implement (ordering/provenance contract
-  here; pipeline execution is website/backend work, website-first).
+  here; execution sequenced in PLAN F22 client pipeline per I2-2 —
+  native-send/backend stages only where the catalog grants them).
 - [ ] **T1-6** Budget derived text post-conversion through §D3 limits
   with hard refusal on overflow; truncation markers **in the text**,
   not only UI badges. — set4-01 rule 6. — status: to-implement.
 - [ ] **T1-7** Errors name cause + remedy at the earliest occasion via
   the `notices` channel so UI and model-visible text agree. — set4-01
   rule 7. — status: to-implement.
-- [ ] **T1-8** Local text-only posture until vision is negotiated
-  (§D7.3): stated in errors/copy; production paths never probe text
-  models with images. — set4-01 rule 8 + supplement (silent-ignore
-  failure mode). — status: to-implement.
+- [ ] **T1-8 [REJECTED under D-LOCAL=B]** Local text-only posture until
+  vision is negotiated (§D7.3) — **not built** (local-only): user
+  decision 2026-12-06: backend provides inference, account-only
+  (PLAN §2 D-LOCAL=B). Account text-only posture remains T1-1/T1-2.
+  Historical scope: stated in errors/copy; production paths never probe
+  text models with images. — set4-01 rule 8 + supplement
+  (silent-ignore failure mode). — status: **rejected**.
 - [ ] **T1-9** Modality joins the smallest-route rule: any text-only
   servable route ⇒ text-consumable attachments or explicitly pinned
   multimodal route, recorded per turn; modality-changing fallback is a
@@ -860,32 +966,49 @@ with cross-references where its consumer lives in bridge/store.
   magic-byte sniffing only (never MIME-OR-extension), EXIF orientation
   applied then metadata stripped, resized to the selected model's
   budget, encoded once; GIF/HEIC transcoded or rejected with named
-  reason. *Pipeline owner (G-68):* no session file can decode/resize and
-  no Rust image module exists in the manifest — execution is therefore
-  **[DEFERRED to the backend upload pipeline]** (account: server-side
-  sniff→strip→resize once at upload, website-owned); this folder owns
-  only the client contract: magic-byte sniff of the file header,
-  named refusals (HEIC/GIF either converted by the backend or refused
-  with remedy — the implementing PR records which, per V-06), and the
-  estimator/refusal surface in `catalog/modalityGate.ts`. Local
-  consequence stated in MC-5: oversize-under-local-ceiling is refused,
-  never silently sent unresized. — set4-02 rule 2. — status:
-  to-implement (client contract; execution deferred as above).
+  reason. *Pipeline owner (G-68, sequenced by undefer revision):* decode→
+  orient→strip→resize→encode-once execution is **to-implement in PLAN
+  F22** as a client pipeline (`catalog/imagePipeline.ts`): experiment
+  first (webview `createImageBitmap`/canvas decode matrix over
+  PNG/JPEG/WebP/GIF/HEIC fixtures — orientation applied, metadata
+  stripped on re-encode, GPS/EXIF absent from output), then
+  implementation resized to the selected model's budget
+  (`resizeCapPx`/`resizeCapTokens`, bridge B-C6) and encoded once
+  (PNG for screenshots/UI text; JPEG/WebP quality ≥85 only where bytes
+  require; never re-encode an already-compressed image). Formats the
+  experiment proves undecodable in the webview (HEIC candidacy) are
+  refused with remedy as a recorded F22 finding, not silently passed
+  through. This folder owns the contract + estimator/refusal surface
+  (`catalog/modalityGate.ts`); the resize execution lands in F22 (same
+  folder family as multimodal F13 presentation). Local consequence
+  revised in MC-5: oversize is resized once to budget; only
+  post-resize-oversize or undecodable images are refused. — set4-02
+  rule 2 + pipelines stages 1–4. — status: to-implement (client
+  contract F4; execution F22).
 - [ ] **I2-3** Budget in tokens, shown before send: per-model estimator
   (bridge B-C6 descriptors; Anthropic/OpenAI/Gemini/DeepSeek/Qwen
   formulas incl. supplements) exposed for attach UI; screenshots
   default standard tier + CSS scale, high-res/original per-attach only.
   — set4-02 rule 3. — status: to-implement.
-- [ ] **I2-4a** Chat instant local thumbnail from the `File`:
-  website-owned (`packages/chat-ui` via website repo). — set4-02 rule
-  4a. — status: deferred (website-first boundary; requirement recorded,
-  no code in this folder).
-- [ ] **I2-4b** Chat lightbox actual-size pan/zoom, focus-trapped,
-  Esc restores focus: website-owned. — set4-02 rule 4b. — status:
-  deferred (same boundary).
-- [ ] **I2-4c** Chat per-model token estimate + resize reason: session
-  estimator (I2-3) is the data source; chat rendering website-owned.
-  — set4-02 rule 4c. — status: deferred (same boundary).
+- [ ] **I2-4a** Instant local thumbnail from the `File` (PLAN F22
+  website-first slice): experiment in F22 — prove instant
+  object-URL/`createImageBitmap` thumbnail before upload in the shared
+  chat renderer (website repo slice, then `npm run ui:sync`); Code
+  attach gets the same primitive via `catalog/imagePipeline.ts`
+  (I2-2) in this repo. Until the website slice lands, Code-local
+  thumbnail is the shipped behaviour and chat keeps its upload-first
+  tile, stated honestly in the F22 gate report. — set4-02 rule 4a. —
+  status: to-implement (F22; website slice cross-requested, PLAN §9).
+- [ ] **I2-4b** Lightbox actual-size pan/zoom, focus-trapped, Esc
+  restores focus (PLAN F22 website-first slice, same sequencing as
+  I2-4a): website-repo implementation + `ui:sync`; session duty is
+  only the data contract (resized original + dimensions via I2-2).
+  — set4-02 rule 4b. — status: to-implement (F22).
+- [ ] **I2-4c** Per-model token estimate + resize reason (PLAN F22
+  website-first slice, same sequencing as I2-4a): session estimator
+  (I2-3) + F22 resize reason (`resized {fromPx}→{toPx} for {model}`)
+  are the data source; chat rendering is the website slice. —
+  set4-02 rule 4c. — status: to-implement (F22).
 - [ ] **I2-5** Code attach persistence: clipboard/drag files → chip,
   draft-only first phase; persisted by upload id only (never `blob:`/
   base64 in the task record); never shoehorned into the `queuedPrompt`
@@ -932,31 +1055,38 @@ with cross-references where its consumer lives in bridge/store.
 - [ ] **MC-4** Backend contract consumption (session half of B-C12):
   resolver/recorder consume tri-state modalities/limits/`servedModel`
   when supplied; until then claims read "advertised, not guaranteed".
-  — set4-07 §Transferable 4. — status: blocked (B-C12).
-- [ ] **MC-5** Local vision enforcement (session half): consume
-  negotiated `vision`+`tools` (§LP) at catalog and turn time; PDF/
-  audio/video only via explicit `convert` outcomes. *Resize verdict
-  (G-68):* client-side resize is **[DEFERRED]** with I2-2 — an image
-  that would exceed the 224 KiB local request ceiling is refused with
-  the remedy ("resize or export a smaller image"), never sent
-  unresized and never encoded past the ceiling. — set4-07
-  §Transferable 5. — status: to-implement under D-LOCAL=A (producer
-  gate/refusal now; decode-resize execution deferred per I2-2).
+  — set4-07 §Transferable 4. — status: **blocked on PLAN §2 B-CAT via
+  bridge B-C12**.
+- [ ] **MC-5 [REJECTED under D-LOCAL=B]** Local vision enforcement
+  (session half) — **not built** (local-only): user decision
+  2026-12-06: backend provides inference, account-only (PLAN §2
+  D-LOCAL=B). Historical scope: consume negotiated `vision`+`tools`
+  (§LP) at catalog and turn time; PDF/audio/video only via explicit
+  `convert` outcomes. Account modality enforcement remains T1-1/T1-2/
+  MC-1…MC-4; client resize execution remains I2-2 in PLAN F22 (resize
+  once to the *selected model's* budget — the former 224 KiB local
+  ceiling leg is local-only/rejected, §D3). — set4-07 §Transferable 5.
+  — status: **rejected**.
 - [ ] **MC-6** Picker-honesty data (§D6): modality annotations,
   disabled options with reasons, pick-time attachment incompatibility.
   — set4-07 §Transferable 6. — status: to-implement.
 - [ ] **MC-7** Modality tests: resolver tables (tri-state × kind ×
   profile), heal-with-attachments, resize-under-ceiling fixtures.
   — set4-07 §Transferable 7. — status: to-implement.
-- [ ] **MC-NP** Not planned: raising byte caps for media; per-provider
-  client tokenizers; client PDF rendering before the modality contract
-  (conversion only behind MC-2 `convert`). — set4-07 §Transferable
-  closing list. — status: deferred (recorded).
+- [ ] **MC-NP** Not planned **[REJECTED]**: raising byte caps for
+  media; per-provider client tokenizers; client PDF rendering before
+  the modality contract (conversion only behind MC-2 `convert`).
+  Rationale (set4-07 closing list): media tokens are priced by formula
+  or flagged estimate inside existing caps (MC-3); tokenizers are
+  provider internals the client cannot honestly replicate. Safe
+  alternatives implemented here: MC-3 media term + B-C6 descriptors,
+  `convert` outcomes behind MC-2. — status: rejected (record;
+  alternatives to-implement above).
 
 ### STR — Streaming consumer rules (set1-14, session side)
 
 - [ ] **STR-1** Fresh id per attempt: account via host runtime per
-  call; local per bridge call; never reused across retries/resumes.
+  call (local per-bridge-call leg historical/rejected under B); never reused across retries/resumes.
   — set1-14 §Transferable bullet 1 (consumer half of bridge B-S2). —
   status: to-implement.
 - [ ] **STR-2** Completed-turn-wins: validated complete frame/item is
@@ -993,8 +1123,9 @@ with cross-references where its consumer lives in bridge/store.
   exceeding it is a stream-interrupted E1 error, not a silent cut.
   Bridge messages are never enlarged for coalescing. — set1-14
   §Transferable bullet 4. — status: to-implement.
-- [ ] **STR-5** Cancel plumbing: abort → account cancel via runtime,
-  local cancel exactly once per listener, listeners always removed,
+- [ ] **STR-5** Cancel plumbing: abort → account cancel via runtime
+  exactly once per listener (local-cancel leg historical/rejected
+  under B), listeners always removed,
   errors swallowed, abort identity preserved. — set1-14 §Transferable
   bullet 5. — status: to-implement.
 - [ ] **STR-6** Diagnostics discipline in session surfaces:
@@ -1006,8 +1137,8 @@ with cross-references where its consumer lives in bridge/store.
 ### HST — Host/session plane (set1-18, session side)
 
 - [ ] **HST-1** Latch consumption: account load/send await the store
-  readiness latch (store ST-06); local proceeds on producer readiness.
-  Planes never block on each other's bootstrap. — set1-18
+  readiness latch (store ST-06) (former local producer-readiness leg
+  historical/rejected under B). — set1-18
   §Transferable bullet 2. — status: to-implement.
 - [ ] **HST-2** Plane ownership in the loop: tickets/ids transient
   locals; nothing credential- or ticket-shaped persisted (persisted
@@ -1015,7 +1146,8 @@ with cross-references where its consumer lives in bridge/store.
   bullet 6. — status: to-implement.
 - [ ] **HST-3** Escalating shutdown: first stop drains (abort → settle
   → `endRun` → clear approvals); repeat stop during drain forces
-  (waiter skip + immediate local cancel) without double-`endRun`. This
+  (waiter skip + immediate account cancel; local-cancel leg
+  historical/rejected under B) without double-`endRun`. This
   task owns **in-app stop only**; window-close drain-then-force is owned
   by rust RP-F10 (G-21) — session must not claim it. — set1-18
   §Transferable bullet 8. — status: to-implement.
@@ -1034,9 +1166,13 @@ with cross-references where its consumer lives in bridge/store.
   ×95%, compact clamp 90%) → wire bytes minus framing overhead, still
   `Math.min`-ed against transport caps; bytes remain the honest bound.
   — d1 §Transferable 2. — status: to-implement.
-- [ ] **D1-3** Local fixed-origin discipline (consumer half): manual
-  refresh only, no watcher/polling, no invented endpoints or dialects.
-  — d1 §Transferable 3. — status: to-implement.
+- [ ] **D1-3 [REJECTED under D-LOCAL=B]** Local fixed-origin discipline
+  (consumer half) — **not built** (local-only): user decision
+  2026-12-06: backend provides inference, account-only (PLAN §2
+  D-LOCAL=B). Account fixed-origin/catalog discipline remains D1-1/
+  D1-5. Historical scope: manual refresh only, no watcher/polling, no
+  invented endpoints or dialects. — d1 §Transferable 3. — status:
+  **rejected**.
 - [ ] **D1-4** Check at negotiation **and** at turn (account half):
   send path re-validates effective-model tools capability with the
   unavailable-tool error shape, mirroring the local double-check. — d1
@@ -1045,9 +1181,13 @@ with cross-references where its consumer lives in bridge/store.
   catalog errors/diagnostics so a staging build can never silently talk
   to production. Producer is rust RP-A9 via bridge B-C13. — d1
   §Transferable 5. — status: to-implement (depends on RP-A9 — BL-02).
-- [ ] **D1-6** Snapshot per local turn (§D7.3): `{model, inputTokens,
-  tools}` (+vision) frozen at run begin; mid-turn refresh cannot change
-  the running turn. — d1 §Transferable 6. — status: to-implement.
+- [ ] **D1-6 [REJECTED under D-LOCAL=B]** Snapshot per local turn
+  (§D7.3) — **not built** (local-only): user decision 2026-12-06:
+  backend provides inference, account-only (PLAN §2 D-LOCAL=B).
+  Historical scope: `{model, inputTokens, tools}` (+vision) frozen at
+  run begin; mid-turn refresh cannot change the running turn. Account
+  per-run snapshot remains S2-4. — d1 §Transferable 6. — status:
+  **rejected**.
 - [ ] **D1-7** Stable error routing: map bridge/Rust failures to the
   single errors-E1 code union (owner: errors-observability F14a; bridge
   `faults.ts` mirrors it exactly, X-03) for trace/error rendering,
@@ -1055,45 +1195,43 @@ with cross-references where its consumer lives in bridge/store.
   `capability-denied`. Session defines no second taxonomy. — d1
   §Transferable 7. — status: to-implement.
 
-### LP — Local profile: fresh producer decision (§D7, 6 items)
+### LP — Local profile: REJECTED under D-LOCAL=B (§D7 historical record, 6 items)
 
-- [ ] **LP-1** Record the local-producer decision: choose Option A
-  (fresh Ollama-native loopback profile), Option B (drop local), or
-  Option C (defer with seam) per §D7.1 — PLAN D-LOCAL letters (G-05).
-  No producer code, and no resurrection of any deleted local producer,
-  before this decision is recorded. — §D7.1 (new design; d1
-  §Transferable 3/6 disciplines apply to whichever option wins). —
-  status: blocked (coordinator/human decision point; this spec
-  recommends evaluating Option A first).
-- [ ] **LP-2** Implement the chosen producer contract (§D7.2): list →
-  details (tools/vision tri-state, context facts) → streaming turn →
-  cancel, behind the frozen bridge local commands; loopback-only,
-  keyless, no redirects off-origin under Option A. — §D7.2. — status:
-  blocked (LP-1).
-- [ ] **LP-3** Context allocation (§D7.3): allocated-context precedence
-  running > configured > conservative fallback, capped by model
-  maximum minus clamped reserve; turn-time re-resolution with explicit
-  exceed-error; no allocation override sent. — set3-06 §Transferable
-  4. — status: blocked (LP-1; consumer duties C6-4 implementable now).
-- [ ] **LP-4** Turn-time capability re-check (§D7.3): tools (and vision
-  when negotiated) re-verified at turn, snapshot frozen at run begin
-  (D1-6). — d1 §Transferable 4/6; set4-07 §Transferable 5. — status:
-  blocked (LP-1 producer; session consumer MC-5/D1-6 implementable now).
-- [ ] **LP-5** Local catalog consumer: manual refresh without flicker
-  (M7-5 mechanics), local scope identity fixed as
-  `redchats:desktop-local:v1` inside the frozen
-  `redchats:code-tasks:v1:` scope format (G-47: concrete value, never
-  conflated with a real account id), alphabetical ordering documented,
-  list rules of §D7.3 (show-gated, cloud/remote rejected, sorted,
-  deduped, cap 64). This consumer file (`catalog/localCatalog.ts`) is
-  **firm producer-agnostic** under D-LOCAL=A/C (G-06) — only the
-  producer behind it is conditional. — set3-07 §Activation (profile
-  switch/local rows); d1 §Transferable 3. — status: to-implement
-  (producer-agnostic; producer data blocked on LP-2).
-- [ ] **LP-6** Profile-seam invariants: no cloud fallback from local to
-  account (or reverse) mid-task; account-change never stops local runs;
-  text-only fail-closed until vision negotiated (T1-8). — set3-07
-  §Transferable 7 boundary; set4-01 rule 8. — status: to-implement.
+All six LP tasks share this rationale: **user decision 2026-12-06:
+backend provides inference, account-only (PLAN §2 D-LOCAL=B)**. §D7.1/
+D7.3 text above is historical/superseded; nothing below is built.
+
+- [ ] **LP-1 [REJECTED — superseded by recorded B]** Record the
+  local-producer decision — decision already recorded as B in PLAN §2 /
+  practices note (16a sole recording owner; session does not re-decide).
+  Historical scope: choose Option A/B/C per §D7.1. No producer code, and
+  no resurrection of any deleted local producer. — §D7.1. — status:
+  **rejected** (rationale above).
+- [ ] **LP-2 [REJECTED]** Producer contract (§D7.2) — not built.
+  Historical scope: list → details → streaming turn → cancel behind
+  former bridge local commands (removed under B). — §D7.2. — status:
+  **rejected** (rationale above).
+- [ ] **LP-3 [REJECTED]** Context allocation (§D7.3) — not built.
+  Historical scope: allocated-context precedence running > configured >
+  conservative fallback, capped minus clamped reserve, turn-time
+  re-resolution. Consumer duty C6-4 likewise rejected. — set3-06
+  §Transferable 4. — status: **rejected** (rationale above).
+- [ ] **LP-4 [REJECTED]** Turn-time capability re-check (§D7.3) — not
+  built. Historical scope: tools/vision re-verified at turn, snapshot
+  frozen at run begin (D1-6). Consumer duties MC-5/D1-6 likewise
+  rejected. — d1 §Transferable 4/6; set4-07 §Transferable 5. — status:
+  **rejected** (rationale above).
+- [ ] **LP-5 [REJECTED]** Local catalog consumer — not built; file
+  `catalog/localCatalog.ts` **removed from manifest (absent under B)**.
+  Historical scope: manual refresh without flicker, local scope
+  `redchats:desktop-local:v1` (historical id, never created under B),
+  list rules of §D7.3. — set3-07 §Activation; d1 §Transferable 3. —
+  status: **rejected** (rationale above).
+- [ ] **LP-6 [REJECTED]** Profile-seam invariants — not built (no
+  second profile, no seam). Historical scope: no cloud fallback across
+  seam, account-change/local-run stopping, text-only posture (T1-8,
+  likewise rejected). — set3-07 §Transferable 7; set4-01 rule 8. —
+  status: **rejected** (rationale above).
 
 ### GOV — Frozen-contract governance (P0 + delegation playbook, 3 items)
 
@@ -1119,6 +1257,166 @@ with cross-references where its consumer lives in bridge/store.
   synthetic/hand-authored until then. — delegation playbook rules 2–5,
   §Execution loop. — status: to-implement (process gate).
 
+
+### U — Late phases sequenced by the undefer revision (PLAN F17–F22)
+
+Each task names its PLAN folder; dependencies are earlier folders only.
+Experiment precedes implementation inside the same folder; a platform
+finding is recorded there, never carried as a parking status.
+
+- [ ] **S2-12** Subagent loop half (PLAN F18): child tasks are ordinary
+  tasks created through the fork primitive (S2-8) — no new IndexedDB
+  key, no backend child-session metadata required for v1 (the backend
+  sees an ordinary transcript; live metadata contract is the F18
+  experiment recorded in RP-U6). Duties: capability preflight against
+  `ExecutionCapabilities` at child begin (unsupported
+  model/tool/depth combos refused before creation); reserve-before-
+  create (slot reserved, durable parent link `parentTaskId` written
+  before child session, drop of the reservation releases capacity);
+  result-only return (last non-empty assistant message + optional
+  structured value + diagnostic sanitized ≤4,096 B + stop reason, with
+  partial output never non-success); one child inbox reusing §D5
+  delivery phase with explicit `QueueOnly`/`TriggerTurn` wake modes
+  (Steer > Mailbox order preserved); child depth = persisted header
+  depth + 1 as a monotone floor resume can never lower; descriptor
+  snapshot `{version, provider, model, effort, persona, toolFilter}`
+  persisted, never a whole-options snapshot. — ref-11 six patterns
+  (in order); ref-02 mailbox/depth patterns. — status: to-implement
+  (F18; experiment-first inside F18).
+- [ ] **S2-13** True job registry consumption (PLAN F18): job records
+  `{id, kind, label, state, reported}` inside the run (rust RP-U5
+  ticket-keyed map, cap 10 per run per ref-08 pattern 1) consumed by
+  S2-9…S2-11 — settled-unreported notices drained before
+  `queuedPrompt` with wake budget 3, bounded drain-before-close, kill =
+  `requested|already-finished` with stopped claimed only at settlement;
+  crash mid-job settles synthetically with the §D2a started marker
+  tagged by job id. S2-9…S2-11 client behaviours are already
+  to-implement in F4; this task wires the registry records they drain.
+  — ref-08 patterns 1–6. — status: to-implement (F18).
+- [ ] **S2-14** Parallel-read scheduling amendment (PLAN F19): the
+  session-spec scheduling decision rust RP-H7 requires — a model batch
+  of read-kind calls (`list_files|read_file|read_document|find_paths|
+  search_files|project_matches|git_status|project_context` only) may
+  be prepared as one bounded batch (cap 4, bridge B-S14 envelope);
+  Edit/Check remain barriers; results settle back into the transcript
+  in ticket order; cancelled-unstarted settle synthetically, started
+  reads drain bounded. Scheduling is opt-in per batch by the loop,
+  never assumed. Fixture: batch of 3 reads + 1 edit ⇒ edit waits for
+  all reads; stop mid-batch settles each ticket exactly once. —
+  eng-09 Phase 1; rust RP-H7. — status: to-implement (F19).
+- [ ] **S2-15** Ordered multi-item queue (PLAN F21): `queuedPrompt`
+  single slot becomes an additive stable-id list `queuedPrompts[]`
+  (`{id, text, deliveryPhase}`) inside the existing task record —
+  legacy single field migrated on load (unknown fields preserved,
+  envelope/`rev` discipline unchanged). Admission drains in order at
+  step boundaries (Steer > Mailbox preserved per item); edit/remove/
+  reorder of pending items is session-state only (no model-visible
+  effect until drained). Fixture: three queued items drain in order
+  across two rounds; legacy record loads as a one-item list. —
+  set1-02 queue discipline extended; D5 delivery phase. — status:
+  to-implement (F21).
+- [ ] **S2-16** Pooled submitted-prompt index (PLAN F21 prerequisite;
+  conversation C-21): derived, rebuildable index over submitted user
+  prompts across tasks in the active scope (`record/promptIndex.ts`:
+  `{text, taskId, turnRef, submittedAt}` entries; built by scan of
+  persisted records, persisted only as derived state in the same
+  scope and discarded/rebuilt on schema mismatch — never a second
+  writer to canonical records). Query API consumed by conversation
+  history search; F21-T7 may not start before this lands (flow-fix
+  F-02). Fixture: index over a 3-task scope rebuilds identical after
+  delete-and-rebuild; corrupt index entry quarantined, records
+  untouched. — status: to-implement (F21 start).
+- [ ] **S2-17** Command registry (PLAN F21 prerequisite; conversation
+  C-31): session-owned registry of user/slash commands
+  (`loop/commandRegistry.ts`: stable `id`, name, description,
+  argument shape, handler kind `session|host|ui`) with duplicate-id
+  refusal at registration; conversation renders from the registry,
+  never a second list. F21-T7 prerequisite (flow-fix F-02).
+  Fixture: register/enumerate/refuse-duplicate table. — status:
+  to-implement (F21 start).
+- [ ] **S2-18** Suggestion provider seam (PLAN F21 prerequisite;
+  conversation C-52): provider interface (`catalog/suggestionProvider.ts`)
+  supplying inline suggestions (ghost text / `!` / `/btw` starts) from
+  session-owned data — prompt index (S2-16), command registry
+  (S2-17), instruction enables (P8-9); each suggestion carries its
+  source + reason, absence is an explicit empty result, never a
+  fabricated completion. F21-T7 prerequisite (flow-fix F-02).
+  Fixture: provider tables per source; empty-scope fixture. —
+  status: to-implement (F21 start).
+- [ ] **S2-19** Read-only spawn + model-call policy seam (PLAN F21
+  start; review R-13/R-22, tasks T-05 leg): session seam
+  (`loop/spawnPolicy.ts`) for spawning a read-only child task
+  (fork-based, tool filter read-only, result-only return per S2-12
+  shapes) under a recorded model-call policy `{modelId, maxCalls,
+  billable}`; the **billable leg is B-LIVE-gated** — without an
+  authorised live window the seam runs scripted/keyless or refuses
+  with the named reason, never a silent live call. F21-T7
+  prerequisite (flow-fix F-02). Fixture: policy table (read-only
+  filter enforced, billable-without-window refused, cap enforced).
+  — status: to-implement (F21 start; billable leg under B-LIVE).
+- [ ] **P8-9** Instruction-enable record (PLAN F21 start prerequisite;
+  files F-17): additive `instructionEnables?: Record<path,
+  {enabled, digest}>` on the task record (`record/schema.ts` duties —
+  **no new file**); default enabled per discovered instruction file;
+  a disabled file is excluded from the P8-2 refresh set and its
+  digest change is ignored until re-enabled. Consumed by the files
+  instruction-files view (F-17 toggles) after this lands (flow-fix
+  F-02). Fixture: disable → refresh skips file → re-enable re-digests.
+  — status: to-implement (F21 start).
+- [ ] **C6-8** Spill-store integration (PLAN F22): §D3 phase-2 prune
+  writes oversized tool results whole to the private spill store
+  (rust RP-U18: app-data `code-spill/<scope_digest>/`, `0700`,
+  session-hashed subdirs, startup sweep >30 days) and places the
+  priced preview inside the 16 KiB model-facing cap with the in-band
+  locator marker; retrieval via `code_read_spill` (bridge B-U4) is
+  exempt from re-spilling (no read→spill→read loop); spill failure
+  degrades to today's marker-only prune. Economics: spilled bytes are
+  counted in the C6-7 per-request ledger; preview bytes are priced
+  inside the cap, never free. F4 ships marker+locator first; F22
+  replaces the locator target — the marker format is unchanged.
+  — ref-05 spill-local/spill-policy; eng-10 spill/disk rows. —
+  status: to-implement (F22).
+- [ ] **D1-8** Thread-kind + ACP turn consumption (PLAN F17): additive
+  `kind: "native"|"external-acp"|"terminal-pty"` on the task record
+  (default `native`); feature gating by kind (steer/profiles/archive
+  rules per kind); an external ACP agent's turns consume the same
+  budget/window pipeline (§D3) with negotiated capabilities where
+  omitted = unsupported, unknown updates rendered generically with the
+  raw payload preserved in history. Host negotiation/execution is
+  rust RP-U4. Fixture: kind table × feature gate; unknown ACP update
+  preserved verbatim. — p6 patterns 1/2/5/9. — status: to-implement
+  (F17).
+- [ ] **P8-7** Skills catalogue consumer (PLAN F17): session renders
+  the one model-facing skills catalogue from the rust registry
+  summaries `{name, description, path}` (capped descriptions, bodies
+  re-read per load, no cache); policy-as-data gates loadability
+  (`allowImplicitInvocation`|model/user-invocable flags — listed ≠
+  loadable); removed/non-invocable skills get explicit retirement
+  entries in the next run snapshot (`retiredSkills[]`, bridge B-U1),
+  folded into the existing run snapshot, never a new store. The
+  producer-inversion/framing pair (P8-3b/P8-4b) is unchanged. —
+  ref-13 patterns 3/4. — status: to-implement (F17).
+- [ ] **P8-8** Internal checkpoint consumption (PLAN F17): the loop
+  runs typed checkpoints `continue|block(reason)|addContext` at the
+  existing `prepare→execute` seam (rust RP-U3 host half); `block`
+  feeds the reason back as the tool result text, `addContext` appends
+  quoted non-authoritative context (P8-5 discipline). Project
+  `hooks.json` is never read or executed (ref-13 pattern 6 — see PLAN
+  §9 rejection row); there is no workspace-shell hook surface.
+  Fixture: block reason survives verbatim to the model; addContext is
+  JSON-quoted. — ref-13 pattern 6; set3-08 injection rule. — status:
+  to-implement (F17).
+- [ ] **STR-7** Actuation tool-result handling (PLAN F20): browser
+  tool results (closed action enum, bridge B-U3) and agent-PTY results
+  enter the transcript through the existing tool-result path with
+  §D3 caps — snapshot/screenshot refs per I2-6 (CSS-scale capture,
+  `Image 1:` labelling, dedupe by prepared reference, per-turn caps
+  4 images/8 MiB), agent-PTY output with retained≠consumed paging and
+  readiness reason (`timeout|inferred_idle`, never claimed as exit).
+  The model reaches both only via ticketed tools (rust RP-U10/U12);
+  `terminal_write` stays user-only. — eng-12b prerequisites 1–7;
+  eng-11 pattern 4; set4-02 rule 6. — status: to-implement (F20).
+
 ## File manifest (greenfield — new structures, not copies)
 
 Grouping principle: the seven stations of §D1–§D7 in pipeline order —
@@ -1128,27 +1426,39 @@ body ≤200 by wiring-only design); review at 400.
 
 | New file | Responsibility (tasks) | Budget |
 |---|---|---|
-| `src/code-mode/session/record/schema.ts` | Task-record types + additive fields (S2-2, S2-4, S5-5, S7-4) + per-task validation (S7-2). | ≤300 |
+| `src/code-mode/session/record/schema.ts` | Task-record types + additive fields (S2-2, S2-4, S5-5, S7-4, S2-20 title/archive/favorite, S2-22 goal, S2-24 summaryOrigin shape, P8-9 instruction enables) + per-task validation (S7-2). | ≤300 |
 | `src/code-mode/session/record/repair.ts` | Load reconciliation: approval recovery, two closers, queue/plan/checkpoint validation (§D2; S2-1, S2-3). | ≤300 |
-| `src/code-mode/session/store/indexedAdapter.ts` | IndexedDB + legacy read-through + clear ordering; no domain logic (§D1). | ≤250 |
-| `src/code-mode/session/store/coalescingWriter.ts` | Pending-write coalescing, durability tiers, revision checks, deferred materialization (§D1; S7-3, S7-4, S7-6). | ≤250 |
+| `src/code-mode/session/store/indexedAdapter.ts` | IndexedDB + legacy read-through + clear ordering; read-only task-content query scan (S2-21); no domain writes (§D1). | ≤250 |
+| `src/code-mode/session/store/coalescingWriter.ts` | Pending-write coalescing, durability tiers, revision checks, lazy materialization (§D1; S7-3, S7-4, S7-6). | ≤250 |
 | `src/code-mode/session/window/measure.ts` | UTF-8 byte counting, budget status, soft-trigger decision (§D3; S5-1, C6-3). | ≤200 |
 | `src/code-mode/session/window/prune.ts` | Deterministic clip/prune primitives with own budget (§D3; S5-2). | ≤200 |
 | `src/code-mode/session/window/checkpoint.ts` | Deterministic checkpoint build/validate incl. shrink + completeness flags (§D3; S5-3, S5-5). | ≤300 |
 | `src/code-mode/session/window/synthesize.ts` | Due-check, evidence builder, deadline call, acceptance (§D4). Account-only. | ≤300 |
 | `src/code-mode/session/window/project.ts` | Group-atomic projection: anchor + archive + tail (§D3; S2-5, C6-3). | ≤300 |
-| `src/code-mode/session/window/limits.ts` | Transport ceilings + effective-window derivation + media term; **all budget constants of §D3/D-gaps** (overhead 3,200 B, 55% promptBytes, 224 KiB / 2 MiB ceilings, reserve clamp, delta/coalesce caps, estimator defaults) (§D3; C6-1, C6-2, D1-2, MC-3). | ≤250 |
+| `src/code-mode/session/window/limits.ts` | Transport ceilings + effective-window derivation + media term; **all budget constants of §D3/D-gaps** (overhead 3,200 B, 55% promptBytes, 224 KiB / 2 MiB ceilings + reserve clamp **local-only, rejected with B** — historical constants only if retained, must not gate account path, delta/coalesce caps, estimator defaults) (§D3; C6-1, C6-2, D1-2, MC-3). | ≤250 |
 | `src/code-mode/session/catalog/accountCatalog.ts` | Account catalog hook: full retention, stale-while-revalidate, origin-scoped cache (§D6; M7-1, M7-5, D1-1). | ≤300 |
-| `src/code-mode/session/catalog/localCatalog.ts` | Local catalog consumer: no-flicker manual refresh, snapshot exposure (§D7.3; LP-5). Producer-agnostic. | ≤200 |
 | `src/code-mode/session/catalog/resolveModel.ts` | Pure `resolveCodingModel` + precedence + tri-state helpers (§D6; M7-2, M7-3, M7-6). | ≤250 |
 | `src/code-mode/session/catalog/modalityGate.ts` | `canAcceptAttachments` resolver + media estimator (§D6; MC-2, MC-3, I2-3, T1-1/T1-2). | ≤300 |
 | `src/code-mode/session/loop/guidance.ts` | Versioned mode guidance, plan-marker protocol, plan/synthesis quoting (§D5; P8-1, P8-5). | ≤200 |
 | `src/code-mode/session/loop/accountTurn.ts` | Account NDJSON turn + legacy-JSON fallback, stream caps (§D5; STR-1…STR-4). | ≤300 |
-| `src/code-mode/session/loop/localTurn.ts` | Local channel turn, fresh ids, abort→cancel (§D5; STR-1, STR-5). Producer behind bridge commands. **CONDITIONAL (G-06): built only under D-LOCAL=A** — unlike the firm producer-agnostic `catalog/localCatalog.ts` consumer. | ≤200 |
 | `src/code-mode/session/loop/toolCalls.ts` | Prepare→approve→execute, live output bounds, recovery re-prepare, tool-image gating (§D5; S2-1/S2-3 execution side, I2-7). | ≤300 |
 | `src/code-mode/session/loop/rounds.ts` | Round loop: drain, budget/prune/project/synthesize, transport, plan marker, ≤24 (§D5). | ≤350 |
 | `src/code-mode/session/loop/send.ts` | Send lifecycle: guards, begin/context/recovery/loop/end, header snapshot, escalating stop (§D5; HST-1…HST-3, D1-6). | ≤300 |
 | `src/code-mode/session/loop/useTaskSession.ts` | Wiring-only orchestrator hook: storage state, run state, derived fields; no transport/context/tool logic inline. | ≤300, body ≤200 |
+| `src/code-mode/session/record/fork.ts` | Fork creation through inclusive boundary + lineage fields (S2-8; F18) + summary-origin creation extension (S2-24; creation F18, field shape F4). | ≤250 |
+| `src/code-mode/session/loop/subagents.ts` | Child preflight/reserve/inbox/depth/descriptor duties (S2-12; F18). | ≤300 |
+| `src/code-mode/session/loop/toolScheduler.ts` | Parallel-read batch scheduling, ticket-order settle (S2-14; F19). | ≤250 |
+| `src/code-mode/session/loop/acpTurn.ts` | External-ACP turn consumption + thread-kind gating (D1-8; F17). | ≤250 |
+| `src/code-mode/session/catalog/skillsCatalog.ts` | Skills catalogue rendering + retire-loudly snapshot entries (P8-7; F17). | ≤250 |
+| `src/code-mode/session/loop/checkpoints.ts` | Internal typed checkpoints at prepare→execute (P8-8; F17). | ≤200 |
+| `src/code-mode/session/loop/agentTerminal.ts` | Agent-PTY tool translation + retained/consumed paging (STR-7; F20). | ≤250 |
+| `src/code-mode/session/loop/browserTools.ts` | Browser-actuation results + screenshot evidence refs (STR-7, I2-6; F20). | ≤250 |
+| `src/code-mode/session/catalog/imagePipeline.ts` | Sniff→orient→strip→resize→encode-once client pipeline (I2-2, MC-5; F22). | ≤300 |
+| `src/code-mode/session/store/draftAdapter.ts` | Per-task draft-survival storage: scope-keyed coalesced draft persistence, strict flush on switch (S2-23; F4). | ≤200 |
+| `src/code-mode/session/record/promptIndex.ts` | Derived pooled submitted-prompt index + query API (S2-16; F21 start, file counted in PLAN §6 F21). | ≤250 |
+| `src/code-mode/session/loop/commandRegistry.ts` | Stable-id user/slash command registry (S2-17; F21 start). | ≤200 |
+| `src/code-mode/session/catalog/suggestionProvider.ts` | Suggestion provider seam over S2-16/S2-17/P8-9 data (S2-18; F21 start). | ≤250 |
+| `src/code-mode/session/loop/spawnPolicy.ts` | Read-only spawn + model-call policy seam, B-LIVE billable leg (S2-19; F21 start). | ≤250 |
 | `src/code-mode/session/*.test.ts` (beside modules) | Hand-authored fixture tables (GOV-3, M7-9, MC-7). | ≤300 each |
 
 *Summaries ownership (G-44):* the single `TaskSummary`/`ProjectSummary`
@@ -1175,22 +1485,24 @@ DOM, direct `invoke` of non-bridge commands (all host calls via
    `scope_digest` naming, bridge §Frozen contract) stays future-Rust-
    owned; session consumes verdicts (S7-1, via RP-A2 payload) and never writes
    journal format.
-3. **Commands via bridge only** (34-name surface, bridge §Frozen
-   contract); session never invents command names and holds tickets
+3. **Commands via bridge only** (§1 pin surface incl. the conditional
+   35th `code_worktree_create`, bridge §Frozen contract); session never invents command names and holds tickets
    only as transient locals (HST-2).
 4. **Cookies/label**: account transport through the Rust proxy; no
    cookie value, header, or token in records, logs, traces, or errors.
 5. **Projection, not deletion**: saved turns immutable at rest; the
    window derives per-request views; checkpoint text never rewrites
    history and never poses as a user turn (S2-5, S5-6).
-6. **Caps are ceilings**: 148,000 B account / 68,000 B local transport
-   caps only ever scale down (C6-2, C6-NP); media never bypasses them
-   (MC-3).
+6. **Caps are ceilings**: 148,000 B account transport
+   cap only ever scales down (C6-2, C6-NP); media never bypasses it
+   (MC-3). (68,000 B local cap is local-only/historical, rejected with
+   D-LOCAL=B.)
 7. **Asymmetry normative** (§D8): where planes differ, the weaker lever
    (transcript-tail + structured context) is the design point on both
    sides; never simulate backend behavior client-side (M7-7).
-8. **Local producer gated by LP-1**: no producer code and no deleted-
-   producer reuse until the §D7 decision is recorded.
+8. **Local profile rejected under D-LOCAL=B**: no local producer code
+   and no deleted-producer reuse, ever (§D7/LP-1…LP-6 rejected,
+   2026-12-06; backend provides inference, account-only).
 
 ## Acceptance criteria (checkable)
 
@@ -1220,7 +1532,8 @@ DOM, direct `invoke` of non-bridge commands (all host calls via
 - [ ] **A-05** Synthesis fixtures: due/attempt-marking (no same-run
   retry); `<10,000` B never calls; tool-call reply discarded;
   oversize or larger-than-span rejected (S5-3); stale-`through`
-  discarded (S5-4); local profile performs zero synthesis calls (§D4).
+  discarded (S5-4); (former local-profile zero-synthesis leg is
+  historical/rejected under B — §D4 account-only).
 - [ ] **A-06** Forbidden-shape grep: no pointer-slice compaction, no
   encrypted-checkpoint type, no log-bracket lock under
   `src/code-mode/session/` (S5-6); cap constants never exceed
@@ -1233,8 +1546,10 @@ DOM, direct `invoke` of non-bridge commands (all host calls via
   image on text-only route refused with the §D2a literal at attach
   **and** send; derived-text part carries provenance; 600-page-PDF
   fixture asserts the numeric estimate for its stated `pdfHandling`
-  mode (G-70); local oversize fixture refused under the 224 KiB ceiling
-  with remedy, never sent unresized (MC-5/G-68).
+  mode (G-70); oversize fixture resized once to the selected model's
+  budget (F22, I2-2; former local 224 KiB-ceiling/MC-5 leg
+  historical/rejected under B) with refusal only for
+  post-resize-oversize/undecodable fixtures, never sent unresized.
 - [ ] **A-09** Loop fixtures (scripted transports, no live model):
   queue drains before synthesis; ≤24 rounds then the §D2a Continue
   literal; plan marker strips + stores plan (plan-mode trailing-marker
@@ -1249,32 +1564,59 @@ DOM, direct `invoke` of non-bridge commands (all host calls via
   overflow-recovery retry fires once as a new logical request only on
   generation advance and never on a terminal error (G-72); NDJSON
   framing fixtures (split-mid-line, garbage line, legacy JSON, G-71);
-  ids unique per attempt (STR-1); abort cancels local turn exactly once
-  (STR-5); 256 KiB drop / 4 KiB coalesce caps respected (STR-4/G-39);
+  ids unique per attempt (STR-1); abort cancels account turn exactly once
+  (STR-5; local-cancel leg historical/rejected under B); 256 KiB drop / 4 KiB coalesce caps respected (STR-4/G-39);
   no payload secrets in any recorded error (STR-6).
 - [ ] **A-11** Durability tiers: approval staging + turn-start writes
   `strict`; streaming writes coalesce (§D1; S7-3).
-- [ ] **A-12** LP gate: no local producer code exists in the tree beyond
-  the §D7.2 contract types until an LP-1 decision record is linked in
-  the implementing PR (LP-1…LP-4 blocked until then).
+- [ ] **A-12** LP gate (B): no local producer code exists in the tree
+  beyond this historical §D7 record; LP-1…LP-6 rejected under
+  D-LOCAL=B (2026-12-06), decision recorded in PLAN §2 / practices
+  note — grep for local producer files/commands returns only this
+  rejected record.
+- [ ] **A-14** Late-phase fixtures (F17–F22): fork boundary + parent
+  byte-identity (S2-8); child preflight/reserve/depth-floor/result-cap
+  tables (S2-12); job registry drain/kill-settlement (S2-13);
+  parallel-read batch barrier + ticket-order settle (S2-14);
+  multi-item queue legacy migration + drain order (S2-15); spill
+  preview priced ≤16 KiB + locator retrieval + degrade-to-marker
+  (C6-8); ACP unknown-update preservation (D1-8); skill retirement
+  entries (P8-7); checkpoint block/addContext quoting (P8-8);
+  actuation caps + PTY readiness reasons (STR-7); resize matrix
+  (orient/strip/resize/encode-once, EXIF absent, HEIC verdict recorded)
+  (I2-2).
 - [ ] **A-13** Budgets: `useTaskSession.ts` ≤300 lines, body ≤200;
   every manifest file in budget or dated-baseline reason;
   typecheck/build green; combined-tree gate green; folder marked
-  implemented-unverified until live account/local exercise is
-  human-gated (delegation playbook §Boundaries).
+  implemented-unverified until live account exercise is
+  human-gated (delegation playbook §Boundaries; no local exercise
+  exists under B).
+- [ ] **A-15** Flow-fix seam fixtures (F-02/F-07): F4 seams —
+  title/archive/favorite write-back round-trip (S2-20), content query
+  scanned/omitted counts + no-write-on-query (S2-21), goal record
+  round-trip + fork preservation (S2-22), draft survival across
+  restart + clear-on-send (S2-23); F21 prerequisites — prompt-index
+  rebuild identity (S2-16), registry duplicate refusal (S2-17),
+  suggestion-provider empty-source honesty (S2-18), spawn/model-call
+  policy incl. billable refusal without a B-LIVE window (S2-19),
+  instruction-enable skip/re-enable digest (P8-9).
 
 ## Status
 
 Spec complete 2026-12-06. Greenfield implementation not started.
-**103 tasks: 87 to-implement, 8 deferred** (S2-8 fork lineage; S5-6
-do-not-port record; S7-5 derived-rebuild rule; C6-NP + MC-NP not-planned
-lists; I2-4a/I2-4b/I2-4c website-owned chat gaps), **8 blocked**
-(C6-1b backend token semantics; M7-3b backend tools guarantee; M7-7 +
-MC-4 backend fallback/served-model contract; LP-1…LP-4 local producer
-decision + producer + allocation + turn checks). Revision 2026-12-06
+**122 tasks: 105 to-implement, 13 rejected, 4 blocked.**
+Rejected (13): C6-NP + MC-NP (original not-planned records) + LP-1…LP-6
++ local-only C6-4, D1-3, D1-6, T1-8, MC-5 — all eleven D-LOCAL=B
+rejections per user decision 2026-12-06: backend provides inference,
+account-only (PLAN §2 D-LOCAL=B; §D7 historical). Blocked (4, unchanged):
+C6-1b backend token semantics; M7-3b backend tools guarantee; M7-7 +
+MC-4 backend fallback/served-model contract — all four **blocked on
+PLAN §2 B-CAT via bridge B-C12**. (Was 112/2/8: LP-1…LP-4 blocked→
+rejected, LP-5/LP-6 + C6-4/D1-3/D1-6/T1-8/MC-5 to-implement→rejected;
+122 total unchanged.) Flow-fix revision 2026-12-06 added S2-16…S2-24 + P8-9
+above (+10 to-implement). Revision 2026-12-06
 closed audit gaps G-44…G-75 (session parts) — see PLAN §9 closure
 table; S7-1/D1-1/D1-5 are now internal dependencies (RP-A2/RP-A9), not
 blockers. Implementation order: `record/store` → `window/*` →
 `catalog/*` (modality gate after bridge catalog types) → `loop/*` →
-orchestrator, with LP-1 decision recorded before any local producer
-work begins.
+orchestrator. No local producer work begins or is sequenced (B).
