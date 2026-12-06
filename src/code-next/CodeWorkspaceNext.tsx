@@ -181,6 +181,18 @@ function WorkspaceInner({ visible, onChat }: { visible: boolean; onChat: () => v
         />
       }
       rail={
+        <>
+        <div style={{ padding: 'var(--cn-space-8) var(--cn-space-12) 0' }}>
+          <button
+            type="button"
+            className="cn-btn cn-btn--ghost cn-btn--sm"
+            onClick={switchProfile}
+            disabled={!canSwitchFolder || documents.dirtyPaths.length > 0}
+          >
+            {localCode ? 'Use account Code' : 'Use Local Code'}
+          </button>
+          {localCode && local.error && <p role="alert">{local.error}</p>}
+        </div>
         <ActivityRail
           projects={(savedProjects?.projects ?? []).map((p) => ({ id: p.id, name: p.path.split(/[\\/]/).filter(Boolean).pop() ?? p.path, path: p.path }))}
           activeProjectId={(savedProjects?.projects ?? []).find((p) => p.path === files.root)?.id}
@@ -199,6 +211,7 @@ function WorkspaceInner({ visible, onChat }: { visible: boolean; onChat: () => v
           onNewTask={() => { session.reset(); show('conversation'); }}
           onOpenFolder={() => { if (canChangeFolder()) void files.openFolder(); }}
         />
+        </>
       }
       conversation={
         <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
