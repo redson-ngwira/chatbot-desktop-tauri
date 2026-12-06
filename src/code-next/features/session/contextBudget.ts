@@ -15,13 +15,12 @@
  *   prefix is replaced by an anchor user turn plus an assistant checkpoint
  *   built by `checkpointFor`.
  * - A previously stored checkpoint is reused when nothing new is archived;
- *   its optional LLM synthesis is preserved (see limitation below).
+ *   its optional LLM synthesis is preserved verbatim when still valid.
  *
- * Documented limitation vs. the previous tree: it periodically asked the
- * account model to synthesize a short summary of the archived prefix
- * (`context/synthesis`). This rewrite port deliberately omits that extra
- * model round-trip: checkpoints are deterministic excerpts only, reusing a
- * stored synthesis verbatim when one is still valid.
+ * The LLM synthesis round-trip itself lives in `./synthesis` and is driven
+ * by the session hook (account profile only); this module builds/validates
+ * deterministic checkpoints and splices any stored synthesis into the
+ * archival message `modelHistory` produces.
  */
 import type { ProjectContext, Turn } from '../../bridge/types';
 import type { ContextCheckpointRecord, ContextSynthesisRecord } from './storage';
@@ -235,8 +234,8 @@ export function checkpointFor(
     .map((part, index) => clip(part, limits[index]))
     .filter(Boolean)
     .join('\n\n');
-  // A stored synthesis (written by older builds) is carried over verbatim
-  // while it still covers only archived turns; this port never creates one.
+  // A stored synthesis is carried over verbatim while it still covers only
+  // archived turns; `./synthesis` (via the hook) may replace it with a fresher one.
   const synthesis = validSynthesis(previous?.synthesis, through) ? previous?.synthesis : undefined;
   return { version: 1, through, text, synthesis };
 }

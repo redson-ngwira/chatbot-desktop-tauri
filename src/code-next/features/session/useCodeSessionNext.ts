@@ -23,9 +23,12 @@
  *   plan, checkpoint, mode) is reimplemented below.
  *
  * Documented limitations vs. the previous hook:
- * - No LLM context synthesis round-trip: compaction uses the deterministic
- *   checkpoint from `./contextBudget` only (a stored synthesis from older
- *   builds is still honoured verbatim when valid).
+ * - Compaction synthesis (`./synthesis`) runs on the account profile only,
+ *   as before: when at least 20 turns were newly archived past the last
+ *   synthesis/attempt and the wire budget allows it, the account model
+ *   summarizes the archived prefix and the result is stored as
+ *   `checkpoint.synthesis`; failures fall back silently to the deterministic
+ *   checkpoint. Local (Ollama) profiles never synthesize.
  * - Approvals are single-flight, as before: at most one approval request
  *   is outstanding (`approvals` holds zero or one entry) because the run
  *   loop awaits each decision before continuing.
@@ -76,6 +79,7 @@ import {
   type ContextCheckpoint,
   type HistoryLimits,
 } from './contextBudget';
+import { synthesizeContext, synthesisDue } from './synthesis';
 import type { CodePlan, LiveTool, OutputStream } from './sessionTypes';
 
 export type { CodingModel } from './contextBudget';
@@ -670,6 +674,8 @@ export function useCodeSessionNext(
     project?: Omit<ProjectContext, 'notices'>;
     local: LocalContext;
     checkpoint?: ContextCheckpoint;
+    /** Archived `through` already attempted this run (0 = none yet). */
+    synthesisAttemptedThrough: number;
     mode: AgentMode;
     run: RunKey;
     limits: HistoryLimits;
@@ -695,8 +701,38 @@ export function useCodeSessionNext(
         signal.throwIfAborted();
         transcript = steered;
       }
-      const context = modelHistory(transcript, { limits: requestContext.limits, previous: requestContext.checkpoint });
+      let context = modelHistory(transcript, { limits: requestContext.limits, previous: requestContext.checkpoint });
       if (context.compacted) setCompacted(true);
+      const archived = context.checkpoint;
+      if (!local && archived && requestContext.limits.wireBytes >= 10_000 &&
+          synthesisDue(archived, requestContext.synthesisAttemptedThrough)) {
+        // Mark the attempt first so a failed/small-window synthesis is not
+        // retried every round of this run; a later run may retry. As in the
+        // previous hook, failures fall back silently to the deterministic
+        // checkpoint below (no `onError`), and local profiles never call.
+        requestContext.synthesisAttemptedThrough = archived.through;
+        setActivity('Summarizing earlier work…');
+        const summary = await synthesizeContext({
+          turns: transcript,
+          checkpoint: archived,
+          wireBytes: requestContext.limits.wireBytes,
+          signal,
+          complete: async (messages, completeSignal) => {
+            const reply = await accountModelTurn(
+              model, messages, undefined, noExecution, completeSignal, () => {},
+            );
+            // A synthesis reply must be plain text; tool calls discard it.
+            return reply.calls?.length ? '' : reply.content;
+          },
+        }).catch(() => undefined);
+        signal.throwIfAborted();
+        if (summary) {
+          context = modelHistory(transcript, {
+            limits: requestContext.limits,
+            previous: { ...archived, synthesis: summary },
+          });
+        }
+      }
       if (context.checkpoint && context.checkpoint !== requestContext.checkpoint) {
         requestContext.checkpoint = context.checkpoint;
         const nextCheckpoint = context.checkpoint;
@@ -896,6 +932,7 @@ export function useCodeSessionNext(
         await runLoop(transcript, 0, controller.signal, {
           project,
           checkpoint,
+          synthesisAttemptedThrough: 0,
           mode: runMode,
           run,
           limits,
