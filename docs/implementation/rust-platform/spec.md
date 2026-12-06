@@ -53,6 +53,17 @@ gone; it is designed fresh as a leaf over `code-core`'s exclusion predicate.
 The local-model (Ollama) profile is **user decision D-LOCAL** (PLAN §2):
 fresh-design tasks are conditional (RP-E7/E8/E9), never assumed.
 
+**Exclusion-direction reversal (recorded, G-17):** map 16 Step 1 gives
+`code-core` deps (`serde`, `code-search`, std) with exclusions "still
+via `code-search`", i.e. `code-core ──► code-search`. In this fresh tree
+the direction is **reversed and binding**: the exclusion predicate is
+single-homed in `code-core` (`excluded.rs`) and the fresh `code-search`
+leaf *consumes* it (`code-core ──► code-search` inverted to
+`code-search ──► code-core`), because the former `code-search` crate that
+hosted the predicate is deleted and must not be consulted. Gate scoring
+(C3) is evaluated against this recorded direction; the map-16 graph is
+superseded on this one edge by this paragraph.
+
 ## 1. Frozen contracts constraining every task (creation pins)
 
 At plan date `src-tauri/src/lib.rs` registers only the 7 platform commands
@@ -77,9 +88,19 @@ Code command pins (names/args from `docs/code-rewrite-p0.md`), unchanged:
 - IndexedDB `redchats-desktop-code`/`histories`, scope
   `redchats:code-tasks:v1:…`; layout `redchats:code-layout:v1:<profile>`.
 - Journal `VERSION = 1`, file `scope_digest(account\0root)`, lock
-  `<scope_digest(root)>.lock`, `MAX_RECORDS = 120`; mismatch rejected.
+  `<scope_digest(root)>.lock`, `MAX_RECORDS = 120`, **size cap 12 MiB**;
+  mismatch or oversize rejected (RP-C2/G-11).
 - Limits: path ≤1024 B/depth ≤32/relative-only; editor ≤64 KiB; single-use
-  prepare→decide→execute tickets; synthetic settle marker verbatim.
+  prepare→decide→execute tickets; synthetic settle marker verbatim:
+  `The previous run ended before this tool result was saved.`
+  (eng-04 rule 8 — the literal is a pin, session §D2a).
+- **Run caps (pins, G-12):** `MAX_ROUNDS = 24` model rounds (TS loop) and
+  Rust `CALL_LIMIT = 320` tool-call ids per run (replay protection via
+  id dedupe, not loop detection). A resumed/Continued task starts a
+  **new Rust run**, resetting both counters.
+- **Terminal host commands (additive pins beyond the 34, M-13):**
+  `terminal_start`, `terminal_write`, `terminal_resize`, `terminal_close`,
+  `terminal_list` (shapes RP-F9a; consumed via bridge `ports/terminal.ts`).
 - Security: cookies Rust-only (`src-tauri/src/cookies/**` verified present;
   injected only in `src-tauri/src/api/headers.rs`); `"main"`-only invoke;
   sandbox ≠ approval; fail-closed without a runner; origin/path checks in
@@ -178,19 +199,34 @@ member `src-tauri`; no `crates/*` packages exist; no `src-tauri/tests/`;
   `src-tauri/src/code/protocol.rs` = single declared home of host-side Code
   payload types not owned by `code-core` DTOs (execution-capabilities
   payload incl. RP-I1 enforcement fields, search result payloads,
-  project-context result); leaf DTOs live in `crates/code-core/src/dto.rs`
-  (RP-B3); `lib.rs` remains the single handler registry. TS mirror is F2
-  `bridge/` — updated in the same change wherever a shape lands.
-  *Acceptance:* each payload type defined exactly once (grep); §1 command
-  shapes exact; bridge compiles against them. A separate protocol crate is
+  project-context result, **journal reconcile verdict per (scope, edit
+  id): `not-started | applied | conflict | unknown` — the sole journal
+  surface session S7-1 consumes; no journal bytes or phases cross the
+  bridge beyond this verdict, G-59/BL-03**); leaf DTOs live in
+  `crates/code-core/src/dto.rs` (RP-B3); `lib.rs` remains the single
+  handler registry. TS mirror is F2 `bridge/` — updated in the same
+  change wherever a shape lands. *Capability-gated experimental fields
+  (G-10, stated once here):* fields beyond the frozen shapes are either
+  absent or capability-gated and **rejected with a named error** when
+  used unopted-in (research-gap (b) rule at our scale; bridge B-F2
+  mirrors it). *Acceptance:* each payload type defined exactly once
+  (grep); §1 command shapes exact; bridge compiles against them; verdict
+  payload fixture per verdict value. A separate protocol crate is
   **[DEFERRED]** until a second Rust consumer (eng 01 scaling trigger 1).
 - [ ] **RP-A3 [FRESH tests; values PIN] Host integration-test home.** Create
   `src-tauri/tests/contract.rs` (command-surface registration test +
   journal golden: `VERSION=1` naming via `scope_digest`, hand-authored
   fixture journals) and `src-tauri/tests/paths_journal.rs` (fresh fence +
   CAS-replay tests from §1 pins + RP-J principles; scripted, keyless).
-  *Acceptance:* `cargo test` runs them headless; fixtures hand-authored
-  oracles, never auto-regenerated (d3); deleting a fixture fails loudly.
+  *Shared fixture home (G-22, decided):* golden journals are
+  **crate-owned** files under `crates/code-review/tests/fixtures/journals/`
+  (entered in the §15 non-code manifest); the host test reads them by
+  path relative to the workspace root — a crate test never depends upward
+  on host tests, and no `tests/support` fixture crate is created in v1.
+  *Redaction:* every fixture created here passes the RP-A12 gate before
+  commit. *Acceptance:* `cargo test` runs them headless; fixtures
+  hand-authored oracles, never auto-regenerated (d3); deleting a fixture
+  fails loudly.
 - [ ] **RP-A4 [FRESH] Per-crate `tests/` homes.** Each created crate gets
   `tests/` beside inline `#[cfg(test)]` (eng 01 #4). No top-level
   `snapshots/` until F11's replay harness consumes scenarios.
@@ -216,6 +252,63 @@ member `src-tauri`; no `crates/*` packages exist; no `src-tauri/tests/`;
   `clippy.toml` (present; keep); `Cargo.lock` at workspace root only; no
   per-crate lockfiles/clippy copies created. *Acceptance:* `find . -name
   clippy.toml` (excl. target) = 1; `cargo tree` recorded at each gate.
+- [ ] **RP-A9 [FRESH] Origin loudness + exposure (G-19/T-06/BL-02).**
+  MODIFY `src-tauri/src/api/state.rs`: a present-but-invalid
+  `REDCHATS_API_ORIGIN` **refuses with a named diagnostic** at startup
+  (the default applies only when unset — the current silent-fallback
+  `normalize_origin` behaviour is the defect this task removes); expose
+  `{origin, source: "env"|"default"}` plus a Rust-computed opaque
+  `accountHash` tag to JS via a new platform command `api_origin_info`
+  (main-webview only; origin is not secret, the cookie is; the raw
+  account id never enters JS storage). Consumers: bridge B-C13, session
+  D1-1/D1-5 (both `to-implement (depends on RP-A9)`). *Acceptance:*
+  invalid-env fixture fails startup naming the variable; unset-env
+  fixture reports `source:"default"`; cache identity is
+  `(accountHash, origin)`.
+- [ ] **RP-A10 [FRESH] C-OBJECT per seam trait (G-09/T-15/V-11).**
+  Before writing any seam trait (git-runner §5.4, checks sink RP-E1,
+  local transport RP-E8, any new WS-F trait), record its object-safety
+  decision in the gate/seam-audit note: **generics by default; `dyn`
+  only when at least two of (i) external implementors, (ii) heterogeneous
+  runtime collections, (iii) compile-time-unknown types hold** — factors
+  named, trait kept object-safe when `dyn` is chosen. Error rule:
+  handleable error enums inside crates, reporting-style types only at
+  the host boundary, error types `Send + Sync`, never `()`. Enforced as
+  §5.6 rule 6 with a grep/test check. *Acceptance:* RP-F1 seam-audit
+  lines name the decision per trait.
+- [ ] **RP-A11 [FRESH] Tauri 2 capability audit (G-08/T-15).** Grep
+  actual `@tauri-apps/api` usage in `src/**` (today: `core` invoke/
+  Channel, `window` getCurrentWindow) + read-only
+  `packages/chat-ui/**`; then: `tauri.conf.json` **explicitly lists**
+  capability identifiers (directory auto-enable trap closed — today no
+  explicit list exists); one capability file per window class — CREATE
+  `src-tauri/capabilities/main.json` (identifier `main`, windows
+  `["main"]`), DELETE `src-tauri/capabilities/default.json`; permissions
+  itemised from the grep table, scoped `{identifier, allow[], deny[]}`
+  objects where a path/origin can be named, `deny` preferred for
+  known-bad surfaces (no blanket `core:default`); `remote` absent,
+  recorded as a boundary; the runtime label gate (RP-F2) stays as
+  defence-in-depth behind the ACL. Preview/side webviews get their own
+  capability file if they ever need a permission — never inherited
+  `main` grants. *Acceptance:* conf diff + usage-grep table recorded in
+  the F1 gate report.
+- [ ] **RP-A12 [FRESH] Fixture redaction gate, Rust side (G-30/T-16).**
+  Every Rust golden/fixture created in F1 (journals RP-A3, replay
+  scenarios RP-M9) carries a provenance manifest entry
+  (`synthetic|hand-authored|recorded-sanitized`, per-field where mixed)
+  and a ruleset stamp (version + date + owner) in its header; record-time
+  OWASP exclusion (tokens/passwords/keys/connection strings never enter
+  a raw recording; ids hashed-or-truncated; home paths/hostnames/env →
+  placeholders; CR/LF/delimiter-sanitised); synthetic recognisable
+  secrets only (`sk-REDACTED-0001`-shaped), never real secrets behind a
+  path exemption; the verification-owned scanner lane (V-23…V-27,
+  tool named per practices P5) must pass over these fixtures, allowlist
+  narrowest-first with dated reasons. **No recorded-sanitized fixture is
+  committed until that gate lands** — F1 fixtures are synthetic/
+  hand-authored until then. Orphans: the scanner workflow/config files
+  are counted in PLAN §6 non-code additions, owned by verification/
+  practices, not this folder. *Acceptance:* manifest + stamps present;
+  planted-secret proof trips the lane when it lands.
 
 ## 5. Workstreams B–E — crates created fresh (map-16 order, gate-checked)
 
@@ -241,10 +334,14 @@ guard), `src/paths.rs` (≤300: `resolve`, `snapshot`, UTF-8 gate,
 - [ ] **RP-B2 [FRESH code; constants/strings PIN] Write `paths` fresh.**
   Relative-only `Normal`-component walk, excluded-name + symlink-component
   rejection, depth ≤32, ≤1024 B; `snapshot` regular-file ≤64 KiB
-  (missing→`None`); temp-sibling + `sync_all` + rename atomic writes
-  (0o600 private on unix); frozen error strings/limits honoured as values.
-  *Acceptance:* fresh tests cover escapes, private/dependency paths,
-  symlink, nested traversal, atomic replace, CRLF preservation (RP-I11).
+  (missing→`None`); temp-sibling + `sync_all` + rename atomic writes;
+  frozen error strings/limits honoured as values. *Permission rule
+  (G-14):* `atomic_write` **preserves an existing file's permissions**
+  (a new file gets the default umask); `atomic_write_private` forces
+  `0o600` on unix. *Acceptance:* fresh tests cover escapes,
+  private/dependency paths, symlink, nested traversal, atomic replace,
+  CRLF preservation (RP-I11), and one permission test per write variant
+  (preserved vs forced `0o600`).
 - [ ] **RP-B3 [FRESH; shapes PIN] Leaf DTOs + exclusion predicate fresh.**
   `FileEntry`/`ChangeView` in `dto.rs`; `excluded` predicate in
   `excluded.rs` (consumed by paths here and by `code-search`). Explicitly
@@ -315,11 +412,19 @@ Host side (same completion): fresh adapters in `src-tauri/src/code/` for
   C1–C5/T1–T4; RP-A3 golden journals must open identically in the crate
   before host adapters switch. *Acceptance:* no format byte differs.
 - [ ] **RP-C2 [FRESH; format PIN] Journal written fresh as one sealed unit.**
-  `VERSION=1`, `MAX_RECORDS=120`, `scope_digest` naming (via `code-core`),
-  lock discipline, phase machine Proposed→Applying→Applied→Undoing→Conflict.
-  *Acceptance:* format/phase tests written first, green headless; replay
-  scenario (stage→apply→undo, stale-proposal rejection leaves external edit
-  untouched) passes — acceptance list from audit, tests authored fresh.
+  `VERSION=1`, `MAX_RECORDS=120`, **`12 MiB` size cap (G-11)**, `scope_digest`
+  naming (via `code-core`), lock discipline, phase machine
+  Proposed→Applying→Applied→Undoing→Conflict. Oversize behaviour (named):
+  a journal over 12 MiB is **rejected loudly at load** (typed error naming
+  the scope + byte count) and quarantined by refusal to write — never
+  silently truncated, never evicted (journal eviction of oldest terminal
+  records and per-task soft caps are **[REJECTED] for v1**, T-09:
+  `MAX_RECORDS=120` hard-fail is the pinned behaviour; revisit only with
+  a journal-format decision note). *Acceptance:* format/phase tests
+  written first, green headless, incl. an oversize-journal rejection
+  fixture; replay scenario (stage→apply→undo, stale-proposal rejection
+  leaves external edit untouched) passes — acceptance list from audit,
+  tests authored fresh.
 - [ ] **RP-C3 [PRINCIPLE] Changes core fresh; double-checked CAS.**
   Revision→phase→snapshot-equality checked before persisting `Applying`
   and again after. *Principle:* checked identity = mutated identity
@@ -418,14 +523,45 @@ is created only through its gate.
   2026-12-06-local-profile-decision.md` records the user's choice; RP-E8/E9
   and F2/F4 local tasks reference it. **No local code is written before this.**
 - [ ] **RP-E8 [BLOCKED on D-LOCAL=A; FRESH if built] Fresh `local-model`
-  crate designed from principles** (eng 10/d1/multi-01): loopback-only
-  Ollama transport; modality capability via `/api/show` never tags
-  (silent-ignore on text-only models is the failure being designed against);
-  context-window resolution running > `num_ctx` > 4096 with caps/reserve;
-  scripted fake-server tests. Files (cond.): `crates/local-model/{Cargo.toml,
-  src/lib.rs,src/ollama.rs,src/transport.rs,src/definitions.rs}`.
-  *Acceptance (if A):* `cargo test -p redchats-local-model` green keyless;
-  (if B/C): crate absent, decision note stands.
+  crate designed from principles** (eng 10/d1/multi-01; research-gap (a)
+  contract, G-28/G-29): loopback-only Ollama **native** transport
+  (`127.0.0.1:11434` bind; non-loopback base URLs refused; no built-in
+  auth — keyless by construction; account cookies **never** forwarded to
+  the local endpoint, refusal-tested in RP-M4). *Endpoint census:*
+  `POST /api/chat` (NDJSON streaming), `POST /api/show` (`capabilities[]`
+  — the only capability source, never tags/model-id substrings),
+  `GET /api/tags` (installed list only), `GET /api/ps` (loaded state /
+  allocated context). *Accumulation duty:* partial streamed `content` /
+  `thinking` / `tool_calls` are merged inside the adapter into one
+  assistant item, and thinking + tool-call parts are retained verbatim
+  for the next request (official accumulation rule). *Native-only
+  decision:* the OpenAI-compat shim is not used for tools/vision —
+  recorded gaps: no `tool_choice`, no URL images on the shim.
+  *Recorded v1 rejections (G-29):* llama.cpp-server profile and LM
+  Studio profile **[REJECTED]** (template-mediated undiscoverable tool
+  calling; GUI-owned state) — revisit only on the map15 second-consumer
+  trigger; **no model pull/create/delete/copy in v1** (discovery lists
+  what exists). *Context resolution:* running (`/api/ps`) > configured
+  `num_ctx` > **2,048 fallback** (documented Ollama default; 4,096 is an
+  example value — eng-10 supplement/T-09), capped by the model maximum,
+  minus reserve `clamp(window/4, 256, 8192)`, re-resolved at turn time;
+  never send a `num_ctx` override; warn (via catalog) when model size ×
+  quantisation exceeds half of system RAM where the platform reports it.
+  *List rules (G-65):* `/api/show` must positively list `tools` for
+  agent eligibility; names ending `-cloud`/`:cloud` and any
+  `remote_host`/`remote_model` entry rejected; list sorted, deduped,
+  capped at 64. *Deterministic serialisation (G-67):* request JSON keys
+  sorted (BTreeMap-style), byte-stable prefix. Error classification at
+  the adapter boundary into errors-E1 local codes
+  (`local-unreachable`, `local-model-missing`,
+  `local-capability-unsupported`). Scripted fake-server tests. Files
+  (cond.): `crates/local-model/{Cargo.toml,src/lib.rs,src/ollama.rs,
+  src/transport.rs,src/definitions.rs}`.
+  *Acceptance (if A):* `cargo test -p redchats-local-model` green keyless
+  incl. accumulation, non-loopback-refusal, cookie-nonforwarding,
+  list-rule and fallback fixtures; (if B/C): crate absent, decision
+  note stands. C-OBJECT decision for the transport seam recorded per
+  RP-A10 before writing.
 - [ ] **RP-E9 [BLOCKED on D-LOCAL=A; FRESH if built] Fresh local host adapter**
   (`src-tauri/src/code/local_model.rs`): registers `code_local_models`,
   `code_local_turn`, `code_cancel_local_turn` (§1 pins), Channel streaming
@@ -446,6 +582,12 @@ Applies to every fresh host module in WS-F…M. Each rule has a check:
    WS-F…M task names its test.
 5. No new cycle edges; new `use` edges downward only.
    *Check:* `cargo check` + module-graph review.
+6. **C-OBJECT + error-enum boundary (G-09/RP-A10):** object-safety vs
+   generics decided per trait before writing it (`dyn` only on the
+   ≥2-factor test, trait kept object-safe); handleable error enums
+   inside crates (`Send + Sync`, never `()`), reporting-style types only
+   at the host boundary. *Check:* RP-F1 seam-audit lines name each
+   decision; grep for `()` error returns in new crate code = 0.
 
 - [ ] **RP-F1 [FRESH] Seam audit of fresh host modules** as each lands
   (files/context/projects/search/execution/tools/state-store stay host by
@@ -460,6 +602,11 @@ no rule is untraced. Commands `code_begin_run`, `code_prepare_tool`,
 
 - [ ] **RP-G1 [PIN] (Rule 1 — name the stop reason).** Budget-exhausted vs
   stopped vs error remain distinguishable in error strings returned to TS.
+  Caps are pins: `CALL_LIMIT = 320` ids per run (reset only by a new Rust
+  run on Continue — G-12). The three literals are the session §D2a
+  constants (`BUDGET_EXHAUSTED`, `RUN_STOPPED` via settle marker,
+  duplicate-id refusal below); maps name the distinction without quoting
+  all three, so the literals are adopted there and pinned here.
   *Acceptance:* fresh host tests pin each string; F4 surfaces them distinctly.
 - [ ] **RP-G2 [FRESH] (Rule 2 — cancellation wins).** `code_end_run` sets
   stopped + clears pending; in-flight execute settles cancelled, never runs
@@ -469,11 +616,15 @@ no rule is untraced. Commands `code_begin_run`, `code_prepare_tool`,
   draining on the Rust side; ticket batch sequential per run (parallel reads
   are RP-H7, gated). *Acceptance:* no code path consumes queued input between
   batched tool calls.
-- [ ] **RP-G4 [PIN] (Rule 4 — two caps, one story).** Call cap is replay
-  protection (dedupe-by-id), **not** loop detection; error strings must not
-  conflate duplicate-id with repeated-args. A doom-loop guard
-  (repeated name+args at prepare) is **[DEFERRED]** pending product decision;
-  no new command. *Acceptance:* strings pinned; deferral recorded.
+- [ ] **RP-G4 [PIN] (Rule 4 — two caps, one story).** `MAX_ROUNDS = 24`
+  (TS rounds) and `CALL_LIMIT = 320` (Rust ids/run) reset together only
+  on Continue-via-new-run. Call cap is replay protection (dedupe-by-id),
+  **not** loop detection; the duplicate-id refusal literal is
+  `Duplicate tool call id rejected (replay protection).` (session §D2a,
+  adopted) and must not conflate duplicate-id with repeated-args. A
+  doom-loop guard (repeated name+args at prepare) is **[DEFERRED]**
+  pending product decision; no new command. *Acceptance:* strings
+  pinned; deferral recorded.
 - [ ] **RP-G5 [FRESH] (Rule 5 — settled before release).** Defer clearing the
   active run while executing (`code_end_run` + execute finally) stays
   load-bearing; neither Rust nor TS half simplified alone.
@@ -488,9 +639,11 @@ no rule is untraced. Commands `code_begin_run`, `code_prepare_tool`,
   busy. *Acceptance:* constraint recorded; applies when F10 job records land
   (they are deferred, §17).
 - [ ] **RP-G8 [PRINCIPLE] (Rule 8 — synthetic results, existing marker).**
-  Cancelled-before-dispatch returns the existing settle-marker path;
-  not-started vs outcome-unknown stated honestly (ref 01/07), no new
-  user-visible Rust strings invented. *Acceptance:* tests per outcome class.
+  Cancelled-before-dispatch returns the settle-marker path with the
+  pinned literal `The previous run ended before this tool result was
+  saved.` (§1/session §D2a); not-started vs outcome-unknown stated
+  honestly (ref 01/07), no new user-visible Rust strings invented beyond
+  the adopted §D2a table. *Acceptance:* tests per outcome class.
 - [ ] **RP-G9 [PIN] (Rule 9 — telemetry from persisted facts).** Tool results
   keep carrying permission/trace fields TS derives UI from; no live-only
   counters added Rust-side. *Acceptance:* result DTO unchanged or additive
@@ -506,10 +659,32 @@ no rule is untraced. Commands `code_begin_run`, `code_prepare_tool`,
   run ticket / task record path (F4 owns the field). *Acceptance:* no new
   Rust persistence format for steering.
 - [ ] **RP-G12 [PIN] (ref 01/05 + eng 06/08 — context boundary).**
-  `code_project_context` instruction discovery stays a separate bounded read
-  (12,288 B budget pin); checkpoint/synthesis triggers stay TS-side (F4);
-  Rust context fetch must not consume pending follow-ups.
-  *Acceptance:* signature/behaviour pinned by fresh test; constants pinned.
+  `code_project_context` instruction discovery stays a separate bounded read.
+  *Chain constants (G-66):* per directory `AGENTS.override.md` then
+  `AGENTS.md`, first hit wins, root-first; shared budget **12,288 B**;
+  at most **8 files**; per-file budget **3,072 B** with `truncated` flag +
+  notices; discovery reads only the selected folder chain + ancestors
+  (trust gate scoped — accepted, session P8-4b). Checkpoint/synthesis
+  triggers stay TS-side (F4); Rust context fetch must not consume pending
+  follow-ups. *Acceptance:* signature/behaviour pinned by fresh test;
+  constants incl. 3,072 B per-file and ≤8-file boundaries pinned
+  (RP-M6); plan guidance shows the override-exclusivity sentence when an
+  override file is the hit (session P8-3a surfacing half owns wording).
+- [ ] **RP-G13 [FRESH] Truncation inversion (G-18/T-03).** The
+  `code_project_context` producer drops whole broader instruction files
+  **before** truncating the most specific file; every omission is named
+  in `notices`; truncating the current file to the remaining budget is
+  the last resort (never broadest-first truncation). Session halves:
+  P8-3a (surfacing). *Acceptance:* fixture with three levels where the
+  broadest file is dropped whole and the notice names it; RP-M6 overflow
+  table at 12,288 B.
+- [ ] **RP-G14 [FRESH] Local instruction framing (G-18).** Local
+  instruction content is wrapped in explicit markers with the
+  marker-close sequence neutralised inside the content, plus the
+  subordination sentence (project instructions are subordinate to system
+  instructions). Session P8-4a pass-through never does client string
+  surgery. *Acceptance:* framing fixtures incl. a marker-close payload
+  that cannot break out of the frame.
 
 ## 7. Workstream H — approvals, permissions, presets (ref 04 + ref 17)
 
@@ -543,7 +718,9 @@ no rule is untraced. Commands `code_begin_run`, `code_prepare_tool`,
 - [ ] **RP-H7 [DEFERRED until scheduled] Parallel-reads admission (eng 09
   Phase 1, Rust half).** Only if F4 schedules parallel reads: pending becomes
   a bounded ticket-keyed map (cap e.g. 4), overlap iff kind is exactly Read;
-  Edit/Check are barriers; checks exclusive. *Acceptance (when run):* barrier
+  Edit/Check are barriers; checks exclusive. Overlay reads take the journal
+  lock per read and will serialise in Phase 1 (T-08) — accepted, revisited
+  only with re-proven lock semantics. *Acceptance (when run):* barrier
   tests (no read during write/check; cancelled-unstarted settle synthetically;
   results commit in ticket order). Until scheduled: recorded deferred.
 - [ ] **RP-H8 [DEFERRED] Approval extensions bundle.** Turn-enclosed
@@ -558,16 +735,24 @@ no rule is untraced. Commands `code_begin_run`, `code_prepare_tool`,
 
 Baseline to *re-prove fresh* (audit DONE rows are behaviours to re-derive,
 not code to reuse): Linux bwrap runner with functional probe
-(`bwrap -- /usr/bin/true` ≤3 s), `--unshare-all`, cap-drop ALL, RO binds,
+(`bwrap -- /usr/bin/true` ≤3 s), `--unshare-all --unshare-user
+--unshare-pid --unshare-net --die-with-parent --new-session --cap-drop
+ALL --clearenv`, RO binds `/usr /lib /lib64 /bin` (func. probe set),
 256 MiB tmpfs, fixed PATH, fd-anchored snapshot copy, `SYSTEM_PATHS`
-program pinning. Off-Linux: hard error + honest `unavailable` until below.
+program pinning. *Argv rule (G-13, normative):* writable commands run a
+fixed POSIX `sh` bootstrap with user data passed **only as positional
+arguments, never interpolated** into the bootstrap string. Off-Linux:
+hard error + honest `unavailable` until below.
 
 ### Phase 1 — naming/probing (unconditional, Linux-first)
 - [ ] **RP-I1 [FRESH] Enforcement reporting replaces boolean capabilities.**
   `code_execution_capabilities` payload gains `enforcement:
   full|partial|unavailable` + `backend` + reason per OS/probe (eng 03 P1;
   ref 17 #5); "available but no tools" ≠ "unavailable" (empty lists must not
-  conflate them). F2 twin same change. *Acceptance:* payload tests per
+  conflate them). F2 twin same change (bridge B-F6). *Phantom-field
+  decision (G-25):* the TS twin's `directoryCreation` field, which the
+  Rust struct never emits, is **deleted from the twin** — not emitted
+  (bridge fixture asserts its absence). *Acceptance:* payload tests per
   branch (linux-probed / linux-unprobed / non-linux).
 - [ ] **RP-I2 [PIN] Functional probes only.** Linux probe = real bwrap run;
   macOS reports `unavailable-by-policy` until RP-I5 verified; Windows
@@ -580,7 +765,9 @@ program pinning. Off-Linux: hard error + honest `unavailable` until below.
   *Acceptance:* unit tests per signature + precedence; heuristics labelled.
 - [ ] **RP-I4 [PIN] Linux fail-closed preserved.** No runner ⇒ no
   checks/commands; net-deny + cleared env unchanged. *Acceptance:*
-  bwrap-absent tests assert empty lists + hard-error strings.
+  bwrap-absent tests assert empty lists + hard-error strings; argv
+  inspection test (G-13): user data never appears in the bootstrap
+  string, only in positional argv.
 
 ### Phase 2 — macOS Seatbelt (code unconditional; verification BLOCKED §9)
 - [ ] **RP-I5 [FRESH] Seatbelt runner (`checks/seatbelt.rs`, fresh,
@@ -735,18 +922,30 @@ licence/MSRV line, and stated cfg placement.
   required), `thiserror`/`anyhow` (new crates only, never retrofit the
   `Result<T,String>` boundary), `uuid`/`chrono` (when Rust mints ids/times),
   `windows-sys` (named `cfg(windows)` feature only — RP-I7 occasion).
-  *Acceptance:* each adoption = one eng-02 row with occasion named; until
-  then absent (grep manifests = proof).
+  *Version-selection rule (G-16):* each adoption records its chosen version
+  + reason in the adopting change; `similar` starts on Codex-proven **2.x**
+  behaviour, test-pinned before any 3.x consideration; `notify` adopts the
+  then-current major; `tree-sitter` pins grammar + crate versions together.
+  *Acceptance:* each adoption = one eng-02 row with occasion + version
+  named; until then absent (grep manifests = proof).
 - [ ] **RP-K6 [REJECTED] Never list encoded.** `syntect` (JS highlight.js),
   `rayon` (tokio/`ignore` threads), `jsonschema` (serde + backend), direct
   `walkdir`/`glob` (superseded by `ignore`/`globset`), `nucleo` (MPL-2.0 —
   conscious choice required if ever proposed). *Acceptance:* none in
   manifests; PR checklist (F16) cites this task.
-- [ ] **RP-K7 [PIN] Keep-list frozen.** tauri, reqwest-rustls, tokio (current
-  features in surviving `src-tauri/Cargo.toml`), serde(_json), base64, sha2,
-  futures-util, httpdate, rfd, `libc` cfg(unix), `ignore` (code-search),
-  `tempfile` — additions only via RP-K5. *Acceptance:* direct-dep diff = zero
-  except RP-K1…K5 rows.
+- [ ] **RP-K7 [PIN] Keep-list frozen.** tauri, tauri-build (build-time,
+  required by the terminal/preview hosts — G-15 correction),
+  reqwest-rustls, tokio (current features in surviving
+  `src-tauri/Cargo.toml`), serde(_json), base64, sha2, futures-util,
+  httpdate, rfd, `libc` cfg(unix), portable-pty (required by RP-F9
+  terminal host — G-15 correction; `cfg` per RP-I9 platform rules),
+  `ignore` (code-search), `tempfile` — additions only via RP-K5.
+  *deny.toml trigger (G-27):* the lane fires at ~10 direct deps; the count
+  already exceeds it, so the trigger is **evaluated at F1 exit** (the
+  free-tier check is a separate recorded condition, F16/P5) — the trigger
+  is not replaced by the free-tier condition. *Acceptance:* direct-dep
+  diff = zero except RP-K1…K5 rows, and must not flag portable-pty /
+  tauri-build retention.
 
 ## 12. Workstream L — clippy & file sizes (audit + file-size map)
 
@@ -796,18 +995,29 @@ remain: cookies (3), browser URL (2), api origin (1) — RP-A7 keeps them green.
   cross-check (eng 12a). *Acceptance:* headless tests for pure parts; live
   webview behaviour stated unverified-on-Linux-headless where untestable.
 - [ ] **RP-M4 [BLOCKED on D-LOCAL=A] Local-model tests (fresh crate).**
-  Scripted fake Ollama: transport errors, streaming framing, window
-  resolution (running > `num_ctx` > 4096), `/api/show` gating.
-  *Acceptance (if A):* `cargo test -p redchats-local-model` > 0, green,
-  keyless; (if B/C): task closed by decision note.
+  Scripted fake Ollama: transport errors, streaming framing + accumulation
+  (partial content/thinking/tool_calls merged, retained next request),
+  window resolution (running > `num_ctx` > 2048), `/api/show` gating,
+  endpoint census (`/api/chat|show|tags|ps`), list rules (cap 64,
+  cloud/remote rejected), non-loopback refusal, cookie-nonforwarding
+  (G-29). *Acceptance (if A):* `cargo test -p redchats-local-model` > 0,
+  green, keyless; (if B/C): task closed by decision note.
 - [ ] **RP-M5 [FRESH] Journal edges.** `reconcile` Conflict path +
   version-mismatch rejection direct tests (= RP-C5 evidence).
   *Acceptance:* both named in output.
 - [ ] **RP-M6 [FRESH] Dispatch-adjacent module tests.** Pure cores of
-  files/context/projects/search-wrapper/tools/dispatch: instruction walk +
-  budgets, worktree common-dir verification, tool-arg parsing
-  (`deny_unknown_fields`), search ranking. *Acceptance:* ≥1 named pure-core
-  test per module or recorded reason; Tauri-seam limits stated.
+  files/context/projects/search-wrapper/tools/dispatch. *Per-module
+  minimum cases (G-23 — one trivial test per module does not satisfy
+  this task):* context — instruction walk at 12,288 B shared and 3,072 B
+  per-file boundaries (exact-fit, one-byte-over both levels, drop-
+  broadest notice per RP-G13); projects/worktrees — common-dir
+  verification (valid, foreign, missing); tools — `deny_unknown_fields`
+  arg parsing (unknown field rejected, valid parsed, missing required
+  rejected); search-wrapper — ranking exact>prefix>name>path plus
+  omitted-count/limit-reason payload; files — fence + snapshot edges.
+  Residual risk beyond these minimums is recorded explicitly in the gate
+  report, never implied covered. *Acceptance:* named tests per minimum
+  above; Tauri-seam limits stated.
 - [ ] **RP-M7 [FRESH] Per-OS runs.** Linux full suite here; macOS/Windows
   legs are B-MAC/B-WIN evidence via RP-I13 CI (incl. fate of Linux-gated
   replay tests off-Linux: run / cfg-skip-with-reason / rewrite).
@@ -841,18 +1051,44 @@ remain: cookies (3), browser URL (2), api origin (1) — RP-A7 keeps them green.
 - [ ] **RP-F5 [PRINCIPLE] Bounded queues / slow-consumer rule.** Stream
   consumers drop optional progress or disconnect the slow consumer — never
   block the process (existing `proxy.rs` channel-error break is the
-  pattern). *Acceptance:* no unbounded channel introduced in fresh code.
+  pattern). *Adopted capacities (G-20, v1 constants):* optional-progress
+  channels cap **128** (drop-oldest progress first, per the mapped
+  `transport.rs:176–188` rule; reference bounds 128 stdio / 32,768
+  websocket class from set1-14 §Failure), required response/state
+  channels cap **1,024** with disconnect-only-the-slow-consumer.
+  *Acceptance:* no unbounded channel introduced in fresh code (grep);
+  slow-consumer test: a stalled progress consumer drops progress while
+  required responses still deliver and the process survives. Aligned
+  with bridge B-S9's deferred trigger — exceeding these caps on measured
+  volume reopens both.
 - [ ] **RP-F6 [PIN] Coalesced shutdown semantics.** Existing cancel seam
   (remove-then-abort, verified in `api/commands.rs`) is the constraint for
   fresh async work: aborted tasks cannot resurrect registry entries.
   *Acceptance:* behaviour pinned by existing tests + fresh-code review.
+- [ ] **RP-F10 [FRESH] Window-close drain-then-force (G-21).** Wire the
+  host window-close seam (`on_window_event` / close-when-main-closes):
+  **first** close drains (cancel in-flight Code runs/requests via the
+  RP-F6 seam, bounded), **second** close forces. Session HST-3 owns
+  in-app stop only and must not claim this. *Acceptance:* close-during-
+  run fixture/test: first close ⇒ drain observed (`endRun` reached, no
+  new work admitted), second ⇒ forced exit path taken.
 - [ ] **RP-F7 [FRESH] Search host wrapper + cancellation registry.** Fresh
   `src-tauri/src/code/search.rs` over RP-S crate: proposed overlay sourced
   from the journal/finder state (real source or no flag — eng 05), payload
   additive (`proposed`, `omittedCount`, limit reason), `Arc<AtomicBool>`
   cancel registry keyed by generation, literal semantics published to F9.
-  *Acceptance:* overlay-off ⇒ no unjustified `proposed`; cancel stops
-  collection; §1 names unchanged.
+  *Overlay lock (T-08):* overlay reads take the journal lock per read and
+  will serialise against writes in Phase 1 — accepted for Phase 1,
+  revisited only with re-proven lock semantics; parallel reads are
+  scheduled only by a session-spec amendment (absent it, RP-H7 stays
+  deferred). *Host state store (G-24):* this task also enumerates the
+  §15 `state.rs` duty — `CodeState` fields are exactly: active run,
+  journal handle, generation counter **plus** the `Arc<AtomicBool>`
+  cancel registry keyed by generation, and project/account lock state;
+  the host store owns the registry, crates never reference it.
+  *Acceptance:* overlay-off ⇒ no unjustified `proposed` (the WS-S
+  proposed-flag acceptance is discharged **here**, at the wrapper — not
+  at WS-S exit, S-10); cancel stops collection; §1 names unchanged.
 - [ ] **RP-F8 [FRESH; boundary PIN] Preview host module fresh**
   (`src-tauri/src/preview/{mod.rs,webview.rs,inspect.js}`). T0/T1-lite only
   (eng 12b): origin lock (only the preview origin's contents are readable),
@@ -869,10 +1105,19 @@ remain: cookies (3), browser URL (2), api origin (1) — RP-A7 keeps them green.
   user's PTY), exit via `wait()`, hidden-but-live lifecycle data for F11
   (retained transcript, re-fit on show), generation-token removal.
   *Acceptance:* tests RP-M2; id scoping proven (foreign id refused).
+- [ ] **RP-F9a [FRESH] Terminal command pins (M-13).** Register the five
+  additive terminal commands (§1): `terminal_start` (owner, project →
+  owner-scoped id `(owner, project, generation)`), `terminal_write`,
+  `terminal_resize`, `terminal_close`, `terminal_list`; caps: **≤4
+  sessions**, retained transcript **≤1 MiB per session**, exit via
+  `wait()`. Shapes live in `protocol.rs` (RP-A2) with the bridge
+  `ports/terminal.ts` twin in the same change. *Acceptance:* command
+  strings audited (bridge A-01 includes the 5); foreign-id refusal +
+  caps tested.
 
 ## 15. File manifest roll-up for this folder (CREATE unless noted)
 
-Firm CREATEs (54): `crates/code-core/{Cargo.toml,src/lib.rs,src/paths.rs,
+Firm CREATEs (56): `crates/code-core/{Cargo.toml,src/lib.rs,src/paths.rs,
 src/dto.rs,src/excluded.rs,src/policy.rs}` (6) · `crates/code-search/
 {Cargo.toml,src/lib.rs,src/search.rs,src/filter.rs}` (4) · `crates/code-review/
 {Cargo.toml,src/lib.rs,src/journal.rs,src/changes.rs,src/proposal.rs}` (5) ·
@@ -887,18 +1132,35 @@ process.rs,session.rs}` (3) · `src-tauri/src/preview/{mod.rs,webview.rs,
 inspect.js}` (3) · `src-tauri/tests/{contract.rs,paths_journal.rs}` (2) ·
 `crates/code-core/tests/paths.rs`, `crates/code-search/tests/search.rs`,
 `crates/code-review/tests/journal_replay.rs`, `crates/code-vcs/tests/
-git_parsing.rs` (4). Budgets: Rust ≤300 (watch 450); `lib.rs` homes ≤100.
-CONDITIONAL (15): `crates/code-checks/{Cargo.toml,src/lib.rs,src/mod.rs,
+git_parsing.rs` (4) · `src-tauri/capabilities/main.json` (1, RP-A11) ·
+`src-tauri/tests/code_tools_replay.rs` (1, Phase-0 oracle driver below the
+Tauri seam — counted here under F1, not F11/M-05). Budgets: Rust ≤300
+(watch 450); `lib.rs` homes ≤100. Duty note (G-24):
+`src-tauri/src/code/state.rs` = host `CodeState` store — fields: active
+run, journal handle, generation counter + cancel registry
+(`Arc<AtomicBool>` keyed by generation), project/account lock state;
+host-owned, crates never reference it (RP-F7).
+CONDITIONAL (14): `crates/code-checks/{Cargo.toml,src/lib.rs,
 src/sandbox.rs,src/snapshot.rs,src/catalog.rs,src/programs.rs,src/output.rs}`
-(8, RP-E1) · `src-tauri/src/code/checks/windows_acl.rs` (1, RP-I7 build
-verdict) · local fresh under D-LOCAL=A (6): `crates/local-model/{Cargo.toml,
+(7, RP-E1 — the orphan `src/mod.rs` is removed, G-31; the host
+`checks/mod.rs` above is the module file) ·
+`src-tauri/src/code/checks/windows_acl.rs` (1, RP-I7 build verdict) ·
+local fresh under D-LOCAL=A (6): `crates/local-model/{Cargo.toml,
 src/lib.rs,src/ollama.rs,src/transport.rs,src/definitions.rs}` +
 `src-tauri/src/code/local_model.rs`.
-MODIFY existing platform (4): root `Cargo.toml`, `src-tauri/Cargo.toml`,
+MODIFY existing platform (6): root `Cargo.toml`, `src-tauri/Cargo.toml`,
 `src-tauri/src/lib.rs` (registrations behind existing gate),
-`src-tauri/src/clipboard.rs` (RP-I10). (`api/{events,proxy}.rs` +
-`src/runtime/**` modifications are F14's, counted in PLAN §6; cookies /
+`src-tauri/src/clipboard.rs` (RP-I10), `src-tauri/tauri.conf.json`
+(RP-A11 explicit capability list), `src-tauri/src/api/state.rs` (RP-A9
+origin loudness). DELETE (not counted as CREATE): `src-tauri/capabilities/
+default.json` (replaced by `main.json`, RP-A11). (`api/{events,proxy,mod}.rs`
++ `src/runtime/**` modifications are F14a's, counted in PLAN §6; cookies /
 `browser.rs` / `folders.rs` / `main.rs` frozen-verify.)
+Non-code manifest (counted separately in PLAN §6): golden journals
+`crates/code-review/tests/fixtures/journals/*.json` (RP-A3/G-22 home);
+replay fixtures `src-tauri/tests/fixtures/code-tools/**` (Phase-0 slice,
+RP-M9) — enumerated at build time in the gate report, each with its
+RP-A12 provenance manifest entry.
 
 ## 16. Folder done definition
 
@@ -942,7 +1204,10 @@ Root workspace + `[workspace.package]`/`[workspace.dependencies]` → RP-A1
 [FRESH] · one protocol home; protocol crate only on 2nd consumer → RP-A2
 (+deferred extraction) **[DEFERRED]** · `tests/` homes, no top-level
 `snapshots/` yet → RP-A3/A4/M9 [FRESH] · chat-ui snapshot left alone; drift
-guard in CI → F16 (no Rust task) [FRESH] · no `apps/`/Bazel/Turbo/per-feature
+guard in CI → named F16 task in PLAN §3.16 (`npm run ui:sync` drift check
+fails the build on snapshot divergence, G-26; no Rust task) [FRESH] · shared
+golden-journal fixture home → RP-A3 crate-owned fixtures [FRESH] · no
+`apps/`/Bazel/Turbo/per-feature
 packages/vendor/tidiness moves → RP-E6 + PLAN discipline **[REJECTED]** ·
 god-hook split → F4 session spec (not Rust; named in PLAN traceability)
 [FRESH].
@@ -955,7 +1220,10 @@ Every verdict-table row → WS-K: keep RP-K7 [PIN] · promote `url` RP-K1 ·
 RP-K5 **[DEFERRED until occasion]** · never (`syntect`, `rayon`,
 `jsonschema`, direct `walkdir`/`glob`, `nucleo`) → RP-K6 **[REJECTED]** ·
 base64×2/schemars×3 debt → RP-K4 [FRESH] · sqlx MSRV rejection → RP-K5
-[BLOCKED on MSRV decision] · `deny.toml` at scale → F16 COND (PLAN §6).
+[BLOCKED on MSRV decision] · `deny.toml` at ~10 direct deps → RP-K7 trigger
+evaluated at F1 exit (G-27; deps already exceed it) → F16 COND lane
+(PLAN §6) · `similar` 2.x-first / `notify` current-major version rules →
+RP-K5 [FRESH] · keep-list portable-pty + tauri-build → RP-K7 [PIN].
 
 ### Map 03 (`03-cross-platform-win-linux-mac`)
 Phase 1 enforcement `full|partial|unavailable`+backend, fail-closed → RP-I1/
@@ -1000,9 +1268,10 @@ bar none of the maps claim met) · worktree agents → **[DEFERRED]** (PLAN
 row 47).
 
 ### Map 10 (efficiency/memory)
-Budget sub-caps/prefix freeze → F4 (Rust seam RP-G12) [FRESH] · Ollama
-4096-fallback fix → RP-E8 **[BLOCKED D-LOCAL]** · grep-vs-LSP 188k/33k claim
-→ quarantined **[REJECTED as evidence]**.
+Budget sub-caps (anchor ≤7% / checkpoint ≤18%) → F4 §D3 (Rust seam RP-G12)
+[FRESH] · Ollama fallback → **2,048** adopted (T-09) in RP-E8
+**[BLOCKED D-LOCAL=A]** · journal eviction/soft caps → RP-C2 **[REJECTED
+v1]** · grep-vs-LSP 188k/33k claim → quarantined **[REJECTED as evidence]**.
 
 ### Map 11 (terminals) + ref 09
 Hardened user PTY, shell profiles → RP-F9/I9 [FRESH] · owner-scoped ids →
@@ -1023,7 +1292,8 @@ claims → quarantined **[REJECTED as evidence]**.
 
 ### Map 15 (best practices, large agent)
 AGENTS.md growth, decision notes, prompt pins, SECURITY.md, replay harness
-→ F16/F11 (Rust-side fixture duties RP-M9) [FRESH].
+→ F16/F11 (Rust-side fixture duties RP-M9 + redaction gate RP-A12)
+[FRESH]. x1 port-process items → PLAN §3 rules (T-13).
 
 ### Ref 01 (agent loop)
 Delivery phase RP-G11 · priority admission RP-G6 (Rust half) · cancellation

@@ -106,10 +106,29 @@ P0 records one caveat the implementer must resolve at freeze time:
 capability is approved for the new surface; otherwise the surface is 33 and
 the decision is recorded, never silent (P0 §Frozen contract, §Measured
 inventory). This spec plans for 34 with that single recorded-approval gate.
+*Decision-parameterised count (G-41/BL-08):* expected `code_*` set =
+27 (30 − 3 local) if the project-matches gate is approved, else 26, plus
+3 iff D-LOCAL=A — acceptance A-01 audits against the recorded outcome of
+both decisions, never a fixed 29/30.
 
 Host commands outside Code scope, unchanged and **not** redefined by bridge:
 `api_request`, `cancel_request`, `save_file`, `pick_folder`,
-`open_app_connection`, and the terminal commands (P0 §Frozen contract).
+`open_app_connection` (P0 §Frozen contract).
+
+**Terminal host commands (additive pins, M-13):** `terminal_start`,
+`terminal_write`, `terminal_resize`, `terminal_close`, `terminal_list` —
+platform-owned, created fresh in Folder 1 beside
+`src-tauri/src/terminal/**` (shapes pinned in rust RP-F9a: owner-scoped
+id `(owner, project, generation)`, ≤4 sessions, retained-buffer bound,
+exit via `wait()`), consumed here via `ports/terminal.ts`. These sit
+**beyond** the 34 Code pins; B-F1's command list is 34+5.
+
+**Conditional local port (G-06/BL-08):** `ports/localRuntime.ts` (the 3
+`code_local_*` wrappers) is built **only under D-LOCAL=A** and is a
+CONDITIONAL manifest row; session's producer-agnostic consumer
+(`catalog/localCatalog.ts`, LP-5) is firm either way. Under D-LOCAL=B the
+pins are retired by the recorded decision; under C they are carried as
+unregistered conditional pins.
 
 ### Persistence and journal (contracts bridge types must respect)
 
@@ -151,12 +170,18 @@ here once, normatively, so no task below re-litigates them:
   `src/runtime/api.ts` layers `callAPI` and the `redchats:account-changed`
   event on top. Bridge account-plane calls go through this shim; bridge
   issues no `fetch` of its own.
-- **Wire event.** `ApiEvent` is exactly
-  `{type:"status",status,statusText,headers} | {type:"chunk",data} |
-  {type:"end"} | {type:"error",message}` in both
-  `src/runtime/events.ts` and `src-tauri/src/api/events.rs`. Chunk `data`
-  is base64, preserving SSE/binary boundaries. No variant is added for
-  Code-mode needs (set1-14 §Transferable, last bullet).
+- **Wire event (X-02 single-owner decision).** `ApiEvent` keeps exactly
+  four variants — `status|chunk|end|error` — in both
+  `src/runtime/events.ts` and `src-tauri/src/api/events.rs`; **no variant
+  is added or renamed**. The `error` variant gains additive fields
+  `{code, phase, status?, retryAfterMs?}` classified Rust-side;
+  `message` is retained (capped 2 KiB) for logs, user text is formatted
+  TS-side from `code`. The coded-error contract is **owned by
+  errors-observability (F14a, E1)** and recorded in the Phase-0 decision
+  note (§16a); bridge mirrors it in `faults.ts` and defines no second
+  shape. `willRetry` is **not** a wire field — it is computed TS-side by
+  the E2 retry table on the surfaced `TransportError` (X-04). Chunk
+  `data` is base64, preserving SSE/binary boundaries.
 - **Rust proxy.** `api_request(request_id, path, method, headers, body,
   channel)` reserves the id **before any await**, applies cookies Rust-side
   before sending `Status`, streams base64 chunks, and sends `End` as the
@@ -199,8 +224,10 @@ one task in §Task list.
    Pre-status retry policy (GraphQL-only whole-attempt replay in
    `src/runtime/retry.ts`) is unchanged.
 4. **Binary-safe chunks.** Base64 on the wire stays. Any coalescing is
-   consumer-side with a byte cap, never by enlarging bridge messages
-   (consumer cap owned by session spec).
+   consumer-side with a byte cap, never by enlarging bridge messages.
+   Adopted consumer numbers (G-39, owned by session STR-4/limits):
+   deltas >256 KiB dropped (counted), same-item coalescing to 4 KiB,
+   oldest-first eviction.
 5. **Cancel is idempotent and local-first.** Remove-then-abort in Rust;
    TS fires cancel from stream-cancel/abort/enqueue-failure, swallows
    cancel errors, and preserves `abortError(signal)` identity for callers.
@@ -235,6 +262,14 @@ type Modality = "text" | "image" | "pdf" | "audio" | "video";
 
 interface CapabilityProvenance { source: string; verifiedAt: string }
 
+// Per-field provenance (G-34): provenance attaches per field, not once
+// per model. Which fields carry it is exactly this map's keys; a field
+// absent from the map has no dated provenance claim.
+type ProvenanceField =
+  | "tools" | "inputModalities" | "outputModalities" | "limits"
+  | "imageTokens" | "contextWindow" | "maxOutputTokens"
+  | "codingInputTokens" | "pdfHandling" | "reasoningLevels";
+
 interface ModalityLimits {          // every field optional; never invented
   maxImagesPerRequest?: number;
   maxImageBytes?: number;
@@ -248,13 +283,20 @@ interface ModalityLimits {          // every field optional; never invented
 }
 
 interface ImageTokenAccounting {    // set4-02 formulas; "unknown" is a value
-  mode: "fixed" | "patch-formula" | "tile-formula"
+  mode: "fixed" | "patch-formula" | "tile-formula" | "resize-cap"
       | "processor-configurable" | "unknown";
   patchPx?: number;                 // e.g. 28 (Anthropic/Qwen) or 32 (OpenAI)
   tokensPerTile?: number;           // e.g. 258 (Gemini 768px tiles)
   multiplier?: number;              // e.g. 1.2 (OpenAI patch models)
+  baseFee?: number;                 // per-image base fee (tile models: 85/70/2833 examples)
+  perTileTokens?: number;           // per-tile charge (170/140/5667 examples)
+  patchBudgetByDetail?: Partial<Record<string, number>>;
+  // per-detail patch budgets, e.g. high 2500, original 10000 (5.5),
+  // low <=512x512; detail "auto" = "high" on 5.4 vs "original" on 5.5
+  mediaResolution?: string;         // e.g. Gemini media_resolution class
   maxTokensPerImage?: number;       // e.g. 4784 / 1024 / 16384 by route
   resizeCapPx?: number;             // longest-edge cap before counting
+  resizeCapTokens?: number;         // resize-to-cap mode ceiling (DeepSeek <=1024)
 }
 
 interface PromptCacheInfo {
@@ -285,7 +327,14 @@ interface CodingModel {             // the ONE catalog entry type (account + loc
   detailLevels?: string[];          // e.g. low|high|original|auto where client chooses
   promptCache?: PromptCacheInfo;
   fallbackRespectsModalities?: boolean;
-  provenance?: CapabilityProvenance;
+  provenance?: Partial<Record<ProvenanceField, CapabilityProvenance>>;
+  pdfHandling?: "native" | "extract-only" | "unknown";
+  // G-37 tri-state PDF mode: native = PDF reaches the model (Claude
+  // text+page-image; OpenAI Responses same for PDF but text-only for
+  // non-PDF docs); extract-only = text derived, charts unseen (UI must
+  // state it); unknown = never assumed native.
+  reasoningLevels?: string[];        // tri-state effort levels (G-63)
+  defaultReasoningLevel?: string;    // tri-state default effort (G-63)
   // Derived client-side only (never wire truth):
   vision?: boolean; pdf?: boolean; audio?: boolean; video?: boolean;
   maxImages?: number;
@@ -297,6 +346,16 @@ interface LocalCatalogEntry {       // producer-agnostic; see session spec §LP
   tools?: boolean;                  // tri-state until producer guarantees booleans
   vision?: boolean;                 // positive evidence only; absent = unknown
   inputModalities?: Modality[];
+  // Research-gap (a) additions: capability fields populated from
+  // discovery (/api/show), never inferred from ids:
+  thinking?: boolean;               // tri-state reasoning capability
+  contextLength?: number;           // allocated/resolved context (RP-E8 rules)
+  pdfHandling?: "native" | "extract-only" | "unknown";
+}
+
+interface CodingCatalog {           // catalog payload + defaults (G-62)
+  models: CodingModel[];
+  defaultModelId?: string;          // account default; resolver input
 }
 ```
 
@@ -322,10 +381,14 @@ informational only and never a budgeting assumption (set3-06 §Transferable
   archived-OpenCode failure modes were dropped `detail` and lost URL
   images, set4-02 §Pipelines).
 - **Derived-text provenance** `{ filename, method:
-  "native"|"extracted"|"ocr"|"transcribed"|"converted", byteRange?,
-  pageRange?, truncated }` carried in-band on any derived-text part
-  (set4-01 rules 4–6). Original attachment and derived text persist as
-  separate artifacts so replay can choose by route capability.
+  "native"|"extracted"|"ocr"|"transcribed"|"converted"|"vlm-summary",
+  byteRange?, pageRange?, truncated, costClass?:
+  "included"|"metered"|"unknown" }` carried in-band on any derived-text
+  part (set4-01 rules 4–6; `vlm-summary` + cost surfacing per G-36/
+  session T1-5 — a VLM-derived part is always labelable as such, never
+  passed off as extraction). Original attachment and derived text
+  persist as separate artifacts so replay can choose by route
+  capability.
 - **Tool-returned images** normalize at this boundary from
   `{type:"image", data, mimeType}` with a typed text-alternative shape for
   non-vision routes (set4-02 rule 7). Bridge defines shapes; session owns
@@ -339,25 +402,46 @@ informational only and never a budgeting assumption (set3-06 §Transferable
 
 ## Complete task list
 
-39 tasks: 34 `to-implement`, 1 `deferred`, 4 `blocked`.
+41 tasks: 39 `to-implement`, 1 `deferred`, 1 `blocked` (revised
+2026-12-06: +B-F6, B-S13; B-S12/B-C11/B-C13 unblocked to internal
+dependencies per BL-01/BL-02/BL-04).
 
 ### Frozen surface (B-F)
 
 - [ ] **B-F1** Implement one typed wrapper per frozen command — all 34 in
   §Frozen contract (projects/files 10, proposals/context 6, versioning 6,
-  runs 5, local runtime 3, preview 4) — names/shapes unchanged, grouped by
-  operation lifetime. Resolve the `code_project_matches` approval gate by
-  recorded decision at freeze time (34 planned, 33 if declined). — P0
+  runs 5, local runtime 3 **conditional on D-LOCAL=A**, preview 4) plus
+  the 5 additive terminal pins via `ports/terminal.ts` — names/shapes
+  unchanged, grouped by operation lifetime. Resolve the
+  `code_project_matches` approval gate by recorded decision at freeze
+  time (decision-parameterised count, §Frozen contract). — P0
   §Frozen contract. — status: to-implement.
 - [ ] **B-F2** Mirror boundary record types additively: `Turn`, `ToolCall`,
   `ChangeView`, `GitSummary`, `ProjectContext` at the seam; new fields
-  optional only, unknown fields preserved. — P0 §Persistence (boundary
-  shapes); set1-02 §Transferable (additive-field discipline). —
-  status: to-implement.
+  optional only, unknown fields preserved. This task also owns the
+  `ReconcileVerdict` shape (`not-started|applied|conflict|unknown` per
+  (scope, edit id)) over the RP-A2 journal-verdict payload — the sole
+  journal surface session S7-1 consumes (G-59). *Capability-gated
+  experimental fields (G-10/research-gap b):* fields beyond the frozen
+  shapes are either absent or capability-gated and rejected with a named
+  error when used unopted-in — stated once here and in rust RP-A2, not
+  reinvented per folder. — P0 §Persistence (boundary shapes); set1-02
+  §Transferable (additive-field discipline). — status: to-implement.
 - [ ] **B-F3** Pure approval-prompt builder (prompt/detail/options per tool
   kind) issuing no command, placed beside run wrappers; approval remains a
-  blocking *request*, never a notification. — set1-14 §What it does
+  blocking *request*, never a notification. *Option table (V-10, goldens
+  pin these literals):* `Approve once` / `Approve for this path or
+  program` / `Decline with reason` / `Skip`, mapped to session D5 waiter
+  outcomes (approve-once, scoped-grant, decline-with-reason,
+  skip-on-stop/resolved-elsewhere). — set1-14 §What it does
   (server-initiated requests), §Transferable. — status: to-implement.
+- [ ] **B-F6** Named payload fields (G-32/G-33): `shapes/run.ts` carries
+  the RP-I1 enforcement triple (`enforcement: full|partial|unavailable`,
+  `backend`, reason) with fixtures per branch (linux-probed /
+  linux-unprobed / non-linux; "available but no tools" ≠ "unavailable");
+  `shapes/project.ts` search results carry `proposed`, `omittedCount`,
+  and limit reason end-to-end (overlay-off ⇒ zero `proposed`). —
+  status: to-implement.
 - [ ] **B-F4** Channel-typed wrappers: run/tool output, local-turn text,
   and preview events as `Channel` parameters — never stored globally.
   — set1-14 §Transferable (binary-safe chunks); set1-18 §Transferable
@@ -370,10 +454,13 @@ informational only and never a budgeting assumption (set3-06 §Transferable
 
 ### Streaming & host contract (B-S)
 
-- [ ] **B-S1** Preserve `ApiEvent` exactly (`status|chunk|end|error`); add
-  no variant for transport-death or local errors — in either the TS or
-  Rust mirror. — set1-14 §Transferable (last bullet, §Local bridge). —
-  status: to-implement.
+- [ ] **B-S1** Preserve the four `ApiEvent` variants exactly
+  (`status|chunk|end|error`); add no variant for transport-death or local
+  errors — in either mirror. The `error` variant's additive coded fields
+  (`{code, phase, status?, retryAfterMs?}`, 2 KiB message cap) are owned
+  by errors E1/F14a (§Host platform contracts, X-02); bridge mirrors
+  them, defines none. — set1-14 §Transferable (last bullet, §Local
+  bridge). — status: to-implement.
 - [ ] **B-S2** Reserve-id discipline: every bridge/host request id minted
   before any await, fresh per attempt, never reused across retries; local
   turn wrapper mints per call. — set1-14 §Transferable bullet 1; set1-18
@@ -382,14 +469,17 @@ informational only and never a budgeting assumption (set3-06 §Transferable
   `end` authoritative; terminal guard ignores post-terminal non-errors;
   completed item wins over deltas. — set1-14 §Transferable bullet 2. —
   status: to-implement.
-- [ ] **B-S4** No-retry-past-first-chunk: add the `seenChunk` gate to the
-  host runtime attempt path (owner: host-runtime slice outside this
-  folder; bridge/session consume it). Pre-status GraphQL retry policy
-  unchanged. — set1-14 §Transferable bullet 3. — status: to-implement.
+- [ ] **B-S4** No-retry-past-first-chunk: the `seenChunk` gate lives in
+  the host runtime attempt path (owner: **errors F14a**,
+  `src/runtime/request.ts` — G-07/X-11; bridge/session consume it, and
+  bridge acceptance cites F14a evidence by link, never requires it at
+  F2's own exit). Pre-status GraphQL retry policy unchanged. — set1-14
+  §Transferable bullet 3. — status: to-implement (depends on F14a).
 - [ ] **B-S5** Binary-safe base64 chunks on the wire; coalescing only
   consumer-side with a byte cap, never by enlarging bridge messages.
-  — set1-14 §Transferable bullet 4. — status: to-implement (consumer cap:
-  session STR task).
+  Adopted numbers (G-39): >256 KiB delta dropped, 4 KiB same-item
+  coalescing, oldest-first eviction — owned by session STR-4/limits.
+  — set1-14 §Transferable bullet 4. — status: to-implement.
 - [ ] **B-S6** Cancel idempotent and local-first: remove-then-abort
   Rust-side; TS fires cancel from stream-cancel/abort/enqueue-failure,
   swallows errors, preserves `abortError(signal)`; `cancelLocalTurn`
@@ -421,9 +511,15 @@ informational only and never a budgeting assumption (set3-06 §Transferable
   from the `main` surface; preview data is served via Rust handlers, never
   by relaxing the label or injecting tokens/cookies into preview JS.
   — set1-18 §Transferable bullet 5 + Boundaries; P0 §Security invariants.
-  — status: blocked (enforcement is the future Rust host's label gate;
-  bridge-side rule is implementable now, enforcement cannot be proven
-  from this folder).
+  — status: to-implement (depends on rust RP-F2 — BL-01: the platform
+  gate is verified present; only registration of the new commands behind
+  it is future work, not a blocker).
+- [ ] **B-S13** Preview channel lifecycle (G-40): the preview event
+  channel tied to a preview session is torn down on `code_close_preview`
+  (listener removed, no global retention); events arriving after close
+  are ignored; backpressure follows the bounded-queue rule (B-S9).
+  Fixture: scripted channel — close ⇒ listener gone, late event ignored.
+  — status: to-implement.
 
 ### Catalog types (B-C)
 
@@ -456,15 +552,28 @@ informational only and never a budgeting assumption (set3-06 §Transferable
   per-route formulas from set4-02 (Anthropic 28px, OpenAI 32px×multiplier
   and `detail:auto` trap, Gemini 258/tile, DeepSeek ≤1024 resize bound,
   hosted-Qwen formula) and explicit `"unknown"` where unpublished.
-  — set4-07 §Catalog schema bullet 4; set4-02 §Image token economics +
-  Tavily supplement. — status: to-implement.
+  Descriptor completeness (G-35): `baseFee`/`perTileTokens`,
+  `patchBudgetByDetail` (high 2500; `original` 10,000 on 5.5; `low`
+  ≤512×512; `auto`=`high` on 5.4 vs `original` on 5.5), `mediaResolution`
+  (Gemini token caps), and `resize-cap` mode with `resizeCapTokens` for
+  DeepSeek-class routes (resize to ~1300×1300 ⇒ ≤1024 tokens/image,
+  formula-less under the five older modes). Worked fixtures (A-06):
+  `gpt-6-astra` high 1024×1024 → 1,229 tokens; GPT-4o high 1920×1080 →
+  1,105 tokens; DeepSeek 2000×2000 and 5000×5000 both ≤1024 after
+  resize. — set4-07 §Catalog schema bullet 4; set4-02 §Image token
+  economics + Tavily supplement. — status: to-implement.
 - [ ] **B-C7** Prompt-cache descriptor (`PromptCacheInfo`): mode and
   modality applicability only; presence of a discount is never a
   budgeting assumption. — set4-07 §Catalog schema bullet 5; set3-06
   §Transferable 5. — status: to-implement.
 - [ ] **B-C8** Route-truth + provenance fields: `servedModel` echo type,
-  `fallbackRespectsModalities?`, per-field `{source, verifiedAt}` so dated
-  facts invalidate on refresh instead of rotting in code. — set4-07
+  `fallbackRespectsModalities?`, and **per-field** provenance
+  (`Partial<Record<ProvenanceField, CapabilityProvenance>>` over exactly
+  `tools|inputModalities|outputModalities|limits|imageTokens|
+  contextWindow|maxOutputTokens|codingInputTokens|pdfHandling|
+  reasoningLevels`) so dated facts invalidate on refresh instead of
+  rotting in code (G-34; the single-object simplification is rejected —
+  a model-level date proves nothing about the tools flag). — set4-07
   §Catalog schema bullet 6. — status: to-implement (types; population is
   B-C12).
 - [ ] **B-C9** Effective-window input fields kept distinct
@@ -479,11 +588,13 @@ informational only and never a budgeting assumption (set3-06 §Transferable
   §Transferable 3; d1 §Transferable 1 (absent = unknown). — status:
   to-implement.
 - [ ] **B-C11** `LocalCatalogEntry` producer-agnostic type (§Modality
-  catalog schema): `vision?`/`tools?` tri-state, positive evidence only.
-  — set4-07 §Catalog schema bullet 7 (principle); set4-01 rule 8. —
-  status: blocked (producer shape is the fresh local-profile decision in
-  the session spec §LP; bridge type widens once that decision lands —
-  do not resurrect any deleted local-model producer).
+  catalog schema): `vision?`/`tools?` tri-state, positive evidence only,
+  plus the research-gap-(a) discovery fields (`thinking?`,
+  `contextLength?`). Split per BL-04: the **type** is to-implement now;
+  only the producer populating it is conditional on D-LOCAL=A (RP-E8) —
+  do not resurrect any deleted local-model producer. — set4-07 §Catalog
+  schema bullet 7 (principle); set4-01 rule 8. — status: to-implement
+  (type; producer conditional).
 - [ ] **B-C12** Backend contract ask, tracked by name (website backend):
   supply per-model tri-state `input/outputModalities`, per-modality
   limits, tools-with-media flags, `servedModel`/`fallbackFrom` in turn
@@ -493,11 +604,12 @@ informational only and never a budgeting assumption (set3-06 §Transferable
   §Transferable 4; set3-07 §Transferable 7; set4-07 Open question 9
   (aggregator behavior unverifiable from this repo). — status: blocked.
 - [ ] **B-C13** Origin-stamped catalog identity: cache keys scoped by
-  `(account-hash, REDCHATS_API_ORIGIN)`; catalog type may carry
-  `{origin, source:"env"|"default"}` (origin is not secret). — d1
-  §Transferable 1 + 5. — status: blocked (host must expose origin+source;
-  explicitly-set invalid values must refuse loudly in the future Rust
-  host instead of silently falling back — producer task outside bridge).
+  `(accountHash, origin)`; catalog type may carry
+  `{origin, source:"env"|"default"}` (origin is not secret; accountHash
+  is a Rust-computed opaque tag, never the raw account id in JS
+  storage). — d1 §Transferable 1 + 5. — status: to-implement (depends on
+  rust RP-A9, which owns the host exposure + refuse-loudly behaviour —
+  BL-02: an internal dependency, not an external blocker).
 - [ ] **B-C14** Additive route-truth on `Turn`: optional `servedModel?`,
   `fallbackFrom?`, mirroring Chat message metadata; absent on today's
   backend, never fabricated client-side. — set3-07 §Transferable 7;
@@ -527,11 +639,24 @@ informational only and never a budgeting assumption (set3-06 §Transferable
 
 ### Errors & governance (B-E, B-G)
 
-- [ ] **B-E1** Stable error-code type
-  (`MODEL_UNAVAILABLE | NO_TOOL_SUPPORT | CONTEXT_EXCEEDED |
-  LOCAL_UNREACHABLE`; auth stays generic Rust-side). Session/UI route on
-  code; today's plain strings become renderings. — d1 §Transferable 7. —
-  status: to-implement.
+- [ ] **B-E1** Error taxonomy — **single source (G-38/X-03):** bridge
+  defines **no second taxonomy**. The normative code union is owned by
+  errors-observability E1 (F14a): `connect | timeout | http-status |
+  stream-interrupted | cancelled | auth-denied | sandbox |
+  capability-denied | cold-start-html | unknown`, plus conditional local
+  codes `local-unreachable | local-model-missing |
+  local-capability-unsupported` **only under D-LOCAL=A`. `faults.ts`
+  mirrors that union exactly (plus `willRetry` as a TS-side field on the
+  surfaced error, X-04 — never a wire field) and the message renderings
+  keyed on `code`; session/UI route on `code`, today's plain strings
+  become renderings. The d1 uppercase names (`MODEL_UNAVAILABLE`,
+  `NO_TOOL_SUPPORT`, `CONTEXT_EXCEEDED`, `LOCAL_UNREACHABLE`) are
+  **retired as wire values**; they may survive only as TS display keys
+  behind a fixture-checked mapping table in `faults.ts` where each maps
+  to exactly one E1 code. Overload (429) routes through E1's
+  `ServerDirected` retry row, never a generic failure. — d1
+  §Transferable 7; research-gaps (b)/(c). — status: to-implement
+  (depends on errors F14a E1 decision note).
 - [ ] **B-E2** Capability-fetch failure must become observable through the
   message-only diagnostics seam (§B-S7) without changing wrapper return
   shapes — no silent empty-catalog fallback. — set1-14 §Transferable
@@ -561,7 +686,8 @@ file (review at 400) so no file becomes a second seam.
 | `src/code-mode/bridge/ports/proposals.ts` | Stage/changes/review/undo/forget + `code_project_context` (B-F1, B-F5). | ≤250 |
 | `src/code-mode/bridge/ports/versioning.ts` | Git status/actions, PR context/open, worktrees/switch (B-F1). | ≤300 |
 | `src/code-mode/bridge/ports/runs.ts` | Begin/prepare/execute/end + execution capabilities, channel-typed (B-F1, B-F4, B-E2). | ≤300 |
-| `src/code-mode/bridge/ports/localRuntime.ts` | Local models/turn/cancel; fresh id per turn (B-F1, B-S2, B-S6). | ≤200 |
+| `src/code-mode/bridge/ports/localRuntime.ts` | **CONDITIONAL (D-LOCAL=A only, G-06/BL-08):** local models/turn/cancel; fresh id per turn (B-F1, B-S2, B-S6). Under B/C the file is absent by recorded decision. | ≤200 |
+| `src/code-mode/bridge/ports/terminal.ts` | Terminal host commands (`terminal_start/write/resize/close/list`, M-13 additive pins; shapes RP-F9a) (B-F1). | ≤200 |
 | `src/code-mode/bridge/ports/preview.ts` | 4 preview wrappers with event channel (B-F1, B-F4). | ≤200 |
 | `src/code-mode/bridge/shapes/session.ts` | `Turn`, `ToolCall`, approvals, route-truth + attachment fields (B-F2, B-C14, B-M4). | ≤300 |
 | `src/code-mode/bridge/shapes/catalog.ts` | `CodingModel`, `LocalCatalogEntry`, all §Modality descriptors (B-C1…B-C13). | ≤400 |
@@ -572,7 +698,7 @@ file (review at 400) so no file becomes a second seam.
 | `src/code-mode/bridge/shapes/run.ts` | Run key, prepared-ticket, tool-decision, execution-capability types (B-F2). | ≤250 |
 | `src/code-mode/bridge/shapes/preview.ts` | Preview event/action/report types (B-F2). | ≤250 |
 | `src/code-mode/bridge/approval.ts` | Pure approval prompt/detail/options builder (B-F3). | ≤250 |
-| `src/code-mode/bridge/faults.ts` | Stable error codes + message renderings + diagnostics mapping (B-E1, B-E2, B-S7). | ≤200 |
+| `src/code-mode/bridge/faults.ts` | Exact mirror of errors-E1 code union + message renderings + diagnostics mapping; defines no second taxonomy (B-E1, B-E2, B-S7). | ≤200 |
 | `src/code-mode/bridge/*.test.ts` (beside modules) | Hand-authored golden fixtures (B-G1); no live backend. | ≤300 each |
 
 No other file may be created in this folder. Forbidden here: React,
@@ -584,8 +710,10 @@ IndexedDB/`localStorage`, bridge-issued `fetch` (account transport is
 1. **Command names/shapes frozen** (§Frozen contract). Argument names and
    camelCase serde fields change only by recorded decision, both sides
    together.
-2. **`ApiEvent` frozen**: four variants (§B-S1). B-S4 (`seenChunk`)
-   changes no variant and no wire shape.
+2. **`ApiEvent` frozen**: four variants (§B-S1); the error variant's
+   additive coded fields are the recorded E1 exception (owner:
+   errors-observability, Phase-0 note). B-S4 (`seenChunk`, F14a) changes
+   no variant and no wire shape.
 3. **Cookies Rust-only**: never in a bridge type, argument, log, event, or
    return value (§Host platform contracts).
 4. **Label gate**: `main` webview only (B-S12); bridge never invokes from
@@ -602,15 +730,20 @@ IndexedDB/`localStorage`, bridge-issued `fetch` (account transport is
 
 ## Acceptance criteria (checkable)
 
-- [ ] **A-01** Command-string audit: the set of `code_*` strings under
-  `src/code-mode/bridge/` equals the 30-name frozen list (or the
-  recorded 29-name list if the `code_project_matches` gate is declined),
-  and the preview wrappers equal the 4-name list. No other command string
-  exists in the folder.
+- [ ] **A-01** Command-string audit (decision-parameterised, G-41): the
+  `code_*` strings under `src/code-mode/bridge/` equal
+  27 `code_*` (project-matches approved) or 26 (declined), **plus 3 iff
+  D-LOCAL=A**, and the preview wrappers equal the 4-name list; the 5
+  `terminal_*` strings appear only in `ports/terminal.ts`. No other
+  command string exists in the folder.
 - [ ] **A-02** Every port wrapper is a one-line typed `invoke` delegation
-  (or the pure builder in `approval.ts`); grep for
-  `localStorage|indexedDB|fetch(|console\.headers|cookie` in the folder
-  returns nothing (B-S7, B-S10, manifest bans).
+  (or the pure builder in `approval.ts`); precise-pattern audit (G-42):
+  grep for import/call sites — `from ".*(localStorage|indexedDB)"`,
+  `localStorage\.`, `indexedDB\.`, `fetch\(`, `headers\s*[:=]` header
+  construction, `cookie` as identifier/value (not substring) — returns
+  nothing outside an allowlisted prose mention (diagnostics prose in
+  `faults.ts` may name the word `cookie` in a comment; code may not)
+  (B-S7, B-S10, manifest bans).
 - [ ] **A-03** `CodingModel` is defined exactly once (in
   `shapes/catalog.ts`) and carries every B-C1…B-C9 optional field; a
   fixture with `tools: undefined` is type-distinguishable from
@@ -623,21 +756,30 @@ IndexedDB/`localStorage`, bridge-issued `fetch` (account transport is
   round-trip when present and are absent (not invented) when not
   (B-F2, B-C14, B-M4).
 - [ ] **A-06** Image fixtures round-trip all representation variants
-  (bytes, uploadId, URL) including `detail`; the text-only serializer
-  refusal fixture proves refusal, not stripping (B-M1, B-M3).
+  (bytes, uploadId, URL) including `detail`; numeric accounting fixtures
+  pass (`gpt-6-astra` high 1024×1024 → 1,229; GPT-4o high 1920×1080 →
+  1,105; DeepSeek 2000×2000 and 5000×5000 ≤1024 after resize, G-35);
+  the text-only serializer refusal fixture proves refusal, not
+  stripping (B-M1, B-M3).
 - [ ] **A-07** Streaming fixtures (scripted channel, no live network):
   ids differ across simulated retries (B-S2); post-`end` chunk ignored
   (B-S3); error-after-first-chunk surfaces as body error with no second
-  attempt (B-S4, host-runtime evidence linked); double-cancel harmless
-  (B-S6); pre-status error rejects status while HTTP 5xx still resolves
-  a `Response` (B-S8).
+  attempt (B-S4 — evidence is F14a's, linked, not required at F2 exit);
+  double-cancel harmless (B-S6); pre-status error rejects status while
+  HTTP 5xx still resolves a `Response` (B-S8); preview close ⇒ listener
+  gone and late event ignored (B-S13/G-40).
 - [ ] **A-08** No-new-variant audit: both `ApiEvent` mirrors still yield
-  exactly `status|chunk|end|error` (B-S1).
-- [ ] **A-09** Approval-builder goldens per tool kind match session-spec
-  acceptance strings; oracle hand-authored, not regenerated (B-F3, B-G1).
-- [ ] **A-10** Error-code fixtures: each B-E1 code renders its message;
-  unknown Rust strings map to generic text without leaking arguments
-  (B-E1, B-S7).
+  exactly `status|chunk|end|error`, and every error payload carries
+  `code`+`phase` (fixture-checked, X-02) (B-S1).
+- [ ] **A-09** Approval-builder goldens per tool kind match the B-F3
+  option/detail table in this spec (`Approve once` / `Approve for this
+  path or program` / `Decline with reason` / `Skip`); oracle
+  hand-authored, not regenerated (B-F3, B-G1/V-10).
+- [ ] **A-10** Error-code fixtures: each E1-mirrored code in `faults.ts`
+  renders its message, incl. `sandbox`, `capability-denied`,
+  `willRetry` carried TS-side, and conditional local codes iff
+  D-LOCAL=A; unknown Rust strings map to generic text without leaking
+  arguments (B-E1, B-S7).
 - [ ] **A-11** Size ratchet: every manifest file within budget, or a dated
   baseline reason recorded in the implementing PR; typecheck/build green.
 - [ ] **A-12** Combined-tree gate green on the integration branch before
@@ -648,9 +790,9 @@ IndexedDB/`localStorage`, bridge-issued `fetch` (account transport is
 ## Status
 
 Spec complete 2026-12-06. Greenfield implementation not started.
-**39 tasks: 34 to-implement, 1 deferred (B-S9), 4 blocked** — B-S12
-(future Rust label-gate enforcement), B-C11 (local producer decision,
-session §LP), B-C12 (website backend modality/served-model contract),
-B-C13 (host origin+source exposure). Implementation order inside the
+**41 tasks: 39 to-implement, 1 deferred (B-S9), 1 blocked** — B-C12
+(website backend modality/served-model contract). B-S12 (RP-F2), B-C11
+(type now; producer conditional on D-LOCAL=A), and B-C13 (RP-A9) are
+internal dependencies, not blockers (BL-01/BL-02). Implementation order inside the
 folder: `shapes/*` → `approval.ts`/`faults.ts` → `ports/*` → barrel →
 fixtures, wired only against the frozen §Frozen contract.

@@ -91,13 +91,31 @@ bounds below are this spec's frozen v1 design parameters.
   per profile identity. No rename, no second layout key, no migration
   during the rewrite.
 - **Shape:** `{ width: number, inspector: boolean, tasks: boolean }` —
-  inspector-pane width in px and the two pane-visibility flags. Unknown
-  extra fields on read are ignored (forward-compatible); missing fields
-  take defaults.
+  inspector-pane width in px and the two pane-visibility **stored
+  preferences**. Unknown extra fields on read are ignored for derivation
+  **and preserved verbatim on the next write** (the writer never rewrites
+  the record from the three-field shape alone — G-43/X-07: a shell-side
+  field such as a future `percent` must round-trip, never be silently
+  dropped by a state write); missing fields take defaults.
+- **Stored vs derived visibility (G-43, recorded alternative — percent
+  and derived state do NOT live here):** `inspector`/`tasks` are stored
+  user preferences only. Concession-derived closed/open is **computed
+  ephemeral view state owned by the shell solver** (`RegionLayout.ts`)
+  and is never persisted by this folder; a percent-of-viewport value, if
+  the shell adopts one, is likewise shell-ephemeral input to the solver,
+  not a state-persisted field in v1. This is the recorded branch of
+  G-43/X-07: either the state shape grows (rejected) or percent/derived
+  state lives entirely in shell (adopted).
 - **Bounds (recorded design parameters):** `width` is rounded and clamped
   to 320–760, default 460; visibility flags default to visible (`true`).
   These numbers are this spec's choice for the new implementation; changing
   them later is a recorded design change, not a migration.
+- **Malformed-read outcomes (G-45, exact per row):** missing key → all
+  defaults; bad JSON → all defaults; `width` out of range (finite
+  number) → **clamped** to 320–760 (not defaulted); `width` wrong-typed
+  or non-finite → 460; a visibility flag wrong-typed → `true` for that
+  flag only; extra unknown fields → preserved (above); storage denial →
+  defaults, no throw. Valid sibling fields are always kept.
 - **Scope discipline:** task histories live under IndexedDB scope
   `redchats:code-tasks:v1:` + `JSON[accountId, root]` (P0 §Persistence,
   owned by the session spec). This folder's profile tag and that scope are
@@ -108,7 +126,8 @@ bounds below are this spec's frozen v1 design parameters.
 
 ## Complete task list
 
-19 tasks: 18 `to-implement`, 1 `deferred`, 0 `blocked`.
+21 tasks: 21 `to-implement`, 0 `deferred`, 0 `blocked` (revised
+2026-12-06: +ST-20, ST-21; ST-07 pulled into Folder 3a per S-06/X-14).
 
 ### Persisted preference: layout (ST-P)
 
@@ -122,13 +141,13 @@ bounds below are this spec's frozen v1 design parameters.
   touches only B's key — one profile's layout can never land in another
   profile's key. — P0 layout scoping; set1-07 §Transferable 4 (revision/
   owner discipline inside existing records). — status: to-implement.
-- [ ] **ST-03** Tolerant, total read: missing key, malformed JSON,
-  out-of-range width, wrong-typed fields, or storage denial all yield
-  defaults (or the valid subset) and never throw. Layout is *derived*
-  state — rebuild-to-default is the sanctioned recovery; canonical task
-  or journal data is never rebuilt by this folder. — set1-07
-  §Transferable 5 (backup-and-rebuild only for derived state). —
-  status: to-implement.
+- [ ] **ST-03** Tolerant, total read per the §Frozen contract malformed
+  table (exact outcome per row: clamp vs default vs per-field default),
+  never throwing. Unknown extra fields are preserved verbatim through
+  the next write. Layout is *derived* state — rebuild-to-default is the
+  sanctioned recovery; canonical task or journal data is never rebuilt
+  by this folder. — set1-07 §Transferable 5 (backup-and-rebuild only for
+  derived state). — status: to-implement.
 - [ ] **ST-04** Deferred materialization: reading a profile — including
   first mount of the provider — must not create or rewrite its storage
   key. Persistence happens only after an actual layout change. — set1-07
@@ -145,20 +164,25 @@ bounds below are this spec's frozen v1 design parameters.
   status: to-implement.
 - [ ] **ST-06** Explicit **initialized latch** as observable store state:
   `readiness: "pending" | "ready" | "failed"` plus a scoped error
-  (§ST-15), set once by the host/session bootstrap. Session-needing
-  commands (folder pick, Code open, session load) await it instead of
-  firing unchecked invokes. Prefetch may still swallow-and-continue so
-  first paint never blocks, but readiness must be visible state, not a
-  swallowed promise. — set1-18 §Transferable bullet 2. — status:
-  to-implement.
+  (§ST-15). *Frozen action names (G-45/X-14):* `readiness/ready` and
+  `readiness/failed` (plus `readiness/reset` on profile change, ST-13).
+  **Setter: the session bootstrap only** — it fires exactly one of
+  ready/failed after account-scope load settles or fails (IndexedDB-open
+  failure maps to `failed` + scoped error, ST-20); the store owns the
+  state, never the setter. Session-needing commands (folder pick, Code
+  open, session load) await it instead of firing unchecked invokes.
+  Prefetch may still swallow-and-continue so first paint never blocks,
+  but readiness must be visible state, not a swallowed promise. —
+  set1-18 §Transferable bullet 2. — status: to-implement.
 - [ ] **ST-07** Provider placement contract: a single provider instance
   mounts once above the shell for the window; pane unmount/remount never
   resets selection or layout because the provider — not a pane — owns
   them. This folder defines the requirement and exposes no remount hooks;
-  the shell folder wires placement. — set1-18 bullets 1, 9 (lazy
-  mounting, host-kept state). — status: deferred (depends on the shell
-  folder, which follows store/session in folder order; sequencing is the
-  sanctioned alternative to stubs — delegation playbook rule 3).
+  the shell folder wires placement. *Sequencing (S-06/X-14):* pulled
+  into Folder 3a as a requirement built/tested here; live placement is
+  re-checked with fixture panes in Folder 5 — the old "deferred to
+  shell" status is deleted. — set1-18 bullets 1, 9 (lazy mounting,
+  host-kept state). — status: to-implement.
 - [ ] **ST-08** Plane separation, store side: this store holds only
   selection/view/layout/readiness/summaries. It must never hold cookies,
   credentials, run tickets, run keys, abort controllers, pending
@@ -167,9 +191,15 @@ bounds below are this spec's frozen v1 design parameters.
   to-implement (enforced by type audit, §A-07).
 - [ ] **ST-09** Shutdown seam: provider unmount is a no-op for runs and
   storage — it cancels nothing, clears nothing, and persists layout at
-  most once (§ST-04). Drain/force-escalation (`cancel_request`
-  remove-first, window close) is owned by session + Rust, never by store
-  teardown. — set1-18 §Transferable bullet 8. — status: to-implement.
+  most once (§ST-04). *Write semantics (G-48), stated once:*
+  **coalesced-immediate** — `preferenceAdapter.ts` owns exactly one
+  pending slot; a change schedules one immediate write, a further change
+  before it lands coalesces into that same pending write, and unmount
+  flushes the pending write exactly once (max one write, never zero if a
+  change is pending, never two). Drain/force-escalation (`cancel_request`
+  remove-first, window close) is owned by session + Rust (RP-F10), never
+  by store teardown. — set1-18 §Transferable bullet 8. — status:
+  to-implement.
 
 ### Selection, summaries & scoped status (ST-S)
 
@@ -178,9 +208,18 @@ bounds below are this spec's frozen v1 design parameters.
   session-owned records (one shape, derivation owned with the session
   spec); this store never persists task history itself and is never a
   second writer to IndexedDB. Recovery re-derives truth from persisted
-  session records; store summaries are a view. — set1-02 §Transferable
-  ("Events are a view"); set1-07 writer discipline. — status:
-  to-implement.
+  session records; store summaries are a view. *Field lists (G-44,
+  normative):* `TaskSummary { id, title, projectId?, derivedStatus,
+  elapsedMs?, pendingCount, updatedAt? }` where `derivedStatus` and
+  `elapsedMs` are pure derivations of persisted turn facts (never
+  stored booleans); `ProjectSummary { id, root, label?, taskCount }`.
+  Derivation function lives in `summaries.ts`; its **inputs** (record
+  fields above) are owned/guaranteed by session `record/schema.ts`.
+  *Catalog boundary (research-gap a):* this folder never holds or
+  persists catalog/modality fields — local capability fields flow
+  bridge → session → picker data; summaries carry derived run facts
+  only. — set1-02 §Transferable ("Events are a view"); set1-07 writer
+  discipline. — status: to-implement.
 - [ ] **ST-11** Removal clears selection: removing the active task or
   project also nulls the matching active id; the reducer alone never
   leaves a dangling selection pointing at a removed row. — set1-18
@@ -193,18 +232,29 @@ bounds below are this spec's frozen v1 design parameters.
   prop changes, active task/project/panel/layout re-derive from the new
   profile (fresh read or new initials); profile A's selection must never
   render under profile B, whose task scope is re-keyed by account/root.
-  — set3-07 §Activation occasions (profile-switch row); set1-18 bullet 9.
-  — status: to-implement.
+  *Owner (G-46):* the re-read + `readiness/reset` dispatch lives in
+  `provider.tsx` (profile-change effect) — one named place, never
+  per-pane effects. — set3-07 §Activation occasions (profile-switch
+  row); set1-18 bullet 9. — status: to-implement.
 - [ ] **ST-14** Run/busy state stays out of the store: single-flight run
   ownership lives in the session loop; the store exposes at most derived
   pending flags for badges, never a second run registry or controller.
   — set1-02 (one active run; Rust single active run); set1-18 bullet 6.
   — status: to-implement.
 - [ ] **ST-15** Scoped status, not one global string: readiness and
-  storage errors are typed, scoped fields (e.g. `readiness.error`,
-  per-surface slots added by owning folders) with inert/blocked/ready
-  postures, replacing any single-string global error. This folder owns
-  the shape; panes own their messages. — set-two index u9 headline
+  storage errors are typed, scoped fields with inert/blocked/ready
+  postures, replacing any single-string global error. *Banner rule
+  (G-49/X-13), one type one owner:* errors-observability defines
+  `Banner = {id, scope, message, retryAction?: {label, actionId},
+  dismissible}` (data only — no callbacks ever in store state; the shell
+  maps `actionId` to its handler registry). This store holds banner
+  *slices* of that type (push/dismiss/retry-action dispatch here,
+  rendering owned by errors' `BannerStack.tsx` mounted by shell).
+  `readiness.error` is exactly `{code, message, scope: "readiness"}`
+  (G-45) — a banner with that scope, not a second shape; `code` carries
+  errors-E1 codes where applicable (bridge `faults.ts` mirror). Panes
+  own their local messages; per-surface slots are added by owning
+  folders as banners of the one type. — set-two index u9 headline
   (scoped banner stacks, designed states); set1-18 bullet 2 (observable
   readiness). — status: to-implement.
 - [ ] **ST-16** Revision discipline for persisted-adjacent values: the
@@ -237,6 +287,21 @@ bounds below are this spec's frozen v1 design parameters.
   provider are separate files from the start so none crosses its budget
   as features land. — delegation playbook rules 2, 5. — status:
   to-implement (process gate on the implementing PR).
+- [ ] **ST-20** Latch setter wiring + failure table (G-46): session
+  bootstrap dispatches exactly one of `readiness/ready` /
+  `readiness/failed`; failure-mode table — IndexedDB-open failure ⇒
+  `failed` + scoped error `{code:"storage-unavailable",…}`; account-scope
+  load failure ⇒ `failed` with cause class; success ⇒ `ready`. The
+  dispatch site is the session bootstrap (HST-1 consumer side); this
+  folder owns only the transition + guard. — status: to-implement.
+- [ ] **ST-21** Concrete profile ids + choice persistence (G-47):
+  account profile id = the account id string supplied in the frozen
+  construction props (opaque to this folder); local profile id =
+  `redchats:desktop-local:v1` (shared with session LP-5). **Persistence
+  decision (recorded):** the account/local choice itself is **not**
+  persisted — a restart reverts to the account profile and the switch
+  control labels that lifetime; no silent local resurrection. —
+  status: to-implement.
 
 ## File manifest (greenfield — new structures, not copies)
 
@@ -253,7 +318,7 @@ This spec's own size rule: ≤300 lines target per file (review at 400).
 | `src/code-mode/store/selection.ts` | Pure selection reducer: active task/project, panels, view, removal-clears, `showView`, profile-change reset (§ST-11…§ST-13). No React, no storage. | ≤300 |
 | `src/code-mode/store/readiness.ts` | Readiness latch machine + scoped-error shape + await-guards (§ST-06, §ST-15). Pure transitions, named actions. | ≤200 |
 | `src/code-mode/store/summaries.ts` | Pure derivation of task/project summaries from session records; the single summary shape (§ST-10, §ST-14). | ≤250 |
-| `src/code-mode/store/provider.tsx` | Composition wiring only: frozen props, reducer+adapter+latch assembly, persist-on-change effect, no-op unmount (§ST-05, §ST-09). Single instance (§ST-07). | ≤250 |
+| `src/code-mode/store/provider.tsx` | Composition wiring only: frozen props, reducer+adapter+latch assembly, persist-on-change effect (coalesced-immediate flush, §ST-09), profile-change re-read + reset dispatch (§ST-13), no-op unmount. Single instance (§ST-07). | ≤250 |
 | `src/code-mode/store/useStore.ts` | Selector hooks (`useCodeStore`, layout/view/panel/task/project/readiness selectors); throws outside provider (§ST-17). | ≤250 |
 | `src/code-mode/store/*.test.ts` (beside modules) | Hand-authored fixture tables (§ST-18). | ≤300 each |
 
@@ -266,7 +331,9 @@ delegation playbook §Boundaries).
 ## Boundaries (frozen contract)
 
 1. **Layout key/shape frozen** (§Frozen contract): key per profile,
-   `{width, inspector, tasks}`, recorded bounds/defaults. A rename needs
+   `{width, inspector, tasks}` (stored preferences; derived visibility
+   and percent are shell-ephemeral, never persisted here), recorded
+   bounds/defaults, unknown fields preserved on write. A rename needs
    a recorded decision plus migration note per P0.
 2. **Plane separation** (§ST-08/§ST-14): no credentials, tickets, runs,
    approvals, or histories in this store — ever. A future feature that
@@ -285,20 +352,23 @@ delegation playbook §Boundaries).
 
 - [ ] **A-01** Layout round-trip: a pre-seeded
   `redchats:code-layout:v1:<profile>` value reads back as identical
-  `{width, inspector, tasks}`; a pure read/mount leaves the
-  `localStorage` key set unchanged (§ST-01, §ST-04).
+  `{width, inspector, tasks}`; a record carrying an unknown extra field
+  round-trips it unchanged through a state write (G-43); a pure
+  read/mount leaves the `localStorage` key set unchanged (§ST-01, §ST-04).
 - [ ] **A-02** Profile isolation: change layout under profile A, switch
   `profile` prop to B — rendered layout is B's, B's key untouched until a
   B change, A's key unchanged throughout; selection re-derives with no
   A-row visible under B (§ST-02, §ST-13).
-- [ ] **A-03** Malformed-storage table (missing key, bad JSON, negative
-  or oversize width, wrong-typed flags, extra unknown fields): defaults
-  or exact valid subset per §Frozen contract; no throw in any row
-  (§ST-03).
-- [ ] **A-04** Readiness transitions: starts `pending`; named action →
-  `ready` exactly once (repeat set is a tested no-op); failure carries
-  the scoped error; session-needing guard blocks while `pending`
-  (§ST-06, §ST-15).
+- [ ] **A-03** Malformed-storage table with exact expected result per
+  row (§Frozen contract/G-45): missing key → defaults; bad JSON →
+  defaults; oversize/negative width → clamped 320/760; wrong-typed
+  width → 460; wrong-typed flag → `true` (that flag only); extra fields
+  → preserved; storage denial → defaults; no throw in any row (§ST-03).
+- [ ] **A-04** Readiness transitions: starts `pending`;
+  `readiness/ready` fires exactly once (repeat is a tested no-op);
+  `readiness/failed` carries `{code, message, scope:"readiness"}`;
+  session-needing guard blocks while `pending`; profile change fires
+  `readiness/reset` (§ST-06, §ST-15, ST-20).
 - [ ] **A-05** Removal: removing the active task nulls `activeTaskId`,
   removing a non-active task leaves it; same for projects (§ST-11).
 - [ ] **A-06** `showView("inspector")` sets view and `inspector:true`;
@@ -308,10 +378,11 @@ delegation playbook §Boundaries).
   `src/code-mode/store/` returns nothing (§ST-08, §ST-14, manifest
   bans).
 - [ ] **A-08** Exactly one `TaskSummary`/`ProjectSummary` definition
-  exists across `store/` + `session/` after cutover (§ST-10; session
-  spec owns derivation inputs).
+  exists across `store/` + `session/` — checked at **Folder 4 end**, not
+  Folder 3 (S-06: derivation inputs land with session) (§ST-10).
 - [ ] **A-09** Unmount test: provider unmount calls no cancel/clear and
-  writes layout at most once for a pending change (§ST-04, §ST-09).
+  flushes a pending coalesced write exactly once (never zero with a
+  pending change, never two) (§ST-04, §ST-09/G-48).
 - [ ] **A-10** All manifest files within budget (§ST-19); typecheck/build
   green; combined-tree gate on the integration branch green before any
   "done" claim — implemented-unverified until then (delegation playbook
@@ -320,8 +391,7 @@ delegation playbook §Boundaries).
 ## Status
 
 Spec complete 2026-12-06. Greenfield implementation not started.
-**19 tasks: 18 to-implement, 1 deferred (ST-07 shell placement), 0
-blocked.** Everything else is implementable in this folder once the
+**21 tasks: 21 to-implement, 0 deferred, 0 blocked.** Everything else is implementable in this folder once the
 bridge seam types it consumes are frozen; readiness *consumption* by
 session is owned by the session spec (its HST tasks), readiness *state*
 is owned here.

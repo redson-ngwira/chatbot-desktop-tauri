@@ -3,6 +3,10 @@
 Status: **greenfield, docs only. No Code-mode code exists; nothing is ported.**
 All task statuses are `to-implement` / `deferred` / `blocked` (done = N/A).
 Root `src/code-mode/` is new; file names are by responsibility, not by any deleted tree.
+Binding root (G-01): this folder creates `src/code-mode/tasks/` only. PLAN
+§3.10/§6 `*Next` names under `src/code-next/` are superseded pending the
+coordinator's PLAN reconciliation — do not create both trees; this manifest is
+the path/count authority for this folder until PLAN is regenerated from it.
 
 ## Purpose
 
@@ -41,22 +45,26 @@ Folder: `src/code-mode/tasks/`. Budgets: `.tsx` ≤300, `.ts` ≤300, `.css` ≤
 
 ## Complete traced task checklist
 
-12 tasks: 9 to-implement, 2 deferred, 1 blocked.
+16 tasks: 12 to-implement, 3 deferred, 1 blocked. (done = 0, greenfield)
 
 | ID | Task | Status | Source |
 |---|---|---|---|
 | T-01 | Task rail in the shell slot: active/recent grouping, derived titles, new-task action, why+one-action empty state | to-implement | RED §4/§6-P5; U5 §Transferable-6 (title derivation) |
-| T-02 | `taskStatus` pure derivation: precedence action-required > running > idle/done/failed/unknown; honest stale/unknown wording (never "hung"); motion only for running, with reduced-motion fallback | to-implement | IDX2:34/53 (u8 precedence summary); M15 §Derived-status |
-| T-03 | Row content: status as text + dot (never colour-only), elapsed when the seam supplies it, pending-decision count, click opens the task at its latest step | to-implement | RED §3.1; U5 §States-approval-waiting |
+| T-02 | `taskStatus` pure derivation: precedence **action-required > running > completed-unread (`done-unseen`) > idle/done/failed/unknown**, with `plan-awaiting-review` (T-15) holding action-required rank under its own label (amber "Plan awaiting review" in rail + inbox); `done-unseen` is a derived state — completed while not selected, **cleared by viewing/opening the task**, purely local viewing state, never stored truth; honest stale/unknown wording (never "hung" — T-14 replaces it with a stated silence duration); motion only for running, with reduced-motion fallback | to-implement | IDX2:34/53 (u8 precedence summary); U8 §Per-product-DeepSeek (precedence pending > running > completed-unread, cleared by viewing)/§Transferable-4; M15 §Derived-status |
+| T-03 | Row content: status as text + dot (never colour-only), elapsed when the seam supplies it, pending-decision count, click opens the task at its latest step **and clears `done-unseen`**; running rows show the no-output readout past the T-14 threshold; a stopping task shows the `Stopping…` posture (T-14) until settlement records | to-implement | RED §3.1; U5 §States-approval-waiting; U8 §Transferable-4/5/7 |
 | T-04 | PendingInbox: approvals awaiting answer and parked follow-ups across tasks, grouped by owning task, each row jumps to the exact step; honest empty state | to-implement | RED §3.5/§4-Inbox; U5 §Anatomy-pending-input |
-| T-05 | Background indicators derived from session-seam events at render time — no stored boolean flags anywhere in this folder | to-implement | M15 §Derived-status (hand-kept-flag caution) |
-| T-06 | No completion % and no check-off affordance in rail or inbox (agent checklists are snapshots owned by artifacts/todo) | to-implement | IDX2:30/49 (u4 summary) |
+| T-05 | Background indicators derived from session-seam events at render time — no stored boolean flags anywhere in this folder. Notification derivation (G-12 companion to shell S-24): the rail/inbox badge **is** the v1 notification channel; no OS/sound derivation exists in this folder, and approval-needed is never derived with the finished wording/signal | to-implement | M15 §Derived-status (hand-kept-flag caution); U8 §Transferable-6/§Anatomy-7 |
+| T-06 | No completion % and no check-off affordance in rail or inbox (agent checklists are snapshots owned by artifacts/todo). Rationale stated (G-48 companion): totals change between whole-list writes, so a % would jump unrelated to progress and hide whether one or ten items remain; checklist items have no stable ids, which is also why no click-to-jump attaches to them — counts + the named active item are the honest surface (artifacts A-06 owns the TodoStrip format) | to-implement | IDX2:30/49 (u4 summary); U4 §Anatomy-Completion-percentage/§Transferable-checklist |
 | T-07 | Restart recovery of rail + inbox buckets from session storage: pending decisions reappear in their pre-restart buckets; a restart-interrupted turn shows interrupted/unknown, never running-forever | to-implement | U5 §States-restart-recovery |
 | T-08 | Task switch resets per-task scroll-follow and derives inspector closed via the shell seam (no stale cross-task chrome) | to-implement | M15 §Activation-session-switch; U6 §Transferable-1 |
 | T-09 | Parallel-agent / Mission-Control surfaces — deferred; the rail must never imply parallel write agents exist | deferred | RED §7-parallel-agents; IDX4:29 (x4: registry later, no client merge queue) |
-| T-10 | True background-job registry UI (owner/id/drain, completion notices) — blocked until the session seam has job records and a multi-run need exists | blocked | IDX1:31 (ref-08 row: only DeepSeek has a true job registry); U5 §Flows-queue-lifecycle |
-| T-11 | Rail text filter by title/status when list volume justifies it | deferred | RED §4-Mission-Control (later surface) |
+| T-10 | True background-job registry UI (owner/id/drain, completion notices) — blocked until the session seam has job records and a multi-run need exists. Card anatomy recorded now so the deferred surface is implementable later without re-research (G-57): card = kind+label, id, elapsed ticking, output tail at the **8 KB live cap**, Stop button whose label tracks settlement (`Stop` → `Stopping…` → gone; never claim killed on request), and a `reported`/unread marker so completion is reported once; host surface = TracePane "Background" filter (verification V-20); composer grammar = owner + id + visibility toggle + list + kill. Blocked stays blocked — anatomy does not unblock it | blocked | IDX1:31 (ref-08 row: only DeepSeek has a true job registry); U5 §Flows-queue-lifecycle; U8 §Transferable-5; P4 §Transferable-13 |
+| T-11 | Rail text filter (G-67, trigger named): activates at a **named volume threshold — 50 tasks** in the rail scope (below it title/status scanning needs no filter; the threshold is a chosen metric, revisitable with measurement). Deferred bundle when it activates, from the p5 history list: fuzzy search across prompts/responses/code/filenames, sorts, and favorites. Until then deferred with this trigger recorded, not "when volume justifies it" | deferred | RED §4-Mission-Control (later surface); P5 §Task-list (history fuzzy search across prompts/responses/code/filenames, sorts, favorites) |
 | T-12 | Rail visibility/collapse persisted through the shell layout record (frozen key) — no new storage key from this folder | to-implement | P0 §Persistence-layout; U6 §States-persistence |
+| T-13 | Task lifecycle interactions (G-10), each with its session-seam prerequisite named: **rename** (titles auto-generated, click-to-edit, persisted; regenerable; auto-generation disable-able with first-message-line fallback — prerequisite: session title field write-back); **archive vs delete as distinct verbs** (archive reversible/restore; delete permanent, confirms; **a running task cannot be archived or deleted** until it settles — prerequisite: session archive/trash records); **duplicate/fork** only if the session seam supports branching a task record (named prerequisite; never faked client-side over a copied title); **star/favorite** protecting a task from deletion, and refused-delete states say so (prerequisite: session favorite flag). No lifecycle verb ships without its seam | to-implement | P6 §Threads (click-to-edit titles, archive reversible vs trash permanent, running threads unarchivable); P3 §Transferable-9 (rename/duplicate/group cheap wins); P5 §Transferable-6 (favorites protect from deletion) |
+| T-14 | Done-unseen, stopping, stale-no-output (G-11): `done-unseen` derived state per T-02 (cleared on open); **stopping posture** — Stop label tracks settlement "`Stop` → `Stopping…` → gone; never claim killed on request", busy kept until the run records settlement (conversation seat follows the same posture); **stale readout** — past a named threshold (**>30 s without output chunks**) a running tool/rail row shows "Running · no output for Ns" stating the silence duration with Stop emphasised, never the word "hung" | to-implement | U8 §Transferable-4/5/7 (done-unseen dot; Stop→Stopping…→gone; stale = "Running · no output for 12s") |
+| T-15 | Plan-awaiting-review precedence (G-49 tasks side): `plan-awaiting-review` is an **action-required** rail/inbox state with its own label (amber "Plan awaiting review") outranking running in T-02's derivation; dismissal (Esc, "user wants to speak") ≠ rejection — the row returns to conversation wording and **stays in plan mode**, never clearing to idle/done. Conversation/artifacts own the review surface (C-47/A-04); this folder owns only precedence + label + inbox routing | to-implement | U4 §Interaction-plan-review (session row amber "Plan awaiting review"; Esc ≠ rejection) |
+| T-16 | Goal rounds (G-50): **deferred out of v1, recorded rejection of auto-resume** — no goal surface, chip, or round counter ships. If ever adopted, the recorded contract is: durable `{objective, phase, revision}` persisted, **activation never persisted** (load disarmed; explicit human Resume re-arms), cap shown as `Round n/max` text with no % bar, completed goals render nothing | deferred | U4 §Anatomy-goal/§Transferable-goal (only if ever: activation never persisted, load disarmed, Resume re-arms) |
 
 ## Boundaries
 
@@ -69,6 +77,12 @@ Folder: `src/code-mode/tasks/`. Budgets: `.tsx` ≤300, `.ts` ≤300, `.css` ≤
   conversation folder owns the decisions the inbox merely points at.
 - Forbidden: stored status booleans, "% complete" anywhere, subagent/fleet
   surfaces that pretend to run, `chat-ui`/GPUI edits, new storage keys.
+- Notification policy (G-12): OS notifications/sound are **rejected in v1**
+  (shell S-24 owns the policy statement); this folder's badge/inbox is the
+  only channel, and approval-needed never reuses the finished signal.
+- Goals (G-50): recorded deferral per T-16 — no goal derivation exists here;
+  a future durable-goal adoption must keep activation unpersisted (load
+  disarmed, human Resume re-arms) and `Round n/max` text with no %.
 
 ## Acceptance criteria
 
@@ -82,3 +96,5 @@ Behavioural:
 - B3. No string "hung" and no "%" completion text exists in this folder (grep-verifiable); elapsed text appears only when the seam supplies a real value, else the row shows no invented number.
 - B4. Collapse the rail, reload: preference restored from the frozen layout record; no new localStorage/IndexedDB key created by this folder.
 - B5. `npm run build` passes; status derivation is exercised by unit fixtures covering every precedence pair.
+- B6. Task completes unseen: row shows `done-unseen`; opening it clears the state without a refresh. Stop pressed: label reads `Stopping…` and busy styling stays until settlement, then disappears — never "killed" on request. A running row silent >30 s reads "Running · no output for Ns" (grep: no "hung").
+- B7. Rename persists across restart; archive hides reversibly, delete confirms and purges, and both refuse while the task is running with the reason spoken; a favorited task refuses deletion with its protection stated. A plan-awaiting task outranks a running one and reads "Plan awaiting review".
