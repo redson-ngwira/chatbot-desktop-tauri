@@ -41,7 +41,7 @@ const BUDGETS = {
 // entry once the file is back within budget.
 const EXCEPTIONS = {
   'src/code-next/CodeWorkspaceNext.tsx': {
-    lines: 426,
+    lines: 437,
     date: '2026-12-06',
     reason: 'Composition root wiring panes (+profile switch button 2026-12-06); extract embedded ProjectSearchNext opportunistically.',
   },

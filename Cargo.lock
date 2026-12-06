@@ -3085,6 +3085,7 @@ name = "redchats-code-search"
 version = "0.1.0"
 dependencies = [
  "ignore",
+ "tempfile",
 ]
 
 [[package]]
