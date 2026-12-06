@@ -231,7 +231,7 @@ function WorkspaceInner({ visible, onChat }: { visible: boolean; onChat: () => v
       rail={
         <ActivityRail
           projects={(savedProjects?.projects ?? []).map((p) => ({ id: p.id, name: p.path.split(/[\\/]/).filter(Boolean).pop() ?? p.path, path: p.path }))}
-          activeProjectId={undefined}
+          activeProjectId={(savedProjects?.projects ?? []).find((p) => p.path === files.root)?.id}
           tasks={session.tasks.map((t) => ({ id: t.id, title: t.title, status: t.pending ? ('awaiting-approval' as const) : undefined }))}
           activeTaskId={session.taskId}
           pendingApprovals={[
