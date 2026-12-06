@@ -56,9 +56,9 @@ const EXCEPTIONS = {
     reason: 'Pure types only, no logic; split by domain for navigation before further growth.',
   },
   'src/code-next/features/conversation/ComposerNext.tsx': {
-    lines: 886,
+    lines: 414,
     date: '2026-12-06',
-    reason: 'Main component ~620 lines (text/mode state, mention search, submit/queue); split-candidate.',
+    reason: 'Wiring + textarea + queued chip after extracting controls/state/mention hook/types (was 886).',
   },
   'src/code-next/features/conversation/steps.ts': {
     lines: 475,
@@ -95,16 +95,6 @@ const EXCEPTIONS = {
     date: '2026-12-06',
     reason: 'Hook orchestration after transport/toolLoop/history extraction (was 1103); persistence wiring + approvals + wrappers. Split further only if it grows.',
   },
-  'src/code-next/features/session/toolLoop.ts': {
-    lines: 492,
-    date: '2026-12-06',
-    reason: 'Run execution module (executeSend + runModelLoop); split executeSend from runModelLoop as next step per audit.',
-  },
-  'src/code-next/features/verification/BrowserPaneNext.tsx': {
-    lines: 568,
-    date: '2026-12-06',
-    reason: 'PageInspection plus ~356-line BrowserPaneNext; extract inspection component + lifecycle hook.',
-  },
   'src/code-next/features/verification/TerminalPaneNext.tsx': {
     lines: 478,
     date: '2026-12-06',
@@ -121,19 +111,14 @@ const EXCEPTIONS = {
     reason: 'Layout persistence + reducers + provider + selector hooks; split layout storage when touched.',
   },
   'src/code-next/styles/features/composer.css': {
-    lines: 650,
+    lines: 419,
     date: '2026-12-06',
-    reason: 'Split from the former features.css aggregator by banner; still over the 400 budget, split further by section.',
-  },
-  'src/code-next/styles/features/files.css': {
-    lines: 642,
-    date: '2026-12-06',
-    reason: 'Split from the former features.css aggregator by banner; still over the 400 budget, split further by section.',
+    reason: 'Focus rings + composer + mentions after approval.css split; watch band (400-600), monitor.',
   },
   'src/code-next/styles/features/review.css': {
-    lines: 992,
+    lines: 514,
     date: '2026-12-06',
-    reason: 'Split from the former features.css aggregator by banner; still over the 400 budget, split further by section.',
+    reason: 'Review + diff after pr/worktrees splits; watch band (400-600), monitor.',
   },
   'src/code-next/styles/features/verification.css': {
     lines: 499,

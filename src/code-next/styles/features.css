@@ -5,8 +5,12 @@
 
 /* Split per banner section; import order preserves the original cascade. */
 @import './features/composer.css';
+@import './features/approval.css';
 @import './features/timeline.css';
 @import './features/files.css';
+@import './features/viewer.css';
 @import './features/review.css';
+@import './features/pr.css';
+@import './features/worktrees.css';
 @import './features/verification.css';
 @import './features/tasks.css';

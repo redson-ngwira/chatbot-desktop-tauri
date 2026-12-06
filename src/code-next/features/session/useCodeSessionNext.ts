@@ -6,7 +6,8 @@
  * hooks at cutover, plus `turns`/`submit` aliases for newer callers.
  *
  * This file is orchestration only: account/local model transport lives in
- * `./transport`, the model/tool run loop and send lifecycle in `./toolLoop`,
+ * `./transport`, the model/tool run loop in `./runModelLoop`, the send
+ * lifecycle in `./executeSend`,
  * and load-time history reconciliation in `./historyReconcile`. Persistence
  * uses `./storage` under the caller-supplied scope.
  */
@@ -43,13 +44,8 @@ import {
   taskTitle,
   toolResultTurn,
 } from './historyReconcile';
-import {
-  askPermissions,
-  errorText,
-  executeSend,
-  runModelLoop,
-  type RunContext,
-} from './toolLoop';
+import { errorText, executeSend } from './executeSend';
+import { askPermissions, runModelLoop, type RunContext } from './runModelLoop';
 import type { LiveTool } from './sessionTypes';
 
 export type { CodingModel } from './contextBudget';
