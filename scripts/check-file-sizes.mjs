@@ -45,25 +45,15 @@ const EXCEPTIONS = {
     date: '2026-12-06',
     reason: 'Composition root wiring panes; extract embedded ProjectSearchNext opportunistically.',
   },
-  'src/code-next/bridge/api.ts': {
-    lines: 420,
-    date: '2026-12-06',
-    reason: 'Many thin Tauri wrappers, long by endpoint count; split by domain before further growth.',
-  },
-  'src/code-next/bridge/types.ts': {
-    lines: 408,
-    date: '2026-12-06',
-    reason: 'Pure types only, no logic; split by domain for navigation before further growth.',
-  },
   'src/code-next/features/conversation/ComposerNext.tsx': {
     lines: 414,
     date: '2026-12-06',
     reason: 'Wiring + textarea + queued chip after extracting controls/state/mention hook/types (was 886).',
   },
-  'src/code-next/features/conversation/steps.ts': {
-    lines: 475,
+  'src/code-next/features/verification/TerminalSessionNext.tsx': {
+    lines: 310,
     date: '2026-12-06',
-    reason: 'Pure cohesive transforms; split types from grouping/describers before further growth.',
+    reason: 'xterm lifecycle session component extracted from TerminalPaneNext (478); cohesive, 10 lines over tsx budget.',
   },
   'src/code-next/features/files/FilesPaneNext.tsx': {
     lines: 414,
