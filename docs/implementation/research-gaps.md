@@ -1,314 +1,522 @@
 # Research gaps — what "done" looks like beyond the local maps
 
-Status: **research complete, docs only.** Date: 2026-12-06.
-Coordinator task: four areas the 66 local maps leave thin. Each gap below
-states the question, findings with URLs/dates/evidence tiers, and the
-exact folder-spec change each finding forces. **This file changes no
-spec by itself** — the coordinator applies the named edits to the named
-specs (only the four files in this batch were writable here).
+Status: **research complete, docs only. One user decision pending (gap a).** Date: 2026-12-06.
+Scope: the four areas the md corpus leaves thin. Each gap states the
+question, findings with URLs/dates/evidence tiers, what "done" looks like,
+and the **exact spec/folder each finding changes**. This file changes no
+spec by itself — the coordinator applies the named edits (the three specs
+in this batch's scope — errors-observability, keyboard-focus,
+practices-docs — already fold in their parts; see the per-gap lists).
 
 Method: Tavily via `execute` (`tools.tavily.tavily_search` /
-`tavily_extract`, **keyed auth, no HTTP 432** — the rotated key works, so
-no fallback was needed for search). One direct fetch failed (archived
-Apple tech-note URL, 404) and is recorded under gap (d) rather than
-silently routed around. Tiers: **T1** official/primary (vendor docs,
-staff statements, local clone source), **T2** reputable secondary /
-vendor self-measurement, **T3** third-party/issue-grade. Local verified
-facts about our tree are labeled `LOCAL-VERIFIED 2026-12-06`.
+`tavily_extract`, **keyed auth, no HTTP 432 this pass** — the rotated key
+works, so search was primary and extracts confirmed snippets on official
+pages). 8 advanced searches + 3 extract batches, all accessed 2026-12-06.
+Tiers: **T1** official/primary (vendor docs, governing spec text, tool's
+own docs), **T2** reputable secondary / vendor self-measurement, **T3**
+community/issue-grade. Nothing was run live; no model call, server, or
+build was exercised.
+
+Paths verified by glob 2026-12-06 — every spec named below exists:
+`docs/implementation/{rust-platform,bridge,state,session,shell,conversation,
+files,search,artifacts,verification,tasks,review,errors-observability,
+keyboard-focus,practices-docs}/spec.md`.
+
+> **Decision needed from the user (gap a):** whether the greenfield Code
+> mode ships a local-model profile at all, and if so, which transport.
+> Recommendation and alternatives are in §(a) "Recommendation".
 
 ---
 
-## (a) Tauri 2 capability/permission presets — best practice 2026
+## (a) Local model transport design from scratch
+
+**Question:** If Code mode gets a local profile, which local server do we
+design against — Ollama's APIs, llama.cpp's `llama-server`, or LM Studio —
+and what does the transport contract look like? Criteria: tool-calling
+with streaming, model discovery/capabilities, privacy/loopback posture.
+
+### Findings
+
+**Ollama (native API + OpenAI-compat shim).**
+
+1. **T1 — native streaming is the default on REST, and streamed fields
+   must be accumulated.** Official streaming docs: streaming enabled by
+   default through the REST API; chunks carry partial `content`, a
+   separate `thinking` field, and streamed `tool_calls`; "It is necessary
+   to accumulate the partial fields in order to maintain the history of
+   the conversation" — explicitly for tool calling, where thinking +
+   tool-call + tool-result must all go back into the next request.
+   https://docs.ollama.com/capabilities/streaming.md (accessed 2026-12-06)
+2. **T1 — discovery/capabilities are first-class native endpoints.**
+   `GET /api/tags` (installed models), `POST /api/show` (model details
+   incl. a `capabilities` array — `completion`, `thinking`, `vision`,
+   `tools` in the official schema example), `GET /api/ps` (currently
+   loaded models). Official API intro also states the API "isn't
+   strictly versioned, but … expected to be stable and backwards
+   compatible", deprecations announced in release notes.
+   https://docs.ollama.com/api/introduction (accessed 2026-12-06; detected
+   date 2026-01-07); endpoint census corroborated at
+   https://docs.ollama.com/llms-full.txt (accessed 2026-12-06)
+3. **T1 — the OpenAI-compat shim is partial.** `/v1/chat/completions`
+   supports streaming, tools, vision (base64 only — image URLs not
+   supported), `reasoning_effort`; it does **not** support `tool_choice`,
+   logprobs, or logit bias. A client that needs forced tool choice or
+   URL images cannot use the shim. Same llms-full source as (2).
+4. **T1 — loopback by default, no auth.** "Ollama binds 127.0.0.1 port
+   11434 by default. Change the bind address with the `OLLAMA_HOST`
+   environment variable." There is no built-in authentication; exposure
+   beyond loopback is the operator's explicit act.
+   https://docs.ollama.com/faq (accessed 2026-12-06)
+
+**llama.cpp `llama-server`.**
+
+5. **T1 — OpenAI-compatible surface with native extras.** Official README
+   (repo `tools/server/README.md`, accessed 2026-12-06): `POST
+   /v1/chat/completions` (+`/v1/completions`, `/v1/embeddings`,
+   `/v1/rerank`, Anthropic-shaped `/v1/messages`, `/v1/responses`),
+   native `GET /health` (200 ready / 503 loading), `GET /props` (build
+   info, `total_slots`, the model's original Jinja2 `chat_template`,
+   generation settings), `GET /slots`, opt-in `GET /metrics`; recent
+   multi-model router mode (`GET /models`, `POST /models/load|unload`).
+   https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md
+6. **T1 — tool calling is template-mediated, not uniform.** The user's
+   `tools` array is rendered through the model's chat template (Jinja);
+   an autoparser extracts `tool_calls` deltas as they stream;
+   `parallel_tool_calls` works "only supported on some models,
+   verification is based on jinja template". Same README (chat-template /
+   function-calling sections; `docs/function-calling.md` referenced
+   there). Consequence: tool-call reliability is a per-model-template
+   property the client cannot discover from a capability flag — there is
+   no `vision`/`tools` boolean anywhere in `/props` or `/v1/models`.
+7. **T1 — loopback default; key is yours to add.** `--host` defaults to
+   loopback (`127.0.0.1`); `--api-key` / `--api-key-file` require a bearer
+   token; binding non-loopback without a key exposes an unauthenticated
+   inference endpoint (the README/flags documentation is explicit about
+   the danger combination; `--allow-unauthenticated-tools` exists as an
+   explicit trusted-network escape hatch). Same README as (5).
+
+**LM Studio.**
+
+8. **T1 — richest capability metadata, but a moving native API.** Native
+   REST v1 `GET /api/v1/models` returns per-model `type`, `architecture`,
+   quantization, `max_context_length`, loaded instances with their load
+   config, and a `capabilities` object (`vision: boolean`,
+   `trained_for_tool_use: boolean`, `reasoning` options) — the best
+   discovery payload of the three. The v0 REST API is deprecated in
+   favor of v1 (LM Studio 0.4.0); v1 adds API-token auth config, model
+   download/load endpoints, MCP-via-API, and a **stateful** `/api/v1/chat`
+   (server-held history, model auto-loaded if not already loaded).
+   https://lmstudio.ai/docs/developer/rest/list (detected 2026-01-28,
+   accessed 2026-12-06);
+   https://lmstudio.ai/docs/developer/rest/quickstart (detected
+   2026-01-28, accessed 2026-12-06);
+   https://lmstudio.ai/docs/developer/rest/endpoints (v0 page, accessed
+   2026-12-06)
+9. **T1 — OpenAI-compat is the stable door; no auth by default.** The
+   quickstart states the server "does not require authentication" by
+   default and can be configured to require an API token; the
+   OpenAI-compatible endpoints (`/v1/chat/completions` etc.) are the
+   documented interoperability surface alongside the native REST API.
+   Quickstart URL as (8). Practical consequence: LM Studio's state lives
+   in a separate GUI application the user must install and keep running;
+   model-loaded state, server toggle, and token config are app state,
+   not client state.
+
+**Comparison (the design-relevant rows).**
+
+| Criterion | Ollama native | llama.cpp server | LM Studio |
+|---|---|---|---|
+| Discovery | `/api/tags` + `/api/show` | `/v1/models` + `/props` (router: `/models`) | `/api/v1/models` (richest) |
+| Capability flags (`vision`/`tools`/thinking) | **Yes** — `/api/show` `capabilities[]` | **No** — infer from template; probe by use | **Yes** — `capabilities{vision, trained_for_tool_use, reasoning}` |
+| Chat streaming | NDJSON, on by default; OpenAI-compat SSE via `/v1` | SSE (OpenAI shape) | SSE (OpenAI shape); native v1 chat is stateful |
+| Tool calling | Native `tool_calls` in stream (accumulate!); shim lacks `tool_choice` | Template-rendered + autoparser; parallel calls template-dependent | OpenAI-compat tools; native integrations incl. ephemeral MCP |
+| Model lifecycle client-visible | pull/create/delete/copy endpoints; `/api/ps` loaded state | single model per process historically; router load/unload newer | load/unload via REST v1; auto-load on chat |
+| Bind/auth default | `127.0.0.1:11434`, no auth | loopback default, optional `--api-key` | `localhost:1234`, no auth by default, optional token |
+| Headless/embeddable for end users | **Yes** — standalone server binary | Yes (developer-oriented flags/files) | No — GUI app state is load-bearing |
+
+### What "done" looks like
+
+One `LocalTransport` adapter behind the existing local command names
+(P0-frozen: `code_local_models`, `code_local_turn`,
+`code_cancel_local_turn` — `docs/code-rewrite-p0.md:30`), with exactly
+this contract, transport-invisible above it:
+
+- `discover()` → models with **capabilities** (`vision`, `tools`,
+  thinking/reasoning), context length, and load state — sourced from the
+  capability endpoint, never from model-id substrings or library tags
+  (set4-01 supplement: tags advertised vision while the runner silently
+  ignored images; `/api/show`-style metadata is the only safe source).
+- `chat(model, messages, tools, stream, cancel)` → normalized chunk
+  stream (`content` / `thinking` / `tool_calls` deltas) with the
+  accumulation rule from finding (1) applied inside the adapter:
+  partial fields are accumulated into one assistant item; thinking and
+  tool-call parts are preserved for the next request, never dropped.
+- Errors classified into the errors-observability E1 codes
+  (`local-unreachable`, `local-model-missing`,
+  `local-capability-unsupported`, plus the shared connect/timeout/
+  stream codes) at the adapter boundary in Rust.
+- **Loopback-only enforcement in v1:** non-loopback base URLs are refused
+  by the client (or require the recorded decision + a key mechanism);
+  account cookies are never forwarded to a local endpoint — separate
+  transport, separate jar, no exceptions.
+- No model downloading/pulling in v1: discovery lists what exists;
+  installing models stays the user's job in their tool of choice.
+- Capability gating at attach/send: an image attaches to a local turn
+  only if discovery said `vision` (set4-01 rule 8); tools are offered
+  only if discovery said `tools`. Absence of metadata = text-only,
+  fail-closed.
+
+### Recommendation (explicit, for user decision)
+
+**Include ONE local profile — Ollama native API only, opt-in,
+loopback-only — and drop llama.cpp-server and LM Studio as supported
+profiles for v1.**
+
+Why Ollama wins this specific comparison: it is the only candidate with
+all of (a) first-class capability discovery (`/api/show`), (b) native
+streamed tool-calling with a documented accumulation contract, (c) a
+headless server end users can run without a GUI app holding state, and
+(d) the largest existing local-user base for a desktop client. Why the
+others are dropped for v1: llama.cpp tool-calling validity is
+per-template and undiscoverable (finding 6) — supporting it means
+supporting an unbounded matrix of GGUF + template + flag combinations;
+LM Studio's best surface (native v1) is young, churned once already
+(v0→v1, finding 8), and depends on GUI-app state we do not control.
+
+Alternatives, stated honestly:
+
+- **Drop local entirely for v1** (account backend only): smallest
+  surface, no transport matrix at all; costs the offline/privacy story
+  and requires retiring the three P0-frozen local command names by
+  recorded decision. Legitimate if v1 scope must shrink.
+- **Support all three behind the adapter**: rejected for v1 — triple the
+  capability/tool-calling variance (findings 3, 6, 8) for a solo-scale
+  client; revisit only on the map15 trigger (a real second consumer /
+  sustained user demand with a named model).
+
+### Spec changes forced
+
+- `docs/implementation/session/spec.md` — local turn loop consumes the
+  adapter contract above; discovery snapshot (model id + capabilities +
+  context length) recorded per turn so replay never re-derives modality
+  from history.
+- `docs/implementation/bridge/spec.md` — local command names unchanged;
+  adapter + loopback-URL validation live Rust-side; transport-error
+  classification points at errors-observability E1 local codes.
+- `docs/implementation/rust-platform/spec.md` — `LocalTransport` seam is
+  a named task (trait-vs-enum decision per gap b); loopback-enforcement
+  and no-cookie-forwarding are testable acceptance items there.
+- `docs/implementation/state/spec.md` — model catalog gains
+  capability fields (`vision`/`tools`/thinking/context length) for local
+  models, populated from discovery, never inferred from ids.
+- `docs/implementation/errors-observability/spec.md` — E1's conditional
+  local codes become active **iff** the user approves inclusion; if
+  dropped entirely, this spec's boundary clause retires them by decision
+  note (already drafted that way).
+- `docs/implementation/practices-docs/spec.md` — seed decision
+  `2026-12-06-local-profile.md` records the outcome (already in its
+  manifest, P3 triggers).
+
+---
+
+## (b) Rust agent-core API design 2026 — Codex app-server v2 surface, ACP status
+
+**Question:** What shapes should our agent-core seams (executor, policy,
+transport, error projection) take in 2026, and what protocols — if any —
+should we align with?
+
+### Findings
+
+**Codex app-server (official docs, extracted 2026-12-06).**
+
+1. **T1 — lifecycle is `thread → turn → item`, handshake is strict.**
+   Exactly one `initialize` (with `clientInfo` + `capabilities`) then an
+   `initialized` notification; pre-initialize requests are rejected
+   (`Not initialized`), repeats rejected (`Already initialized`).
+   https://developers.openai.com/codex/app-server (accessed 2026-12-06)
+2. **T1 — experimental surface is capability-gated, rejection is
+   explicit.** Omit `capabilities` (or `experimentalApi: false`) to stay
+   on the stable surface; sending an experimental method/field unopted-in
+   is rejected with ``<descriptor> requires experimentalApi capability``.
+   Same URL as (1).
+3. **T1 — errors carry a retry verdict.** The `error` notification nests
+   `{message, additionalDetails?, codexErrorInfo | null}` plus
+   `willRetry: boolean` — the turn stays active when `willRetry` is true.
+   Common `codexErrorInfo` values: `contextWindowExceeded`,
+   `usageLimitExceeded`, `badRequest`, `unauthorized`, `sandboxError`,
+   `{httpConnectionFailed: {httpStatusCode}}`. Same URL as (1).
+4. **T1 — backpressure/shutdown are protocol errors, not silence.**
+   Ingress-full rejects with JSON-RPC `-32001` "Server overloaded; retry
+   later" (clients retry with exponential backoff + jitter); graceful
+   shutdown rejects new work with `-32600` and
+   `data.reason: serverShuttingDown`. WebSocket mode also rejects
+   requests carrying an `Origin` header with 403 (anti-CSRF) and
+   authenticates (bearer) **before** `initialize`. Same URL as (1).
+5. **T1 — schemas are generated per version.** `codex app-server
+   generate-ts` / `generate-json-schema` output is specific to the
+   installed version; stable-only is the default generation target.
+   Same URL as (1).
+
+**ACP (official spec, agentclientprotocol.com).**
+
+6. **T1 — v1 is the stable wire contract.** `protocolVersion` is a single
+   integer major version, incremented only on breaking change;
+   capabilities are the non-breaking growth mechanism, and "MUST treat
+   all capabilities omitted in the `initialize` request as UNSUPPORTED";
+   a client that cannot speak the agent's chosen version SHOULD close
+   and inform the user rather than half-operate.
+   https://agentclientprotocol.com/protocol/v1/initialization (detected
+   2025-08-27, accessed 2026-12-06)
+7. **T1 — v2 exists as a migration path, with structured refusal.** A v2
+   agent selects the highest supported version at or below the client's
+   request, or rejects `initialize` with `-32022` (Unsupported protocol
+   version) carrying structured `requested`/`supported` data; a v1-only
+   agent may answer `1` to a v2 request and the client continues only if
+   it supports v1; v2 also restructures capabilities (nested under
+   `session`, boolean markers → `{}` objects) and adds append-style
+   streamed tool-call content chunks (`tool_call_content_chunk`) where
+   v1 resends the whole content array.
+   https://agentclientprotocol.com/protocol/v2/migration (detected
+   2026-07-08, accessed 2026-12-06)
+8. **T2 — ecosystem status.** Secondary reporting (2026-09-02) describes
+   v1 as the stable version with a joint Zed/JetBrains registry live
+   since January 2026, and v2 as a draft implementers are told not to
+   ship by default. Tiered T2: the official migration page (7) is the
+   primary source; adoption claims are not relied on for any decision
+   here. https://ustechautomations.com/resources/blog/agent-client-protocol-explained-what-it-changes
+   (2026-09-02, accessed 2026-12-06)
+
+**Rust seam discipline.**
+
+9. **T1 — decide object-safety at design time (C-OBJECT).** "When
+   designing a trait, decide early on whether the trait will be used as
+   an object or as a bound on generics." Trait objects: no generic
+   methods, no `Self` except receiver, vtable cost, no
+   monomorphization. https://rust-lang.github.io/api-guidelines/flexibility.html
+   (accessed 2026-12-06)
+10. **T1 — generics default; dyn is for heterogeneity.** RFC 2113:
+    trait objects typically allocate and dispatch virtually and inhibit
+    optimization; they earn their place with heterogeneous collections /
+    external implementors / compile-time-unknown types.
+    https://rust-lang.github.io/rfcs/2113-dyn-trait-syntax.html
+    (accessed 2026-12-06)
+
+### What "done" looks like for us
+
+**Adopt shapes, not protocols.** map15's standing rejection holds: no
+wholesale app-server/ACP adoption for an internal Tauri bridge (map15
+Never, 118). What transfers, concretely:
+
+- Internal lifecycle vocabulary `thread/turn/item`-shaped (session →
+  run → step/item) used **internally only** — no external protocol claim,
+  no second client promised.
+- Error projection discipline exactly as E1 now specifies: stable machine
+  codes separate from display text, a `willRetry` verdict computed by the
+  retry table, a dedicated `sandbox` code, and overload mapped to the
+  `ServerDirected` row (-32001 shape) instead of a generic failure.
+- Capability-gated experimental fields in **our own** bridge contract:
+  new fields ship opted-in and are rejected (loudly, named) when used
+  unopted-in — the app-server rule, applied at our scale, without
+  JSON-RPC ceremony.
+- Versioning regimes declared per surface (map15:42–46): external-facing
+  shapes negotiate and deprecate; internal diagnostics reject old
+  formats loudly. Generated-schema + drift-gate remains a trigger-gated
+  Later item (second consumer), not a v1 task.
+- Rust seams: C-OBJECT decided per trait and recorded; `dyn` only with
+  ≥2 heterogeneity factors (external implementors, heterogeneous
+  runtime collections, compile-time-unknown types), trait kept
+  object-safe; handleable error enums inside crates, reporting-style
+  types only at the host boundary; error types `Send + Sync`, never `()`.
+
+### Spec changes forced
+
+- `docs/implementation/rust-platform/spec.md` — the C-OBJECT decision
+  recorded per seam trait (first candidate: the executor/transport
+  seam from gap a); error-enum boundary rule added to its boundaries.
+- `docs/implementation/bridge/spec.md` — projection discipline: codes vs
+  display text, `willRetry` carried through, experimental fields
+  capability-gated; schema generation recorded as trigger-gated Later.
+- `docs/implementation/session/spec.md` — lifecycle vocabulary aligned
+  internally (session/run/step); explicitly no app-server/ACP wire
+  compatibility claim.
+- `docs/implementation/errors-observability/spec.md` — E1/E2 already
+  folded (`willRetry`, `sandbox`, overload→`ServerDirected`).
+- `docs/implementation/practices-docs/spec.md` — P9 Never-list already
+  records no wholesale adoption; adopting either protocol later requires
+  a superseding decision note (add to P3 trigger list at merge time).
+
+---
+
+## (c) Tauri 2 capability presets / security best practice
 
 **Question:** What does a correct, least-privilege Tauri 2 capability
-setup look like, and how does ours compare?
+setup look like in 2026, and what must our specs therefore require?
+(Note: capability-file contents were outside this pass's readable set —
+only `src/runtime/*`, `src/host/*`, `src-tauri/src/api/*` were read — so
+no claim about our current files is made here; auditing them is itself
+one of the tasks below.)
 
-**Local baseline (`LOCAL-VERIFIED`):** `src-tauri/capabilities/default.json`
-exists: identifier `default`, `windows: ["main"]`, permissions
-`core:default` + `core:window:allow-close` +
-`core:window:allow-is-fullscreen` + `core:window:allow-set-fullscreen`.
-`src-tauri/tauri.conf.json` has **no** `app.security.capabilities` list.
-`src-tauri/src/lib.rs` adds a runtime webview-label guard rejecting every
-non-`main` webview. Preview webviews therefore currently get no
-capabilities (correct), but only implicitly.
+### Findings
 
-**Findings:**
+1. **T1 — one file per capability, referenced by identifier.** "It is
+   good practice to use individual files and only reference them by
+   identifier in the `tauri.conf.json`" (inline-in-conf is the fallback).
+   https://v2.tauri.app/security/capabilities (detected 2026-11-05,
+   accessed 2026-12-06)
+2. **T1 — directory contents auto-enable unless you list explicitly.**
+   All capabilities inside the `capabilities` directory are enabled by
+   default; once capabilities are explicitly listed in
+   `tauri.conf.json`, only those are used. Adding a second capability
+   file without an explicit list silently widens the grant. Same URL
+   as (1).
+3. **T1 — granularity is per-permission; `deny` outranks `allow`;
+   `remote` is the dangerous knob.** Permission entries may be scoped
+   objects `{identifier, allow[], deny[]}`; capability fields include
+   `windows`/`webviews` (glob labels), `platforms`, `local` (default
+   true), and `remote.urls` — remote origins that may use the granted
+   permissions, unset by default because the expected content is bundled
+   local code. https://v2.tauri.app/reference/config (accessed
+   2026-12-06); ACL entry shape per the capabilities guide as (1).
+4. **T1 — default permission sets are broad.** `core:default` aggregates
+   app/event/image/menu/path/resources/tray/webview/window defaults;
+   most apps need a small itemized subset. The audit method is in the
+   finding itself: grep actual `@tauri-apps/api` usage in
+   `src/**` (+ the synced `packages/chat-ui/**` snapshot, read-only)
+   and grant exactly that. Same capabilities guide as (1), core
+   permissions section.
 
-1. **T1 — one file per capability, referenced by identifier.** Official
-   capabilities guide: "It is good practice to use individual files and
-   only reference them by identifier in the `tauri.conf.json`."
-   Inline-in-conf is the fallback, not the norm.
-   https://v2.tauri.app/security/capabilities (accessed 2026-12-06)
-2. **T1 — directory contents are auto-enabled unless you list them.**
-   "All capabilities inside the `capabilities` directory are automatically
-   enabled by default. Once capabilities are explicitly enabled in the
-   `tauri.conf.json`, only these are used." This is our live risk: adding
-   a second capability file would silently grant it to its windows.
-   Same URL as (1).
-3. **T1 — granularity is per-permission with scoped extensions;
-   `deny` outranks `allow`.** Permission sets (`core:window:default`)
-   decompose into individual `allow-*` permissions; a permission entry
-   may be an object `{identifier, allow[], deny[]}` extending scope
-   (e.g. `fs:allow-write-text-file` scoped to one path), and validation
-   prioritizes `deny`. Capability fields: `windows`/`webviews`,
-   `platforms`, `local` (default true), `remote` (URL-scoped remote
-   origins — the dangerous knob, default off).
-   https://v2.tauri.app/reference/acl/capability (accessed 2026-12-06);
-   worked example https://v2.tauri.app/learn/security/using-plugin-permissions
-4. **T1 — `core:*:default` sets are broader than most apps need.**
-   `core:event:default` = listen/unlisten/emit/emit-to;
-   `core:path:default` = resolve/dirname/basename/… (full tables at
-   https://v2.tauri.app/reference/acl/core-permissions, accessed
-   2026-12-06). `core:default` aggregates app/event/image/menu/path/
-   resources/tray/webview/window defaults. Our frontend demonstrably
-   needs window close/fullscreen (already itemized) and event/path from
-   the synced `chat-ui` snapshot — which exact core APIs the snapshot
-   calls was **not** audited here (T3 until grepped).
+### What "done" looks like
 
-**Spec changes forced:**
+- `tauri.conf.json` explicitly lists capability identifiers — the
+  auto-enable trap (finding 2) is closed by construction.
+- One capability file per window class (`main` today; a preview/remote
+  webview, if it ever needs any permission, gets its own explicit file —
+  never inherited `main` grants).
+- Permissions itemized per actual frontend usage (finding 4's grep
+  audit), scoped objects where a path/origin can be named, `deny`
+  preferred for known-bad surfaces.
+- `remote` absent/unset — recorded as a boundary, not an oversight.
+- The runtime webview-label guard stays as defense-in-depth **behind**
+  the ACL, not instead of it (two independent mechanisms, either of
+  which failing closed is survivable).
 
-- `docs/implementation/rust-platform/spec.md` — add a host-adapter task:
-  (i) list capabilities explicitly in `tauri.conf.json`
-  (`"capabilities": ["default"]`) so the auto-enable trap closes;
-  (ii) split per-window files when the preview webview needs any
-  capability (explicit empty/recognized set, never inherited `main`);
-  (iii) replace `core:default` with itemized sets after grepping actual
-  `@tauri-apps/api` usage in `src/**` + `packages/chat-ui/**`;
-  (iv) `remote` stays unset/absent — recorded as a boundary.
-- `docs/implementation/errors-observability/spec.md` §Boundaries — add:
-  capability-denied invoke failures surface as a distinct transport code
-  (they arrive as invoke rejects, `request.ts` path), never as
-  `unknown`. (One-line boundary addition; no new task row.)
-- `docs/implementation/practices-docs/spec.md` P9 — move "schema export +
-  drift gate" trigger note to also cover capability-file review on any
-  permission change (decision-note trigger list, P3).
+### Spec changes forced
 
-## (b) Rust crate API design for agent cores — trait objects vs generics, error enums (Codex app-server evidence)
-
-**Question:** At crate seams (executor, policy, transport), when do we
-use `dyn Trait`, generics, or concrete enums — and what shape should
-errors take?
-
-**Findings:**
-
-1. **T1 — decide object-safety at design time (Rust API Guidelines
-   C-OBJECT).** "When designing a trait, decide early on whether the
-   trait will be used as an object or as a bound on generics." Trait
-   objects: no generic methods, no `Self` except receiver, vtable +
-   fat-pointer cost, no monomorphization (smaller code). Generics:
-   zero-cost dispatch, but one concrete type per instantiation and
-   compile-time/code-size growth.
-   https://rust-lang.github.io/api-guidelines/flexibility.html (accessed 2026-12-06)
-2. **T1 — trait objects are the exception, chosen for heterogeneity.**
-   RFC 2113: generics are the default ("favors a feature that is
-   sometimes slower… often cannot be used at all"); trait objects win
-   when ≥2 of: external implementors, heterogeneous collections at
-   runtime, unknown-at-compile-time types.
-   https://rust-lang.github.io/rfcs/2113-dyn-trait-syntax.html (2026-12-06);
-   Book ch.18-02 https://doc.rust-lang.org/book/ch18-02-trait-objects.html
-3. **T1 — error enums for handleable failures; reporting types only at
-   the boundary.** RFC 2965 (Rust project error-handling): enums for
-   failure cases that may need handling; convert to `anyhow`/`eyre`
-   (or `Box<dyn Error>`) only when the error is "no longer expected to
-   be handled beyond reporting"; prefer boxing concrete types over
-   `dyn Error` conversion when stack size is the issue.
-   https://rust-lang.github.io/rfcs/2965-project-error-handling.html (2026-12-06)
-   API Guidelines (interoperability): public error types implement
-   `std::error::Error` + `Send + Sync`; never `()` as an error type;
-   document error conditions (C-FAILURE).
-   https://rust-lang.github.io/api-guidelines/interoperability.html (2026-12-06)
-4. **T1 — Codex app-server is the worked example of the pattern.**
-   Official docs (extracted 2026-12-06): exactly one `initialize` per
-   connection then `initialized`; pre-initialize calls →
-   `Not initialized`, repeats → `Already initialized`; experimental
-   surface gated by `capabilities.experimentalApi` — sending it unopted-in
-   is rejected (`requires experimentalApi capability`). The `error`
-   notification carries nested `{message, additionalDetails?,
-   codexErrorInfo | null}` plus `willRetry: boolean` (turn stays alive
-   when true); common `codexErrorInfo` values: `contextWindowExceeded`,
-   `usageLimitExceeded`, `badRequest`, `unauthorized`, `sandboxError`,
-   `{httpConnectionFailed: {httpStatusCode}}`. Backpressure is explicit:
-   JSON-RPC `-32001` "Server overloaded; retry later" (exp. backoff +
-   jitter), `-32600` + `data.reason: serverShuttingDown` on shutdown.
-   https://developers.openai.com/codex/app-server (accessed 2026-12-06)
-   This matches the local-clone reading in set-two `d2` (typed
-   `CodexErr` → collapsed client projection) — docs and source agree.
-
-**Spec changes forced:**
-
-- `docs/implementation/rust-platform/spec.md` §1b — add the C-OBJECT
-  decision explicitly: `ToolExecutor` exists to let the host adapter
-  (Tauri/async/cancellation) sit behind one seam at a *single* call site
-  with heterogeneous consumers (approval flow + execution flow + tests).
-  That is ≥2 heterogeneity factors → `dyn` at the seam is justified, but
-  the trait must stay object-safe (no generic methods, `&self` receivers,
-  associated types avoided); internal hot paths stay generic/concrete.
-  Record as the crate's first decision-note candidate.
-- `docs/implementation/rust-platform/spec.md` §Boundaries — add RFC 2965
-  rule: crate error enums must be handleable enums (no `anyhow` inside
-  crates); `anyhow`-style reporting types allowed only in the host
-  adapter's outermost layer. Error types `Send + Sync`, never `()`.
-- `docs/implementation/errors-observability/spec.md` E1/E2 — align code
-  naming with the app-server discipline: stable machine codes separate
-  from display text (already specified), **plus** an explicit
-  retry-verdict (`willRetry`-equivalent) computed by the E2 table and
-  carried on the surfaced error, and a dedicated `sandbox` code
-  (cf. `sandboxError` above; feeds gap (d)'s enforcement reporting).
-  Overload handling (`-32001` shape) maps to E2's `ServerDirected` row.
-
-## (c) Recorded-replay fixture formats beyond DeepSeek — sanitization/redaction rules
-
-**Question:** Local `d3` gives DeepSeek's replay design (hand-authored
-oracles, never auto-rewritten). What sanitization rules must govern any
-fixture derived from real sessions before it can be committed?
-
-**Findings:**
-
-1. **T1 — OWASP Logging Cheat Sheet exclusion list is the floor.**
-   Never log: passwords, access tokens, session identification values
-   (hash if needed for correlation), encryption keys/primary secrets,
-   database connection strings, sensitive PII (health/gov IDs), payment
-   data, anything above the log store's classification. Sanitize all
-   event data against log injection (CR/LF/delimiters); encode for the
-   output format; "failures in the logging processes/systems do not
-   prevent the application from otherwise running" (containment — same
-   rule as d2 pattern 6). De-identify by deletion/scrambling/
-   pseudonymization where identity isn't required.
-   https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html (accessed 2026-12-06)
-2. **T2/T3 — gitleaks-style scanner discipline for committed fixtures.**
-   Practice (tool docs + practitioner configs): allowlist narrowest-first
-   (specific secret value > specific path > global), keep
-   `[extend] useDefault = true` or you silently drop the built-in
-   ruleset, verify each allowlist change (`git log -p .gitleaks.toml` —
-   who allowed what, when), and prove detection still fires by scanning
-   a planted fake-live secret after allowlisting fixtures. Fixtures must
-   carry **synthetic** secrets (recognizable placeholders), never real
-   ones with a path exemption as the only protection.
-   https://github.com/gitleaks/gitleaks (rules/config docs, accessed
-   2026-12-06); allowlist narrowness discussion
-   https://github.com/gitleaks/gitleaks/discussions/1877 (T3, 2026)
-3. **T2 — version the redaction policy with the harness.** MLflow
-   practitioner guidance: capture redaction events as spans in the same
-   trace as the LLM call; version detection policy alongside model/prompt
-   versions; track per-class precision/recall; record rule-set version,
-   date, owner, unresolved risks. Synthetic approved examples form the
-   regression set; live personal data does not belong in fixtures absent
-   explicit authorization. https://mlflow.org/articles/pii-redaction-llm
-   (accessed 2026-12-06)
-4. **T3 (research-grade, do not adopt as default):** LLM-instruction-tuned
-   natural-language redaction (arXiv:2608.14693) is a research result,
-   not fixture infrastructure — noted so nobody imports it as the
-   mechanism. Deterministic field rules (1)+(2) are the mechanism;
-   human review of each fixture is the gate.
-   https://arxiv.org/html/2608.14693v1 (accessed 2026-12-06)
-
-**Spec changes forced:**
-
-- **Verification folder spec** (`docs/implementation/verification/spec.md`,
-  folder 6 in impl README order): add a sanitization
-  gate section with exactly these tasks — fixture manifest declaring
-  per-field provenance (synthetic/hand-authored/recorded-sanitized);
-  OWASP exclusion field list applied at record time; scanner lane
-  (gitleaks or equivalent, free) over `fixtures/` with narrow allowlist +
-  planted-secret detection proof; redaction rule-set version stamped in
-  each fixture header. Until those tasks land in that spec, no recorded
-  fixture may be committed on the strength of `d3` alone.
-- `docs/implementation/errors-observability/spec.md` E3 — extend the ring
-  record rules: session/request IDs hashed-or-truncated per OWASP (we
-  store `requestId` — specify its form), CR/LF/delimiter sanitization on
-  every stored string, containment reaffirmed (already specified).
-- `docs/implementation/practices-docs/spec.md` P3 — add "fixture secret
-  policy" and "redaction rule-set versioning" to the decision-note
-  trigger list; P5 dependency lane gains the fixture scanner as its
-  second justification (free-tier check applies equally).
-
-## (d) macOS Seatbelt + Windows sandbox — implementation references (official)
-
-**Question:** Set-three `03` maps the subsystem×OS matrix and finds our
-check runner Linux+bwrap only. What do official Apple/Microsoft sources
-actually support for the other two platforms?
-
-**Findings — macOS:**
-
-1. **T1 (Apple DTS staff) — SBPL is not a documented API.** "The sandbox
-   programming language (SBPL) is not documented for third-party use"
-   (Quinn "The Eskimo!", Apple DTS, May 2025); `<sandbox.h>` is
-   deprecated precisely because there is no supported SBPL.
-   https://developer.apple.com/forums/thread/785446 (accessed 2026-12-06)
-2. **T1 — the documented path is App Sandbox entitlements, and helpers
-   inherit it.** Apple docs: a helper launched via `Process`/fork-exec
-   inherits the app's sandbox; different capabilities require an XPC
-   service, login item, or helper app — and violations are diagnosed via
-   stderr reports. https://developer.apple.com/documentation/security/discovering-and-diagnosing-app-sandbox-violations (accessed 2026-12-06)
-   Practical consequence: Codex-style generated SBPL profiles via
-   `/usr/bin/sandbox-exec` (local clone `seatbelt.rs`, set3-03 — T1-local)
-   work today but ride an undocumented language; forum evidence shows
-   strict profiles aborting current runtimes on new macOS versions
-   (T3, https://developer.apple.com/forums/thread/854443, 2026). Treat
-   profile generation as version-fragile infrastructure needing per-OS
-   smoke tests, with fail-closed fallback (refuse to run unsandboxed).
-3. **Access note:** the archived Apple sandbox tech-note URL 404'd on
-   direct fetch 2026-12-06; findings above rest on the live docs/forum
-   sources cited, not the archive.
-
-**Findings — Windows:**
-
-4. **T1 — restricted tokens are the documented ordinary-app mechanism.**
-   Microsoft Learn: `CreateRestrictedToken` disables SIDs, deletes
-   privileges, and/or adds restricting SIDs; access requires **both**
-   checks to allow (enabled SIDs *and* restricting SIDs); a restricted
-   token derived from the caller's own primary token can be used with
-   `CreateProcessAsUser` **without** `SE_ASSIGNPRIMARYTOKEN_NAME` —
-   "enables ordinary applications to create restricted processes."
-   https://learn.microsoft.com/en-us/windows/win32/secauthz/restricted-tokens
-   and …/nf-securitybaseapi-createrestrictedtoken (accessed 2026-12-06)
-5. **T1 — AppContainer is the heavier, profiled path; profileless
-   variants are undocumented.** `CreateAppContainerProfile` creates
-   per-user, per-app folders/registry with protective ACLs (impersonate
-   for other users; `E_ACCESSDENIED` possible). Microsoft Q&A synthesis
-   of the docs: no documented registration-free/storage-free LPAC mode;
-   derive-only SIDs are for the already-exists case. (T1 for the profile
-   API; T2 for the negative claim.)
-   https://learn.microsoft.com/en-us/windows/win32/api/userenv/nf-userenv-createappcontainerprofile (accessed 2026-12-06)
-6. **T1-local — Codex's Windows path is restricted-token + ACLs in-process**
-   (`WindowsRestrictedToken`, default off, explicit enable), matching (4);
-   set-three `03` + local clone are the implementation reference, and the
-   enable-by-default choice is a product decision to record, not copy
-   blindly. Job-Object lifetime/kill semantics pair with the token
-   (set3-03 matrix).
-
-**Spec changes forced:**
-
-- `docs/implementation/rust-platform/spec.md` — the platform-check work
-  (currently via set3-03) gains two explicit tasks: **macOS** — generated
-  SBPL profile behind a version-probed generator, per-macOS-version
-  smoke fixture (spawn `true` + one denied write), **fail-closed**:
-  profile failure ⇒ typed `sandbox` error via errors-observability E1,
-  never silent unsandboxed execution; record the undocumented-API risk
-  as a decision note. **Windows** — restricted-token + ACL grants +
-  Job Object as the default design; AppContainer only if a profiled
-  product requirement appears (recorded rejection, cf. finding 5).
-- `docs/implementation/errors-observability/spec.md` E1 — add `sandbox`
-  to the code union (finding (b).4 alignment) and require enforcement
-  reporting: every sandbox denial surfaces code+path+remedy, feeding the
-  E4 transport strip (d2's "separate transport from tool failure").
-- `docs/implementation/practices-docs/spec.md` P9 — record the macOS
-  SBPL-undocumented risk + Windows token-over-AppContainer choice as
-  named triggers for the first two decision notes after P3 lands
-  (alongside E1/K8 seeds).
+- `docs/implementation/rust-platform/spec.md` — host-adapter task with
+  the four bullets above as acceptance items (explicit list; per-window
+  files; itemized permissions after the usage grep; `remote` absent).
+- `docs/implementation/errors-observability/spec.md` — capability-denied
+  invoke failures surface as the distinct E1 `capability-denied` code,
+  never `unknown` (already folded).
+- `docs/implementation/practices-docs/spec.md` — any capability/permission
+  change is a P3 decision-note trigger (already folded).
 
 ---
 
-## Cross-gap summary (one line each, for the coordinator's merge pass)
+## (d) Recorded replay fixture redaction / sanitization rules
+
+**Question:** The corpus's replay design (set-two `d3` via map15) says
+hand-authored oracles, never auto-rewritten — but what sanitization
+rules must govern any fixture derived from a real session before it may
+be committed?
+
+### Findings
+
+1. **T1 — OWASP exclusion list is the floor.** Never record: passwords,
+   access tokens, session identification values (hash if correlation is
+   needed), encryption keys and other primary secrets, database
+   connection strings, sensitive PII (health/government identifiers),
+   payment/bank data, anything above the store's classification,
+   commercially sensitive data, data the user opted out of. Sanitize all
+   event data against log injection (CR/LF/delimiters), encode correctly
+   for the output format, and keep containment: failures in the logging
+   system must not prevent the application from running.
+   https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+   (accessed 2026-12-06)
+2. **T1 — secrets are never logged in plaintext, full stop.** OWASP
+   Secrets Management: secrets must "never be logged (must implement
+   either an encryption or masking approach in place to avoid logging
+   plaintext secrets)", be visible only to those who need them, and be
+   revocable. https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+   (accessed 2026-12-06)
+3. **T1 (tool)** — **scanner discipline for committed fixtures.**
+   Gitleaks (the reference implementation for this lane): default rules
+   are extended via `[extend] useDefault = true` (dropping it silently
+   drops the built-in ruleset); allowlists come in global and
+   rule-specific forms with global taking precedence — so allowlists
+   must be narrow (specific secret/value > specific path > global) and
+   auditable (`git log -p .gitleaks.toml` shows who allowed what, when);
+   fixtures carry **synthetic** recognizable placeholder secrets, never
+   real ones protected only by a path exemption.
+   https://github.com/gitleaks/gitleaks (accessed 2026-12-06)
+4. **Design rule (ours, from findings 1–3 + map15): deterministic field
+   rules are the mechanism; human review is the gate.** No retrieved
+   source supports an LLM-based redactor as fixture infrastructure for
+   this scale of problem; the exclusion list + field sanitization +
+   scanner + per-fixture human sign-off is the whole mechanism.
+
+### What "done" looks like
+
+A sanitization gate in the verification folder with exactly these tasks:
+
+- **Fixture manifest** declaring per-fixture (and where mixed, per-field)
+  provenance: `synthetic | hand-authored | recorded-sanitized`.
+- **Record-time exclusion**: the OWASP list (finding 1) applied at
+  capture — tokens/passwords/keys/connection strings never enter the
+  raw recording; session/request IDs hashed-or-truncated; absolute home
+  paths, hostnames, and env values replaced with placeholders; every
+  stored string CR/LF/delimiter-sanitized.
+- **Synthetic secrets only** in committed fixtures (finding 3):
+  recognizable fakes (`sk-REDACTED-0001`-shaped), so a leak is visible
+  as a leak.
+- **Scanner lane** over `fixtures/` (gitleaks or equivalent, free):
+  default rules extended, narrowest-first allowlist with dated reasons,
+  and a **planted fake-live secret proof** — a deliberately planted
+  synthetic-real-shaped secret must still trip detection after
+  allowlisting, proving the lane works (absence of findings is not
+  evidence the lane fires).
+- **Ruleset versioning**: redaction ruleset version + date + owner
+  stamped in each fixture's header; a ruleset change re-reviews every
+  `recorded-sanitized` fixture it touches.
+- **Oracle protection unchanged** (map15/x3/x4): expectations are
+  hand-authored; neither the recorder nor the sanitizer rewrites the
+  oracle. Until these tasks land in the verification spec, no recorded
+  fixture may be committed on the strength of `d3` alone.
+
+### Spec changes forced
+
+- `docs/implementation/verification/spec.md` — **primary target**: add
+  the sanitization gate above as named tasks (manifest, record-time
+  exclusion, synthetic secrets, scanner lane + planted-secret proof,
+  ruleset stamping, human sign-off per fixture).
+- `docs/implementation/errors-observability/spec.md` — E3 ring rules
+  already folded (string sanitization; requestId in-memory only,
+  hashed/truncated in persisted/exported forms; containment reaffirmed).
+- `docs/implementation/practices-docs/spec.md` — P3 triggers already
+  include fixture-secret policy + ruleset versioning; P5 scanner lane
+  carries the joint free-tier justification (already folded).
+
+---
+
+## Cross-gap summary (for the coordinator's merge pass)
 
 | Gap | Done looks like | Specs changed |
 |---|---|---|
-| (a) Tauri presets | Explicit capability list in conf; per-window files; itemized permissions after usage grep; `remote` absent | rust-platform (new host task), errors-observability §Boundaries, practices-docs P3/P9 |
-| (b) Rust API design | Object-safety decided per trait (C-OBJECT); enums in crates, reporting types at boundary; `willRetry`+`sandbox` codes | rust-platform §1b/§Boundaries, errors-observability E1/E2 |
-| (c) Replay sanitization | OWASP exclusion list at record time; narrow scanner allowlist + planted-secret proof; rule-set version stamped per fixture | verification spec (named tasks), errors-observability E3, practices-docs P3/P5 |
-| (d) Seatbelt/Windows sandbox | macOS: version-probed SBPL + fail-closed; Windows: restricted token + ACL + Job Object, AppContainer rejected-with-reason | rust-platform (platform tasks), errors-observability E1, practices-docs P9 |
+| (a) Local transport | One adapter (`discover`/`chat(stream,cancel)`/classify), Ollama-native reference, loopback-only, capabilities from discovery never ids/tags, no auto-pull | **session, bridge, rust-platform, state** (new edits); errors-observability E1 (folded, conditional), practices-docs seed note (folded) |
+| (b) Agent-core API 2026 | Shapes adopted, protocols not: `willRetry`+`sandbox` codes, capability-gated experimental fields, C-OBJECT per trait, enums-in-crates/reporting-at-boundary | **rust-platform, bridge, session** (new edits); errors-observability E1/E2 (folded), practices-docs P3/P9 (folded) |
+| (c) Tauri presets | Explicit capability list in conf; per-window files; itemized permissions after usage grep; `remote` absent; label guard as second layer | **rust-platform** (new edit); errors-observability E1 (folded), practices-docs P3 (folded) |
+| (d) Replay redaction | OWASP exclusion at record time; synthetic secrets; narrow scanner allowlist + planted-secret proof; ruleset version per fixture; oracle never rewritten | **verification** (primary, new edit); errors-observability E3 (folded), practices-docs P3/P5 (folded) |
 
-Nothing above was run live against Tauri/macOS/Windows targets; all
-findings are documented behavior (tiers as cited), and our tree facts are
-`LOCAL-VERIFIED` reads. Where tiers conflict (gap d, negative claims),
-the conflict is stated in-line rather than resolved by assertion.
+**Pending user decision (gap a):** include the Ollama-only local profile
+(recommended), drop local entirely for v1, or support all three transports
+(rejected in this research). The session/bridge/rust-platform/state edits
+above are written to be applied **as decided** — if local is dropped, the
+same folders instead record the retirement of the three P0 local command
+names by decision note, and errors-observability's conditional local codes
+are removed with it.
+
+Nothing above was run live — no local server, Tauri target, or replay
+fixture was exercised; every finding is documented behavior at the tier
+cited, accessed 2026-12-06 via keyed Tavily (no 432 fallback was needed).
+Where evidence conflicts (e.g. llama.cpp README date signals across
+snippets), the conflict is left visible rather than resolved by assertion.

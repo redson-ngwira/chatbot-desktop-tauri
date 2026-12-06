@@ -1,258 +1,656 @@
-# bridge — implementation spec (folder 2: typed frontend seam over frozen Rust APIs)
+# bridge — implementation spec (typed frontend seam over the future Code host surface)
 
-Status: **spec complete, greenfield implementation not started.** Date: 2026-12-06.
-Governs: `src/code-next/bridge/` only. Order: folder 2 in
-`docs/implementation/README.md` (after `rust-platform/`, before `state/`+`session/`).
+Status: **greenfield spec complete; implementation not started.** Date: 2026-12-06.
+Folder: `src/code-mode/bridge/` (new tree; see §Greenfield rule).
 
-> **Greenfield rule (binding, coordinator order 2026-12-06).** This folder is
-> implemented **greenfield from the researched principles cited below** — new
-> files and structures designed from this spec. It is **NOT a port** of the
-> current `src/code-next/bridge/` files or of any old `src/code/` files. The
-> existing tree may be cited only for **frozen contracts** (command
-> names/shapes, channel shapes, and test-pinned strings in
-> `docs/code-rewrite-p0.md`). Every task below is derived from a transferable
-> item in a cited map, not from the current file structure. Status
-> `done-in-current-tree` means only that the frozen contract / behavior is
-> already evidenced in the existing tree; the greenfield files must still be
-> written fresh from this spec and re-prove it under Acceptance criteria.
-> Existing files are deleted folder-by-folder at cutover, never copied.
+## Greenfield rule (binding)
+
+All previous Code-mode implementations are deleted. They are **not sources**:
+do not read them from git history, do not copy them, and do not mirror their
+file structures. This folder is designed fresh from the markdown corpus in
+§Evidence base. The documents, contracts, and host platform named below are
+the only inputs. Paths in §File manifest are new design, organized by the
+lifetime of each operation (projects, proposals, versioning, runs, local
+runtime, preview), not by any earlier layout.
 
 ## Purpose
 
-`bridge/` is the single frontend seam between the Code workspace UI/session
-layer and the Rust host. It owns: (1) one typed wrapper per frozen Tauri
-command (`docs/code-rewrite-p0.md`: 30 `code_*` + 4 `preview::*`), with command
-names and argument/result shapes byte-compatible with the host; (2) the wire
-types that mirror Rust structs (`src-tauri/src/code/**`, `src-tauri/src/preview/**`),
-including the **model/session catalog types** whose modality fields the
-session layer budgets and gates against; (3) the pure approval-prompt builder
-that sits immediately before `prepareTool`/`executeTool`; and (4) the
-*contract statement* for host-Rust streaming (`Channel<ApiEvent>`, request-id
-reservation, cancellation, diagnostics) which the bridge consumes but does not
-own. It owns no React state, no storage, no session loop, no rendering, and no
-credentials: session cookies stay in Rust
-(`docs/reference-agent-map/18-host-integration/map.md` §Transferable,
-`docs/second-agent-map/d1-config-providers-deep/map.md` §Transferable ¶Boundaries).
+`bridge/` is the single frontend seam between the future Code workspace
+(session/store/UI) and the future Rust host. It owns:
 
-Design drivers, in citation order: frozen command/persistence contract
-(`docs/code-rewrite-p0.md`); typed-ops/events with reserve-before-await and
-no-retry-past-first-chunk (`docs/reference-agent-map/14-streaming-events-protocol/map.md`
-§Transferable); composition-root / label-gate / host-vs-session-plane ownership
-(`docs/reference-agent-map/18-host-integration/map.md` §Transferable);
-catalog-as-advisory with tri-state capabilities and a single resolver-fed
-`CodingModel` (`docs/engineering-deep-map/07-model-selection-places/map.md`
-§Transferable, `docs/second-agent-map/d1-config-providers-deep/map.md`
-§Transferable); per-route modality catalog schema
-(`docs/multimodal-masscode-map/07-model-modality-capabilities/map.md`
-§Catalog schema recommendation + §Transferable; `docs/multimodal-masscode-map/01-input-text-only/map.md`
-§Transferable rules 1–3, 8–9); smallest-route budgeting inputs
-(`docs/engineering-deep-map/06-context-windows-models/map.md` §Transferable
-plan item 1); text-only fail-closed posture
-(`docs/multimodal-masscode-map/01-input-text-only/map.md`); image
-representation/encoding split (`docs/multimodal-masscode-map/02-input-images-vision/map.md`
-§Transferable rules 1, 7). Folder discipline, characterisation-first, and
-one-writer-per-folder come from `docs/delegation-playbook.md` and
-`docs/implementation/README.md`.
+1. One typed wrapper per frozen Code command (§Frozen contract) — names and
+   argument/result shapes implemented exactly as contracted, nothing renamed,
+   nothing added silently.
+2. The wire-record types that cross that seam, including the **model catalog
+   types** (§Modality catalog schema) that session budgeting and modality
+   gating consume.
+3. The pure approval-prompt builder that runs immediately before a tool
+   execute call. It issues no command.
+4. The *statement* of the streaming/cancellation/diagnostics contract
+   (§Streaming rules) that the existing host platform already implements for
+   the account plane and that the future local runtime must implement for
+   its plane. Bridge consumes these rules; it does not own the transport.
 
-## Source maps (exact paths — read in full before writing this folder)
+Bridge owns no React state, no storage, no session loop, no rendering, and no
+credentials. Session cookies stay in Rust
+(set1-18 §Transferable; d1 §Transferable Boundaries). Bridge code must never
+contain a cookie, header secret, run registry, or ticket store.
 
-At-large indexes (all four sets + governing docs):
+Design drivers, in citation order: frozen contract
+(`docs/code-rewrite-p0.md`); typed ops/events with reserve-before-await and
+no-retry-past-first-chunk (set1-14 §Transferable); composition-root,
+label-gate, and host/session plane ownership (set1-18 §Transferable);
+catalog-as-advisory with tri-state capabilities (set3-07, d1); per-route
+modality schema as new design (set4-07 §Catalog schema recommendation;
+set4-01; set4-02); smallest-route budgeting inputs (set3-06); instruction
+notices as a soft-degradation channel (set3-08, set4-01 rule 7).
 
-- `docs/reference-agent-map/README.md` — set-one index; cross-cutting lessons 1–6.
-- `docs/second-agent-map/README.md` — set-two index (d1 row in §Deeper pass).
-- `docs/engineering-deep-map/README.md` — set-three index (06/07/08 rows).
-- `docs/multimodal-masscode-map/README.md` — set-four index (01/02/07 rows; cross-cutting multimodal rules).
-- `docs/delegation-playbook.md` — coordinator/worker/verifier roles, freeze-first, ≤600-line slices.
-- `docs/code-rewrite-p0.md` — frozen 34-command list, persistence keys, security invariants.
-- `docs/implementation/README.md` — folder order (bridge = folder 2), spec-before-code rule.
+## Evidence base (paths verified to exist, 2026-12-06)
 
-Fully read, governing this spec:
+Indexes and governing docs:
 
-- `docs/reference-agent-map/14-streaming-events-protocol/map.md` — ApiEvent, reserve-before-await, seenChunk, cancel, diagnostics.
-- `docs/reference-agent-map/18-host-integration/map.md` — composition root, initialized gate, label gate, plane ownership, no localhost server.
-- `docs/engineering-deep-map/06-context-windows-models/map.md` — smallest-route semantics, byte-ceiling rule, budget-status (§Transferable plan 1–6).
-- `docs/engineering-deep-map/07-model-selection-places/map.md` — catalog anatomy, tri-state tools, resolver, picker honesty (§Transferable plan 1–9).
-- `docs/second-agent-map/d1-config-providers-deep/map.md` — advisory catalog, origin-stamped cache identity, snapshot-per-turn, stable error codes (§Transferable 1–7).
-- `docs/multimodal-masscode-map/01-input-text-only/map.md` — fail-closed modality, never-silent-strip, derived-text provenance (§Transferable rules 1–9).
-- `docs/multimodal-masscode-map/02-input-images-vision/map.md` — one image representation, encode-at-edge, tool-image gating (§Transferable rules 1–8).
-- `docs/multimodal-masscode-map/07-model-modality-capabilities/map.md` — modality matrix, catalog schema fields, attach-time checks (§Catalog schema recommendation, §Transferable 1–7, Tavily supplement §1–6).
-- Supporting (cited for budgets/planes only): `docs/file-size-guidelines/map.md` (budgets), `docs/reference-agent-map/02-session-turn-model/map.md` (Turn shape that bridge types must mirror additively).
+- `docs/reference-agent-map/README.md` (set-one index)
+- `docs/second-agent-map/README.md` (set-two index)
+- `docs/engineering-deep-map/README.md` (set-three index)
+- `docs/multimodal-masscode-map/README.md` (set-four index)
+- `docs/delegation-playbook.md`
+- `docs/code-rewrite-p0.md`
 
-Verified frozen-contract endpoints (exist on disk, read 2026-12-06):
-`src-tauri/src/lib.rs` (78 lines; command registration + `label == "main"` gate),
-`src-tauri/src/api/commands.rs` (111), `src-tauri/src/api/events.rs` (23),
-`src-tauri/src/api/proxy.rs` (66), `src/runtime/request.ts` (170),
-`src/runtime/events.ts` (16), `src/runtime/retry.ts` (42),
-`packages/chat-ui/src/shared/types.ts` (170; `ModelInfo` at lines 19–38 is the
-already-fetched catalog shape Code must stop discarding). These are contract
-evidence only — none is copied.
+Maps read in full and governing this spec (short citations used below:
+set1 = reference-agent-map, set2 = second-agent-map, set3 =
+engineering-deep-map, set4 = multimodal-masscode-map):
 
-## Current code — existing tree (to be replaced folder-by-folder, NOT copied)
+- `docs/reference-agent-map/02-session-turn-model/map.md` (set1-02)
+- `docs/reference-agent-map/05-context-management/map.md` (set1-05)
+- `docs/reference-agent-map/07-persistence-recovery/map.md` (set1-07)
+- `docs/reference-agent-map/14-streaming-events-protocol/map.md` (set1-14)
+- `docs/reference-agent-map/18-host-integration/map.md` (set1-18)
+- `docs/engineering-deep-map/06-context-windows-models/map.md` (set3-06)
+- `docs/engineering-deep-map/07-model-selection-places/map.md` (set3-07)
+- `docs/engineering-deep-map/08-system-prompts-deep/map.md` (set3-08)
+- `docs/multimodal-masscode-map/01-input-text-only/map.md` (set4-01)
+- `docs/multimodal-masscode-map/02-input-images-vision/map.md` (set4-02)
+- `docs/multimodal-masscode-map/07-model-modality-capabilities/map.md` (set4-07)
+- `docs/second-agent-map/d1-config-providers-deep/map.md` (set2-d1)
 
-Measured 2026-12-06 (`wc -l`). Cited solely to extract the frozen contract
-(command names/shapes) and to size the replacement; no structure below is a
-template for the greenfield manifest.
+Existing host platform (not Code mode; read for host contracts only):
+`src/runtime/{api,request,events,retry,encoding,diagnostics,id}.ts`,
+`src/host/HostApp.tsx`, `src-tauri/src/api/{commands,events,headers,proxy,state}.rs`,
+`src-tauri/src/cookies/{mod,store}.rs`. These define the account-plane
+transport bridge must consume unchanged (§Host platform contracts).
 
-| Existing file (replaced, not copied) | Lines | Frozen-contract evidence extracted |
-|---|---|---|
-| `src/code-next/bridge/api.ts` | 18 | Barrel re-export pattern only. |
-| `src/code-next/bridge/api-files.ts` | 82 | 10 wrappers: `code_open_folder, code_root, code_projects, code_reopen_project, code_list_files, code_read_file, code_read_document, code_find_paths, code_search_files, code_project_matches`. |
-| `src/code-next/bridge/api-git.ts` | 74 | 6 wrappers: `code_git_status, code_git_action, code_pull_request_context, code_open_pull_request, code_worktrees, code_switch_worktree`. |
-| `src/code-next/bridge/api-execution.ts` | 249 | 14 wrappers: `code_stage_document, code_changes, code_review, code_undo, code_forget_edit, code_project_context, code_begin_run, code_prepare_tool, code_execute_tool, code_end_run, code_local_models, code_local_turn, code_cancel_local_turn, code_execution_capabilities`; plus pure `buildApproval` (no command). |
-| `src/code-next/bridge/api-preview.ts` | 37 | 4 wrappers: `code_open_preview, code_control_preview, code_inspect_preview, code_close_preview`. |
-| `src/code-next/bridge/types.ts` | 75 | Barrel over the four type modules below. |
-| `src/code-next/bridge/types-files.ts` | 80 | `ProjectContext/ProjectSource{truncated,notices}` shapes. |
-| `src/code-next/bridge/types-git.ts` | 109 | Git/PR/worktree wire shapes. |
-| `src/code-next/bridge/types-execution.ts` | 77 | `RunKey, Prepared{ticket,needsApproval}, ToolDecision, ExecutionCapabilities`. |
-| `src/code-next/bridge/types-preview.ts` | 64 | Preview event/action/page-report shapes. |
-| `src/code-next/bridge/types-session.ts` | 66 | `Turn{role,content:string,calls?,toolId?,failed?,trace?}`, `ToolCall`, approvals, and the **problem**: `LocalModel{id,inputTokens}` only and `CodingModel = LocalModel` — every modality/context/tool field present in `/session` is dropped here. |
+Status vocabulary for every task: `to-implement` / `deferred` / `blocked`,
+always with the reason where it is not `to-implement`.
 
-Verified gaps that the task list closes (evidence, not porting targets):
-no `vision/pdf/inputModalities/contextWindow/maxOutputTokens/tools/with-media`
-field anywhere under `bridge/` (grep, 2026-12-06); duplicate `CodingModel`
-definition also exists in the session tree (one-definition task B-19);
-`seenChunk` does not exist in `src/runtime/request.ts` (B-09); no logging
-(`console.`) exists in `bridge/` today (B-13 evidence).
+## Frozen contract — the future bridge surface (implement against this)
+
+Source: `docs/code-rewrite-p0.md` §Frozen contract. These names are the
+surface the future Rust host must expose and this folder must wrap. They are
+contracts to implement, not code to copy.
+
+### Code commands (34)
+
+Grouped here by operation lifetime, which is also the manifest grouping:
+
+| Lifetime group | Commands |
+|---|---|
+| Projects & files (10) | `code_open_folder`, `code_root`, `code_projects`, `code_reopen_project`, `code_list_files`, `code_read_file`, `code_read_document`, `code_find_paths`, `code_search_files`, `code_project_matches` |
+| Proposals & project context (6) | `code_stage_document`, `code_changes`, `code_review`, `code_undo`, `code_forget_edit`, `code_project_context` |
+| Versioning: git, PRs, worktrees (6) | `code_git_status`, `code_git_action`, `code_pull_request_context`, `code_open_pull_request`, `code_worktrees`, `code_switch_worktree` |
+| Runs & tool execution (5) | `code_begin_run`, `code_prepare_tool`, `code_execute_tool`, `code_end_run`, `code_execution_capabilities` |
+| Local runtime (3) | `code_local_models`, `code_local_turn`, `code_cancel_local_turn` |
+| Preview (4) | `code_open_preview`, `code_control_preview`, `code_inspect_preview`, `code_close_preview` |
+
+P0 records one caveat the implementer must resolve at freeze time:
+`code_project_matches` joins the frozen list permanently only if that
+capability is approved for the new surface; otherwise the surface is 33 and
+the decision is recorded, never silent (P0 §Frozen contract, §Measured
+inventory). This spec plans for 34 with that single recorded-approval gate.
+
+Host commands outside Code scope, unchanged and **not** redefined by bridge:
+`api_request`, `cancel_request`, `save_file`, `pick_folder`,
+`open_app_connection`, and the terminal commands (P0 §Frozen contract).
+
+### Persistence and journal (contracts bridge types must respect)
+
+- IndexedDB: database `redchats-desktop-code`, store `histories`, scope
+  prefix `redchats:code-tasks:v1:` (P0 §Persistence). Bridge defines no
+  storage; session owns it (session spec). Bridge types must round-trip
+  records stored under these keys without inventing new keys.
+- Layout prefs key `redchats:code-layout:v1:<profile>` (P0 §Persistence) is
+  owned by the store spec; bridge never reads it.
+- Rust review journal: `VERSION = 1`, file named by
+  `scope_digest("<account>\0<root>")`, lock file
+  `<scope_digest(root)>.lock`; version mismatch rejected (P0 §Persistence).
+  Bridge consumes journal *verdicts* through typed results only; it never
+  writes journal bytes or formats.
+- Boundary record shapes (P0 §Persistence): `Turn{role, content, calls?,
+  toolId?, failed?, trace?}`, `ToolCall{id, name, arguments}`, `ChangeView`,
+  `GitSummary`, `ProjectContext`. New internal types may differ behind the
+  bridge; at the boundary these shapes are mirrored additively (§B-F2).
+- Security invariants (P0 §Security invariants): session cookies only in
+  Rust; only the `main` webview may invoke commands; Rust-side path scoping
+  (relative-only, no symlinks/traversal/hidden/credential paths, depth ≤ 32,
+  64 KiB editor limit); approval tickets prepare → decide → execute,
+  single-use; snapshot re-validation before apply/undo. Bridge passes
+  relative paths and tickets by value and must not weaken any of these.
+
+Any change to the frozen surface requires a recorded decision (delegation
+playbook, Coordinator row); a rename is never a silent refactor.
+
+## Host platform contracts (existing platform; consume unchanged)
+
+These are the surviving platform pieces bridge builds on. They are stated
+here once, normatively, so no task below re-litigates them:
+
+- **Transport shim.** `src/runtime/request.ts` adapts Tauri
+  `Channel<ApiEvent>` to fetch-shaped `Response`s (`status` promise gates
+  the response; `end` closes the body stream), minting a fresh request id
+  per attempt via `src/runtime/id.ts`, stripping hop-by-hop headers, and
+  firing `cancel_request` from stream cancel, abort, and enqueue failure.
+  `src/runtime/api.ts` layers `callAPI` and the `redchats:account-changed`
+  event on top. Bridge account-plane calls go through this shim; bridge
+  issues no `fetch` of its own.
+- **Wire event.** `ApiEvent` is exactly
+  `{type:"status",status,statusText,headers} | {type:"chunk",data} |
+  {type:"end"} | {type:"error",message}` in both
+  `src/runtime/events.ts` and `src-tauri/src/api/events.rs`. Chunk `data`
+  is base64, preserving SSE/binary boundaries. No variant is added for
+  Code-mode needs (set1-14 §Transferable, last bullet).
+- **Rust proxy.** `api_request(request_id, path, method, headers, body,
+  channel)` reserves the id **before any await**, applies cookies Rust-side
+  before sending `Status`, streams base64 chunks, and sends `End` as the
+  authoritative close (`src-tauri/src/api/commands.rs`,
+  `src-tauri/src/api/proxy.rs`). `cancel_request(request_id)` removes the
+  registry entry first, then aborts (`commands.rs`), so cleanup cannot
+  resurrect a cancelled request.
+- **Cookies.** The jar lives in Rust (`src-tauri/src/cookies/`), persisted
+  owner-only, injected only in Rust header construction, stripped from
+  forwarded response headers (`set-cookie` never crosses to JS), and never
+  present in events, logs, or return values (set1-18 §Transferable,
+  Boundaries).
+- **Origin.** Backend origin comes from the single validated environment
+  variable `REDCHATS_API_ORIGIN` in `src-tauri/src/api/state.rs`. The
+  origin string itself is not secret; the cookie is. Catalog cache identity
+  is scoped by origin + account (d1 §Transferable 1, 5; §B-C13).
+- **Composition.** One frozen-before-mount client configuration and no
+  second entry point (set1-18 §Transferable bullet 1). The host currently
+  mounts Chat/Work surfaces only (`src/host/HostApp.tsx`); the future Code
+  surface mounts lazily behind the readiness latch owned by the store spec.
+  Bridge assumes that root; it creates none.
+
+## Streaming rules (normative for bridge and its consumers)
+
+Derived from set1-14 §Transferable and set1-18 §Transferable. Each rule is
+one task in §Task list.
+
+1. **Reserve-id.** Every request-scoped id is minted/reserved before any
+   await and never reused across retries, so a late cancel cannot hit a
+   newer attempt. Bridge wrappers that take an id document "caller mints
+   fresh per attempt"; the local-runtime turn wrapper mints internally per
+   call.
+2. **Status-gates-body.** A `status` event resolves the status/Response
+   before any body byte is exposed; `end` is authoritative close, not
+   silence; post-terminal non-error events are ignored by a terminal
+   guard. Completed items win over deltas (set1-14 §Transferable bullet 2).
+3. **No-retry-past-first-chunk.** Once status has resolved **and** at least
+   one chunk has been enqueued (`seenChunk`), a channel `error` surfaces
+   as a body error. It never silently restarts behind the same `Response`.
+   Pre-status retry policy (GraphQL-only whole-attempt replay in
+   `src/runtime/retry.ts`) is unchanged.
+4. **Binary-safe chunks.** Base64 on the wire stays. Any coalescing is
+   consumer-side with a byte cap, never by enlarging bridge messages
+   (consumer cap owned by session spec).
+5. **Cancel is idempotent and local-first.** Remove-then-abort in Rust;
+   TS fires cancel from stream-cancel/abort/enqueue-failure, swallows
+   cancel errors, and preserves `abortError(signal)` identity for callers.
+6. **Diagnostics without payloads.** Transport/bridge errors carry a
+   message string only — never headers, cookies, bodies, or tool
+   arguments. The existing message-only diagnostics seam
+   (`src/runtime/diagnostics.ts`) is the only channel.
+7. **Transport death ≠ HTTP failure (UI-side only).** Channel `error`
+   before `status` rejects the status promise; an HTTP 5xx still yields an
+   inspectable `Response`. No new `ApiEvent` variant encodes this split.
+8. **Bounded queues.** If Code streaming volume grows, optional progress is
+   dropped and only the slow consumer is disconnected — never the process
+   (set1-18 §Transferable bullet 3). Deferred until measured volume
+   justifies it (§B-S9).
+
+## Modality catalog schema (new design — bridge owns these types)
+
+This schema is designed here, from set4-07 §Catalog schema recommendation,
+set3-07 §Catalog anatomy (tri-state capability), set4-01 rules 1–3, set4-02
+token economics, and d1 §Transferable 1–2. It replaces any required-boolean
+modality encoding as the *source of truth*; booleans remain only as derived
+client-side conveniences for display.
+
+Core principle (set4-07 §Activation occasions; set3-07 tri-state;
+d1 absent = unknown): **absent = unknown; explicit = known.** For array
+fields, a member present means supported and a member absent from an
+explicit array means unsupported. For scalar booleans, `true`/`false`/
+absent are three distinct states and no helper may collapse them.
+
+```ts
+type Modality = "text" | "image" | "pdf" | "audio" | "video";
+
+interface CapabilityProvenance { source: string; verifiedAt: string }
+
+interface ModalityLimits {          // every field optional; never invented
+  maxImagesPerRequest?: number;
+  maxImageBytes?: number;
+  maxImageDimensionPx?: number;
+  maxPdfPages?: number;
+  maxPdfBytes?: number;
+  maxAudioSeconds?: number;
+  maxVideoSeconds?: number;
+  maxVideosPerRequest?: number;
+  maxRequestBytes?: number;         // transport ceiling, client-enforced
+}
+
+interface ImageTokenAccounting {    // set4-02 formulas; "unknown" is a value
+  mode: "fixed" | "patch-formula" | "tile-formula"
+      | "processor-configurable" | "unknown";
+  patchPx?: number;                 // e.g. 28 (Anthropic/Qwen) or 32 (OpenAI)
+  tokensPerTile?: number;           // e.g. 258 (Gemini 768px tiles)
+  multiplier?: number;              // e.g. 1.2 (OpenAI patch models)
+  maxTokensPerImage?: number;       // e.g. 4784 / 1024 / 16384 by route
+  resizeCapPx?: number;             // longest-edge cap before counting
+}
+
+interface PromptCacheInfo {
+  mode: "implicit" | "explicit" | "both" | "unknown";
+  minTokens?: number;
+  appliesToModalities?: boolean;
+}
+
+interface CodingModel {             // the ONE catalog entry type (account + local)
+  id: string;
+  label?: string;
+  provider?: string;
+  providerLabel?: string;
+  description?: string;
+  contextWindow?: number;           // vendor-stated; semantics may be shared-pool
+  maxContextWindow?: number;        // override ceiling, when the backend distinguishes it
+  maxOutputTokens?: number;
+  codingInputTokens?: number;       // smallest-route usable input (set3-06 §1 definition owed by backend)
+  tools?: boolean;                  // tri-state; absent = unknown, excluded from defaults
+  configured?: boolean;             // tri-state
+  unavailableReason?: string;
+  inputModalities?: Modality[];     // tri-state source of truth
+  outputModalities?: Modality[];    // split in/out; never merged into one flag
+  toolsWithImageInput?: boolean;    // tri-state
+  toolResultImages?: boolean;       // screenshots back from tools; tri-state
+  limits?: ModalityLimits;
+  imageTokens?: ImageTokenAccounting;
+  detailLevels?: string[];          // e.g. low|high|original|auto where client chooses
+  promptCache?: PromptCacheInfo;
+  fallbackRespectsModalities?: boolean;
+  provenance?: CapabilityProvenance;
+  // Derived client-side only (never wire truth):
+  vision?: boolean; pdf?: boolean; audio?: boolean; video?: boolean;
+  maxImages?: number;
+}
+
+interface LocalCatalogEntry {       // producer-agnostic; see session spec §LP
+  id: string;
+  inputTokens?: number;
+  tools?: boolean;                  // tri-state until producer guarantees booleans
+  vision?: boolean;                 // positive evidence only; absent = unknown
+  inputModalities?: Modality[];
+}
+```
+
+Rules attached to this schema (each is a task below): missing limit renders
+as "limit unknown" and falls back to client transport ceilings, never to an
+assumed provider maximum (set4-07 bullet 3); image cost is estimated with
+the *selected route's* formula — Anthropic 28px patches, OpenAI 32px
+patches × multiplier with the `detail:"auto"` trap, Gemini 258/tile,
+DeepSeek resize-to-≤1024 tokens, hosted Qwen `h̄·w̄/token_pixels + 2`
+(set4-02 table + Tavily supplement) — and "unknown" where no formula is
+published (DeepSeek exp-era figures, Llama numeric tile tokens, several PDF
+caps stay honestly "unknown"; set4-07 Open questions); caching presence is
+informational only and never a budgeting assumption (set3-06 §Transferable
+5); a modality may never be inferred from an id substring (set4-01 rule 1).
+
+## Media wire types (new design)
+
+- **One internal image representation** `{ mime, bytes? | uploadId?, url?,
+  width?, height?, detail? }`, encoded at the provider/route edge only
+  (OpenAI `data:` URL or file id, Anthropic base64 or file id, Gemini blob
+  or Files uri, local raw base64 list). Every variant — including `detail`
+  and URL references — must round-trip persistence (set4-02 rule 1; the
+  archived-OpenCode failure modes were dropped `detail` and lost URL
+  images, set4-02 §Pipelines).
+- **Derived-text provenance** `{ filename, method:
+  "native"|"extracted"|"ocr"|"transcribed"|"converted", byteRange?,
+  pageRange?, truncated }` carried in-band on any derived-text part
+  (set4-01 rules 4–6). Original attachment and derived text persist as
+  separate artifacts so replay can choose by route capability.
+- **Tool-returned images** normalize at this boundary from
+  `{type:"image", data, mimeType}` with a typed text-alternative shape for
+  non-vision routes (set4-02 rule 7). Bridge defines shapes; session owns
+  gating/resizing decisions.
+- **Attachments are additive** beside string `Turn.content` (optional
+  field). Today's string transcript, storage keys, and projection keep
+  working unchanged; the degrade/refuse decision for a text-only route is
+  recorded on the turn, never re-derived blind at replay (set4-01 rules
+  2–4). Persist by upload id only — never `blob:` URLs or raw base64 in
+  the task record (set4-02 rule 5, enforced with session storage).
 
 ## Complete task list
 
-Status vocabulary (exact): `done-in-current-tree` (frozen contract evidenced;
-greenfield re-implementation + acceptance still required) / `to-implement` /
-`deferred-with-reason` / `blocked-backend-or-user`. Every transferable item
-governing `bridge/` from the cited maps is one task; items whose *consumer*
-lives in session/state say so and cross-reference the owning spec.
+39 tasks: 34 `to-implement`, 1 `deferred`, 4 `blocked`.
 
-### Frozen command surface (P0)
+### Frozen surface (B-F)
 
-- [ ] **B-01** One typed wrapper per frozen command — all 34 (30 `code_*` + 4 `preview::*`), names/shapes unchanged, grouped by host domain (files/projects, git/PR/worktrees, changes/context, execution, local model, preview). — `docs/code-rewrite-p0.md` §Frozen contract; set-one `18` boundaries. — status: done-in-current-tree (34/34 wrappers evidenced above; greenfield files re-prove each).
-- [ ] **B-02** Barrel module re-exports domain modules so existing import paths (`bridge/api`, `bridge/types`) keep working during strangler cutover; no wrapper logic in the barrel. — `docs/delegation-playbook.md` rule 3 (interface before implementation); `docs/code-rewrite-p0.md` (new tree mirrors shapes at bridge boundary). — status: done-in-current-tree.
-- [ ] **B-03** Approval-prompt construction (prompt/detail/options per tool kind) is pure bridge logic issuing no command, living beside `prepareTool`/`executeTool`; approval remains a *request* that blocks work, never a notification. — set-one `14` §What it does (server-initiated requests), §Transferable. — status: done-in-current-tree (behavior evidenced; greenfield rewrite from acceptance A-09).
-- [ ] **B-04** Channel-typed wrappers: `executeTool` output `Channel<CommandOutput>`, `localTurn` text `Channel<string>`, `openPreview` events `Channel<PreviewEvent>` — channels are parameters, never stored globally. — set-one `14` §Transferable (binary-safe chunks), `18` §Transferable (in-process channel). — status: done-in-current-tree.
-- [ ] **B-05** `readExecutionCapabilities` failure fallback (`noExecution`) must become observable through the message-only diagnostics seam (B-13) without changing its return shape. — set-one `14` §Transferable (diagnostics without payloads); d1 §Transferable 7 (route on codes, not silent text). — status: to-implement.
+- [ ] **B-F1** Implement one typed wrapper per frozen command — all 34 in
+  §Frozen contract (projects/files 10, proposals/context 6, versioning 6,
+  runs 5, local runtime 3, preview 4) — names/shapes unchanged, grouped by
+  operation lifetime. Resolve the `code_project_matches` approval gate by
+  recorded decision at freeze time (34 planned, 33 if declined). — P0
+  §Frozen contract. — status: to-implement.
+- [ ] **B-F2** Mirror boundary record types additively: `Turn`, `ToolCall`,
+  `ChangeView`, `GitSummary`, `ProjectContext` at the seam; new fields
+  optional only, unknown fields preserved. — P0 §Persistence (boundary
+  shapes); set1-02 §Transferable (additive-field discipline). —
+  status: to-implement.
+- [ ] **B-F3** Pure approval-prompt builder (prompt/detail/options per tool
+  kind) issuing no command, placed beside run wrappers; approval remains a
+  blocking *request*, never a notification. — set1-14 §What it does
+  (server-initiated requests), §Transferable. — status: to-implement.
+- [ ] **B-F4** Channel-typed wrappers: run/tool output, local-turn text,
+  and preview events as `Channel` parameters — never stored globally.
+  — set1-14 §Transferable (binary-safe chunks); set1-18 §Transferable
+  (in-process channel). — status: to-implement.
+- [ ] **B-F5** `ProjectContext`/`ProjectSource{path,text,truncated}` and
+  the `notices[]` channel preserved exactly; notices are the shared
+  soft-degradation channel for UI and model-visible text. — P0 boundary
+  shapes; set4-01 rule 7; set3-08 §Transferable 3 (consumer half). —
+  status: to-implement.
 
-### Streaming & host contract (consumed by bridge, owned with Rust/runtime)
+### Streaming & host contract (B-S)
 
-- [ ] **B-06** Preserve `ApiEvent {status|chunk|end|error}` exactly; add **no** new variant for transport-death/local errors. — set-one `14` §Transferable (last bullet) + §Local bridge; set-one `18` boundaries. — status: done-in-current-tree (`src/runtime/events.ts:2–6`, `src-tauri/src/api/events.rs:10–23` verified).
-- [ ] **B-07** Reserve-before-await correlation: every request-scoped id is minted/reserved before any await and never reused across retries, so a late cancel cannot hit a newer attempt. Bridge contract: wrappers taking a `requestId` document "caller mints fresh per attempt"; Rust `api_request` reserve + transport mint are the verified instances. — set-one `14` §Transferable bullet 1; set-one `18` bullet 3. — status: done-in-current-tree (contract evidenced in Rust + session transport).
-- [ ] **B-08** Status gates body; `end` is authoritative; post-terminal non-error events are ignored (`terminal` guard); completed item wins over deltas. — set-one `14` §Transferable bullet 2. — status: done-in-current-tree (`src/runtime/request.ts` status-promise + terminal guard verified).
-- [ ] **B-09** **No retry past first chunk:** add a `seenChunk` gate in the host runtime `attempt` — once `status` resolved *and* a chunk enqueued, a channel `error` surfaces as a body error, never a silent restart behind the same `Response`. Pre-status retry policy in `retry.ts` unchanged. Owner: host-runtime slice (`src/runtime/request.ts`, outside this folder); bridge/session consume it. — set-one `14` §Transferable bullet 3. — status: to-implement (verified absent: no `seenChunk` in tree).
-- [ ] **B-10** Binary-safe chunks stay base64 on the wire (`chunk.data`); any coalescing is consumer-side with a byte cap, never by enlarging bridge messages. — set-one `14` §Transferable bullet 4. — status: done-in-current-tree (wire preserved; consumer cap is session task SE-STR-4).
-- [ ] **B-11** Bounded queues: if Code streaming grows, drop optional progress and disconnect only the slow consumer (never the process). — set-one `18` bullet 3; set-one `14` §Failure (lag signalled, queues bounded). — status: deferred-with-reason (no bounded-queue disconnect in `proxy.rs` today; trigger = measured Code streaming volume, per delegation size discipline).
-- [ ] **B-12** Cancel is idempotent and local-first: remove-then-abort Rust-side; TS fires cancel from stream-cancel/abort/enqueue-failure, swallows errors, preserves `abortError(signal)`. Bridge exposes `cancelLocalTurn(requestId)` with exactly this semantics. — set-one `14` §Transferable bullet 5; set-one `18` bullet 8. — status: done-in-current-tree.
-- [ ] **B-13** Diagnostics without payloads: transport/bridge errors carry a message string only — never headers, cookies, bodies, or tool arguments; cookies applied/saved Rust-side only, before `Status`. — set-one `14` §Transferable bullet 6; set-one `18` §Transferable (cookies). — status: to-implement (no `console.` in bridge today is evidence, not a guarantee; add the lint/review rule + B-05 wiring).
-- [ ] **B-14** Transport death ≠ HTTP failure, UI-side only: channel `error` before `status` rejects the status promise; HTTP 5xx still yields an inspectable `Response`. — set-one `14` §Transferable bullet 7. — status: done-in-current-tree.
-- [ ] **B-15** Webview label is the connection gate: bridge invoke paths assume/rely on the Rust `label == "main"` rejection; preview data is served via Rust handlers, never by relaxing the label or injecting tokens/cookies into preview JS. — set-one `18` bullet 5 + boundaries. — status: done-in-current-tree (`src-tauri/src/lib.rs` gate verified).
-- [ ] **B-16** In-process by default: no localhost Code server; Tauri `invoke`+`Channel` plus the `request()` `Response` shim is the sole adapter. — set-one `18` bullet 7. — status: done-in-current-tree.
-- [ ] **B-17** Capability filtering at the router seam: JS-declared path/method/headers sanitized both sides (hop-header strip in TS, cookie/header discipline in Rust); secrets added only in Rust; cookie headers never cross the JS seam in either direction. — set-one `18` bullet 4. — status: done-in-current-tree.
-- [ ] **B-18** Host-vs-session plane: shared registries (cookies, active requests, runs) stay in Rust `.manage()` stores keyed by task/run; bridge passes tickets/ids by value and stores no credential, ticket, or run state of its own. — set-one `18` bullet 6. — status: done-in-current-tree (audit rule for greenfield files).
+- [ ] **B-S1** Preserve `ApiEvent` exactly (`status|chunk|end|error`); add
+  no variant for transport-death or local errors — in either the TS or
+  Rust mirror. — set1-14 §Transferable (last bullet, §Local bridge). —
+  status: to-implement.
+- [ ] **B-S2** Reserve-id discipline: every bridge/host request id minted
+  before any await, fresh per attempt, never reused across retries; local
+  turn wrapper mints per call. — set1-14 §Transferable bullet 1; set1-18
+  §Transferable bullet 3. — status: to-implement.
+- [ ] **B-S3** Status-gates-body: status resolves before body bytes;
+  `end` authoritative; terminal guard ignores post-terminal non-errors;
+  completed item wins over deltas. — set1-14 §Transferable bullet 2. —
+  status: to-implement.
+- [ ] **B-S4** No-retry-past-first-chunk: add the `seenChunk` gate to the
+  host runtime attempt path (owner: host-runtime slice outside this
+  folder; bridge/session consume it). Pre-status GraphQL retry policy
+  unchanged. — set1-14 §Transferable bullet 3. — status: to-implement.
+- [ ] **B-S5** Binary-safe base64 chunks on the wire; coalescing only
+  consumer-side with a byte cap, never by enlarging bridge messages.
+  — set1-14 §Transferable bullet 4. — status: to-implement (consumer cap:
+  session STR task).
+- [ ] **B-S6** Cancel idempotent and local-first: remove-then-abort
+  Rust-side; TS fires cancel from stream-cancel/abort/enqueue-failure,
+  swallows errors, preserves `abortError(signal)`; `cancelLocalTurn`
+  exposes exactly this semantics. — set1-14 §Transferable bullet 5;
+  set1-18 §Transferable bullet 8. — status: to-implement.
+- [ ] **B-S7** Diagnostics without payloads: message string only through
+  the existing diagnostics seam — never headers, cookies, bodies, or tool
+  arguments; add the lint/review rule that enforces it in this folder.
+  — set1-14 §Transferable bullet 6. — status: to-implement.
+- [ ] **B-S8** Transport death ≠ HTTP failure, UI-side only: pre-status
+  channel error rejects the status promise; HTTP 5xx still yields an
+  inspectable `Response`. — set1-14 §Transferable bullet 7. —
+  status: to-implement.
+- [ ] **B-S9** Bounded-queue policy: drop optional progress, disconnect
+  only the slow consumer. — set1-18 §Transferable bullet 3; set1-14
+  §Failure (lag signalled, queues bounded). — status: deferred (trigger:
+  measured Code streaming volume; no evidence today justifies the work,
+  per delegation size discipline).
+- [ ] **B-S10** In-process by default: Tauri `invoke`+`Channel` plus the
+  `request()` Response shim is the sole adapter; no localhost Code server,
+  no bridge-issued `fetch`. — set1-18 §Transferable bullet 7. —
+  status: to-implement.
+- [ ] **B-S11** Plane ownership: bridge is stateless — tickets, run keys,
+  and ids pass by value; shared registries (cookies, active requests,
+  runs) stay in future Rust `.manage()` stores keyed by task/run; nothing
+  credential-shaped exists in bridge types or returns. — set1-18
+  §Transferable bullet 6. — status: to-implement.
+- [ ] **B-S12** Webview label gate: bridge invoke paths are usable only
+  from the `main` surface; preview data is served via Rust handlers, never
+  by relaxing the label or injecting tokens/cookies into preview JS.
+  — set1-18 §Transferable bullet 5 + Boundaries; P0 §Security invariants.
+  — status: blocked (enforcement is the future Rust host's label gate;
+  bridge-side rule is implementable now, enforcement cannot be proven
+  from this folder).
 
-### Model catalog types — stop discarding fetched fields (set3-07, set4-07, d1)
+### Catalog types (B-C)
 
-- [ ] **B-19** Exactly **one** `CodingModel` definition governs account + local, retaining at least `label, provider, providerLabel, description, contextWindow, maxOutputTokens, tools, configured, unavailableReason` beside `codingInputTokens`, all optional. Kills both the bridge alias (`CodingModel = LocalModel`) and any second session-side definition. — set3 `07` §Transferable 1; set4 `07` §Transferable 1; d1 §Transferable 1. — status: to-implement.
-- [ ] **B-20** Retain modality booleans-in-transition: `vision, pdf, audio?, video?, maxImages?` on the catalog type (Chat `ModelInfo` already fetches them today), derived client-side from the tri-state fields in B-21; never infer from id substrings. — set4 `07` §Transferable 1; set4 `01` §Transferable rule 1. — status: to-implement.
-- [ ] **B-21** Tri-state modalities, split in/out: `inputModalities?: ("text"|"image"|"pdf"|"audio"|"video")[]`, `outputModalities?: (...)[]` where **absent = unknown**, explicit array without a member = unsupported. Replaces required `vision`/`pdf` booleans as the source of truth (booleans become derived). — set4 `07` §Catalog schema recommendation bullet 1; set3 `07` §Catalog anatomy (tri-state). — status: to-implement (client type now; backend supply is B-30).
-- [ ] **B-22** Tools-per-media flags: existing `tools?: boolean` plus `toolsWithImageInput?`, `toolResultImages?`, tri-state (absent = unknown, excluded from agent defaults). — set4 `07` §Catalog schema bullet 2; set3 `07` §Transferable 3. — status: to-implement.
-- [ ] **B-23** Per-modality limits, nullable and never invented: `maxImagesPerRequest?, maxImageBytes?, maxImageDimensionPx?, maxPdfPages?, maxPdfBytes?, maxAudioSeconds?, maxVideoSeconds?, maxVideosPerRequest?, maxRequestBytes?`. Missing renders as "limit unknown" and falls back to client transport ceilings (148K account / 224 KiB local), never an assumed provider maximum. — set4 `07` §Catalog schema bullet 3. — status: to-implement.
-- [ ] **B-24** Per-image token accounting descriptor: `imageTokens?: { mode: "fixed"|"patch-formula"|"tile-formula"|"processor-configurable"|"unknown", patchPx?, tokensPerTile?, multiplier?, maxTokensPerImage? }` plus `detailLevels?` where the client must choose detail. Formulas per set4 `02` table + supplement (Anthropic 28px, OpenAI 32px×multiplier/`detail:auto` trap, Gemini 258/tile, DeepSeek resize-to-≤1024, hosted Qwen `h̄·w̄/token_pixels+2`). — set4 `07` §Catalog schema bullet 4; set4 `02` §Image token economics. — status: to-implement.
-- [ ] **B-25** Caching descriptor: `promptCache?: { mode: "implicit"|"explicit"|"both"|"unknown", minTokens?, appliesToModalities?: boolean }` — presence of discount only, never a budgeting assumption. — set4 `07` §Catalog schema bullet 5; set3 `06` §Transferable 5. — status: to-implement.
-- [ ] **B-26** Route-truth fields: `servedModel` echo + `fallbackRespectsModalities?` + per-field provenance `{ source, verifiedAt }` so dated facts invalidate on catalog refresh instead of rotting in code. — set4 `07` §Catalog schema bullet 6. — status: to-implement (types now; backend echo is B-30).
-- [ ] **B-27** Local derivation type: `LocalModel` gains `vision?: boolean` and `tools: boolean` from the same Ollama `/api/show` `capabilities` array Rust already parses; per-image local cost stays `processor-configurable|unknown` unless processor config is read. Producer is the Rust local-model crate (folder 1), not this folder. — set4 `07` §Catalog schema bullet 7 + §Transferable 5; set4 `01` §Transferable rule 8. — status: blocked-backend-or-user (blocked on the Rust producer in folder 1; bridge type widening is to-implement once B-27's shape is frozen here).
-- [ ] **B-28** Effective-window input fields: carry `contextWindow` vs `maxContextWindow` semantics distinctly enough for session to derive resolved→usable (×95%) → compact-clamp (90%) inside `historyLimits`; ambiguous shared-pool vs separate-budget fields stay advisory for display until the backend contract is confirmed. — d1 §Transferable 2; set3 `06` §Transferable 1. — status: to-implement.
-- [ ] **B-29** Unknown-capability honesty at the type level: `tools === undefined` is a distinct state from `true/false` in every derived picker/default helper the bridge exposes (labelled "(tools unknown)" downstream); type helpers must not collapse tri-state to boolean. — set3 `07` §Transferable 3; d1 §Transferable 1 (absent = unknown). — status: to-implement.
-- [ ] **B-30** **Backend contract ask (website repo, tracked by name):** per-model tri-state `inputModalities/outputModalities`, per-modality limits, tools-with-media flags, `servedModel/fallbackFrom` in the turn response, and an explicit fallback rule — candidates must satisfy the request's modality+tools or the turn fails visibly. Until it exists, README/catalog claims read "advertised, not guaranteed". — set4 `07` §Transferable 4; set3 `07` §Transferable 7. — status: blocked-backend-or-user (server-closed website backend; unverifiable from this repo per set4 `07` Open question 9).
-- [ ] **B-31** Origin-stamped catalog identity type: cache keys are scoped by `(account-hash, REDCHATS_API_ORIGIN)` and the bridge/catalog type can carry `{ origin, source: "env"|"default" }` (origin is not secret; the cookie is). — d1 §Transferable 1 + 5. — status: blocked-backend-or-user (host must expose origin/source; today `normalize_origin` silently falls back — refuse-with-diagnostic for explicitly-set invalid values is a Rust/host task, folder 1/host).
-- [ ] **B-32** Turn route-truth fields (additive, optional): `servedModel?`, `fallbackFrom?` on `Turn`, mirroring Chat `MessageMeta{actualModel,fallbackFrom}`; absent on today's backend, never fabricated client-side. — set3 `07` §Transferable 7; set4 `07` §Catalog schema bullet 6. — status: to-implement (type half; population blocked under B-30).
+- [ ] **B-C1** Exactly one `CodingModel` definition (§Modality catalog
+  schema) retaining `label, provider, providerLabel, description,
+  contextWindow, maxOutputTokens, tools, configured, unavailableReason`
+  beside `codingInputTokens` — stop discarding fetched catalog fields.
+  — set3-07 §Transferable 1; set4-07 §Transferable 1; d1 §Transferable 1.
+  — status: to-implement.
+- [ ] **B-C2** Derived modality booleans (`vision/pdf/audio/video`,
+  `maxImages`) computed client-side from tri-state fields for display
+  compatibility; never wire truth, never inferred from id substrings.
+  — set4-07 §Catalog schema recommendation bullet 1; set4-01 rule 1. —
+  status: to-implement.
+- [ ] **B-C3** Tri-state split modalities: `inputModalities?` /
+  `outputModalities?` over `text|image|pdf|audio|video`; absent =
+  unknown, explicit array without a member = unsupported. — set4-07
+  §Catalog schema bullet 1; set3-07 §Catalog anatomy. — status:
+  to-implement (client types; backend supply is B-C12).
+- [ ] **B-C4** Tools-per-media tri-state flags: `tools?`,
+  `toolsWithImageInput?`, `toolResultImages?`; absent = unknown and
+  excluded from agent defaults. — set4-07 §Catalog schema bullet 2;
+  set3-07 §Transferable 3. — status: to-implement.
+- [ ] **B-C5** Per-modality limits (`ModalityLimits`), nullable and never
+  invented; missing renders "limit unknown" and falls back to client
+  transport ceilings (148K account / 224 KiB local class bounds owned by
+  session limits), never an assumed provider maximum. — set4-07 §Catalog
+  schema bullet 3. — status: to-implement.
+- [ ] **B-C6** Image-token accounting descriptor + `detailLevels?`, with
+  per-route formulas from set4-02 (Anthropic 28px, OpenAI 32px×multiplier
+  and `detail:auto` trap, Gemini 258/tile, DeepSeek ≤1024 resize bound,
+  hosted-Qwen formula) and explicit `"unknown"` where unpublished.
+  — set4-07 §Catalog schema bullet 4; set4-02 §Image token economics +
+  Tavily supplement. — status: to-implement.
+- [ ] **B-C7** Prompt-cache descriptor (`PromptCacheInfo`): mode and
+  modality applicability only; presence of a discount is never a
+  budgeting assumption. — set4-07 §Catalog schema bullet 5; set3-06
+  §Transferable 5. — status: to-implement.
+- [ ] **B-C8** Route-truth + provenance fields: `servedModel` echo type,
+  `fallbackRespectsModalities?`, per-field `{source, verifiedAt}` so dated
+  facts invalidate on refresh instead of rotting in code. — set4-07
+  §Catalog schema bullet 6. — status: to-implement (types; population is
+  B-C12).
+- [ ] **B-C9** Effective-window input fields kept distinct
+  (`contextWindow` vs `maxContextWindow` vs `codingInputTokens`) so
+  session can derive resolved → usable (×95%) → compact-clamp (90%);
+  ambiguous shared-pool vs separate-budget semantics stay advisory until
+  the backend contract confirms them. — d1 §Transferable 2; set3-06
+  §Transferable 1. — status: to-implement.
+- [ ] **B-C10** Unknown-capability honesty at type level: helpers exposed
+  by bridge must distinguish `undefined` from `true`/`false` for
+  `tools`, `configured`, and every modality flag. — set3-07
+  §Transferable 3; d1 §Transferable 1 (absent = unknown). — status:
+  to-implement.
+- [ ] **B-C11** `LocalCatalogEntry` producer-agnostic type (§Modality
+  catalog schema): `vision?`/`tools?` tri-state, positive evidence only.
+  — set4-07 §Catalog schema bullet 7 (principle); set4-01 rule 8. —
+  status: blocked (producer shape is the fresh local-profile decision in
+  the session spec §LP; bridge type widens once that decision lands —
+  do not resurrect any deleted local-model producer).
+- [ ] **B-C12** Backend contract ask, tracked by name (website backend):
+  supply per-model tri-state `input/outputModalities`, per-modality
+  limits, tools-with-media flags, `servedModel`/`fallbackFrom` in turn
+  responses, and an explicit fallback rule — candidates must satisfy the
+  request's modality+tools or the turn fails visibly. Until it exists,
+  catalog claims read "advertised, not guaranteed". — set4-07
+  §Transferable 4; set3-07 §Transferable 7; set4-07 Open question 9
+  (aggregator behavior unverifiable from this repo). — status: blocked.
+- [ ] **B-C13** Origin-stamped catalog identity: cache keys scoped by
+  `(account-hash, REDCHATS_API_ORIGIN)`; catalog type may carry
+  `{origin, source:"env"|"default"}` (origin is not secret). — d1
+  §Transferable 1 + 5. — status: blocked (host must expose origin+source;
+  explicitly-set invalid values must refuse loudly in the future Rust
+  host instead of silently falling back — producer task outside bridge).
+- [ ] **B-C14** Additive route-truth on `Turn`: optional `servedModel?`,
+  `fallbackFrom?`, mirroring Chat message metadata; absent on today's
+  backend, never fabricated client-side. — set3-07 §Transferable 7;
+  set4-07 §Catalog schema bullet 6. — status: to-implement (type half;
+  population blocked under B-C12).
 
-### Session/image wire types (additive only — string `Turn.content` preserved)
+### Media wire types (B-M)
 
-- [ ] **B-33** Attachment/image parts are an **additive optional** field beside string content (e.g. `Turn.attachments?` / content-part union), so today's string transcript, storage, and `modelHistory` projection keep working unchanged; the degrade/refuse decision for text-only routes is recorded on the turn, never re-derived blind from history at replay. — set4 `01` §Transferable rules 2–4; set4 `02` §Transferable rule 5 (never `blob:`/raw base64 in the task record — upload ids only, enforced in session storage). — status: to-implement.
-- [ ] **B-34** One internal image representation `{ mime, bytes? | uploadId?, width?, height?, detail? }`, encoded at the provider edge per route (OpenAI `data:`/file_id, Anthropic base64/file_id, Gemini blob/uri, Ollama raw base64 list); round-trip persistence test covers every variant including `detail` (the archived-OpenCode bugs: dropped `detail`, lost URL images). — set4 `02` §Transferable rule 1. — status: to-implement.
-- [ ] **B-35** Tool-returned image normalisation type: MCP `{type:"image", data, mimeType}` is normalized at this bridge boundary (vision check + resize before provider happen in session/transport; bridge defines the typed alternative-text fallback shape). — set4 `02` §Transferable rule 7. — status: to-implement.
-- [ ] **B-36** Stable error-code type: `MODEL_UNAVAILABLE | NO_TOOL_SUPPORT | CONTEXT_EXCEEDED | LOCAL_UNREACHABLE` (auth stays generic Rust-side); UI/session routes on code, today's plain messages become renderings. — d1 §Transferable 7. — status: to-implement.
-- [ ] **B-37** `ProjectContext/ProjectSource` wire shape preserved exactly (`directory, instructions[], files[], notices[]`; `ProjectSource{path,text,truncated}`) — notices are the soft-degradation channel shared by UI and model-visible text. — set4 `01` §Transferable rule 7; set3 `08` §Transferable 3 (Rust budget-priority producer half is folder 1). — status: done-in-current-tree.
-- [ ] **B-38** Never-silent-strip contract in types: no bridge serializer may convert a content array to a bare string by dropping parts; text-only destinations refuse or substitute a labelled derived-text part (shape carries filename/method/range/truncation provenance). — set4 `01` §Transferable rule 3 + rule 4 (type half; enforcement in session transport). — status: to-implement.
+- [ ] **B-M1** One internal image representation, encoded at the route
+  edge; persistence round-trip covers every variant including `detail`
+  and URL references. — set4-02 §Transferable rule 1. — status:
+  to-implement.
+- [ ] **B-M2** Tool-returned image normalisation type
+  (`{type:"image",data,mimeType}` → internal representation) plus a typed
+  text-alternative fallback shape for non-vision routes. — set4-02
+  §Transferable rule 7 (type/boundary half; gating in session). —
+  status: to-implement.
+- [ ] **B-M3** Never-silent-strip contract in types: no bridge serializer
+  array→string-drops parts; text-only destinations refuse or substitute a
+  labelled derived-text part carrying the §Media provenance shape.
+  — set4-01 rules 3–4 (type half; enforcement in session transports). —
+  status: to-implement.
+- [ ] **B-M4** Attachments additive beside string `Turn.content`
+  (optional field, upload-id references only — never `blob:` URLs or raw
+  base64 in the persisted record shape bridge mirrors). — set4-02
+  §Transferable rule 5; set4-01 rules 2–4. — status: to-implement.
 
-### Governance (delegation playbook)
+### Errors & governance (B-E, B-G)
 
-- [ ] **B-39** Characterisation fixtures for every wrapper/type (hand-authored golden invoke args/results) exist **before** greenfield files land; oracles are never auto-regenerated. — `docs/delegation-playbook.md` rule 4. — status: to-implement.
-- [ ] **B-40** One writer owns `bridge/`; PR ≤ ~600 changed lines excl. fixtures; no `packages/chat-ui/**` edit from this folder (shared UI is website-first). — `docs/delegation-playbook.md` rules 2, 5 + Boundaries. — status: to-implement (process gate on the implementing PR).
+- [ ] **B-E1** Stable error-code type
+  (`MODEL_UNAVAILABLE | NO_TOOL_SUPPORT | CONTEXT_EXCEEDED |
+  LOCAL_UNREACHABLE`; auth stays generic Rust-side). Session/UI route on
+  code; today's plain strings become renderings. — d1 §Transferable 7. —
+  status: to-implement.
+- [ ] **B-E2** Capability-fetch failure must become observable through the
+  message-only diagnostics seam (§B-S7) without changing wrapper return
+  shapes — no silent empty-catalog fallback. — set1-14 §Transferable
+  bullet 6; d1 §Transferable 7. — status: to-implement.
+- [ ] **B-G1** Characterisation fixtures **before** greenfield files land:
+  hand-authored golden invoke arguments/results per wrapper and per type,
+  written from P0 + the maps (the oracle cannot be captured from deleted
+  code and is never auto-regenerated). — delegation playbook rule 4
+  (adapted: oracle = frozen contract + map-derived expectations). —
+  status: to-implement.
+- [ ] **B-G2** One writer owns `bridge/`; implementing PR ≤ ~600 changed
+  lines excluding fixtures; no `packages/chat-ui/**` edit from this
+  folder (shared UI is website-first). — delegation playbook rules 2, 5 +
+  Boundaries. — status: to-implement (process gate on the implementing PR).
 
-## File manifest with budgets (greenfield — new structures, NOT copies)
+## File manifest (greenfield — new structures, not copies)
 
-Budgets from `docs/file-size-guidelines/map.md`: bridge wrappers ≤400 target /
-550 review; types-only ≤400 / 600; pure `.ts` ≤300 / 500; per-function cue
-40–50, review 80–100. A breach triggers a responsibility review, never a
-confetti split.
+Grouping principle: one port file per operation lifetime; one shapes file
+per wire-record owner; pure helpers separate from invoke calls. This
+spec's own size rule: one responsibility per file, ≤300 lines target per
+file (review at 400) so no file becomes a second seam.
 
-| New file | Responsibility (derived from maps above) | Budget |
+| New file | Responsibility (tasks) | Budget |
 |---|---|---|
-| `src/code-next/bridge/index.ts` | Public barrel only (B-02); no logic. | ≤60 |
-| `src/code-next/bridge/commands-files.ts` | Folder/projects/files/search wrappers (B-01 group 1). | ≤300 |
-| `src/code-next/bridge/commands-git.ts` | Git status/actions, PR context/open, worktrees (B-01 group 2). | ≤300 |
-| `src/code-next/bridge/commands-changes.ts` | Staged changes (`stage/changes/review/undo/forget`) + `code_project_context` (B-01 group 3; B-37). | ≤250 |
-| `src/code-next/bridge/commands-execution.ts` | `begin/prepare/execute/end` run + `code_execution_capabilities` (B-01 group 4; B-04; B-05). | ≤300 |
-| `src/code-next/bridge/commands-local.ts` | `code_local_models / code_local_turn / code_cancel_local_turn` (B-01 group 5; B-12). | ≤200 |
-| `src/code-next/bridge/commands-preview.ts` | 4 preview wrappers with event channel (B-01 group 6; B-04). | ≤200 |
-| `src/code-next/bridge/wire-session.ts` | `Turn, ToolCall`, approvals, `RunKey/Prepared/ToolDecision` + additive route-truth/attachment fields (B-32, B-33). | ≤300 |
-| `src/code-next/bridge/wire-catalog.ts` | The single `CodingModel`/`LocalModel` + all modality/limit/estimator/cache/provenance descriptors (B-19…B-29, B-31). | ≤400 |
-| `src/code-next/bridge/wire-files.ts` | File/project/context/search result types (B-37). | ≤300 |
-| `src/code-next/bridge/wire-git.ts` | Git/PR/worktree result types. | ≤300 |
-| `src/code-next/bridge/wire-execution.ts` | Permissions/mode/outcome/capabilities types. | ≤250 |
-| `src/code-next/bridge/wire-preview.ts` | Preview event/action/report types. | ≤250 |
-| `src/code-next/bridge/wire-image.ts` | Internal image representation + tool-image normalisation/alert shapes (B-34, B-35, B-38). | ≤250 |
-| `src/code-next/bridge/approvalPrompt.ts` | Pure approval prompt/detail/options builder (B-03); testable without Tauri. | ≤250 |
-| `src/code-next/bridge/errors.ts` | Stable error codes + message renderings (B-36, B-13). | ≤200 |
-| `src/code-next/bridge/*.test.ts` (beside modules) | Characterisation + tri-state/resolver-shape fixtures (B-39); no live backend. | ≤300 each |
+| `src/code-mode/bridge/index.ts` | Public barrel only; no logic (B-F1). | ≤80 |
+| `src/code-mode/bridge/ports/projects.ts` | Projects/files/search wrappers, 10 commands (B-F1). | ≤300 |
+| `src/code-mode/bridge/ports/proposals.ts` | Stage/changes/review/undo/forget + `code_project_context` (B-F1, B-F5). | ≤250 |
+| `src/code-mode/bridge/ports/versioning.ts` | Git status/actions, PR context/open, worktrees/switch (B-F1). | ≤300 |
+| `src/code-mode/bridge/ports/runs.ts` | Begin/prepare/execute/end + execution capabilities, channel-typed (B-F1, B-F4, B-E2). | ≤300 |
+| `src/code-mode/bridge/ports/localRuntime.ts` | Local models/turn/cancel; fresh id per turn (B-F1, B-S2, B-S6). | ≤200 |
+| `src/code-mode/bridge/ports/preview.ts` | 4 preview wrappers with event channel (B-F1, B-F4). | ≤200 |
+| `src/code-mode/bridge/shapes/session.ts` | `Turn`, `ToolCall`, approvals, route-truth + attachment fields (B-F2, B-C14, B-M4). | ≤300 |
+| `src/code-mode/bridge/shapes/catalog.ts` | `CodingModel`, `LocalCatalogEntry`, all §Modality descriptors (B-C1…B-C13). | ≤400 |
+| `src/code-mode/bridge/shapes/media.ts` | Image representation, derived-text provenance, tool-image shapes (B-M1…B-M3). | ≤250 |
+| `src/code-mode/bridge/shapes/project.ts` | `ProjectContext`/`ProjectSource`, file/search result types (B-F5). | ≤300 |
+| `src/code-mode/bridge/shapes/proposal.ts` | `ChangeView` and proposal/review result types (B-F2). | ≤250 |
+| `src/code-mode/bridge/shapes/versioning.ts` | `GitSummary`, PR and worktree result types (B-F2). | ≤300 |
+| `src/code-mode/bridge/shapes/run.ts` | Run key, prepared-ticket, tool-decision, execution-capability types (B-F2). | ≤250 |
+| `src/code-mode/bridge/shapes/preview.ts` | Preview event/action/report types (B-F2). | ≤250 |
+| `src/code-mode/bridge/approval.ts` | Pure approval prompt/detail/options builder (B-F3). | ≤250 |
+| `src/code-mode/bridge/faults.ts` | Stable error codes + message renderings + diagnostics mapping (B-E1, B-E2, B-S7). | ≤200 |
+| `src/code-mode/bridge/*.test.ts` (beside modules) | Hand-authored golden fixtures (B-G1); no live backend. | ≤300 each |
 
-No other file may be created in this folder. In particular: no React, no
-IndexedDB, no `localStorage`, no fetch/`request()` call (that seam is
-`src/runtime`, consumed by session), no cookie/header construction.
+No other file may be created in this folder. Forbidden here: React,
+IndexedDB/`localStorage`, bridge-issued `fetch` (account transport is
+`src/runtime`), cookie/header construction, any credential material.
 
 ## Boundaries (frozen contract)
 
-1. **Command names/shapes frozen** (`docs/code-rewrite-p0.md`): the 34 listed
-   in B-01, argument names (`requestId, path, method, headers, body, channel`
-   for `api_request`; `key/request` for execution; `{request}` for local/pr)
-   and camelCase serde fields unchanged. Any change needs a recorded decision
-   (delegation playbook, Coordinator row) — never a silent rename.
-2. **`ApiEvent` frozen**: `{status|chunk|end|error}` both sides together or
-   not at all (set-one `18` boundaries); B-06/B-09 are the only sanctioned
-   streaming changes and B-09 changes no variant.
+1. **Command names/shapes frozen** (§Frozen contract). Argument names and
+   camelCase serde fields change only by recorded decision, both sides
+   together.
+2. **`ApiEvent` frozen**: four variants (§B-S1). B-S4 (`seenChunk`)
+   changes no variant and no wire shape.
 3. **Cookies Rust-only**: never in a bridge type, argument, log, event, or
-   return value; JS-declared headers are sanitized downstream (B-17).
-4. **Label gate**: `"main"` only (B-15); bridge code must not attempt
-   invocation from preview/other webviews.
-5. **Additive-only type evolution**: new catalog/turn fields are optional;
-   absent = unknown (B-21/B-29); unknown fields from Rust are preserved by
+   return value (§Host platform contracts).
+4. **Label gate**: `main` webview only (B-S12); bridge never invokes from
+   preview or other surfaces.
+5. **Additive-only type evolution**: new catalog/turn fields optional;
+   absent = unknown (B-C3/B-C10); unknown Rust fields preserved by
    session storage, never stripped by a wrapper.
-6. **No silent capability fallback**: absent/unknown (`tools`, modalities,
-   limits) is surfaced as unknown; the only sanctioned silent default is the
-   byte transport ceiling (148K/68K) inside session budgeting (B-23).
-7. **`packages/chat-ui` untouched** from here (website-first); Chat `ModelInfo`
-   is read as evidence for B-19/B-20 field names only.
+6. **No silent capability fallback**: absent/unknown (`tools`,
+   modalities, limits) surfaces as unknown; the only sanctioned silent
+   default is the client transport ceiling inside session budgeting
+   (B-C5).
+7. **`packages/chat-ui` untouched** from here (website-first boundary,
+   delegation playbook §Boundaries).
 
 ## Acceptance criteria (checkable)
 
-- [ ] **A-01** `grep -o "'code_[a-z_]*'" src/code-next/bridge/*.ts | sort -u`
-  returns exactly the 30 frozen `code_*` names; preview wrappers return the
-  4 frozen `preview` command strings. No other command string exists.
-- [ ] **A-02** Every wrapper is a one-line `invoke<...>` delegation (or pure
-  builder for `approvalPrompt.ts`); `grep -rn "localStorage\|indexedDB\|fetch(\|console\." src/code-next/bridge` returns nothing (B-13, manifest ban).
-- [ ] **A-03** `CodingModel` is defined exactly once (`grep -rn "interface CodingModel\|type CodingModel"` = 1 hit, in `wire-catalog.ts`) and carries every B-19/B-20/B-21…B-26 optional field; a fixture with `tools: undefined` type-checks and is distinguishable from `tools: false` (B-29).
-- [ ] **A-04** `LocalModel` carries `id, inputTokens` plus optional `vision` and required-by-default `tools` per B-27 shape; existing Rust payloads `{id,inputTokens}` still assign (additive).
-- [ ] **A-05** `Turn` string-content transcripts from the frozen store deserialize unchanged; `servedModel/fallbackFrom/attachments` round-trip when present and are absent (not `null`-invented) when not (B-32/B-33).
-- [ ] **A-06** Image representation fixtures round-trip all variants (bytes, uploadId, URL) including `detail`, and a text-only serializer call refuses rather than stripping (B-34/B-38) — test names in PR.
-- [ ] **A-07** Streaming contract fixtures: ids differ across simulated retries (B-07); post-`end` chunk ignored (B-08); error-after-first-chunk surfaces as body error, not retry (B-09, host-runtime PR evidence linked); cancel called twice is harmless (B-12).
-- [ ] **A-08** No new `ApiEvent` variant: `grep -n "type:" src/runtime/events.ts` still yields exactly `status|chunk|end|error` (B-06/B-14).
-- [ ] **A-09** `approvalPrompt` golden tests per tool kind (`write_file, edit_file, create_directory, run_project_check, run_project_command`, fallback) match the frozen strings/behavior demanded by session acceptance (B-03) — hand-authored oracle, not regenerated.
-- [ ] **A-10** Error-code fixtures: each B-36 code renders its message; unknown Rust strings map to generic text without leaking arguments (B-13/B-36).
-- [ ] **A-11** Size ratchet: every manifest file within budget, or a dated baseline reason recorded at the declaration (file-size guidelines); `npm run build` green.
-- [ ] **A-12** Combined-tree gate on `rewrite/integration` green (delegation playbook step 7); claim recorded as implemented-unverified until live model/OAuth exercise is human-gated — a build is not live proof.
+- [ ] **A-01** Command-string audit: the set of `code_*` strings under
+  `src/code-mode/bridge/` equals the 30-name frozen list (or the
+  recorded 29-name list if the `code_project_matches` gate is declined),
+  and the preview wrappers equal the 4-name list. No other command string
+  exists in the folder.
+- [ ] **A-02** Every port wrapper is a one-line typed `invoke` delegation
+  (or the pure builder in `approval.ts`); grep for
+  `localStorage|indexedDB|fetch(|console\.headers|cookie` in the folder
+  returns nothing (B-S7, B-S10, manifest bans).
+- [ ] **A-03** `CodingModel` is defined exactly once (in
+  `shapes/catalog.ts`) and carries every B-C1…B-C9 optional field; a
+  fixture with `tools: undefined` is type-distinguishable from
+  `tools: false` and from `inputModalities` absent vs `[]` (B-C4, B-C10).
+- [ ] **A-04** `LocalCatalogEntry` accepts `{id, inputTokens}` payloads
+  additively and carries optional tri-state `vision`/`tools` (B-C11 shape;
+  producer blocked, type not).
+- [ ] **A-05** Frozen-boundary fixtures: string-content `Turn` records
+  deserialize unchanged; `servedModel`/`fallbackFrom`/attachments
+  round-trip when present and are absent (not invented) when not
+  (B-F2, B-C14, B-M4).
+- [ ] **A-06** Image fixtures round-trip all representation variants
+  (bytes, uploadId, URL) including `detail`; the text-only serializer
+  refusal fixture proves refusal, not stripping (B-M1, B-M3).
+- [ ] **A-07** Streaming fixtures (scripted channel, no live network):
+  ids differ across simulated retries (B-S2); post-`end` chunk ignored
+  (B-S3); error-after-first-chunk surfaces as body error with no second
+  attempt (B-S4, host-runtime evidence linked); double-cancel harmless
+  (B-S6); pre-status error rejects status while HTTP 5xx still resolves
+  a `Response` (B-S8).
+- [ ] **A-08** No-new-variant audit: both `ApiEvent` mirrors still yield
+  exactly `status|chunk|end|error` (B-S1).
+- [ ] **A-09** Approval-builder goldens per tool kind match session-spec
+  acceptance strings; oracle hand-authored, not regenerated (B-F3, B-G1).
+- [ ] **A-10** Error-code fixtures: each B-E1 code renders its message;
+  unknown Rust strings map to generic text without leaking arguments
+  (B-E1, B-S7).
+- [ ] **A-11** Size ratchet: every manifest file within budget, or a dated
+  baseline reason recorded in the implementing PR; typecheck/build green.
+- [ ] **A-12** Combined-tree gate green on the integration branch before
+  any "done" claim; recorded as implemented-unverified until a human-gated
+  live exercise — a build is not live proof (delegation playbook
+  §Execution loop, §Boundaries).
 
 ## Status
 
-Spec complete 2026-12-06. Greenfield implementation not started. Blocked items:
-B-27 (Rust producer, folder 1), B-30/B-31 (website/host backend). Everything
-else is implementable in this folder alone, in dependency order
-`wire-*` → `commands-*` → `approvalPrompt/errors` → tests, wired only after
-folder 1's command shapes are frozen.
+Spec complete 2026-12-06. Greenfield implementation not started.
+**39 tasks: 34 to-implement, 1 deferred (B-S9), 4 blocked** — B-S12
+(future Rust label-gate enforcement), B-C11 (local producer decision,
+session §LP), B-C12 (website backend modality/served-model contract),
+B-C13 (host origin+source exposure). Implementation order inside the
+folder: `shapes/*` → `approval.ts`/`faults.ts` → `ports/*` → barrel →
+fixtures, wired only against the frozen §Frozen contract.

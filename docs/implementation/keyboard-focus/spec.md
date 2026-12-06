@@ -1,154 +1,144 @@
-# keyboard-focus — implementation spec (folder 8, cross-cutting)
+# keyboard-focus — implementation spec (cross-cutting, greenfield)
 
-Status: **spec complete, implementation not started.** Date: 2026-12-06.
-Folder order per `docs/implementation/README.md` step 8: built against the
-finished `shell/` (4) and `conversation/` (5) folders and the host
-(`src/host/*`). Sibling to `errors-observability/`; the two share the
-composition roots but no files.
+Status: **spec rewritten greenfield, implementation not started.** Date: 2026-12-06.
+Coordinator order: all prior Code-mode code is deleted; this folder is planned
+**from scratch**, built against the finished `shell/` and `conversation/`
+folder specs and the standing host (`src/host/*`) under its frozen contracts
+only. No deleted file is a template or an audit baseline.
 
 ## Greenfield mandate (binding)
 
-Implemented **fresh from the principles below**. The current tree
-(`src/host/*`, `src/code-next/**`) is audited in §Current code verified
-only as the replacement baseline. **No current file is copied or ported.**
-Old code may be read only for the frozen contracts in §Boundaries
-(coordinator order 2026-12-06; impl README rule 3). A `VERIFIED-PRESENT`
-status below proves a behavior feasible in the old tree; it does not
-close the task — fresh files in the §File manifest close tasks.
+- Every file in the §File manifest is a **fresh create** (or, for the standing
+  host files, a fresh replacement of contents in place). Patterns are
+  reimplemented from this spec and the u7 map, never copied from deleted code.
+- The only old-code-derived constraints are the frozen host contracts in
+  §Boundaries (surface names, `HostAction` ids consumed by `chat-ui`, edit
+  semantics, platform primary-modifier selection).
+- Status below records the gap in today's **platform** host code (verified by
+  direct read, §Platform baseline) or `CREATE` for the Code tree, which does
+  not currently exist.
 
 ## Purpose
 
 Keyboard is a contract (set-two index lesson 5): one named-action binding
-table with contexts, rendered hints generated from that table, an ordered
-surface stack owning the next keystroke, a declared Escape ladder, focus
-restoration to the opener, and approval keys — so menu, cheatsheet,
-placeholder hints, and handlers can never drift apart.
+table with contexts, hints rendered from that table so they can never drift
+from the handlers, an ordered surface stack owning the next keystroke, a
+declared Escape ladder, focus restoration to the opener, and approval keys —
+so a keyboard user can do everything a pointer user can, and every gesture
+the platform supplies silently is labelled in the UI.
 
-## Sources (read in full before writing this folder)
+## Sources (read in full before writing code in this folder)
 
 - `docs/second-agent-map/u7-keyboard-focus/map.md` — primary: shortcut
-  anatomy (20–34), flows (38–50), focus patterns 1–6 (54–59),
-  transferable patterns incl. the current-state audit (63–75).
+  anatomy (20–34), interaction flows (38–50), focus-management patterns 1–6
+  (54–59), transferable patterns (63–75).
 - `docs/second-agent-map/u8-background-indicators/map.md` — only the
-  Escape/interrupt intersections: Stop reachability and the interrupt
-  hint (15, 52, 79). Full u8 behaviors are owned by the
-  errors-observability/session folders, not this spec.
-- `docs/second-agent-map/u9-states-onboarding/map.md` — dismissal
-  semantics per surface (23), approval-as-awaiting-not-error (F6, 57),
-  Esc declared per approval surface (107).
-- `docs/engineering-deep-map/10-efficiency-memory/map.md` — nothing
-  normative for bindings; cited only for the "documented gesture" rule:
-  an undocumented `Shift+Enter` newline is invisible economics (ptext-only
-  map's visibility bar, below). No efficiency claim is made from keyboard
-  work.
-- `docs/engineering-deep-map/15-best-practices-large-agent/map.md` —
-  "one home per fact" (line 20): the binding table is the single home;
-  every other surface links/renders from it (anti-pattern 8, line 89).
-- `docs/multimodal-masscode-map/01-input-text-only/map.md` UX parts —
-  the visibility bar: behavior the platform supplies silently must be
-  labeled in UI (lines 79–83), applied to `Shift+Enter`/`Ctrl+J` hints.
+  Escape/interrupt intersections: stop reachability and the interrupt hint
+  (15, 22, 52, 79). Full u8 behaviors are owned by errors-observability.
+- `docs/second-agent-map/u9-states-onboarding/map.md` — dismissal semantics
+  must be declared per surface (23); approval waiting is awaiting, not error
+  (F6, 57); Escape declared per approval surface (107).
+- `docs/engineering-deep-map/15-best-practices-large-agent/map.md` — one home
+  per fact (catalog line 20); guidance duplication is anti-pattern 8 (89):
+  the binding table is the single home, every other surface renders from it.
+- `docs/multimodal-masscode-map/01-input-text-only/map.md` (UX) — the
+  visibility bar: behavior the platform supplies silently must be labelled
+  (79–83), applied to the `Shift+Enter`/`Ctrl+J` newline hints.
 - `docs/multimodal-masscode-map/x3-mass-coding-big-companies/map.md` —
-  measurement honesty applied to help: a cheatsheet generated from the
+  measurement honesty applied to help text: a cheatsheet generated from the
   dispatch table is evidence; a hand-maintained list is an anecdote
   (ladder, 96–105). No shortcut-usage telemetry is introduced.
-- Indexes: `docs/second-agent-map/README.md:33,52` (u7 headline/lessons).
+- `docs/delegation-playbook.md` — visual/manual checks are recorded honestly,
+  including "not visually verified" (91–100, 153).
+- Indexes: `docs/second-agent-map/README.md:33,52`.
 
-## Current code verified — existing tree (to be replaced folder-by-folder, NOT copied)
+## Platform baseline verified (standing host only)
 
-Verified by direct read 2026-12-06. The map's `src/code/**` paths are the
-deleted predecessor tree; `src/code-next/**` equivalents are cited.
+Verified by direct read 2026-12-06:
 
-**Host (`src/host/`).** `menuItems.ts:7-54`: one static table
-(File/Edit/View/Help), `shortcut` strings (`N`, `Shift+N`, `,`, `/`),
-`surface` fields, **no `context` field**. `MenuBar.tsx:12-18,65-83`:
-window `keydown` dispatch ignoring composing/repeat/defaultPrevented,
-punctuation code mapping, `F11` special case; fires regardless of active
-surface focus (a chat ⌘N switches surface away from Code). Menu keyboard
-operation is genuine: arrows/Home/End move, Esc closes + refocuses the
-trigger (`:108-140`). `editActions.ts:35-52`: `restore()` caret/selection
-restore + `focus({preventScroll:true})` — the in-repo exemplar helper.
-`selectModifier` (`:6`) picks ⌘ vs Ctrl+. `HostApp.tsx:51-91`: surface
-state `chat|temporary|code`, no focus-stack concept.
-
-**Code (`src/code-next/`).** `CodeWorkspaceNext.tsx`: **no capture-phase
-chord handler at all** — the old tree's `Ctrl+\`` toggle and the
-`redchats:code-search` / `redchats:code-toggle-tasks` custom events are
-gone (grep-verified: zero listeners; `MenuBar.tsx:45-46` still dispatches
-them into the void in Code surface). `ComposerNext.tsx:184-205`: Enter
-send/queue, Shift+Enter = native browser newline (**undocumented in UI**),
-IME guard (`isComposing`/229), held-Enter repeat suppressed. No Escape
-handling, no history recall, no pane chords. `useMentionPickerNext.ts:
-211-252`: inline `@` combobox — arrows/Enter-pick/Tab-pick/Esc-dismiss,
-textarea keeps focus, caret restored on pick (`:187-201`). This is the
-DeepSeek split done right; keep the *pattern*, rewrite the file.
-`ApprovalCardNext.tsx:77-84,115-142`: first option autofocuses (VERIFIED —
-the old map's "no autofocus" gap is already fixed in this tree's
-successor), digits 1–4 decide (not select-then-confirm), reason textarea
-has the text-field exception + Ctrl/Cmd+Enter confirm, Esc deliberately
-**not handled** (`:20-22` comment: "the shell owns the Esc precedence
-stack") — but no shell stack exists, so Esc on an approval currently does
-nothing. `InspectorDivider.tsx:66-93`: arrows/Shift/Home/End separator —
-exemplar, no change needed beyond reimplementation. `InspectorTabs.tsx`:
-plain buttons, `aria-pressed`, **no roving tabindex / arrow keys**.
-`TerminalPaneNext.tsx:144-154`: roving tablist arrows/Home/End — exemplar.
-`ProjectSearchNext.tsx:39-48`: outcome line + Tab-only results, no arrows.
-`DocumentEditorNext.tsx:77-82`: ⌘/Ctrl+S stages (local handler, not in any
-table). Help → Keyboard Shortcuts is `surface:'chat'` (`menuItems.ts:50`)
-— in Code surface it advertises a chat cheatsheet.
+- **Menu table/dispatch** (`src/host/menuItems.ts:4-15,17-53`;
+  `MenuBar.tsx:9-23,63-81`): one static table (File/Edit/View/Help),
+  `shortcut` strings (`N`, `Shift+N`, `,`, `/`), `surface` fields — **no
+  `context` field**, and `HostSurface` is only `chat | temporary` (there is
+  no Code surface yet; adding one is coordinated with the shell folder).
+  Window `keydown` dispatch ignores composing/repeat/`defaultPrevented`,
+  maps a few punctuation codes, special-cases `F11`, and fires regardless of
+  which surface has focus — a chat chord can switch surface away from Code.
+  Menu keyboard operation itself is genuine and is reimplemented, not
+  inherited: arrows/`Home`/`End` move, Esc closes and refocuses the trigger
+  (`MenuBar.tsx:106-122`).
+- **Focus/caret substrate** (`src/host/editActions.ts:35-52`): `restore()`
+  refocuses a captured field/editor and restores selection — the pattern K2
+  builds on, reimplemented fresh. `selectModifier` (`:6`) picks ⌘ vs Ctrl+.
+- **Host shell** (`src/host/HostApp.tsx:8-15,49-76`): surfaces are
+  `chat|temporary` only; Code mode is absent and commented as deleted
+  wholesale pending rebuild from these specs. No focus-stack concept exists.
+- **Code tree:** does not exist. All Code-side key handling below is a create.
+  Known reference behaviors to implement (not code to copy): u7's audited
+  gaps — no context model, no approval keys, no `Ctrl+P`/palette chords —
+  are the starting checklist (`map.md:63-75`).
 
 ## Complete traced task checklist
 
-| # | Task (fresh implementation) | Source trace | Status today |
+| # | Task (fresh implementation) | Source trace | Gap today |
 |---|---|---|---|
-| K1 | Add `context` (`global\|chat\|code\|composer\|approval\|list\|editor`) to the binding table; single dispatch consults active surface stack; menu, hints, cheatsheet all render **from the table** | u7:67; map15 one-home (20,89); x3 honesty | ABSENT — no context field |
-| K2 | Ordered surface stack in shell (`composer < mention < approval < recovered/plan`): only top surface receives keys; each declares its Escape meaning (finder: close; approval: skip — never "continue"); close restores focus to opener (reuse `editActions.restore()` pattern, reimplemented) | u7:68,46,54–58; u9:23,107 | ABSENT — precedence scattered; ApprovalCard comment promises a stack that doesn't exist |
-| K3 | Approval keys: autofocus first option (pattern exists — reimplement), ↑/↓+1–4 move/select, Enter submit, Esc = declared skip via K2 stack (never accidental decide); digits stay text inside reason field (text-field exception) | u7:69,44; u9 F6 (57) | PARTIAL — autofocus+digits done; Esc/↑↓ absent |
-| K4 | Global Code chords, collision-checked vs host table: ⌘/Ctrl+P quick-open (standalone opener reusing mention search), ⌘/Ctrl+Shift+P palette (new-task/model/mode/panel toggles), ⌘/Ctrl+/ model cycle (pick one, hint it), Shift+Tab mode cycle in composer (disabled busy/approval, plan-skip rule), surface-aware ⌘N (context field buys this). Restore the dead `redchats:code-search` wiring or remove it — no dispatching into void. | u7:70,42; MenuBar:45-46 (dead path verified) | ABSENT — no Code chords; two dead dispatches |
-| K5 | Composer editing completeness: Enter send-or-queue (keep), **document** Shift+Enter + Ctrl+J newline in placeholder/hint, Cmd/Ctrl+Enter bound only if queue UI distinguishes it, `Ctrl+R` history search (not Ctrl+P/N — P is quick-open), ↑/↓ at first/last line walks history, Escape ladder rung order (menu→stop→clear-to-history→blur) | u7:71,42,46,50; set4-01 visibility (79–83) | PARTIAL — IME/repeat correct; hints/history/Esc ABSENT |
-| K6 | Pane focus grammar: extend K4 handler — focus-composer return, inspector tab cycling (⌘/Ctrl+1…6 or F6), Esc from any pane back to composer; roving-tabindex arrows in InspectorTabs (TerminalPane pattern); arrow nav in ProjectSearch results | u7:73,48; exemplars verified above | PARTIAL — TerminalPane exemplar only |
-| K7 | Cheatsheet from the table: Help → Keyboard Shortcuts in Code surface opens Code groups (Global/Composer/Approval/Panes) generated from K1 table; `?` stays typeable (menu-triggered, not bare-key) | u7:74,24 | ABSENT — chat-only item |
-| K8 | Remapping/vims: defer deliberately; stable action ids now so persisted remap later is data, not rewrite; reserved strokes (Esc=cancel) spec'd in table docs. No textarea vim in v1; browser emacs keys documented as platform-defined. | u7:75 | ABSENT (deferred by design — record the deferral) |
-| K9 | Focus-after-disappearance rule: deleted/disabled focused element lands on a named successor (close-tab refocus pattern); `<select>` disabled mid-interaction must not drop focus to `<body>` silently | u7:57 | PARTIAL — pattern exists in TerminalPane close-tab only |
+| K1 | One binding table with contexts: add `context` (`global\|chat\|code\|composer\|approval\|list\|editor`) and stable action ids to the host table; the single dispatch consults the active surface + context before firing; menu labels, placeholder hints, and the cheatsheet all **render from this table** — no second hand-kept list anywhere. | u7 (67); map15 one-home (20), anti-pattern 8 (89); x3 honesty (96–105) | ABSENT — no context field (baseline above) |
+| K2 | Ordered surface stack in the new shell (`composer < mention/search < approval < recovered/plan-approval`): only the top surface receives keys; each surface declares its Escape meaning (finder: close; approval: declared skip — never "continue"); closing any surface restores focus **and caret** to its opener. Inline `@` triggers keep textarea focus (combobox model: arrows move a virtual highlight, Enter/Tab pick, Esc dismisses); standalone pickers (quick-open) may hold focus with their own filter — pick deliberately per surface, never leave a hybrid unnamed. | u7 (68, 72), flows (40, 46), focus patterns 1–3 (54–56); u9 dismissal (23) | CREATE |
+| K3 | Approval keys: autofocus the first option when an approval appears; `↑/↓` and `1–4` move/select (digits **select**, they do not confirm — jump-and-confirm misfires with a reason field present); Enter submits; Esc is the stack's declared skip (K2), never an accidental decide. Inside the rejection-reason text field, printable keys and digits type text (text-field exception); only modified/function keys dispatch. | u7 (69, 44), focus pattern 1 (54); u9 F6 (57) | CREATE |
+| K4 | Global Code chords, collision-checked against the host table before binding: ⌘/Ctrl+P quick-open (standalone opener over the same search the `@` combobox uses), ⌘/Ctrl+Shift+P command palette (new-task, model cycle, mode cycle, panel toggles), ⌘/Ctrl+/ model cycle (one chord, hinted from the table), `Shift+Tab` in the composer cycles Ask → Plan → Build (disabled while busy or while an approval is top-of-stack), and a surface-aware new-task chord — the K1 context field is exactly what makes ⌘N safe in Code. No event dispatch without a listener: every custom-event path is either wired or deleted. | u7 (70, 42); anatomy (24) | CREATE |
+| K5 | Composer editing completeness: Enter = send-or-queue exactly as the conversation spec defines; **document** `Shift+Enter` and `Ctrl+J` as newline in placeholder/hint (platform-supplied behavior must be labelled); `Cmd/Ctrl+Enter` is bound only if the queue UI distinguishes it, otherwise left deliberately unbound; `Ctrl+R` opens prompt-history search (not `Ctrl+P/N` — P is quick-open, one chord one job); `↑` at first line / `↓` at last line walks history so multiline drafts keep arrow editing; Escape ladder in the textarea: open menu → close menu only; busy → stop (u8 interrupt hint stays visible); idle non-empty → clear-to-history; empty → blur/leave pane. A composition-closing Enter (IME) neither submits nor picks; held-key repeat never machine-guns sends. | u7 (71, 42, 46, 50), focus pattern 6 (59); u8 (15, 79); set4-01 visibility (79–83) | CREATE |
+| K6 | Pane focus grammar: focus-composer return key; inspector tab cycling (⌘/Ctrl+1…6 or F6 walk); Esc from any pane returns to the composer; roving-tabindex arrow behaviour on tab lists (arrows/Home/End move focus, not just activation); arrow-key navigation in search/quick-open results. The separator (slider) key pattern — arrows, Shift for coarse steps, Home/End — is implemented fresh to the same contract. | u7 (73, 48), focus pattern 4 (57) | CREATE |
+| K7 | Keyboard cheatsheet generated from the K1 table: Help → Keyboard Shortcuts renders the **active surface's** groups (Global/Composer/Approval/Panes) projected from the table; triggered from the menu, never by a bare `?` keystroke, so `?` remains typeable in a draft. Drift between table and cheatsheet fails a test (acceptance 3). | u7 (74, 24); x3 honesty (96–105); map15 one-home (20) | CREATE |
+| K8 | Remapping and vim/emacs **deferred deliberately, architected for**: stable action ids now, so a future persisted remap is a data change, not a rewrite; reserved strokes recorded in the table's docs (Esc = cancel/declared-dismiss is never rebindable in a future remap UI); no textarea vim in v1 (vim is an input layer independent of app actions); browser-supplied emacs-ish keys are documented as platform-defined. The deferral itself is recorded via a practices-docs decision note. | u7 (75); map15 executable anchors (78) | ABSENT by recorded deferral |
+| K9 | Focus-after-disappearance rule: when the focused element is removed or disabled, focus lands on a named successor (next sibling, owning pane, or composer) — never silently on `<body>`; a `<select>` disabled mid-interaction must not strand keyboard users. Every close/remove path in panes this folder touches implements the rule. | u7 (57), focus pattern 4 | CREATE |
 
-## File manifest (fresh files; governed homes, new contents)
+## File manifest (fresh creates / fresh replacements in standing host)
 
 | File | Responsibility | Budget |
 |---|---|---|
-| `src/host/menuItems.ts` (rewrite) | K1 table: items + `context` + stable action ids; single home for bindings | ≤300 (extend ratchet walk, see errors spec) |
-| `src/host/MenuBar.tsx` (rewrite) | K1 dispatch consulting surface+context; dead Code dispatches wired to K4 or deleted; menu keyboard ops preserved by reimplementation | ≤300 |
-| `src/host/editActions.ts` (rewrite) | Focus/caret restore helper (K2/K9 substrate), `selectModifier` | ≤300 |
-| `src/code-next/shell/keymap.ts` (new) | Code context enum, chord table, stack types — the one inventory | ≤300 |
-| `src/code-next/shell/SurfaceStack.tsx` (new) | K2 stack provider: top-surface key ownership, Escape ladder, focus restore | ≤300 |
-| `src/code-next/CodeWorkspaceNext.tsx` (edit) | Mount K4 chords + stack; focus-composer return | exception baseline must not grow |
-| `src/code-next/features/conversation/ComposerNext.tsx` + `useMentionPickerNext.ts` (rewrite) | K5 hints/history/Esc rungs; combobox pattern reimplemented | ≤300 each (ComposerNext currently 414-line exception — fresh file must be ≤300 or re-baselined with dated reason) |
-| `src/code-next/features/conversation/ApprovalCardNext.tsx` (rewrite) | K3 keys incl. ↑/↓ + Esc-via-stack | ≤300 |
-| `src/code-next/shell/InspectorTabs.tsx` (rewrite) | K6 roving tabindex arrows | ≤300 |
-| `src/code-next/features/search/ProjectSearchNext.tsx` (rewrite) | K6 result arrow nav | ≤300 |
-| Tests (new): table-driven dispatch tests per context; Esc-ladder sequence tests; focus-restore tests (opener refocus, successor on removal) | K1/K2/K3/K9 evidence | hand-authored oracles |
+| `src/host/menuItems.ts` (replace) | K1 table: items + `context` + stable action ids; the single home for bindings | ≤300 lines |
+| `src/host/MenuBar.tsx` (replace) | K1 context-aware dispatch (composing/repeat/`defaultPrevented` guards kept as behavior); menu keyboard operation reimplemented; no dispatch into the void | ≤300 |
+| `src/host/editActions.ts` (replace) | K2/K9 substrate: capture/restore focus+caret helper, `selectModifier` | ≤300 |
+| `src/code-next/shell/keymap.ts` (create) | Code context enum, chord table, surface-stack types — the one Code inventory, consumed by K7's projection | ≤300 |
+| `src/code-next/shell/SurfaceStack.tsx` (create) | K2 stack provider: top-surface key ownership, Escape ladder, focus/caret restore to opener | ≤300 |
+| `src/code-next/shell/InspectorTabs.tsx` (create) | K6 roving-tabindex tab list (coordinate with shell folder, which owns tab content; this folder owns key behavior) | ≤300 |
+| Composer / approval / quick-open key contracts (create in owning conversation/files slices) | K3 approval keys, K5 composer keys/hints/Esc rungs, K4 quick-open & palette surfaces — this spec defines the contract; owning folder specs create the components against it | defined here, built there |
+| `src/host/HostApp.tsx` (integration edit, shell folder owns) | Mount Code surface + stack provider; K4's surface-aware chords depend on the `code` surface existing — sequenced after shell folder, not before | no growth beyond mounting |
+| Tests (create): table-driven dispatch per context; Esc-ladder sequence tests; focus-restore tests (opener refocus incl. caret, successor on removal); cheatsheet==table drift test | K1/K2/K3/K7/K9 evidence | hand-authored oracles |
 
 ## Boundaries
 
-- **Frozen:** host menu surface names (`chat|temporary|code`), `HostAction`
-  ids consumed by `chat-ui` (`dispatchHostAction`), edit-action semantics,
-  ⌘/Ctrl primary-modifier selection. Tauri command names untouched — this
-  folder is pure frontend; no Rust changes.
-- `packages/chat-ui/**` untouched (website-first): cheatsheet rendering
+- **Frozen:** host surface names (`chat | temporary`, plus `code` when the
+  shell folder adds it), `HostAction` ids consumed by `chat-ui`
+  (`dispatchHostAction`), edit-action semantics, ⌘/Ctrl primary-modifier
+  selection. Tauri command names are untouched — this folder is pure
+  frontend, no Rust changes.
+- `packages/chat-ui/**` untouched (website-first): any cheatsheet rendering
   that belongs to shared UI goes to `../website` first, then `ui:sync`.
-- No new dependencies (inspect-before-adding rule); no telemetry on
-  shortcut use (x3 honesty: ungenerated-from-table help is anecdote).
+- No new dependencies (inspect-before-adding rule); no telemetry on shortcut
+  use.
 - Vim/emacs editing modes out of scope (K8 deferral is the decision).
+- Chords that cannot be delivered reliably in a webview (OS-reserved
+  combinations) are not bound; the table records them as unbound rather than
+  promising gestures the platform will swallow (u7 unverified notes on
+  terminal/OS variance, 79–84).
 
 ## Acceptance criteria (checkable; folder end)
 
 1. Dispatch tests: every table row fires only in its declared context;
-   ⌘N in Code never triggers the chat action; digits in approval reason
-   field type text.
-2. Esc-ladder test: menu-open→close only; approval→declared skip (never
-   decide); busy composer→stop; idle non-empty→clear-to-history; modals
-   restore focus to the exact opener incl. caret (mention pick).
-3. Cheatsheet diff test: generated cheatsheet == table projection (drift
-   fails the build) — the x3/map15 honesty gate for help text.
-4. Dead-dispatch audit: grep proves no `dispatchEvent` without a listener.
-5. `npm run build` + `check:sizes`; visual/keyboard manual pass recorded
-   honestly ("not visually verified" if not done — delegation playbook).
-6. K8 deferral recorded as a decision note via practices-docs (folder 9).
+   ⌘N in Code never triggers the chat action; digits typed inside the
+   approval reason field insert text.
+2. Esc-ladder test sequence: menu-open → closes menu only; approval →
+   declared skip (never a silent decide); busy composer → stop requested;
+   idle non-empty → clear-to-history; any modal close → focus **and caret**
+   restored to the exact opener (mention pick included).
+3. Cheatsheet drift test: generated cheatsheet equals the K1 table
+   projection for the active surface — drift fails the build.
+4. Dead-dispatch audit: grep proof that no custom event is dispatched
+   without a registered listener.
+5. Focus-disappearance test: removing/disabling the focused element lands
+   focus on the named successor, never `<body>` (K9); IME composition-closing
+   Enter neither submits nor picks (K5).
+6. `npm run build` passes; manual keyboard pass recorded honestly
+   ("not visually verified" if not done — delegation playbook).
+7. K8 deferral recorded as a decision note via practices-docs before merge.

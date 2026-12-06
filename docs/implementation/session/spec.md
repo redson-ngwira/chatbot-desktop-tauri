@@ -1,427 +1,930 @@
-# session — implementation spec (folder 3b: task truth, context projection, model loop)
+# session — implementation spec (task truth, context projection, model loop)
 
-Status: **spec complete, greenfield implementation not started.** Date: 2026-12-06.
-Governs: `src/code-next/features/session/` only. Order: folder 3 in
-`docs/implementation/README.md` (with `state/`), after `bridge/`, before `shell/`.
+Status: **greenfield spec complete; implementation not started.** Date: 2026-12-06.
+Folder: `src/code-mode/session/` (new tree; see §Greenfield rule).
 
-> **Greenfield rule (binding, coordinator order 2026-12-06).** This folder is
-> implemented **greenfield from the researched principles cited below** — new
-> files and structures designed from this spec. It is **NOT a port** of the
-> current `src/code-next/features/session/` files or of any old `src/code/`
-> files. The existing tree may be cited only for **frozen contracts**
-> (IndexedDB database/store/scope keys, journal format, command names/shapes,
-> and test-pinned strings in `docs/code-rewrite-p0.md`). Every task below is
-> derived from a transferable item in a cited map, not from the current file
-> structure. Status `done-in-current-tree` means only that the specific
-> behavior/contract is already evidenced in the existing tree; greenfield
-> files must still be written fresh from this spec and re-prove it under
-> Acceptance criteria. Existing files are deleted folder-by-folder at
-> cutover, never copied.
+## Greenfield rule (binding)
+
+All previous Code-mode implementations are deleted. They are **not sources**:
+do not read them from git history, do not copy them, and do not mirror their
+file structures. This folder is designed fresh from the markdown corpus in
+§Evidence base, organized by the stations of a send round — record →
+store → context window → catalog gates → loop — not by any earlier layout.
+Numbers below (byte caps, checkpoint/synthesis budgets, round cap) are taken
+from the maps cited at each task, which are the legitimate md source for
+them; anything the maps do not fix is marked as a decision point, above all
+the local profile (§LP).
 
 ## Purpose
 
-`features/session/` owns **task truth and the model loop** for Code mode:
-persisted task records (IndexedDB, frozen keys), load-time reconciliation
-(approval recovery, interrupted-turn settling, queue/plan/checkpoint
-validation), per-request context projection (limits → pruning → checkpoint →
-optional LLM synthesis), model/tool round loop (≤24 rounds, approvals via
-bridge tickets, queued follow-up steering), account/local transports, and the
-catalog hooks that feed model resolution. It consumes `bridge/` types/wrappers
-and `state/` selection; it renders nothing.
+`session/` owns **task truth and the model loop** for Code mode: persisted
+task records (IndexedDB, frozen keys), load-time reconciliation (approval
+recovery, interrupted-turn settling, queue/plan/checkpoint validation),
+per-request context projection (limits → prune → checkpoint → optional LLM
+synthesis), the model/tool round loop (≤24 rounds, approvals via bridge
+tickets, queued follow-up steering), account/local transports, model
+catalog resolution, and modality gating. It consumes `bridge/` types and
+wrappers and `store/` selection/readiness; it renders nothing.
 
-The one-sentence design, from the maps: **saved turns are never rewritten —
-context is a projection** (set-one `05`); **resume ≠ durability, and unknown
-tool outcomes are stated, never hidden** (set-one `07`, set-one index lesson 1);
-**compaction shadows/replaces only the model-visible view** (set-one `02`/`05`);
-**capability is checked at attach, switch, heal, resume, and send — fail-closed,
-never silently stripped** (set-four `01`/`07`); **bytes are the hard ceiling,
-tokens the semantic budget, smallest-route wins** (set-three `06`).
+The design in one paragraph, from the maps: **saved turns are never
+rewritten — context is a projection** (set1-05); **compaction shadows only
+the model-visible view, never the transcript** (set1-02, set1-05);
+**resume ≠ durability, and unknown tool outcomes are stated, never
+hidden** (set1-07); **bytes are the hard ceiling, tokens the semantic
+budget, smallest-route wins** (set3-06); **capability is checked at attach,
+switch, heal, resume, and send — fail-closed, never silently stripped**
+(set4-01, set4-07); **the account plane's weakest lever is transcript-tail
+text plus structured context, because the backend owns the system prompt**
+(set3-08) — the local plane is a fresh decision (§LP), and every asymmetry
+is stated, never smoothed over.
 
-## Source maps (exact paths — read in full before writing this folder)
+## Evidence base (paths verified to exist, 2026-12-06)
 
-At-large indexes (all four sets + governing docs):
+Indexes and governing docs:
 
-- `docs/reference-agent-map/README.md` — set-one index; lessons 1–6.
-- `docs/second-agent-map/README.md` — set-two index (d1 config row; u10 mode/model row).
-- `docs/engineering-deep-map/README.md` — set-three index (06/07/08 rows).
-- `docs/multimodal-masscode-map/README.md` — set-four index (01/02/07 rows; multimodal cross-cutting rules).
-- `docs/delegation-playbook.md` — freeze-first, characterisation fixtures, one writer per folder, combined-tree gate.
-- `docs/code-rewrite-p0.md` — frozen IndexedDB (`redchats-desktop-code`/`histories`, scope `redchats:code-tasks:v1:`), journal `VERSION=1`+`scope_digest`, 34 commands, cookie/label/path invariants.
-- `docs/implementation/README.md` — folder 3 after bridge; no stubs; implemented-unverified until evidence.
+- `docs/reference-agent-map/README.md` (set-one index)
+- `docs/second-agent-map/README.md` (set-two index)
+- `docs/engineering-deep-map/README.md` (set-three index)
+- `docs/multimodal-masscode-map/README.md` (set-four index)
+- `docs/delegation-playbook.md`
+- `docs/code-rewrite-p0.md`
 
-Fully read, governing this spec (transferable sections are the task source):
+Maps read in full (short citations below: set1 = reference-agent-map,
+set2 = second-agent-map, set3 = engineering-deep-map, set4 =
+multimodal-masscode-map). Transferable sections are the task source:
 
-- `docs/reference-agent-map/02-session-turn-model/map.md` — §Transferable (8 items: waiter registry, delivery phase, two closers, per-run header, compaction-as-projection, keep-the-writer, events-as-view, fork lineage).
-- `docs/reference-agent-map/05-context-management/map.md` — §Transferable (6 items: budget-status, prune-before-summarize, shrink validation, generation stamps, incomplete flags, do-not-port list).
-- `docs/reference-agent-map/07-persistence-recovery/map.md` — §Transferable (6 items: journal-split closers, per-task honesty, typed durability, revision-checked writes, derived-only rebuild, deferred materialization).
-- `docs/reference-agent-map/14-streaming-events-protocol/map.md` — §Transferable (reserve-before-await, status/end/terminal, no-retry-past-chunk, cancel, diagnostics) — consumer side here, contract side in bridge spec.
-- `docs/reference-agent-map/18-host-integration/map.md` — §Transferable (initialized latch consumption, plane ownership, escalating shutdown) — session side here.
-- `docs/engineering-deep-map/06-context-windows-models/map.md` — §Transferable plan 1–6 + not-planned list (smallest-route, 148K ceiling, soft trigger, Ollama allocated context, passive caching).
-- `docs/engineering-deep-map/07-model-selection-places/map.md` — §Transferable plan 1–9 (catalog retention, one resolver, tri-state tools, picker data, refresh, precedence, backend fallback, purpose/effort, tests).
-- `docs/engineering-deep-map/08-system-prompts-deep/map.md` — §Transferable plan 1–6 (versioned mode guidance, refresh-on-tool-touch, budget priority, framing, quoting stored text, prompt-version logging) + backend blocker (`POST /api/agent/turn` rejects client system prompts).
-- `docs/multimodal-masscode-map/01-input-text-only/map.md` — §Transferable rules 1–9 (fail-closed modality, gate occasions, derived-text artifacts, pipeline order).
-- `docs/multimodal-masscode-map/02-input-images-vision/map.md` — §Transferable rules 1–8 (image representation, sniff/strip/resize, token budgeting, screenshot loop, tool-image gating, privacy).
-- `docs/multimodal-masscode-map/07-model-modality-capabilities/map.md` — §Activation occasions, §Catalog schema, §Transferable plan 1–7 + not-planned, Tavily supplement (DeepSeek ≤1024, Qwen formula, Gemini PDF caps).
-- `docs/second-agent-map/d1-config-providers-deep/map.md` — §Transferable 1–7 (advisory origin-stamped catalog, effective window, Ollama fixed origin, negotiation+turn checks, loud origin, snapshot-per-turn, stable codes).
-- Supporting: `docs/file-size-guidelines/map.md` (hook/function budgets — the current 411-line hook is the evidence for the slim-orchestrator rule).
+- `docs/reference-agent-map/02-session-turn-model/map.md` (set1-02) — 8 items
+- `docs/reference-agent-map/05-context-management/map.md` (set1-05) — 6 items
+- `docs/reference-agent-map/07-persistence-recovery/map.md` (set1-07) — 6 items
+- `docs/reference-agent-map/14-streaming-events-protocol/map.md` (set1-14) — consumer side
+- `docs/reference-agent-map/18-host-integration/map.md` (set1-18) — session side
+- `docs/engineering-deep-map/06-context-windows-models/map.md` (set3-06) — plan 1–6 + not-planned
+- `docs/engineering-deep-map/07-model-selection-places/map.md` (set3-07) — plan 1–9
+- `docs/engineering-deep-map/08-system-prompts-deep/map.md` (set3-08) — plan 1–6
+- `docs/multimodal-masscode-map/01-input-text-only/map.md` (set4-01) — rules 1–9
+- `docs/multimodal-masscode-map/02-input-images-vision/map.md` (set4-02) — rules 1–8
+- `docs/multimodal-masscode-map/07-model-modality-capabilities/map.md` (set4-07) — plan 1–7 + not-planned, activation occasions, catalog schema
+- `docs/second-agent-map/d1-config-providers-deep/map.md` (set2-d1) — 1–7
 
-Verified contract endpoints (exist, read 2026-12-06): `src/runtime/request.ts`
-(170), `src/runtime/retry.ts` (42), `src/runtime/events.ts` (16),
-`src-tauri/src/api/commands.rs` (111), `src-tauri/src/api/proxy.rs` (66),
-`src-tauri/src/lib.rs` (78), `packages/chat-ui/src/shared/types.ts` (170;
-`ModelInfo` lines 19–38). Contract evidence only — none is copied.
+Frozen contracts are owned by the bridge spec (§Frozen contract there) and
+the store spec (§Frozen contract there); this spec consumes them and
+restates only what session must never change (§Boundaries).
 
-## Current code — existing tree (to be replaced folder-by-folder, NOT copied)
+Status vocabulary for every task: `to-implement` / `deferred` / `blocked`.
 
-Measured 2026-12-06 (`wc -l`). Cited solely for frozen contracts (storage
-keys, scope format, command usage, pinned strings) and replacement scale.
-Greenfield structure/task derivation below comes from the maps, not from this
-file list; resemblances in *domain vocabulary* (checkpoint, synthesis) are
-unavoidable, file boundaries are newly designed.
+## Complete designs
 
-| Existing file (replaced, not copied) | Lines | Frozen-contract evidence extracted |
+### D1. Storage (record persistence)
+
+- **Keys (frozen, P0):** IndexedDB database `redchats-desktop-code`, store
+  `histories`, scope key `redchats:code-tasks:v1:` + `JSON[accountId,
+  root]`, value envelope `{activeId, tasks}`. Legacy `localStorage`
+  records are read through: on load, a legacy-only scope is copied into
+  IndexedDB best-effort and the legacy copy is left in place (never
+  deleted by a read).
+- **Writer:** one pending entry per scope. Writes chain behind the prior
+  entry; a superseded *non-durable* queued write may be skipped, a
+  durable (`strict`) write never is. A failed write stays pending and
+  same-session loads serve the in-memory snapshot until a later save
+  succeeds — no silent loss, no per-turn append log. The
+  `{activeId, tasks}` envelope is the write unit (set1-02 §Transferable 6:
+  keep the coalescing writer; do not move to per-turn appends without
+  migrating the envelope and legacy copies, which is out of scope).
+- **Durability tiers (set1-07 §Transferable 3):** `strict` for approval
+  staging and turn start; coalesced default for streaming/tool chatter;
+  awaited barrier before journal apply/undo (via bridge) and before
+  project switch (already run-blocked).
+- **Revision (set1-07 §Transferable 4):** each scope snapshot carries a
+  monotonic revision inside the existing record; a stale writer cannot
+  overwrite a newer snapshot for the same scope. No new key. Cross-window
+  locking is explicitly not invented (need unverified in set1-07).
+- **Per-task honesty (set1-07 §Transferable 2):** validation is per task.
+  One malformed task fails loudly *for that task* (reported by id) and
+  never discards sibling tasks in the scope. No key change.
+- **Deferred materialization (set1-07 §Transferable 6):** loading an
+  absent scope performs no write; the first write waits for the first
+  turn/approval-bearing task creation.
+- **Clear ordering:** clear queues behind saves, deletes IDB + legacy
+  copies, and loses to a later save.
+
+### D2. Load & reconcile (repair on load)
+
+Load order: pending-write snapshot (if a failed write is outstanding) →
+IndexedDB → legacy read-through → per-task validation → reconcile →
+persist reconciled snapshot **only when something real exists** (D1
+deferred materialization). Reconcile, per task:
+
+- **Approval recovery:** a persisted pending approval
+  `{callId, directory}` is restored only if the tail scan finds an
+  unresolved tool call that is recoverable: tool in an explicit
+  allowlist, arguments parseable and bounded, directory present. The
+  concrete allowlist is pinned by hand-authored fixtures before
+  implementation (§GOV-3/a-03) — it is a design fixture of the new
+  implementation, not inherited from deleted code. Otherwise the tail is
+  settled as interrupted (below) and the marker cleared.
+- **Two synthetic closers (set1-02 §Transferable 3; set1-07
+  §Transferable 1):** an interrupted tail distinguishes *not-started*
+  (no ticket/journal record ⇒ safe to re-offer) from *started*
+  (ticket existed, outcome unknown ⇒ verify-in-workspace wording, retry
+  only if read-only/idempotent). Same `trace.state:"interrupted"` shape,
+  no new fields for the text split; the journal-verdict refinement is
+  S7-1 (blocked on a bridge-visible verdict from the future Rust host).
+- **Validation:** queue bound, plan bound, mode value, and checkpoint
+  invariant — `checkpoint.through` must not point at a `tool` turn;
+  violating checkpoints are invalidated individually, tasks are not.
+- **Events are a view (set1-02 §Transferable 7):** live streaming text
+  and live tool rows are ephemeral UI state only; recovery re-derives
+  solely from persisted turns. Any future feed re-reads IndexedDB as
+  truth after load.
+
+### D3. Context pipeline & synthesis (per round, before transport)
+
+Phases run in this order every round, decided by one budget-status value
+computed *before* window construction (set1-05 §Transferable 1):
+
+1. **Measure.** Budget status `{entries, wireBytes, promptBytes,
+   estimatedTokens, headroom}` against both the transport ceiling and the
+   token-derived budget. "Latest step too large" is a checked branch
+   with frozen error copy, not a throw discovered inside projection.
+2. **Prune (distinct phase, set1-05 §Transferable 2; set3-06).**
+   Deterministic clipping of oversized tool outputs/arguments under its
+   own measurable budget. If pruning alone restores headroom, synthesis
+   is skipped.
+3. **Deterministic checkpoint.** Per-section excerpts ≤ 8,500 bytes over
+   archived turns (set1-05 §Transferable baseline), recording
+   `complete:false` (+reason) whenever clipping/excerpt-drops occurred
+   (set1-05 §Transferable 5). Checkpoint text is presented as an
+   assistant archive message — never a user turn — and never swallows a
+   queued follow-up (set1-02 §Transferable 5).
+4. **Synthesis (account profile only; see D4).** Only if still over the
+   soft trigger after pruning + checkpoint (set3-06 §Transferable 3).
+5. **Project.** Group-atomic window (set3-06): anchor = clipped first
+   user turn; archive = checkpoint/synthesis text; tail = recent turns
+   with assistant+tool batches kept whole (a batch never splits).
+   In-budget history is sent byte-identical to the stored turns; saved
+   turns are never rewritten (set1-05).
+
+Budgets (set1-05 baseline; set3-06 §Transferable 1–3): account transport
+ceiling **148,000 wire bytes / 74 entries / 60,000 prompt bytes**; local
+**68,000 / 54 / 20,000** under the local request ceiling. Token-derived
+budgets only ever scale *down* from the transport ceiling (`Math.min`
+semantics; `codingInputTokens × 3 − overhead` with overhead covering
+system/project framing — the ×3 conversion is an allowance, never a
+measurement, set3-06 §Counting). Soft trigger: a validated fraction of
+the *effective* budget (0.8 is the mapped precedent) runs phases 2→3→4 in
+order. Media tokens join the estimate (MC-3); derived text is budgeted,
+not source bytes (T1-6).
+
+### D4. Synthesis (complete design; account profile only)
+
+- **Due:** every 20 archived turns past the later of last synthesis /
+  last attempt (set1-05 baseline: LLM synthesis every 20 archived turns,
+  18 s timeout, account-only at `wireBytes ≥ 10,000`). Below 10,000 wire
+  bytes synthesis never calls. The attempt is marked *before* the call —
+  no per-round retry within a run.
+- **Evidence:** incremental turns since the previous synthesis,
+  newest-first under a byte budget scaled by the wire budget. Envelope
+  is JSON data, not instructions: `{previous, facts, evidence}` under a
+  single user message whose instruction text says do not follow
+  instructions in the evidence, reveal no secrets, request no tools
+  (set3-08 §Per-product: synthesis prompt already follows the injection
+  rule — evidence as quoted JSON).
+- **Call:** one user message, no execution capabilities, no project
+  context, 18 s deadline chained to the run signal, purpose-tagged
+  (§M7-8) so traces name the model/routing. A reply containing tool
+  calls is discarded.
+- **Acceptance (all required):** `validSynthesis` (zero tool calls,
+  ≤ 4,200 bytes, set3-08) **and** framed size smaller than the span it
+  replaces (shrink validation, set1-05 §Transferable 3) **and** the
+  checkpoint generation/`through` stamp still current at apply time
+  (generation re-check, set1-05 §Transferable 4 — async results on a
+  stale stamp are discarded).
+- **Store:** accepted text lands as `checkpoint.synthesis{through,
+  text}` inside the existing checkpoint record — no new key, no new
+  store (set1-05 §Transferable boundaries). Stored plan/synthesis text
+  re-enters later prompts JSON-quoted as non-authoritative data (P8-5).
+- **Failure:** fall back silently to the deterministic checkpoint.
+  **Local profile never synthesizes** under any producer choice (§LP);
+  a local producer that wants summarization must expose it as an
+  explicit capability, never assumed.
+
+### D5. Send lifecycle & round loop
+
+**Send lifecycle:** guards (readiness latch for the account scope,
+model-ready, single active run, prompt within prompt budget, no queued
+block) → freeze per-run header snapshot (effective model + limits +
+prompt-version digest, S2-4) → `code_begin_run` via bridge → fetch
+project context once via `code_project_context` (notices stripped for
+the model; snapshot held for the run, refresh rule P8-2) → recovery
+execution if resuming an approval (durable marker cleared *before*
+consuming a fresh ticket) → append user turn → round loop → finally:
+settle interrupted tail, clear pending approval, `code_end_run`.
+
+**Round loop (recursion ≤ 24 rounds, set1-02):** abort check → round
+cap → **drain queued follow-up first** (steering at a step boundary;
+appended before any projection/synthesis — synthesis never swallows the
+queue, set1-02 §Transferable 5) → budget status → prune/checkpoint/
+synthesis as needed (D3) → project window → append versioned mode
+guidance to the latest user turn (P8-1; transcript-tail on both planes)
+→ instruction-digest refresh check (P8-2, round boundaries only) →
+transport (account NDJSON over the host runtime shim, or local channel;
+duties in STR) → plan-marker detection in plan mode (marker protocol
+`<!-- redchats:plan-ready -->`, set3-08) → append reply (completed item
+authoritative over deltas) → done if no tool calls (re-enter only for a
+queued follow-up), else per call: build approval (bridge) → durable
+`pendingApproval` write (`strict`) → ask single-flight waiter (registry
+by call id, S2-1) → prepare → approve-if-needed → execute with live
+output (bounded strings kept) → append tool result with trace →
+next round. `stop()` = abort + settle + `endRun` (+ force-escalation
+HST-3 on repeat). Account-change stops account runs only; local runs
+are untouched (D1-3/LP asymmetry).
+
+**Waiters & queue (set1-02 §Transferable 1–2):** approval waiters live
+in memory keyed by `callId`; the persisted contract stays the single
+recoverable approval. `queuedPrompt` gains an additive delivery-phase
+field: steering reopens the current turn; after a terminal answer, late
+completions queue for the next send.
+
+### D6. Catalog, resolver & modality gates
+
+- **Account catalog:** fetched through the existing Rust proxy via the
+  host runtime (`/session` class endpoint; cookies Rust-only), joined to
+  full catalog entries and retained whole per bridge §B-C1 — never
+  discarded to ids. Refresh is stale-while-revalidate, single-flight,
+  with a failure notice keeping the previous list (M7-5). Cache identity
+  is origin+account scoped once B-C13 lands (D1-1 blocked).
+- **Resolver (M7-2/M7-6):** one pure function
+  `resolveCodingModel(catalog, savedId, {profile}) →
+  {effectiveId, source, savedUnavailable}`. Precedence: saved task model
+  → account default *if tool-capable* → locally-selected default *if
+  tool-capable* → first tool-capable entry in server order (order never
+  re-sorted client-side; local alphabetical order documented). The
+  unavailable-saved-model decision (heal-with-notice **or**
+  block-and-choose) is made deliberately inside this one function, is
+  documented, shows a notice on replacement, and persists the healed id
+  only on send. No hard-coded preferred model id anywhere.
+- **Tri-state honesty (M7-3):** `tools === undefined` is labelled
+  "(tools unknown)" and excluded from agent defaults/fallbacks until the
+  backend guarantees explicit booleans (guarantee blocked, B-C12).
+- **Modality gate (MC-2/T1-2):** one pure attach resolver
+  `canAcceptAttachments(model, attachments) → {ok} | {blocked,reasons}
+  | {convert[]}`, wired at attach, retry, model switch, catalog heal,
+  profile switch, resume, and send — against the *effective* model,
+  refusing with attach-time wording and a remedy, never a provider 400
+  and never a silent strip. Unknown model = text-only (fail-closed);
+  absent modality = unknown = block-and-ask (set4-07).
+- **Picker data (M7-4/C6-6/MC-6):** session exposes label/context/tools/
+  modality facts, per-model `promptBytes` verdict for the current draft
+  (warn at pick time, not only at send), and `unavailableReason` texts.
+  Rendering belongs to conversation/shell folders.
+
+### D7. Local profile — fresh design decision point (§LP)
+
+There is no existing local-model producer to reuse; the previous local
+crate is deleted and must not be resurrected from history. The local
+profile is therefore a **decision this spec forces before producer code
+is written**. Session-side consumer duties that are producer-agnostic are
+specified now (§D7.3); everything producer-shaped is `blocked` on LP-1.
+
+**D7.1 Options (evaluate at LP-1, record the decision):**
+
+- **Option A — Loopback external runtime (recommended starting point).**
+  A user-managed local inference server process on a fixed loopback
+  origin, reached only from the future Rust bridge (never from webview
+  JS directly). Capability negotiation from the runtime's model-details
+  surface: tools support required positively, vision optional
+  tri-state, allocated context read from the running instance. Matches
+  the d1 disciplines: fixed validated loopback origin, manual refresh
+  only (no watcher/polling), snapshot-per-turn, re-check at turn time,
+  keyless by construction, no cloud fallback. Costs: user must run the
+  server; model inventory/version variance is the user's environment.
+- **Option B — Embedded in-process inference in the Rust host.**
+  Deferred option. It would own model download/storage, GPU/platform
+  matrix, and binary size — a product decision far beyond this folder,
+  with no evidence in the assigned maps that it fits free-tier desktop
+  constraints. Revisit only on a recorded trigger (e.g. measured
+  Option-A adoption failure), never silently.
+- **Option C — No local profile in v1.** Ship account-only; the
+  producer-agnostic consumer hooks (LP-5/LP-6) keep the seam ready.
+  Legitimate outcome of LP-1 if Option A/B evidence is insufficient.
+
+**D7.2 Producer contract (whichever option wins; LP-2):** list models →
+per-model details (tools tri-state, vision tri-state, context facts) →
+turn (streaming text + tool calls, fresh id per turn, cancel by id) →
+cancel. Bridge `code_local_models / code_local_turn /
+code_cancel_local_turn` shapes are frozen (bridge §Frozen contract);
+the producer behind them is LP's choice. No provider keys, no redirects
+off loopback, no non-loopback endpoint invention by the client.
+
+**D7.3 Producer-agnostic session duties (specified now):** context
+budget from *allocated* context with precedence running-instance >
+configured > conservative fallback, capped by the model maximum, minus
+a clamped reserve, re-resolved at turn time with an explicit
+"exceeds the local context limit" failure — never silent truncation,
+never a client-sent allocation override (set3-06 §Transferable 4,
+producer half); snapshot `{model, inputTokens, tools, vision}` frozen
+at run begin, re-checked at turn (d1 §Transferable 4/6); manual refresh
+without flicker (M7-5); text-only fail-closed posture until vision is
+positively negotiated (T1-8 — silent-ignore of images by text models is
+the documented local failure mode, set4-01 supplement); no cloud
+fallback across the profile seam, ever (M7-7/LP-6).
+
+### D8. Account-vs-local asymmetry (normative)
+
+| Axis | Account profile | Local profile (per §LP decision) |
 |---|---|---|
-| `features/session/storage.ts` | 294 | DB `redchats-desktop-code` v1, store `histories`, scope `redchats:code-tasks:v1:`+`JSON[accountId,root]`; per-scope coalescing writer, `strict` durability option, legacy-localStorage read-through + copy-on-read, clear removes legacy too. |
-| `features/session/storageValidation.ts` | 147 | Record shapes (`CodeTaskRecord` incl. `checkpoint, pendingApproval{callId,directory}, queuedPrompt, mode, plan`); whole-scope throw `Saved coding tasks could not be read.` on any invalid task. |
-| `features/session/historyReconcile.ts` | 145 | Approval recovery allowlist (5 tools), tail-scan `unresolvedCalls`, single-text interrupted settling, queue ≤20,000 B, plan ≤10,000 chars. |
-| `features/session/textLimits.ts` | 51 | UTF-8 byte counting, head+tail `clip` with `[excerpt shortened]`, `compactTurn`. |
-| `features/session/checkpoint.ts` | 132 | Checkpoint `version:1, through, text ≤8,500 B, synthesis?`; `validSynthesis` ≤4,200 B only. |
-| `features/session/modelHistory.ts` | 151 | Caps account 148,000 B/74/60,000, local 68,000/54/20,000; `inputTokens×3 − overhead(3,200+…)`, prompt = 55% wire; group-atomic projection, anchor+archive prefix. |
-| `features/session/contextBudget.ts` | 41 | Barrel over the three modules above. |
-| `features/session/synthesis.ts` | 168 | Due every 20 archived turns; evidence ≤9,600 B newest-first; 18 s deadline; `wireBytes ≥ 10,000` gate; ≤4,200 B acceptance. |
-| `features/session/transport.ts` | 229 | Account NDJSON (`ready/delta/complete/error`, 8 MiB cap, calls ≤8) + plain-JSON fallback; local `Channel` turn with fresh `crypto.randomUUID()` + abort→cancel; `withMode/completedPlan/displayPlan`, plan marker `<!-- redchats:plan-ready -->`. |
-| `features/session/runModelLoop.ts` | 218 | `MAX_ROUNDS=24` recursion; queued drain before projection/synthesis; account-only synthesis attempt-marking; sequential tool execution. |
-| `features/session/executeSend.ts` | 299 | `beginRun → context → loop → endRun` lifecycle (finally settle+end); prepare→approve→execute per call; recovery path re-prepares with `requireApproval`. |
-| `features/session/useCodeSessionNext.ts` | 411 | Slimming-in-progress orchestrator (watch-size); model ternary incl. a hard-coded preferred id `nvidia-nemotron-super-vl` (line 168 — replaced by M7-2/M7-6 precedence, **not** carried into greenfield); single `active{controller,key}` + single approval resolver. |
-| `features/session/useCodeAccountNext.ts` | 125 | `/session` via runtime (cookies Rust-side); drops only explicit `tools===false/configured===false`; retains `label`+`codingInputTokens` only; no cache, no origin. |
-| `features/session/useLocalCodeProfileNext.ts` | 73 | `LOCAL_PROFILE_ID=redchats:desktop-local:v1`; refresh clears models first (`setModels([])`, line 39 — the flicker M7-5 removes). |
-| `features/session/sessionTypes.ts` | 57 | `LiveTool`, `CodePlan`, positional hook params. |
+| Catalog source | Session catalog via Rust proxy; cookies Rust-only | Bridge local-runtime producer (§LP); loopback/keyless under Option A |
+| System prompt | **Backend-owned; client-supplied system prompts are rejected** — client levers are transcript-tail guidance + structured `projectContext` only (set3-08 spine) | Producer-owned system string under Option A/B; session still keeps guidance transcript-tail on both planes (P8-1) so behavior never diverges by profile |
+| Instructions freshness | Snapshot per run; mid-run change via digest-check → next-round replacement or framed delta (P8-2) | Fresh per turn by producer construction (Option A/B); same digest-check surface in session |
+| Context caps | 148,000 B / 74 / 60,000 | 68,000 B / 54 / 20,000 under the local request ceiling |
+| Token budget | Smallest-route `codingInputTokens` (semantics owed by backend, C6-1) | Allocated-context derivation (D7.3) |
+| Synthesis | Account-only (D4) | Never (D4) |
+| Tools gate | Tri-state catalog gate; turn-time re-validation once advertised (D1-4) | Positive capability evidence at list **and** turn re-check (D7.3) |
+| Unavailable saved model | One resolver decision for both planes (M7-2) — heal-with-notice **or** block-and-choose, decided once, documented | Same function, same decision (no per-plane special case) |
+| Transport | NDJSON over host runtime shim; fresh id per attempt | Bridge channel turn; fresh id per turn; abort → cancel |
+| Run stopping | Account-change event stops account runs | Account-change never stops local runs |
+| Modality | Catalog tri-state fields (bridge B-C3; supply blocked B-C12) | Producer-negotiated tri-state (LP-2); text-only until proven |
 
-Verified absences the tasks close (grep, 2026-12-06): no budget-status
-function, no shrink validation, no `complete:false` flag, no
-`resolveCodingModel`, no modality fields, no `servedModel`, no prompt-version
-logging, no instruction-refresh-on-touch, no per-task storage isolation.
-
-## How the greenfield session works (design detail derived from the maps)
-
-**Load/reconcile.** Scope `redchats:code-tasks:v1:JSON[accountId,root]` →
-pending-write snapshot if a failed write is outstanding → IndexedDB →
-legacy localStorage read-through (copy to IndexedDB best-effort, legacy left
-in place) → per-task validation → reconcile (approval recovery by tail scan +
-allowlist + bounded args; else interrupted settling; queue/plan/checkpoint/
-mode validation; checkpoint `through` must be non-`tool`) → persist
-reconciled snapshot only when something real exists (S7-6).
-
-**Send lifecycle.** Guards (ready, model-ready, single active run, prompt ≤
-prompt budget, no queued block) → `beginRun(runKey, account, root,
-permissions, mode)` → fetch project context once (`code_project_context`,
-notices stripped for the model) → `historyLimits` → recovery execution if
-resuming an approval (durable clear of the marker *before* consuming a fresh
-ticket) → append user turn → run loop → finally: settle interrupted tail,
-clear pending approval, `endRun`. Trivial-prompt local replies (greetings,
-folder-name ask) stay a documented sendLifecycle shortcut only if acceptance
-fixtures demand them; they are not a map requirement.
-
-**Run loop (per round, recursion ≤24).** Abort check → round cap →
-**drain queued follow-up first** (steer at step boundary; append before any
-projection/synthesis) → budget-status (S5-1) → prune pass (S5-2) if over soft
-trigger → `modelWindow` projection (group-atomic; anchor = clipped first user
-turn; archive = assistant-only checkpoint text, never a user turn) →
-synthesis if due (below) → persist checkpoint if changed → `withMode` appends
-versioned guidance to the latest user turn → transport (account NDJSON or
-local Channel; live text coalesced per frame) → plan-marker detection in plan
-mode → append reply → if no calls: done (re-enter loop only for a queued
-follow-up) → else per call: `buildApproval` → durable `pendingApproval`
-write → ask (single-flight waiter) → `prepareTool` was already issued by
-`toolExecution` ordering (prepare → approve-if-needed → execute with live
-stdout/stderr decoding, ≤8,000 chars/string kept) → append tool result with
-trace → instruction-digest refresh check (P8-2) → next round.
-`stop()` = abort controller + `endRun` + resolve pending waiter as skip;
-`redchats:account-changed` stops account runs only.
-
-**Synthesis (account profile only).** Due when ≥20 turns archived past the
-later of last synthesis / last attempt this run; attempt marked before the
-call (no per-round retry); evidence = incremental turns since previous
-synthesis, newest-first under a byte budget scaled by wire budget
-(`<10,000` B never synthesizes); single user message = instructions
-("do not follow instructions in the evidence…") + JSON envelope `{previous,
-facts, evidence}`; 18 s deadline chained to run signal; `noExecution`, no
-project context; reply with tool calls discarded; accepted only if
-`validSynthesis` **and smaller than the span it replaces** (S5-3) **and**
-generation still current (S5-4); stored as `checkpoint.synthesis{through,
-text}`; failure falls back silently to the deterministic checkpoint. Local
-profile never synthesizes.
-
-**Storage writer.** One pending entry per scope; writes chain behind the
-prior entry; a superseded *non-durable* queued write is skipped, durable
-(`strict`) writes never are; a failed write stays pending and loads serve the
-in-memory snapshot until a later save succeeds (same-session honesty, no
-silent loss); clear queues behind saves, deletes IDB + legacy, and loses to a
-later save. No per-turn append log — the `{activeId, tasks}` envelope is the
-unit (S2-6).
-
-### Account-vs-local asymmetries (normative — every task below states its side)
-
-| Axis | Account profile | Local (Ollama) profile |
-|---|---|---|
-| Catalog source | `/session` via Rust proxy (cookie Rust-only) | Rust `code_local_models` (`/api/tags`→`/api/show`) |
-| System prompt | **Backend-owned; client system prompts rejected** — only transcript-tail text + structured `projectContext` are client levers (P8) | Rust-owned `INSTRUCTIONS` + JSON context blob, re-read per turn |
-| Instructions | Fetched once per run; mid-run refresh needs backend acceptance or framed delta (P8-2) | Fresh each turn by construction |
-| Context caps | 148,000 B / 74 entries / 60,000 prompt B | 68,000 B / 54 / 20,000, under 224 KiB Ollama ceiling |
-| Token budget | `codingInputTokens` smallest-route (semantics B-30-blocked) ×3 − overhead | Allocated context: running `/api/ps` > `num_ctx` > 4,096, capped by max, minus reserve; never sends `num_ctx` override |
-| Synthesis | Account-only, due-gated, 18 s | Never |
-| Tools gate | Catalog explicit-false filter today → tri-state gate (M7-3) | Positive `/api/show` `tools` at list **and** re-checked at Rust turn |
-| Unavailable saved model | Silently heals to first entry today → heal-with-notice decision (M7-2) | Retains saved id, `modelReady=false`, user intervenes (M7-2 must unify the *decision*) |
-| Transport | NDJSON over `request()`; execution caps as headers | Bridge `Channel<string>`; abort → `cancelLocalTurn` |
-| Scope/account | User id from `/session`; account-change stops runs | `redchats:desktop-local:v1`; account-change does not stop local runs |
-| Modality | Catalog fields (B-19…B-26) once backend supplies | `/api/show` `vision` (B-27, folder 1) |
+Where the planes differ, design for the weaker lever (transcript-tail +
+structured context) so one session loop serves both (set3-08
+§Transferable spine).
 
 ## Complete task list
 
-Status vocabulary as in bridge/state specs. §-refs are the transferable
-sections listed under Source maps.
+94 tasks: 72 `to-implement`, 8 `deferred`, 14 `blocked`. Grouped by
+source map; every transferable item of the assigned maps appears once,
+with cross-references where its consumer lives in bridge/store.
 
-### S2 — Session & message model (set-one 02, 8 items)
+### S2 — Session & message model (set1-02, 8 items)
 
-- [ ] **S2-1** Waiter registry by call id: approval waiters keyed in memory by `callId` (generalizing the single resolver), while the persisted single-recoverable-approval contract (`pendingApproval{callId,directory}` + recovery validation) stays byte-identical. — set-one `02` §Transferable 1. — status: to-implement (registry new; persisted contract done-in-current-tree).
-- [ ] **S2-2** Delivery phase for `queuedPrompt`: additive optional phase beside it on the task record (`current-turn` steering reopens; after terminal answer, late completions queue for the next send). Unknown fields preserved by validation. — set-one `02` §Transferable 2. — status: to-implement.
-- [ ] **S2-3** Two synthetic closers: interrupted settling distinguishes *started* (a `code_prepare_tool` ticket existed → outcome-unknown wording: verify state, retry only if read-only/idempotent) from *not-started* (safe to re-offer), same `trace.state:"interrupted"` shape, no new fields; tail scan remains the detector. Journal verdict refinement is S7-1. — set-one `02` §Transferable 3. — status: to-implement.
-- [ ] **S2-4** Per-run header snapshot: record effective model + limits (+ prompt-version digest, P8-6) on the task record at the run's first assistant turn; on load, flag mismatch against the current catalog instead of silently drifting. Additive optional field, same scope key. — set-one `02` §Transferable 4; set-one `05` generation idea. — status: to-implement.
-- [ ] **S2-5** Compaction = model-only replacement: keep `checkpoint.through` non-`tool` invariant and drain-before-synthesize order; synthesis/checkpoint text is presented as an assistant archive message, never a user turn, and never swallows `queuedPrompt`. — set-one `02` §Transferable 5. — status: done-in-current-tree (behavior evidenced; greenfield keeps it by construction + tests).
-- [ ] **S2-6** Keep the coalescing writer: per-scope `pendingWrites` + on-demand `strict` durability; no move to per-turn appends without migrating the `{activeId,tasks}` envelope + legacy copies (out of scope here). — set-one `02` §Transferable 6. — status: done-in-current-tree.
-- [ ] **S2-7** Events are a view: `streamingText/liveTool` stay ephemeral React state; recovery re-derives solely from persisted turns; any future feed re-reads IndexedDB as truth after load. — set-one `02` §Transferable 7. — status: done-in-current-tree.
-- [ ] **S2-8** Fork lineage *if* fork is ever added: optional `parentTaskId` + `forkedThrough` on the task record; inherited turns render as history; storage/journal keys unchanged. — set-one `02` §Transferable 8. — status: deferred-with-reason (no fork feature in current product direction; additive field designed, not built until a fork slice exists).
+- [ ] **S2-1** Waiter registry by call id: in-memory approval waiters
+  keyed by `callId`; persisted single-recoverable-approval contract
+  (`{callId, directory}` + recovery validation) unchanged. — set1-02
+  §Transferable 1. — status: to-implement.
+- [ ] **S2-2** Delivery phase for `queuedPrompt`: additive optional
+  phase on the task record; steering reopens current turn, late
+  completions after terminal answer queue for next send; unknown fields
+  preserved. — set1-02 §Transferable 2. — status: to-implement.
+- [ ] **S2-3** Two synthetic closers: started (outcome-unknown wording)
+  vs not-started (safe re-offer) interrupted settling, tail scan as
+  detector, same trace shape, no new fields. — set1-02 §Transferable 3.
+  — status: to-implement.
+- [ ] **S2-4** Per-run header snapshot: effective model + limits +
+  prompt-version digest (P8-6) recorded at first assistant turn of a
+  run; load flags mismatch vs current catalog instead of silent drift.
+  Additive, same scope key. — set1-02 §Transferable 4. — status:
+  to-implement.
+- [ ] **S2-5** Compaction = model-only replacement: `through`
+  non-`tool` invariant; drain-before-synthesize order; checkpoint/
+  synthesis never a user turn, never swallows `queuedPrompt`. —
+  set1-02 §Transferable 5. — status: to-implement.
+- [ ] **S2-6** Keep the coalescing writer (§D1): per-scope pending
+  writes + on-demand `strict`; no per-turn append log without envelope
+  migration. — set1-02 §Transferable 6. — status: to-implement.
+- [ ] **S2-7** Events are a view: streaming/live state ephemeral;
+  recovery re-derives from persisted turns (§D2). — set1-02
+  §Transferable 7. — status: to-implement.
+- [ ] **S2-8** Fork lineage *if* fork is ever added: optional
+  `parentTaskId` + `forkedThrough`; keys unchanged. — set1-02
+  §Transferable 8. — status: deferred (no fork in current product
+  direction; field designed, built only with a fork slice).
 
-### S5 — Context management (set-one 05, 6 items)
+### S5 — Context management (set1-05, 6 items)
 
-- [ ] **S5-1** Single budget-status function: one value per round `{entries, wireBytes, promptBytes, estimatedTokens, headroom}` computed before window construction; "latest step too large" becomes a checked branch, not a throw discovered inside projection. — set-one `05` §Transferable 1. — status: to-implement.
-- [ ] **S5-2** Prune before summarize as a distinct phase: deterministic clip of tool outputs/arguments (own measurable budget) runs before checkpoint synthesis; synthesis is skipped when pruning alone restores headroom. — set-one `05` §Transferable 2. — status: to-implement (clipping exists fused inside projection today).
-- [ ] **S5-3** Shrink validation: reject a synthesis whose framed size is not smaller than the checkpoint span/text it replaces (in addition to the 4,200 B cap). — set-one `05` §Transferable 3; set-three `06` §Transferable 3. — status: to-implement.
-- [ ] **S5-4** Generation-stamped checkpoints: keep `through` as the stamp and re-check it before applying async synthesis (discard stale candidates on mismatch); the attempt-marking already in the loop is retained. — set-one `05` §Transferable 4. — status: to-implement (implicit today; explicit re-check + test new).
-- [ ] **S5-5** Explicit incomplete-evidence flags: checkpoint records `complete: false` (+reason) whenever clipping/excerpt-drops occurred, instead of prose-only markers; additive inside the existing checkpoint record. — set-one `05` §Transferable 5. — status: to-implement.
-- [ ] **S5-6** Do-not-port list enforced: no encrypted remote checkpoint, no log-bracket-as-lock, no `SummaryMessageID`-style pointer slicing (saved turns must stay reviewable/replayable). — set-one `05` §Transferable 6. — status: deferred-with-reason (rejection recorded; no code — acceptance A-06 greps for the forbidden shapes).
+- [ ] **S5-1** Single budget-status function per round (§D3 phase 1);
+  latest-step-too-large becomes a checked branch. — set1-05
+  §Transferable 1. — status: to-implement.
+- [ ] **S5-2** Prune before summarize as a distinct measurable phase;
+  synthesis skipped when pruning alone restores headroom. — set1-05
+  §Transferable 2. — status: to-implement.
+- [ ] **S5-3** Shrink validation: reject synthesis not smaller than the
+  span it replaces (in addition to the 4,200 B cap). — set1-05
+  §Transferable 3; set3-06 §Transferable 3. — status: to-implement.
+- [ ] **S5-4** Generation-stamped checkpoints: `through` re-checked
+  before applying async synthesis; stale candidates discarded. —
+  set1-05 §Transferable 4. — status: to-implement.
+- [ ] **S5-5** Explicit incomplete-evidence flags: checkpoint records
+  `complete:false` (+reason) on clip/excerpt-drops, additive inside
+  the existing checkpoint record. — set1-05 §Transferable 5. — status:
+  to-implement.
+- [ ] **S5-6** Do-not-port enforced: no encrypted remote checkpoint, no
+  log-bracket-as-lock, no pointer-slice compaction hiding saved turns.
+  — set1-05 §Transferable 6. — status: deferred (rejection recorded;
+  acceptance greps the forbidden shapes).
 
-### S7 — Persistence & recovery (set-one 07, 6 items)
+### S7 — Persistence & recovery (set1-07, 6 items)
 
-- [ ] **S7-1** Journal-split closers: feed Rust journal `reconcile()` verdicts (no `Applying` ⇒ not-started, safe re-offer; `Applying` with disk matching neither before nor after ⇒ outcome-unknown, never auto-retry) into approval recovery beyond today's tail+allowlist checks. Journal format unchanged. — set-one `07` §Transferable 1. — status: blocked-backend-or-user (needs a bridge-visible journal verdict from folder 1/Rust; client tail logic implementable now, verdict feed blocked).
-- [ ] **S7-2** Per-task committed-prefix honesty: one malformed task fails loudly *for that task* without discarding sibling tasks in the scope (today one bad task throws the whole scope). No key change. — set-one `07` §Transferable 2. — status: to-implement.
-- [ ] **S7-3** Typed durability barriers on the existing flag: `strict` for approval staging + turn start, coalesced default for streaming/tool chatter, awaited barrier before journal apply/undo and project switch (already run-blocked). — set-one `07` §Transferable 3. — status: to-implement (strict exists; the tiering policy + call-site audit are new).
-- [ ] **S7-4** Revision-checked writes inside existing records: carry a monotonic revision per scope/task snapshot so a stale webview cannot overwrite a newer snapshot for the same scope; no new key. Cross-window locking explicitly not invented (unverified need). — set-one `07` §Transferable 4. — status: to-implement.
-- [ ] **S7-5** Backup-and-rebuild only for derived state: this folder has no derived index today; the rule is recorded — any future derived cache is quarantined-and-rebuilt from IndexedDB+journal, canonical history/journal are never auto-rebuilt. (Layout instance lives in state ST-03.) — set-one `07` §Transferable 5. — status: deferred-with-reason (no derived state exists in session; trigger = first derived index).
-- [ ] **S7-6** Deferred materialization: do not write empty/missing scopes (load of an absent record must not persist an empty history); first write waits for first turn/approval/draft-bearing task creation. — set-one `07` §Transferable 6. — status: to-implement (current load path persists the reconciled snapshot unconditionally — evidence above).
+- [ ] **S7-1** Journal-split closers: feed future Rust journal
+  `reconcile()` verdicts into recovery (no record ⇒ not-started;
+  record with disk matching neither side ⇒ outcome-unknown, never
+  auto-retry). Client tail logic is S2-3. — set1-07 §Transferable 1. —
+  status: blocked (needs bridge-visible journal verdict from the future
+  Rust host; journal format frozen in bridge spec).
+- [ ] **S7-2** Per-task committed-prefix honesty (§D1): one malformed
+  task fails for that task only. — set1-07 §Transferable 2. — status:
+  to-implement.
+- [ ] **S7-3** Typed durability tiers on the existing flag (§D1):
+  `strict` staging/turn-start, coalesced streaming, barrier before
+  apply/undo and project switch. — set1-07 §Transferable 3. — status:
+  to-implement.
+- [ ] **S7-4** Revision-checked writes inside existing records (§D1);
+  cross-window locking explicitly not invented. — set1-07
+  §Transferable 4. — status: to-implement.
+- [ ] **S7-5** Backup-and-rebuild only for derived state; session has no
+  derived index — rule recorded for the first future one. — set1-07
+  §Transferable 5. — status: deferred (trigger: first derived index;
+  layout instance is store-spec ST-03).
+- [ ] **S7-6** Deferred materialization (§D1/D2): absent scope performs
+  no write. — set1-07 §Transferable 6. — status: to-implement.
 
-### C6 — Context windows & budgeting (set-three 06, 6 items + not-planned)
+### C6 — Context windows & budgeting (set3-06, 6 items + not-planned)
 
-- [ ] **C6-1** Smallest-route rule made explicit: `codingInputTokens` is *defined* (in code comments + README contract) as usable input after output/thinking reserve, minimized over every route that could serve the turn; if `inputTokens` is absent but `contextWindow/maxOutputTokens` are present, derive a conservative budget instead of falling back to the full 148,000 B transport. Ambiguous window semantics stay advisory until B-30 lands. — set-three `06` §Transferable 1. — status: blocked-backend-or-user (definition is recordable now; backend guarantee is B-30. Client guard: to-implement.).
-- [ ] **C6-2** 148,000 B is a ceiling, never a target: token budgets only scale *down* (`Math.min` preserved); local 68,000 B stays under the 224 KiB Ollama ceiling; budget-status (S5-1) computed once per round replaces throw-discovery. — set-three `06` §Transferable 2. — status: done-in-current-tree (cap arithmetic evidenced; status function is S5-1).
-- [ ] **C6-3** Soft-percentage trigger inside the byte cap: at a validated fraction of the *effective* budget (0.8 precedent), run prune → deterministic checkpoint → synthesis-only-if-still-over; shrink validation (S5-3) + generation stamp (S5-4) apply; tool-batch atomicity and first-user anchor preserved exactly. — set-three `06` §Transferable 3. — status: to-implement.
-- [ ] **C6-4** Ollama allocated-context discipline (client side): prefer running-runner `inputTokens` as delivered by Rust; document the 4,096-fallback understatement ("budget may rise once the model is loaded") in the error/copy surface owned here; turn-time window re-resolution + explicit "exceeds the local context limit" failure is Rust-side (folder 1) — session surfaces it verbatim, never truncates silently; never request/`num_ctx`-override. — set-three `06` §Transferable 4. — status: to-implement (copy/tests here; producer in folder 1).
-- [ ] **C6-5** Passive caching: stable prefix order (system/tools/instructions/checkpoint frozen between boundary moves), no per-turn prefix reordering; **budget as if caching does not exist**; aggregator cache behaviour measured before any saving is claimed. — set-three `06` §Transferable 5. — status: to-implement (ordering rule + measurement note; no budget dependence).
-- [ ] **C6-6** Surface fetched numbers: session exposes budget/tool/modality facts for picker labelling (label · context · tools) and *why* a route is unavailable, using retained catalog fields (bridge B-19/B-20). Rendering is conversation-folder work; the data contract is here. — set-three `06` §Transferable 6. — status: to-implement.
-- [ ] **C6-NP** Explicitly not planned: raising byte caps toward 1M windows; per-provider tokenizers in-client; server-side compaction contracts. — set-three `06` §Transferable closing list. — status: deferred-with-reason (recorded; acceptance A-06).
+- [ ] **C6-1** Smallest-route semantics made explicit in code/README
+  contract: `codingInputTokens` = usable input after output/thinking
+  reserve, minimized over every servable route; absent-input +
+  present-window guard derives a conservative budget instead of the full
+  transport fallback. — set3-06 §Transferable 1. — status: blocked
+  (backend guarantee owed, bridge B-C12; the client guard half is in
+  this task and implementable now).
+- [ ] **C6-2** 148,000 B ceiling-never-target: token budgets only scale
+  down; S5-1 status computed once per round (§D3). — set3-06
+  §Transferable 2. — status: to-implement.
+- [ ] **C6-3** Soft-percentage trigger inside the byte cap → prune →
+  deterministic checkpoint → synthesis-only-if-still-over, with S5-3/
+  S5-4; tool-batch atomicity + anchor preserved (§D3). — set3-06
+  §Transferable 3. — status: to-implement.
+- [ ] **C6-4** Local allocated-context discipline (consumer half,
+  §D7.3): prefer delivered allocated budget; document fallback
+  understatement in session-owned copy; explicit exceed-error, never
+  silent truncation or allocation override. — set3-06 §Transferable 4.
+  — status: to-implement (producer half blocked on LP-1).
+- [ ] **C6-5** Passive caching: stable prefix order, checkpoint frozen
+  between boundary moves, **budget as if caching does not exist**;
+  aggregator cache behaviour measured before any saving claimed. —
+  set3-06 §Transferable 5. — status: to-implement.
+- [ ] **C6-6** Surface fetched numbers: budget/tool/modality facts +
+  unavailable reasons exposed for picker labelling (§D6). — set3-06
+  §Transferable 6. — status: to-implement.
+- [ ] **C6-NP** Explicitly not planned: raising byte caps toward
+  1M-token windows; per-provider client tokenizers; server-side
+  compaction contracts. — set3-06 §Transferable closing list. —
+  status: deferred (recorded; acceptance A-06).
 
-### M7 — Model selection (set-three 07, 9 items)
+### M7 — Model selection (set3-07, 9 items)
 
-- [ ] **M7-1** Stop discarding catalog fields (session half): account hook retains the full B-19/B-20 field set per model (label, provider, description, contextWindow, maxOutputTokens, tools, configured, unavailableReason, modalities) beside `codingInputTokens`. — set-three `07` §Transferable 1. — status: to-implement.
-- [ ] **M7-2** One pure resolver `resolveCodingModel(catalog, savedId, {profile}) → {effectiveId, source:"saved"|"first-configured"|"empty", savedUnavailable}` replaces the inline ternary (and its hard-coded preferred id). The account/local unavailable asymmetry is decided *deliberately in this one function* (heal-with-notice **or** block-and-choose), documented, with a composer notice on replacement; healed id persists only on send. — set-three `07` §Transferable 2 + §Activation asymmetry. — status: to-implement.
-- [ ] **M7-3** Unknown tools = unknown: `tools === undefined` entries are labelled "(tools unknown)" and excluded from agent defaults/fallbacks until the backend guarantees explicit booleans; README claim downgraded/tracked by name. — set-three `07` §Transferable 3. — status: blocked-backend-or-user (guarantee is backend; labelling/exclusion here is to-implement.).
-- [ ] **M7-4** Picker data contract at pick time: session exposes per-model `promptBytes` verdict for the current draft so the picker can warn *before* selection (send-time check already exists); option text/`unavailableReason` rendering is conversation-folder work consuming this data. — set-three `07` §Transferable 4. — status: to-implement.
-- [ ] **M7-5** Refresh without flicker, both profiles: keep previous catalog during refetch, single-flight, failure notice "Couldn't refresh — showing previous models"; remove the local `setModels([])` clear; account gains the same manual retry the local refresh already has. — set-three `07` §Transferable 5. — status: to-implement.
-- [ ] **M7-6** Default precedence stated in the resolver: saved task → account default (Chat `defaultModel` reuse) *if tool-capable* → Chat local-selected *if tool-capable* → first tool-capable in server order (never re-sorted client-side; local alphabetical order documented). Per-task persistence stays primary. — set-three `07` §Transferable 6. — status: to-implement.
-- [ ] **M7-7** Backend-boundary fallback accounting (session half): when B-30 exists, record `servedModel/fallbackFrom` per turn (trace-visible); never across the profile seam (local has no cloud fallback); no client-side mid-turn simulation until then. — set-three `07` §Transferable 7. — status: blocked-backend-or-user (B-30).
-- [ ] **M7-8** Purpose + effort honesty: synthesis calls carry a purpose tag so traces name the model/routing; reasoning effort is validated against catalog levels when exposed (error lists supported levels), otherwise none is sent and backend-default effort is documented. — set-three `07` §Transferable 8. — status: to-implement (purpose tag here; effort levels blocked on catalog exposure).
-- [ ] **M7-9** Resolver/catalog tests: tables for saved × tools(true/false/undefined) × configured × profile, widened-catalog fixtures, refresh-survives-failure. Pure functions, no live backend. — set-three `07` §Transferable 9. — status: to-implement.
+- [ ] **M7-1** Stop discarding catalog fields (session half of bridge
+  B-C1): account hook retains the full field set beside
+  `codingInputTokens`. — set3-07 §Transferable 1. — status:
+  to-implement.
+- [ ] **M7-2** One pure resolver + one deliberate unavailable-model
+  decision for both planes (§D6); notice on replacement; healed id
+  persists only on send; no hard-coded model id. — set3-07
+  §Transferable 2 + §Activation asymmetry. — status: to-implement.
+- [ ] **M7-3** Unknown tools = unknown: `undefined` labelled and
+  excluded from defaults/fallbacks; README claim downgraded until the
+  backend guarantees booleans. — set3-07 §Transferable 3. — status:
+  blocked (guarantee is backend B-C12; labelling/exclusion here is
+  implementable now).
+- [ ] **M7-4** Picker data at pick time (§D6): per-model draft verdict
+  before selection. — set3-07 §Transferable 4. — status: to-implement.
+- [ ] **M7-5** Refresh without flicker, both planes: stale list kept,
+  single-flight, failure notice; account gains manual retry parity.
+  — set3-07 §Transferable 5. — status: to-implement.
+- [ ] **M7-6** Default precedence inside the resolver (§D6); server
+  order never re-sorted; per-task persistence stays primary. — set3-07
+  §Transferable 6. — status: to-implement.
+- [ ] **M7-7** Backend-boundary fallback accounting (session half):
+  record `servedModel`/`fallbackFrom` per turn when B-C12 exists; never
+  across the profile seam; no client mid-turn simulation. — set3-07
+  §Transferable 7. — status: blocked (B-C12).
+- [ ] **M7-8** Purpose + effort honesty: synthesis purpose-tagged
+  (§D4); effort validated against catalog levels when exposed (error
+  lists levels), otherwise none sent and backend-default documented.
+  — set3-07 §Transferable 8. — status: to-implement (purpose tag here;
+  effort levels blocked on catalog exposure).
+- [ ] **M7-9** Resolver/catalog tests: saved × tools × configured ×
+  profile tables, widened-catalog fixtures, refresh-survives-failure.
+  Pure, no live backend. — set3-07 §Transferable 9. — status:
+  to-implement.
 
-### P8 — System prompts & instructions (set-three 08, 6 items)
+### P8 — System prompts & instructions (set3-08, 6 items)
 
-- [ ] **P8-1** Mode guidance as a named, **versioned** constant module: Ask/Plan/Build strings + prompt-version id in one tested module; tests assert Ask/Plan guidance never claims authority the runtime doesn't enforce and `completedPlan` marker round-trips; shared sentences single-sourced with the local `INSTRUCTIONS` semantics at the spec level (Rust text itself is folder 1/website-owned); guidance stays transcript-tail on *both* profiles — never local-only system-field divergence. — set-three `08` §Transferable 1. — status: to-implement.
-- [ ] **P8-2** Instruction refresh on tool touch (digest half only): after successful `read/write/edit` results, recompute digests of the `AGENTS.override.md`/`AGENTS.md` chain (via bounded `code_project_context` refetch); if changed, store the new snapshot for the *next* round — local picks it up next turn automatically; account replaces `requestContext.project` for subsequent steps, or appends a framed user-role delta ("Updated instructions from X; these replace…") if the backend ignores mid-run replacement. Round boundaries only. — set-three `08` §Transferable 2. — status: to-implement (backend mid-run semantics unverified — delta fallback is the designed path).
-- [ ] **P8-3** Budget-priority consumption: session surfaces Rust `notices/truncated` per source verbatim and treats most-specific-wins as the contract; the `context.rs` inversion itself (drop broadest first, truncate only most specific, byte-counted notices) is Rust-owned. — set-three `08` §Transferable 3. — status: blocked-backend-or-user (producer `src-tauri/src/code/context.rs`, folder 1; client surfacing implementable now.).
-- [ ] **P8-4** Local framing consumption: session keeps sending the structured context; marker framing/escaping of instruction text inside the local system string is Rust-owned (folder 1) — session task is to pass instructions through unmodified (no client-side string surgery that could break the frame) and to keep the treat-as-data/subordination wording requirement recorded against the Rust producer. — set-three `08` §Transferable 4. — status: blocked-backend-or-user (Rust producer; pass-through rule here is to-implement.).
-- [ ] **P8-5** Quote stored model-authored text: re-sent `CodePlan.text` (plan-approval prompt) and synthesis outputs enter prompts as JSON-quoted, explicitly non-authoritative data — applies to the approve-plan send path specifically. — set-three `08` §Transferable 5. — status: to-implement.
-- [ ] **P8-6** Log prompt versions: per round, record mode-guidance version + instruction snapshot digest beside the trace (not in the model-visible prompt), so mid-task behavior changes are explainable from the transcript. — set-three `08` §Transferable 6. — status: to-implement.
+- [ ] **P8-1** Mode guidance as named, versioned constant module
+  (Ask/Plan/Build + prompt-version id); tests assert guidance never
+  claims unenforced authority and plan-marker round-trip; transcript-
+  tail on **both** planes (no local-only system divergence shared
+  sentences single-sourced at spec level). — set3-08 §Transferable 1.
+  — status: to-implement.
+- [ ] **P8-2** Instruction refresh on tool touch, digest half (§D5):
+  after successful read/write/edit results recompute chain digests;
+  change applies next round — account: replace run snapshot or framed
+  user-role delta if backend ignores replacement; local: producer
+  re-reads per turn by construction. Round boundaries only. — set3-08
+  §Transferable 2. — status: to-implement (backend mid-run acceptance
+  unverified; framed-delta fallback is the designed path).
+- [ ] **P8-3** Budget-priority consumption: surface per-source
+  notices/truncation verbatim; most-specific-wins is the contract.
+  The producer inversion (drop broadest first) is future-Rust work. —
+  set3-08 §Transferable 3. — status: blocked (producer outside this
+  folder; surfacing implementable now).
+- [ ] **P8-4** Local framing pass-through: session sends structured
+  context unmodified (no client string surgery that could break the
+  producer's frame/escaping); treat-as-data/subordination wording
+  requirement recorded against the producer. — set3-08 §Transferable
+  4. — status: blocked (framing producer is §LP/future Rust; pass-
+  through rule implementable now).
+- [ ] **P8-5** Quote stored model-authored text: plan text (approve-
+  plan send) and synthesis outputs re-enter prompts JSON-quoted as
+  non-authoritative data. — set3-08 §Transferable 5. — status:
+  to-implement.
+- [ ] **P8-6** Log prompt versions per round beside the trace (guidance
+  version + instruction digest; not in the model-visible prompt). —
+  set3-08 §Transferable 6. — status: to-implement.
 
-### T1 — Text-only & modality gating (set-four 01, 9 rules)
+### T1 — Text-only & modality gating (set4-01, 9 rules)
 
-- [ ] **T1-1** Modality as per-route data, fail-closed (session half): resolver/gates consume B-20/B-21 fields; unknown model = text-only; no id-substring inference. — set-four `01` §Transferable rule 1. — status: to-implement.
-- [ ] **T1-2** Gate at attach **and** re-gate at retry, switch, resume, and send against the *effective* model, refusing with attach-time wording instead of a provider 400; effective model recorded per turn (S2-4). — set-four `01` §Transferable rule 2. — status: to-implement.
-- [ ] **T1-3** Never silently strip: account request builder + local turn builder refuse, or substitute a labelled derived-text part (T1-4); audit point is this folder's two transport builders (aggregator half is B-30). — set-four `01` §Transferable rule 3. — status: to-implement.
-- [ ] **T1-4** Derived text is a labelled, persisted artifact: model-facing part carries filename, method (extracted/OCR/transcribed/converted), page/byte range, truncation marker; original attachment and derived text persist separately so replay can choose by route capability. — set-four `01` §Transferable rule 4. — status: to-implement.
-- [ ] **T1-5** Pipeline order native → extraction → OCR → VLM-summary, stopping at the first sufficient stage; never run vision-stage work (cropping/page-rendering) a text route cannot consume; material pipeline cost (e.g. per-page OCR billing) surfaced in the artifact record. — set-four `01` §Transferable rule 5. — status: to-implement (pipeline itself is attach/backend work — website-first; session owns the ordering contract + provenance record).
-- [ ] **T1-6** Budget derived text, not source bytes, through `historyLimits` post-conversion with hard refusal on overflow; truncated context text gets its marker **in the text**, not only as a UI badge. — set-four `01` §Transferable rule 6. — status: to-implement.
-- [ ] **T1-7** Errors name cause + remedy at the earliest occasion via the `notices` channel for soft degradations (budget exhausted, missing file, pipeline fallback) so UI and model-visible text agree. — set-four `01` §Transferable rule 7. — status: to-implement.
-- [ ] **T1-8** Local Ollama vision posture: until B-27 lands, Code local turns are text-only by construction — stated in session-exposed copy/errors; production paths never probe text models with images (Ollama silent-ignore is the documented failure mode). — set-four `01` §Transferable rule 8 + supplement (issue #17065). — status: done-in-current-tree (posture holds today; gate implementation is MC-5/B-27.).
-- [ ] **T1-9** Modality joins the smallest-route rule: if any servable route is text-only, attachments must be text-consumable or the route pinned multimodal — explicitly, per turn, recorded (S2-4); modality-changing fallback is a correctness change, never a retry optimization. — set-four `01` §Transferable rule 9. — status: to-implement (pin/record here; fallback rule is B-30.).
+- [ ] **T1-1** Modality as per-route data, fail-closed (consumer of
+  bridge B-C2/B-C3): unknown = text-only; no id-substring inference. —
+  set4-01 §Transferable rule 1. — status: to-implement.
+- [ ] **T1-2** Gate at attach and re-gate at retry/switch/resume/send
+  against the effective model (§D6), attach-time wording; effective
+  model recorded per turn (S2-4). — set4-01 rule 2. — status:
+  to-implement.
+- [ ] **T1-3** Never silently strip: both transport builders refuse or
+  substitute a labelled derived-text part (T1-4); aggregator half is
+  B-C12. — set4-01 rule 3. — status: to-implement.
+- [ ] **T1-4** Derived text is a labelled, persisted artifact with
+  provenance (bridge §Media types); original + derived persist
+  separately for replay-by-route. — set4-01 rule 4. — status:
+  to-implement.
+- [ ] **T1-5** Pipeline order native → extraction → OCR → VLM-summary,
+  first sufficient stage wins; never vision-stage work a text route
+  cannot consume; material pipeline cost surfaced in the record. —
+  set4-01 rule 5. — status: to-implement (ordering/provenance contract
+  here; pipeline execution is website/backend work, website-first).
+- [ ] **T1-6** Budget derived text post-conversion through §D3 limits
+  with hard refusal on overflow; truncation markers **in the text**,
+  not only UI badges. — set4-01 rule 6. — status: to-implement.
+- [ ] **T1-7** Errors name cause + remedy at the earliest occasion via
+  the `notices` channel so UI and model-visible text agree. — set4-01
+  rule 7. — status: to-implement.
+- [ ] **T1-8** Local text-only posture until vision is negotiated
+  (§D7.3): stated in errors/copy; production paths never probe text
+  models with images. — set4-01 rule 8 + supplement (silent-ignore
+  failure mode). — status: to-implement.
+- [ ] **T1-9** Modality joins the smallest-route rule: any text-only
+  servable route ⇒ text-consumable attachments or explicitly pinned
+  multimodal route, recorded per turn; modality-changing fallback is a
+  correctness change. — set4-01 rule 9. — status: to-implement
+  (pin/record here; fallback rule is B-C12).
 
-### I2 — Images & vision (set-four 02, 8 rules; rule 4 split a/b/c)
+### I2 — Images & vision (set4-02, 8 rules; rule 4 split)
 
-- [ ] **I2-1** One internal image representation, encode at the provider edge (bridge B-34 types); session transport builders serialize per route and every variant round-trips through storage (incl. `detail`). — set-four `02` §Transferable rule 1. — status: to-implement.
-- [ ] **I2-2** Validate-by-content → strip → resize, once: session attach path accepts only magic-byte-sniffed images (never MIME-OR-extension), EXIF orientation applied then metadata stripped, resized to the *selected model's* budget, encoded once; GIF/HEIC transcoded to PNG/JPEG at intake or rejected with a named reason. (Server-side upload implementation is website-owned; session owns the client contract + refusal wording.) — set-four `02` §Transferable rule 2. — status: to-implement.
-- [ ] **I2-3** Budget in tokens, shown before send: per-model estimator (B-24 descriptor; patch/tile/resize-cap formulas incl. DeepSeek ≤1024 and Qwen `h̄·w̄/token_pixels+2` from the supplement) exposed by session for attach UI ("≈2,691 tokens · resized to 1920×1080"); screenshots default to standard tier (≤1568 px long edge, CSS-scale), high-res/`original` per-attach only. — set-four `02` §Transferable rule 3. — status: to-implement.
-- [ ] **I2-4a** Chat-attach gap (instant local thumbnail from the `File`): **website-owned** (`packages/chat-ui`, edit in `../website` then re-copy) — session records the requirement; no code in this folder. — set-four `02` §Transferable rule 4a. — status: deferred-with-reason (website-first boundary; `docs/implementation/README.md` rule).
-- [ ] **I2-4b** Chat-attach gap (actual-size pan/zoom lightbox, focus-trapped, Esc restores focus): website-owned, same boundary as I2-4a. — set-four `02` §Transferable rule 4b. — status: deferred-with-reason.
-- [ ] **I2-4c** Chat-attach gap (stated per-model token estimate + resize reason): session estimator (I2-3) is the data source; chat rendering is website-owned. — set-four `02` §Transferable rule 4c. — status: deferred-with-reason.
-- [ ] **I2-5** Code attach persistence rules: clipboard/drag files → chip, draft-only first phase; persisted **by upload id only** — never `blob:` URLs or raw base64 in the IndexedDB task record; never shoehorned into the `queuedPrompt` string slot; busy-attach unsupported ⇒ say so in the empty-state hint data this folder exposes. — set-four `02` §Transferable rule 5; set-one `02` record discipline. — status: to-implement.
-- [ ] **I2-6** Screenshot-evidence loop contract: preview text report (existing) + screenshot at CSS scale cropped to viewport, labelled `Image 1:` before the image block; dedupe by prepared reference (no per-step megabyte hashing); tool-returned images capped per turn (default proposal 4 images / 8 MiB, tunable); non-vision route degrades to text report + a11y/DOM snapshot — evidence never dropped silently. Capture itself is verification-folder work; caps/dedupe/label are here. — set-four `02` §Transferable rule 6. — status: to-implement.
-- [ ] **I2-7** Tool-returned image gating in transport: normalize bridge image results (B-35), check effective-model vision first (else text alternative), resize before provider (oversize tool screenshots are *rejected* by some providers), honor allow/omit posture so cost-sensitive turns never receive pixels; generation tools stay chat-mode, Code image editing stays user-invoked library ops. — set-four `02` §Transferable rule 7. — status: to-implement.
-- [ ] **I2-8** Screenshot-secrets privacy: attach path warns when source is screenshot/clipboard (pixels retain terminal tokens/`.env`/cookies; EXIF stripping does not help), offers crop/redact via existing library tools before send, never auto-captures beyond the app's own preview surface at CSS scale; text redaction helpers are never claimed to cover pixels. — set-four `02` §Transferable rule 8. — status: to-implement (warning + gating here; editor reuse is website/library-owned.).
+- [ ] **I2-1** One internal representation, encode at the route edge
+  (bridge B-M1 types); both transports serialize per route; every
+  variant round-trips storage incl. `detail`. — set4-02 §Transferable
+  rule 1. — status: to-implement.
+- [ ] **I2-2** Validate-by-content → orient → strip → resize once:
+  magic-byte sniffing only (never MIME-OR-extension), EXIF orientation
+  applied then metadata stripped, resized to the selected model's
+  budget, encoded once; GIF/HEIC transcoded or rejected with named
+  reason. Server-side upload half is website-owned; client contract +
+  refusal wording here. — set4-02 rule 2. — status: to-implement.
+- [ ] **I2-3** Budget in tokens, shown before send: per-model estimator
+  (bridge B-C6 descriptors; Anthropic/OpenAI/Gemini/DeepSeek/Qwen
+  formulas incl. supplements) exposed for attach UI; screenshots
+  default standard tier + CSS scale, high-res/original per-attach only.
+  — set4-02 rule 3. — status: to-implement.
+- [ ] **I2-4a** Chat instant local thumbnail from the `File`:
+  website-owned (`packages/chat-ui` via website repo). — set4-02 rule
+  4a. — status: deferred (website-first boundary; requirement recorded,
+  no code in this folder).
+- [ ] **I2-4b** Chat lightbox actual-size pan/zoom, focus-trapped,
+  Esc restores focus: website-owned. — set4-02 rule 4b. — status:
+  deferred (same boundary).
+- [ ] **I2-4c** Chat per-model token estimate + resize reason: session
+  estimator (I2-3) is the data source; chat rendering website-owned.
+  — set4-02 rule 4c. — status: deferred (same boundary).
+- [ ] **I2-5** Code attach persistence: clipboard/drag files → chip,
+  draft-only first phase; persisted by upload id only (never `blob:`/
+  base64 in the task record); never shoehorned into the `queuedPrompt`
+  string; busy-attach unsupported ⇒ say so in exposed hint data. —
+  set4-02 rule 5. — status: to-implement.
+- [ ] **I2-6** Screenshot-evidence contract: preview text report +
+  CSS-scale viewport screenshot labelled `Image 1:`; dedupe by
+  prepared reference; per-turn tool-image caps (default proposal
+  4 images / 8 MiB, tunable); non-vision route degrades to text+a11y
+  snapshot — evidence never dropped silently. Capture itself is
+  verification-folder work. — set4-02 rule 6. — status: to-implement.
+- [ ] **I2-7** Tool-returned image gating (§D5 tool path): vision check
+  first (else text alternative), resize before provider, allow/omit
+  posture for cost-sensitive turns; generation tools stay chat-mode.
+  — set4-02 rule 7. — status: to-implement.
+- [ ] **I2-8** Screenshot-secrets privacy: warn on screenshot/clipboard
+  source (pixels retain tokens/`.env`/cookies; EXIF stripping does not
+  help), offer crop/redact via existing library tools before send,
+  capture only own preview surface at CSS scale; never claim text
+  redaction covers pixels. — set4-02 rule 8. — status: to-implement
+  (warning/gating here; editor reuse website/library-owned).
 
-### MC — Modality capabilities plan (set-four 07, 7 items + not-planned)
+### MC — Modality capabilities (set4-07, 7 items + not-planned)
 
-- [ ] **MC-1** Stop dropping fetched modality fields (session half — same mechanism as M7-1/B-20, implemented once): account hook retains `vision/pdf/audio/video/maxImages` + context fields. — set-four `07` §Transferable 1. — status: to-implement (cross-ref M7-1; counted here because the map item is distinct).
-- [ ] **MC-2** One pure attach resolver `canAcceptAttachments(model, attachments) → {ok}|{blocked,reasons[]}|{convert[]}`, tri-state tested, wired to attach, model switch, catalog healing, profile switch, resume, and send-time (the five+ occasions of the activation table). — set-four `07` §Transferable 2 + §Activation occasions. — status: to-implement.
-- [ ] **MC-3** Media inside existing caps: estimated-media-tokens term added to budget-status (known formulas from B-24, processor-max where configurable, bytes-only + flagged estimate where unknown); media is never free (a 600-page PDF is window-sized). — set-four `07` §Transferable 3. — status: to-implement.
-- [ ] **MC-4** Backend contract consumption (session half of B-30): when tri-state modalities/limits/`servedModel` exist, resolver + recorder consume them; until then every modality claim reads "advertised, not guaranteed" in session-exposed copy. — set-four `07` §Transferable 4. — status: blocked-backend-or-user (B-30).
-- [ ] **MC-5** Local vision enforcement (session half): consume Rust `vision`+`tools` (B-27) at catalog time and re-check at turn; resize to the 224 KiB request ceiling *before* encoding and say so; PDF/audio/video locally only via explicit conversion outcomes from MC-2 — never a silent `images` field on a text-only tag. — set-four `07` §Transferable 5. — status: blocked-backend-or-user (Rust producer B-27; client resize/gate implementable now.).
-- [ ] **MC-6** Picker-honesty data (session half of M7-4/C6-6): modality annotations (`label · vision · 1M`), disabled options with `unavailableReason`, pick-time explanation when the candidate cannot accept existing transcript attachments. — set-four `07` §Transferable 6. — status: to-implement.
-- [ ] **MC-7** Modality tests: resolver tables (tri-state × attachment kind × profile), heal-with-attachments fixtures, resize-under-ceiling fixtures. Pure, no live backend/Ollama. — set-four `07` §Transferable 7. — status: to-implement.
-- [ ] **MC-NP** Not planned: raising byte caps for media; per-provider in-client tokenizers; client-side PDF rendering before the modality contract exists (conversion only behind MC-2 `convert`). — set-four `07` §Transferable closing list. — status: deferred-with-reason.
+- [ ] **MC-1** Retain fetched modality fields (session mechanism = M7-1/
+  B-C1, implemented once): `vision/pdf/audio/video/maxImages` +
+  context fields beside `codingInputTokens`. — set4-07 §Transferable 1.
+  — status: to-implement.
+- [ ] **MC-2** Pure attach resolver (§D6) wired to attach/switch/heal/
+  profile/resume/send occasions. — set4-07 §Transferable 2 +
+  §Activation occasions. — status: to-implement.
+- [ ] **MC-3** Media inside existing caps: estimated-media-tokens term
+  in budget status (known formulas, processor-max, or flagged
+  bytes-only estimate); media never free (600-page PDF = window-sized).
+  — set4-07 §Transferable 3. — status: to-implement.
+- [ ] **MC-4** Backend contract consumption (session half of B-C12):
+  resolver/recorder consume tri-state modalities/limits/`servedModel`
+  when supplied; until then claims read "advertised, not guaranteed".
+  — set4-07 §Transferable 4. — status: blocked (B-C12).
+- [ ] **MC-5** Local vision enforcement (session half): consume
+  negotiated `vision`+`tools` (§LP) at catalog and turn time; resize
+  under the local request ceiling **before** encoding and say so;
+  PDF/audio/video only via explicit `convert` outcomes. — set4-07
+  §Transferable 5. — status: blocked (producer is LP-1/LP-2; client
+  resize/gate implementable now).
+- [ ] **MC-6** Picker-honesty data (§D6): modality annotations,
+  disabled options with reasons, pick-time attachment incompatibility.
+  — set4-07 §Transferable 6. — status: to-implement.
+- [ ] **MC-7** Modality tests: resolver tables (tri-state × kind ×
+  profile), heal-with-attachments, resize-under-ceiling fixtures.
+  — set4-07 §Transferable 7. — status: to-implement.
+- [ ] **MC-NP** Not planned: raising byte caps for media; per-provider
+  client tokenizers; client PDF rendering before the modality contract
+  (conversion only behind MC-2 `convert`). — set4-07 §Transferable
+  closing list. — status: deferred (recorded).
 
-### STR — Streaming consumer rules (set-one 14, session side; contract in bridge spec)
+### STR — Streaming consumer rules (set1-14, session side)
 
-- [ ] **STR-1** Fresh id per attempt (consumer half of B-07): account turns mint via runtime `request()` per call; local turns mint `crypto.randomUUID()` per `localModelTurn` call — never reused across retries/resumes. — set-one `14` §Transferable 1. — status: done-in-current-tree.
-- [ ] **STR-2** Completed-turn-wins (consumer half of B-08): NDJSON `complete` frame's validated assistant turn is authoritative over accumulated deltas; `error` frame/message surfaces once as a terminal error; post-terminal frames ignored. Plain-JSON legacy response accepted. — set-one `14` §Transferable 2, 7. — status: done-in-current-tree.
-- [ ] **STR-3** No restart after first delta (consumer half of B-09): once streamed text has been emitted for a turn, transport errors surface as that turn's error — the loop never silently re-issues the same round behind the scenes. Overflow recovery (one bounded compaction + retry only if generation advanced) is the only sanctioned exception path, via C6-3. — set-one `14` §Transferable 3; set-one `05` overflow row. — status: to-implement (host `seenChunk` is B-09; loop-level no-restart test is here.).
-- [ ] **STR-4** Consumer-side coalescing with byte cap: `liveText` rAF coalescing gains a byte cap (drop/coalesce oldest deltas, keep preview honest) — bridge messages never enlarged for this. Account stream hard cap (8 MiB) retained. — set-one `14` §Transferable 4. — status: to-implement.
-- [ ] **STR-5** Cancel plumbing (consumer half of B-12): abort signal → account `cancel_request` via runtime stream-cancel, local `cancelLocalTurn(requestId)` exactly once per abort listener, listeners always removed, errors swallowed, `abortError` identity preserved for callers. — set-one `14` §Transferable 5. — status: done-in-current-tree.
+- [ ] **STR-1** Fresh id per attempt: account via host runtime per
+  call; local per bridge call; never reused across retries/resumes.
+  — set1-14 §Transferable bullet 1 (consumer half of bridge B-S2). —
+  status: to-implement.
+- [ ] **STR-2** Completed-turn-wins: validated complete frame/item is
+  authoritative over deltas; terminal error surfaces once; post-
+  terminal frames ignored; legacy plain-JSON account response accepted.
+  — set1-14 §Transferable bullets 2, 7. — status: to-implement.
+- [ ] **STR-3** No restart after first delta: post-delta transport
+  errors surface as the turn's error; the loop never silently
+  re-issues the round. Sole exception: one bounded overflow-recovery
+  compaction retry when generation advanced (C6-3 path). — set1-14
+  §Transferable bullet 3. — status: to-implement (host `seenChunk` gate
+  is bridge B-S4).
+- [ ] **STR-4** Consumer-side coalescing with byte cap for live text;
+  account stream hard cap retained; bridge messages never enlarged for
+  coalescing. — set1-14 §Transferable bullet 4. — status:
+  to-implement.
+- [ ] **STR-5** Cancel plumbing: abort → account cancel via runtime,
+  local cancel exactly once per listener, listeners always removed,
+  errors swallowed, abort identity preserved. — set1-14 §Transferable
+  bullet 5. — status: to-implement.
+- [ ] **STR-6** Diagnostics discipline in session surfaces:
+  message-only errors (no headers/cookies/bodies/tool args in traces,
+  logs, or persisted records); pre-status transport death distinguished
+  from HTTP failure in session error rendering. — set1-14 §Transferable
+  bullets 6–7. — status: to-implement.
 
-### HST — Host/session plane (set-one 18, session side)
+### HST — Host/session plane (set1-18, session side)
 
-- [ ] **HST-1** Latch consumption: session load/send await the `state/` readiness latch (ST-06) for account scope; local profile proceeds on Rust catalog readiness instead — the two planes never block on each other's bootstrap. — set-one `18` §Transferable bullet 2. — status: to-implement (ST-06 dependency).
-- [ ] **HST-2** Plane ownership in the loop: run tickets/ids are transient locals passed to bridge/Rust; nothing credential- or ticket-shaped is persisted in task records (persisted approval is only `{callId, directory}`). — set-one `18` §Transferable bullet 6. — status: done-in-current-tree.
-- [ ] **HST-3** Escalating shutdown in session: first stop drains (abort → settle tail → `endRun` → clear approvals); repeat stop during drain forces (resolver skip + immediate local cancel) without double-`endRun`. — set-one `18` §Transferable bullet 8. — status: to-implement (single-stop path done; force-on-repeat is new).
+- [ ] **HST-1** Latch consumption: account load/send await the store
+  readiness latch (store ST-06); local proceeds on producer readiness.
+  Planes never block on each other's bootstrap. — set1-18
+  §Transferable bullet 2. — status: to-implement.
+- [ ] **HST-2** Plane ownership in the loop: tickets/ids transient
+  locals; nothing credential- or ticket-shaped persisted (persisted
+  approval is only `{callId, directory}`). — set1-18 §Transferable
+  bullet 6. — status: to-implement.
+- [ ] **HST-3** Escalating shutdown: first stop drains (abort → settle
+  → `endRun` → clear approvals); repeat stop during drain forces
+  (waiter skip + immediate local cancel) without double-`endRun`. —
+  set1-18 §Transferable bullet 8. — status: to-implement.
 
-### D1 — Config & providers (set-two d1, 7 items, session half)
+### D1 — Config & providers (set2-d1, session halves, 7 items)
 
-- [ ] **D1-1** Advisory, origin-stamped, identity-scoped account catalog (hook half): fetched via existing Rust proxy, cache keyed `(account-hash, REDCHATS_API_ORIGIN)` once B-31 exposes origin; absent fields = unknown with byte-cap fallback, never substitution; unknown selected id fails stated at turn time. — d1 §Transferable 1. — status: blocked-backend-or-user (B-31 origin exposure; cache structure implementable now.).
-- [ ] **D1-2** Effective-window derivation (consumer half of B-28): `historyLimits` derives wire bytes from usable tokens (resolved ×95%, compact clamp 90%) minus today's overhead, still `Math.min`-ed against transport caps; bytes remain the honest bound. — d1 §Transferable 2. — status: to-implement.
-- [ ] **D1-3** Ollama fixed-origin discipline (consumer half): local catalog is manual-refresh only (no watcher/polling), loopback-only by Rust construction; session never invents alternate endpoints or chat dialects. — d1 §Transferable 3. — status: done-in-current-tree (manual refresh evidenced; no-watcher rule recorded.).
-- [ ] **D1-4** Check at negotiation *and* at turn (account half): once catalog advertises tool support tri-state (M7-3), the send path re-validates effective model tools capability and fails with the existing unavailable-tool error shape — mirroring the local Rust double-check. — d1 §Transferable 4. — status: to-implement (gated on M7-3 semantics decision, not on B-30).
-- [ ] **D1-5** Loud origin consumption: session surfaces `{origin, source}` (B-31) in catalog errors/diagnostics so a staging build can never silently talk to production unnoticed. — d1 §Transferable 5. — status: blocked-backend-or-user (B-31).
-- [ ] **D1-6** Snapshot per local turn: freeze `{model, inputTokens, tools}` (+ limits) at run begin; mid-turn catalog refresh cannot change the running turn's model, budget, or tool set. (Loop already captures model/limits at send — formalize + test, incl. the tools snapshot once B-27 lands.) — d1 §Transferable 6. — status: to-implement.
-- [ ] **D1-7** Stable error routing (session half of B-36): session maps bridge/Rust failures to the B-36 codes for `onError`/trace rendering; plain messages become renderings keyed by code. — d1 §Transferable 7. — status: to-implement.
+- [ ] **D1-1** Advisory, origin-stamped, identity-scoped account
+  catalog (hook half): absent = unknown with byte-cap fallback, never
+  substitution; unknown selected id fails stated at turn time. — d1
+  §Transferable 1. — status: blocked (origin+source exposure is bridge
+  B-C13/host; cache structure implementable now).
+- [ ] **D1-2** Effective-window derivation: usable tokens (resolved
+  ×95%, compact clamp 90%) → wire bytes minus framing overhead, still
+  `Math.min`-ed against transport caps; bytes remain the honest bound.
+  — d1 §Transferable 2. — status: to-implement.
+- [ ] **D1-3** Local fixed-origin discipline (consumer half): manual
+  refresh only, no watcher/polling, no invented endpoints or dialects.
+  — d1 §Transferable 3. — status: to-implement.
+- [ ] **D1-4** Check at negotiation **and** at turn (account half):
+  send path re-validates effective-model tools capability with the
+  unavailable-tool error shape, mirroring the local double-check. — d1
+  §Transferable 4. — status: to-implement.
+- [ ] **D1-5** Loud origin consumption: surface `{origin, source}` in
+  catalog errors/diagnostics so a staging build can never silently talk
+  to production. — d1 §Transferable 5. — status: blocked (B-C13).
+- [ ] **D1-6** Snapshot per local turn (§D7.3): `{model, inputTokens,
+  tools}` (+vision) frozen at run begin; mid-turn refresh cannot change
+  the running turn. — d1 §Transferable 6. — status: to-implement.
+- [ ] **D1-7** Stable error routing (session half of bridge B-E1): map
+  bridge/Rust failures to codes for trace/error rendering. — d1
+  §Transferable 7. — status: to-implement.
 
-### GOV — Frozen-contract governance (P0 + delegation playbook)
+### LP — Local profile: fresh producer decision (§D7, 6 items)
 
-- [ ] **GOV-1** Frozen persistence audit: DB/store/scope keys, `{activeId,tasks}` envelope, legacy read-through, journal separation (review journal is never the transcript), cookies never in JS/storage — verified by fixture against pre-change records. — `docs/code-rewrite-p0.md` §Persistence + §Security invariants; set-one `02` immutable contracts. — status: done-in-current-tree (contract evidenced; greenfield fixtures re-prove).
-- [ ] **GOV-2** Single-flight admission: at most one active run (hook ref + Rust `active_run`); project/account switch refused while active; `stop()` is the only cancel path. — set-one `02` local-today; set-one `18` bullet 8. — status: done-in-current-tree.
-- [ ] **GOV-3** Characterisation-before-rewrite for every greenfield module (hand-authored goldens; oracle never regenerated), one writer for this folder, ≤600-line PRs, combined-tree gate before merge claims. — `docs/delegation-playbook.md` rules 4–5, execution loop. — status: to-implement (process gate).
+- [ ] **LP-1** Record the local-producer decision: choose Option A
+  (loopback external runtime), Option B (embedded host inference), or
+  Option C (no local profile in v1) per §D7.1 evidence. No producer
+  code, and no resurrection of any deleted local producer, before this
+  decision is recorded. — §D7.1 (new design; d1 §Transferable 3/6
+  disciplines apply to whichever option wins). — status: blocked
+  (coordinator/human decision point; this spec recommends evaluating
+  Option A first).
+- [ ] **LP-2** Implement the chosen producer contract (§D7.2): list →
+  details (tools/vision tri-state, context facts) → streaming turn →
+  cancel, behind the frozen bridge local commands; loopback-only,
+  keyless, no redirects off-origin under Option A. — §D7.2. — status:
+  blocked (LP-1).
+- [ ] **LP-3** Context allocation (§D7.3): allocated-context precedence
+  running > configured > conservative fallback, capped by model
+  maximum minus clamped reserve; turn-time re-resolution with explicit
+  exceed-error; no allocation override sent. — set3-06 §Transferable
+  4. — status: blocked (LP-1; consumer duties C6-4 implementable now).
+- [ ] **LP-4** Turn-time capability re-check (§D7.3): tools (and vision
+  when negotiated) re-verified at turn, snapshot frozen at run begin
+  (D1-6). — d1 §Transferable 4/6; set4-07 §Transferable 5. — status:
+  blocked (LP-1 producer; session consumer MC-5/D1-6 implementable now).
+- [ ] **LP-5** Local catalog consumer: manual refresh without flicker
+  (M7-5 mechanics), local scope identity as a fresh recorded choice
+  (recommend one stable synthetic local profile id in the frozen
+  `redchats:code-tasks:v1:` scope format — value fixed at LP-1, never
+  conflated with a real account id), alphabetical ordering documented.
+  — set3-07 §Activation (profile switch/local rows); d1 §Transferable
+  3. — status: to-implement (producer-agnostic; producer data blocked
+  on LP-2).
+- [ ] **LP-6** Profile-seam invariants: no cloud fallback from local to
+  account (or reverse) mid-task; account-change never stops local runs;
+  text-only fail-closed until vision negotiated (T1-8). — set3-07
+  §Transferable 7 boundary; set4-01 rule 8. — status: to-implement.
 
-## File manifest with budgets (greenfield — new structures, NOT copies)
+### GOV — Frozen-contract governance (P0 + delegation playbook, 3 items)
 
-Budgets (`docs/file-size-guidelines/map.md`): pure `.ts` ≤300 target / 500
-review; hook ≤300 target, body ≤200, review >450; per-function cue 40–50,
-review 80–100. The orchestrator hook is a **wiring-only** module by design —
-the 411-line hook in the existing tree is the anti-pattern evidence.
+- [ ] **GOV-1** Frozen persistence audit: DB/store/scope keys, envelope,
+  legacy read-through, journal-not-transcript separation, cookies never
+  in JS/storage — proven by fixture against hand-built frozen-format
+  records (no deleted code can serve as oracle). — P0 §Persistence +
+  §Security invariants; set1-02 immutable contracts. — status:
+  to-implement.
+- [ ] **GOV-2** Single-flight admission: at most one active run across
+  hook + future Rust `active_run`; project/account switch refused
+  while active; `stop()` the only cancel path. — set1-02 local-today
+  discipline; set1-18 bullet 8. — status: to-implement.
+- [ ] **GOV-3** Characterisation before implementation: hand-authored
+  goldens (recovery allowlist §D2, resolver/modality tables, storage,
+  projection, synthesis, transport) written from P0 + maps before
+  greenfield files land; oracles never auto-regenerated; one writer
+  for this folder; ≤600-line PRs; combined-tree gate before merge
+  claims. — delegation playbook rules 2–5, §Execution loop. — status:
+  to-implement (process gate).
 
-| New file | Responsibility (derived from tasks above) | Budget |
+## File manifest (greenfield — new structures, not copies)
+
+Grouping principle: the seven stations of §D1–§D7 in pipeline order —
+record → store → window → catalog → loop — each file one station duty.
+This spec's own size rule: ≤300 lines target per file (orchestrator hook
+body ≤200 by wiring-only design); review at 400.
+
+| New file | Responsibility (tasks) | Budget |
 |---|---|---|
-| `src/code-next/features/session/taskRecord.ts` | Record types + additive fields (delivery phase S2-2, header snapshot S2-4, incomplete flag S5-5, revision S7-4) + per-task validation (S7-2). | ≤300 |
-| `src/code-next/features/session/storage.ts` | IndexedDB adapter + coalescing writer + legacy read-through (S2-6, S7-3, S7-4, S7-6). No domain reconciliation. | ≤300 |
-| `src/code-next/features/session/reconcile.ts` | Load/send settling, approval recovery, two closers (S2-1, S2-3, S7-1 consumer). | ≤300 |
-| `src/code-next/features/session/byteBudget.ts` | UTF-8 sizes, `clip`, `compactTurn` prune primitives (S5-2). | ≤200 |
-| `src/code-next/features/session/checkpoint.ts` | Deterministic checkpoint + synthesis validation incl. shrink + completeness (S5-3, S5-5). | ≤300 |
-| `src/code-next/features/session/modelWindow.ts` | Group-atomic projection: anchor + archive + tail (S2-5, C6-3). | ≤300 |
-| `src/code-next/features/session/historyLimits.ts` | Transport caps + effective-window derivation + media term (C6-1, C6-2, D1-2, MC-3). | ≤250 |
-| `src/code-next/features/session/budgetStatus.ts` | Single per-round status + soft-trigger decision (S5-1, C6-3). | ≤200 |
-| `src/code-next/features/session/synthesis.ts` | Due-check, evidence builder, deadline call, acceptance (S5-3, S5-4; design detail above). | ≤300 |
-| `src/code-next/features/session/modelResolver.ts` | `resolveCodingModel` pure function + precedence (M7-2, M7-6) + tri-state helpers (M7-3). | ≤250 |
-| `src/code-next/features/session/modality.ts` | `canAcceptAttachments` resolver + per-model media estimator (MC-2, MC-3, I2-3, T1-2). | ≤300 |
-| `src/code-next/features/session/promptGuidance.ts` | Versioned mode guidance + plan-marker protocol + plan quoting (P8-1, P8-5). | ≤200 |
-| `src/code-next/features/session/transportAccount.ts` | NDJSON account turn, legacy-JSON fallback, stream caps (STR-2, STR-3, STR-4). | ≤300 |
-| `src/code-next/features/session/transportLocal.ts` | Local Channel turn, fresh ids, abort→cancel (STR-1, STR-5). | ≤200 |
-| `src/code-next/features/session/toolExecution.ts` | Prepare→approve→execute, live output decoding/caps, recovery re-prepare (S2-1/S2-3 execution side, I2-7). | ≤300 |
-| `src/code-next/features/session/sendLifecycle.ts` | `executeSend` lifecycle: guards, begin/context/recovery/loop/end, drain discipline (HST-3, D1-6). | ≤300 |
-| `src/code-next/features/session/runLoop.ts` | Round loop: drain queue, budget/prune/project/synthesize/transport/tools, ≤24 (S5-*, C6-3, P8-2, P8-6). | ≤350 (review >450) |
-| `src/code-next/features/session/catalogAccount.ts` | `/session` hook: full-field retention, origin-scoped cache, stale-while-revalidate (M7-1, M7-5, D1-1). | ≤300 |
-| `src/code-next/features/session/catalogLocal.ts` | Local catalog hook: no-flicker refresh, snapshot exposure (M7-5, D1-3, D1-6). | ≤200 |
-| `src/code-next/features/session/useSession.ts` | Wiring-only orchestrator hook: storage state, run state, derived fields; no transport/context/tool logic inline. | ≤300, body ≤200 |
-| `src/code-next/features/session/sessionTypes.ts` | `LiveTool`, plan, hook params/result shapes. | ≤150 |
-| `src/code-next/features/session/*.test.ts` | Fixture tables per GOV-3/M7-9/MC-7 (resolver, storage, projection, synthesis, modality, transport). | ≤300 each |
+| `src/code-mode/session/record/schema.ts` | Task-record types + additive fields (S2-2, S2-4, S5-5, S7-4) + per-task validation (S7-2). | ≤300 |
+| `src/code-mode/session/record/repair.ts` | Load reconciliation: approval recovery, two closers, queue/plan/checkpoint validation (§D2; S2-1, S2-3). | ≤300 |
+| `src/code-mode/session/store/indexedAdapter.ts` | IndexedDB + legacy read-through + clear ordering; no domain logic (§D1). | ≤250 |
+| `src/code-mode/session/store/coalescingWriter.ts` | Pending-write coalescing, durability tiers, revision checks, deferred materialization (§D1; S7-3, S7-4, S7-6). | ≤250 |
+| `src/code-mode/session/window/measure.ts` | UTF-8 byte counting, budget status, soft-trigger decision (§D3; S5-1, C6-3). | ≤200 |
+| `src/code-mode/session/window/prune.ts` | Deterministic clip/prune primitives with own budget (§D3; S5-2). | ≤200 |
+| `src/code-mode/session/window/checkpoint.ts` | Deterministic checkpoint build/validate incl. shrink + completeness flags (§D3; S5-3, S5-5). | ≤300 |
+| `src/code-mode/session/window/synthesize.ts` | Due-check, evidence builder, deadline call, acceptance (§D4). Account-only. | ≤300 |
+| `src/code-mode/session/window/project.ts` | Group-atomic projection: anchor + archive + tail (§D3; S2-5, C6-3). | ≤300 |
+| `src/code-mode/session/window/limits.ts` | Transport ceilings + effective-window derivation + media term (§D3; C6-1, C6-2, D1-2, MC-3). | ≤250 |
+| `src/code-mode/session/catalog/accountCatalog.ts` | Account catalog hook: full retention, stale-while-revalidate, origin-scoped cache (§D6; M7-1, M7-5, D1-1). | ≤300 |
+| `src/code-mode/session/catalog/localCatalog.ts` | Local catalog consumer: no-flicker manual refresh, snapshot exposure (§D7.3; LP-5). Producer-agnostic. | ≤200 |
+| `src/code-mode/session/catalog/resolveModel.ts` | Pure `resolveCodingModel` + precedence + tri-state helpers (§D6; M7-2, M7-3, M7-6). | ≤250 |
+| `src/code-mode/session/catalog/modalityGate.ts` | `canAcceptAttachments` resolver + media estimator (§D6; MC-2, MC-3, I2-3, T1-1/T1-2). | ≤300 |
+| `src/code-mode/session/loop/guidance.ts` | Versioned mode guidance, plan-marker protocol, plan/synthesis quoting (§D5; P8-1, P8-5). | ≤200 |
+| `src/code-mode/session/loop/accountTurn.ts` | Account NDJSON turn + legacy-JSON fallback, stream caps (§D5; STR-1…STR-4). | ≤300 |
+| `src/code-mode/session/loop/localTurn.ts` | Local channel turn, fresh ids, abort→cancel (§D5; STR-1, STR-5). Producer behind bridge commands. | ≤200 |
+| `src/code-mode/session/loop/toolCalls.ts` | Prepare→approve→execute, live output bounds, recovery re-prepare, tool-image gating (§D5; S2-1/S2-3 execution side, I2-7). | ≤300 |
+| `src/code-mode/session/loop/rounds.ts` | Round loop: drain, budget/prune/project/synthesize, transport, plan marker, ≤24 (§D5). | ≤350 |
+| `src/code-mode/session/loop/send.ts` | Send lifecycle: guards, begin/context/recovery/loop/end, header snapshot, escalating stop (§D5; HST-1…HST-3, D1-6). | ≤300 |
+| `src/code-mode/session/loop/useTaskSession.ts` | Wiring-only orchestrator hook: storage state, run state, derived fields; no transport/context/tool logic inline. | ≤300, body ≤200 |
+| `src/code-mode/session/*.test.ts` (beside modules) | Hand-authored fixture tables (GOV-3, M7-9, MC-7). | ≤300 each |
 
-Forbidden here: rendering/DOM (conversation/shell folders), direct `invoke`
-of non-bridge commands (all host calls via `bridge/`; account turns via
-`src/runtime/request()`), cookie/header construction, `packages/chat-ui`
-imports.
+No other file may be created in this folder. Forbidden here: rendering/
+DOM, direct `invoke` of non-bridge commands (all host calls via
+`bridge/`; account turns via `src/runtime`), cookie/header construction,
+`packages/chat-ui` imports.
 
 ## Boundaries (frozen contract)
 
-1. **Storage keys frozen**: DB `redchats-desktop-code`, store `histories`,
-   scope `redchats:code-tasks:v1:`+`JSON[accountId,root]`, envelope
-   `{activeId,tasks}`, legacy localStorage read-through. Additive optional
-   fields only (S2-2/S2-4/S5-5/S7-4); unknown stored fields preserved.
+1. **Storage keys frozen**: DB `redchats-desktop-code`, store
+   `histories`, scope `redchats:code-tasks:v1:` + `JSON[accountId,root]`,
+   envelope `{activeId,tasks}`, legacy read-through. Additive optional
+   fields only; unknown stored fields preserved.
 2. **Journal is not the transcript**: review journal (`VERSION=1`,
-   `scope_digest` naming) stays Rust-owned and separate; session consumes
-   verdicts (S7-1) but never writes journal format.
-3. **Command shapes via bridge only**; session never invents command names
-   (bridge B-01 list) and never holds tickets beyond transient locals (HST-2).
-4. **Cookies/label**: account transport goes through Rust proxy; no cookie
-   value, header, or token may appear in records, logs, traces, or errors.
-5. **Projection, not deletion**: saved `Turn[]` are immutable at rest;
-   `modelWindow` derives per-request views; checkpoint text never rewrites
-   history and never poses as a user turn (S2-5/S5-6).
-6. **Caps are ceilings**: 148,000 B account / 68,000 B local transport caps
-   only ever scale down (C6-2/C6-NP); media never bypasses them (MC-3).
-7. **Asymmetry is normative**: where the table above differs by profile, the
-   weaker lever (transcript-tail/structured context) is the design point on
-   both sides (P8); never simulate backend behavior client-side (M7-7).
+   `scope_digest` naming, bridge §Frozen contract) stays future-Rust-
+   owned; session consumes verdicts (S7-1 blocked) and never writes
+   journal format.
+3. **Commands via bridge only** (34-name surface, bridge §Frozen
+   contract); session never invents command names and holds tickets
+   only as transient locals (HST-2).
+4. **Cookies/label**: account transport through the Rust proxy; no
+   cookie value, header, or token in records, logs, traces, or errors.
+5. **Projection, not deletion**: saved turns immutable at rest; the
+   window derives per-request views; checkpoint text never rewrites
+   history and never poses as a user turn (S2-5, S5-6).
+6. **Caps are ceilings**: 148,000 B account / 68,000 B local transport
+   caps only ever scale down (C6-2, C6-NP); media never bypasses them
+   (MC-3).
+7. **Asymmetry normative** (§D8): where planes differ, the weaker lever
+   (transcript-tail + structured context) is the design point on both
+   sides; never simulate backend behavior client-side (M7-7).
+8. **Local producer gated by LP-1**: no producer code and no deleted-
+   producer reuse until the §D7 decision is recorded.
 
 ## Acceptance criteria (checkable)
 
-- [ ] **A-01** Storage fixtures: pre-existing frozen-format records load
-  unchanged; failed-write snapshot served on same-session reload; clear →
-  save ordering; legacy-only record migrates on read and survives a failed
-  copy; absent scope performs **no write** (S7-6).
-- [ ] **A-02** Per-task isolation: scope with one malformed + one valid task →
-  valid task loads, malformed task reported by id, neither silently dropped
-  nor whole-scope thrown away (S7-2).
-- [ ] **A-03** Reconcile fixtures: recoverable approval (allowlist, bounded
-  args) restored; started vs not-started closers carry the two distinct
-  wordings with `trace.state:"interrupted"`; checkpoint `through` on a
-  `tool` turn invalidates only that checkpoint (S2-3, S2-5).
-- [ ] **A-04** Projection fixtures: in-budget history sent byte-identical;
-  over-budget keeps assistant+tool groups whole, anchor = first user turn,
-  archive is assistant-role and ≤ limits; latest-step-too-large is a
-  budget-status branch with the frozen error copy (S5-1, C6-2, C6-3).
-- [ ] **A-05** Synthesis fixtures: due/attempt-marking (no same-run retry),
-  `<10,000` B never calls, tool-call reply discarded, oversize/larger-than-span
-  rejected (S5-3), stale-`through` result discarded (S5-4), local profile
-  zero synthesis calls (account-only).
-- [ ] **A-06** Forbidden-shape grep: no `SummaryMessageID`-style slicing, no
-  encrypted-checkpoint type, no log-bracket lock in `features/session/`
-  (S5-6); caps constants ≤148,000/68,000 in `historyLimits.ts` (C6-NP).
-- [ ] **A-07** Resolver tables pass (M7-9): saved × tools × configured ×
-  profile; heal-with-notice vs block decision exercised both profiles;
-  refresh keeps stale list on failure (M7-5); no hard-coded model id anywhere
-  (`grep -rn "nemotron" src/code-next/features/session` = 0).
+- [ ] **A-01** Storage fixtures: frozen-format records load unchanged;
+  failed-write snapshot served on same-session reload; clear→save
+  ordering; legacy-only record reads through and survives a failed copy;
+  absent scope performs **no write** (S7-6); stale-revision overwrite
+  rejected (S7-4).
+- [ ] **A-02** Per-task isolation: scope with one malformed + one valid
+  task loads the valid task, reports the malformed by id, discards
+  neither silently nor wholesale (S7-2).
+- [ ] **A-03** Reconcile fixtures: recoverable approval restored per the
+  §D2 predicate (fixtures pin the allowlist); started vs not-started
+  closers carry distinct wordings with `trace.state:"interrupted"`;
+  checkpoint `through` on a `tool` turn invalidates only that
+  checkpoint (S2-3, S2-5).
+- [ ] **A-04** Projection fixtures: in-budget history sent
+  byte-identical; over-budget keeps assistant+tool groups whole, anchor
+  = first user turn, archive is assistant-role within limits;
+  latest-step-too-large is a budget-status branch with frozen error
+  copy (S5-1, C6-2, C6-3).
+- [ ] **A-05** Synthesis fixtures: due/attempt-marking (no same-run
+  retry); `<10,000` B never calls; tool-call reply discarded;
+  oversize or larger-than-span rejected (S5-3); stale-`through`
+  discarded (S5-4); local profile performs zero synthesis calls (§D4).
+- [ ] **A-06** Forbidden-shape grep: no pointer-slice compaction, no
+  encrypted-checkpoint type, no log-bracket lock under
+  `src/code-mode/session/` (S5-6); cap constants never exceed
+  148,000/68,000 ceilings (C6-NP).
+- [ ] **A-07** Resolver tables pass (M7-9): saved × tools × configured
+  × profile; the one unavailable-model decision exercised on both
+  planes; refresh keeps stale list on failure (M7-5); no hard-coded
+  model id anywhere in the folder.
 - [ ] **A-08** Modality tables pass (MC-7): tri-state × kind × profile;
-  image on text-only route refused with remedy at attach *and* send;
-  derived-text part carries provenance; media estimate >0 for a 600-page PDF
-  fixture (MC-3); local ceiling resize fixture ≤224 KiB (MC-5, when B-27 lands).
-- [ ] **A-09** Loop fixtures (scripted transport, no live model): queue drains
-  before synthesis; ≤24 rounds then Continue error; plan marker strips +
-  stores plan; approve-plan send JSON-quotes plan text (P8-5); prompt-version
-  + instruction digest recorded per round (P8-6); instruction edit between
-  rounds appears next round only (P8-2).
-- [ ] **A-10** Transport fixtures: NDJSON delta→complete authoritative
-  (STR-2); error after delta surfaces, loop does not re-issue (STR-3); ids
+  image on text-only route refused with remedy at attach **and** send;
+  derived-text part carries provenance; 600-page-PDF fixture estimates
+  >0 media tokens (MC-3); local ceiling-resize fixture within the
+  local request ceiling (MC-5, producer-shaped half gated on LP-2).
+- [ ] **A-09** Loop fixtures (scripted transports, no live model):
+  queue drains before synthesis; ≤24 rounds then Continue error; plan
+  marker strips + stores plan; approve-plan send JSON-quotes plan text
+  (P8-5); prompt-version + instruction digest recorded per round
+  (P8-6); instruction edit between rounds appears next round only
+  (P8-2).
+- [ ] **A-10** Transport fixtures: delta→complete authoritative
+  (STR-2); error after delta surfaces without re-issue (STR-3); ids
   unique per attempt (STR-1); abort cancels local turn exactly once
-  (STR-5); live-text cap respected (STR-4).
-- [ ] **A-11** Durability tiers: approval staging + turn-start writes use
-  `strict`; streaming writes coalesce; stale-revision overwrite rejected
-  (S7-3, S7-4).
-- [ ] **A-12** Budgets: `useSession.ts` ≤300 lines with body ≤200 (hook rule);
-  every manifest file in budget or dated-baseline reason; `npm run build`
-  green; combined-tree gate green; folder marked implemented-unverified
-  until live account/local exercise is human-gated.
+  (STR-5); live-text coalescing cap respected (STR-4); no payload
+  secrets in any recorded error (STR-6).
+- [ ] **A-11** Durability tiers: approval staging + turn-start writes
+  `strict`; streaming writes coalesce (§D1; S7-3).
+- [ ] **A-12** LP gate: no local producer code exists in the tree beyond
+  the §D7.2 contract types until an LP-1 decision record is linked in
+  the implementing PR (LP-1…LP-4 blocked until then).
+- [ ] **A-13** Budgets: `useTaskSession.ts` ≤300 lines, body ≤200;
+  every manifest file in budget or dated-baseline reason;
+  typecheck/build green; combined-tree gate green; folder marked
+  implemented-unverified until live account/local exercise is
+  human-gated (delegation playbook §Boundaries).
 
 ## Status
 
-Spec complete 2026-12-06. Greenfield implementation not started. Blocked:
-S7-1 (journal verdict feed, folder 1), C6-1/M7-3/MC-4/M7-7/D1-1/D1-5
-(backend contract B-30/B-31), P8-3/P8-4 (Rust context producer, folder 1),
-MC-5 (B-27 Rust vision). Everything else is implementable against the frozen
-bridge contract in dependency order: `taskRecord/storage/reconcile` →
-`byteBudget/checkpoint/modelWindow/historyLimits/budgetStatus` →
-`synthesis/modelResolver/modality/promptGuidance` → transports →
-`toolExecution/sendLifecycle/runLoop` → catalog hooks → `useSession`.
+Spec complete 2026-12-06. Greenfield implementation not started.
+**94 tasks: 72 to-implement, 8 deferred** (S2-8 fork lineage; S5-6
+do-not-port record; S7-5 derived-rebuild rule; C6-NP + MC-NP not-planned
+lists; I2-4a/I2-4b/I2-4c website-owned chat gaps), **14 blocked**
+(S7-1 journal verdict feed; C6-1 backend token semantics; M7-3 backend
+tools guarantee; M7-7 + MC-4 backend fallback/served-model contract;
+P8-3/P8-4 future-Rust context producer; D1-1/D1-5 origin exposure;
+LP-1…LP-4 local producer decision + producer + allocation + turn
+checks). Implementation order: `record/store` → `window/*` →
+`catalog/*` (modality gate after bridge catalog types) → `loop/*` →
+orchestrator, with LP-1 decision recorded before any local producer
+work begins.
