@@ -1,0 +1,24 @@
+# Clippy thresholds for this repository. See docs/rust-status-audit.md
+# (Clippy placement proof and warning counts) and
+# docs/file-size-guidelines/map.md (threshold rationale).
+#
+# Placement: this single file at the repository root. It is an ancestor
+# directory of every package manifest (src-tauri/Cargo.toml,
+# crates/code-search/Cargo.toml, crates/local-model/Cargo.toml), and
+# Clippy discovers it by walking up from the package being checked
+# (verified with a threshold = 5 sentinel, including from an external
+# working directory). A copy under src-tauri/ alone is not discovered
+# for the crates/ packages, and per-crate copies would shadow this file
+# (nearest ancestor wins) and drift. The root location also remains the
+# workspace root if a root workspace manifest is adopted.
+#
+# This file only sets thresholds. It does not enable any lint:
+# clippy::too_many_lines is pedantic/opt-in and
+# clippy::cognitive_complexity is restriction/opt-in, so plain
+# `cargo clippy` output is unchanged. Enable a lint explicitly (for
+# example -W clippy::too_many_lines on the command line) to use these
+# thresholds; per-function exceptions use
+# #[expect(clippy::too_many_lines, reason = "...")].
+
+too-many-lines-threshold = 100
+cognitive-complexity-threshold = 25
