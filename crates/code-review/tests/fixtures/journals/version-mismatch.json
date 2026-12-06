@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "edits": [
+    {
+      "id": "synthetic-future-1",
+      "path": "notes/synthetic.txt",
+      "before": "alpha line\n",
+      "after": "future synthetic line\n",
+      "phase": "proposed",
+      "revision": 1
+    }
+  ]
+}

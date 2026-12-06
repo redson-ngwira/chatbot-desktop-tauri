@@ -1,5 +1,5 @@
 [workspace]
-members = ["src-tauri", "crates/code-core"]
+members = ["src-tauri", "crates/code-core", "crates/code-review", "crates/code-search", "crates/code-vcs"]
 resolver = "2"
 
 [workspace.lints.clippy]

@@ -1,0 +1,15 @@
+[package]
+name = "redchats-code-search"
+version = "0.1.0"
+description = "Literal project search core: bounded walker, retention split, overlay-aware hits"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+redchats-code-core = { path = "../code-core" }
+ignore = "0.4"
+
+[lints]
+workspace = true
