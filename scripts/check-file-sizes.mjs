@@ -55,35 +55,20 @@ const EXCEPTIONS = {
     date: '2026-12-06',
     reason: 'xterm lifecycle session component extracted from TerminalPaneNext (478); cohesive, 10 lines over tsx budget.',
   },
-  'src/code-next/features/files/FilesPaneNext.tsx': {
-    lines: 414,
-    date: '2026-12-06',
-    reason: 'Single ~270-line component plus props; re-evaluate if editing lands here.',
-  },
   'src/code-next/features/review/GitChangesNext.tsx': {
     lines: 306,
     date: '2026-12-06',
     reason: 'Git working/staged lists + commit form extracted from ReviewPaneNext; 6 lines over tsx budget, split CommitForm when next touched.',
   },
-  'src/code-next/features/session/contextBudget.ts': {
-    lines: 352,
-    date: '2026-12-06',
-    reason: 'Small pure functions (bytes/clip/compact/checkpoint); breadth of one domain, highly testable.',
-  },
   'src/code-next/features/session/useCodeSessionNext.ts': {
-    lines: 415,
+    lines: 411,
     date: '2026-12-06',
     reason: 'Hook orchestration after transport/toolLoop/history extraction (was 1103); persistence wiring + approvals + wrappers. Split further only if it grows.',
   },
-  'src/code-next/features/verification/TracePaneNext.tsx': {
-    lines: 358,
-    date: '2026-12-06',
-    reason: 'Helpers + TraceRow + pane, each modest; watch only.',
-  },
   'src/code-next/state/store.tsx': {
-    lines: 425,
+    lines: 390,
     date: '2026-12-06',
-    reason: 'Layout persistence + reducers + provider + selector hooks; split layout storage when touched.',
+    reason: 'Layout persistence extracted to layoutStorage.ts (was 425); provider/reducers/selectors remain. Split selectors/layout reducer if it grows.',
   },
   'src/code-next/styles/features/composer.css': {
     lines: 419,
