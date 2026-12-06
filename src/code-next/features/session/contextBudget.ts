@@ -29,6 +29,7 @@ import type { ContextCheckpointRecord, ContextSynthesisRecord } from './storage'
 /** Model catalog entry (account catalogs may omit the token estimate). */
 export interface CodingModel {
   id: string;
+  label?: string;
   inputTokens?: number;
 }
 

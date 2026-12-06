@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Check, ChevronRight, CircleAlert, Clock3, LoaderCircle } from 'lucide-react';
 import { api } from '../../shared/lib/api';
 import type { WorkRun } from './useWorkRun';
+import './response-work.css';
 
 type Step = { sequence: number; kind: string; status: string };
 
@@ -12,6 +14,7 @@ const stepNames: Record<string, string> = {
   place_search: 'Find places',
   create_document: 'Create a file',
   create_document_illustration: 'Illustrate a file',
+  website_retry: 'Retry with a smaller website',
   create_image: 'Create an image',
   render_ui: 'Prepare an interactive result',
   read_skill: 'Read a skill',
@@ -95,9 +98,11 @@ export default function WorkProgress({ run }: { run: WorkRun }) {
   const activity = groupActivity(steps);
   const latest = steps.at(-1);
   return (
-    <details className="chat-work-progress" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details className="chat-work-progress response-work" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
+        {advancing ? <LoaderCircle size={14} className="spin" aria-hidden /> : <ChevronRight size={14} className="response-work-chevron" aria-hidden />}
         {advancing && latest ? (stepNames[latest.kind] ?? 'Use a connected tool') : 'Activity'}
+        {!!activity.length && <span>{activity.length} {activity.length === 1 ? 'step' : 'steps'}</span>}
       </summary>
       {error && (
         <p role="status">
@@ -112,11 +117,14 @@ export default function WorkProgress({ run }: { run: WorkRun }) {
         <ol>
           {activity.map((step) => (
             <li key={step.sequence}>
-              <span>{stepNames[step.kind] ?? 'Use a connected tool'}</span>
+              {['complete', 'success', 'cached'].includes(step.status) ? <Check size={14} aria-hidden /> :
+                ['failed', 'error', 'timeout', 'unavailable'].includes(step.status) ? <CircleAlert size={14} aria-hidden /> :
+                  <Clock3 size={14} aria-hidden />}
               <span>
-                {!advancing && step.status === 'running'
+                {stepNames[step.kind] ?? 'Use a connected tool'}
+                <small>{!advancing && step.status === 'running'
                   ? 'Started'
-                  : (statusNames[step.status] ?? step.status)}
+                  : (statusNames[step.status] ?? step.status)}</small>
               </span>
             </li>
           ))}

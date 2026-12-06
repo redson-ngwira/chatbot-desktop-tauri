@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import DownloadLink from '../../shared/ui/DownloadLink';
 import { useFileURL } from '../../shared/ui/PrivateMedia';
 import { isNativeClient } from '../../shared/lib/client';
@@ -8,6 +8,7 @@ import {
   Download,
   ExternalLink,
   FileArchive,
+  FileType,
   FileSpreadsheet,
   FileText,
   Image,
@@ -17,8 +18,11 @@ import {
 import type { Attachment } from '../../shared/types';
 import { fileSize } from './FileLibrary';
 import { canPreviewDocument, filePresentation } from '../library/filePresentation';
-import { openDetail } from '../chat/details/store';
+import { detailStore, openDetail, type DetailFile } from '../chat/details/store';
 import FileTextPreview from './FileTextPreview';
+import SourceFileMark from './SourceFileMark';
+import FileBundleDownload from './FileBundleDownload';
+import { sourceFileType } from './sourceFile';
 export default function FileCards({
   files,
   generated = false,
@@ -27,31 +31,60 @@ export default function FileCards({
   generated?: boolean;
 }) {
   if (!files.length) return null;
+  const previewFiles = files.filter(
+    (file): file is DetailFile => !!file.id && canPreviewDocument(file),
+  );
+  const bundleIds = [...new Set(files.flatMap((file) => file.id ? [file.id] : []))];
   return (
     <div className={`file-cards ${generated ? 'generated-files' : ''}`}>
       {files.map((file, i) => (
-        <FileCard key={file.id || i} file={file} generated={generated} />
+        <FileCard
+          key={file.id || i}
+          file={file}
+          generated={generated}
+          previewFiles={previewFiles}
+        />
       ))}
+      {generated && bundleIds.length > 1 && <FileBundleDownload ids={bundleIds} />}
     </div>
   );
 }
 
-function FileCard({ file, generated }: { file: Attachment; generated: boolean }) {
+function FileCard({
+  file,
+  generated,
+  previewFiles,
+}: {
+  file: Attachment;
+  generated: boolean;
+  previewFiles: DetailFile[];
+}) {
   const documentId = canPreviewDocument(file) ? file.id : undefined;
+  const selected = useSyncExternalStore(
+    detailStore.subscribe,
+    () => {
+      const detail = detailStore.snapshot();
+      return !!documentId && detail?.kind === 'document' && detail.file.id === documentId;
+    },
+    () => false,
+  );
   const { label, tone } = filePresentation({ mime: file.mime || '', name: file.name });
-  const Mark = file.mime?.includes('presentationml')
-    ? Presentation
-    : tone === 'spreadsheet'
-      ? FileSpreadsheet
-      : tone === 'text'
-        ? Braces
-        : tone === 'image'
-          ? Image
-          : tone === 'audio'
-            ? Music2
-            : file.mime === 'application/zip'
-              ? FileArchive
-              : FileText;
+  const Mark =
+    file.mime === 'application/pdf'
+      ? FileType
+      : file.mime?.includes('presentationml')
+        ? Presentation
+        : tone === 'spreadsheet'
+          ? FileSpreadsheet
+          : tone === 'text'
+            ? Braces
+            : tone === 'image'
+              ? Image
+              : tone === 'audio'
+                ? Music2
+                : file.mime === 'application/zip'
+                  ? FileArchive
+                  : FileText;
   const url = `/api/uploads/${file.id}`;
   const image = file.mime?.startsWith('image/');
   const audio = file.mime?.startsWith('audio/');
@@ -63,6 +96,27 @@ function FileCard({ file, generated }: { file: Attachment; generated: boolean })
       setPreview(true);
     }
   };
+  const icon = (
+    <span
+      className="file-card-mark"
+      data-type={file.mime?.includes('presentationml') ? 'presentation' : tone}
+    >
+      {tone === 'text' && sourceFileType(file.name) ? (
+        <SourceFileMark name={file.name} />
+      ) : (
+        <Mark size={19} aria-hidden="true" />
+      )}
+    </span>
+  );
+  const description = (
+    <span>
+      <strong>{file.name}</strong>
+      <small>
+        {label}
+        {typeof file.size === 'number' ? ` · ${fileSize(file.size)}` : ''}
+      </small>
+    </span>
+  );
   return (
     <>
       <div className={`file-card ${image ? 'file-card-image' : ''}`}>
@@ -79,34 +133,29 @@ function FileCard({ file, generated }: { file: Attachment; generated: boolean })
         {audio && file.id && (
           <audio controls preload="none" src={media.url} aria-label={file.name} />
         )}
-        <div className="file-card-info">
-          <span
-            className="file-card-mark"
-            data-type={file.mime?.includes('presentationml') ? 'presentation' : tone}
-          >
-            <Mark size={19} aria-hidden="true" />
-          </span>
+        <div className={`file-card-info${documentId ? ' file-card-openable' : ''}`}>
           {documentId ? (
             <button
               type="button"
               className="file-card-preview"
               aria-label={`Preview ${file.name}`}
-              onClick={() => openDetail({ kind: 'document', file: { ...file, id: documentId } })}
+              aria-pressed={selected}
+              onClick={() =>
+                openDetail({
+                  kind: 'document',
+                  file: { ...file, id: documentId },
+                  files: previewFiles,
+                })
+              }
             >
-              <strong>{file.name}</strong>
-              <small>
-                {label}
-                {file.size ? ` · ${fileSize(file.size)}` : ''}
-              </small>
+              {icon}
+              {description}
             </button>
           ) : (
-            <span>
-              <strong>{file.name}</strong>
-              <small>
-                {label}
-                {file.size ? ` · ${fileSize(file.size)}` : ''}
-              </small>
-            </span>
+            <>
+              {icon}
+              {description}
+            </>
           )}
           {file.id && (
             <DownloadLink

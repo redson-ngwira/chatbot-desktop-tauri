@@ -1,8 +1,14 @@
 const MAX_ATTEMPTS = 3;
 const BASE_DELAY_MS = 1500;
 
-export function retryCount(path: string): number {
-  return path.startsWith('/api/graphql') ? MAX_ATTEMPTS : 1;
+export function retryCount(path: string, body?: BodyInit | null): number {
+  if (path !== '/api/graphql' || typeof body !== 'string') return 1;
+  try {
+    const { query } = JSON.parse(body) as { query?: unknown };
+    return typeof query === 'string' && /^\s*(?:query\b|\{)/.test(query) ? MAX_ATTEMPTS : 1;
+  } catch {
+    return 1;
+  }
 }
 
 export function isRetryableResponse(response: Response, path: string): boolean {

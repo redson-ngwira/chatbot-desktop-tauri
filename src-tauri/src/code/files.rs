@@ -87,6 +87,7 @@ fn list_entries(
     path: &str,
     overlay: &BTreeMap<PathBuf, String>,
 ) -> Result<Vec<FileEntry>, String> {
+    let path = if path == "." { "" } else { path };
     let directory = if path.is_empty() {
         root.to_path_buf()
     } else {
@@ -229,7 +230,7 @@ pub async fn code_search_files(
     let (root, start) = {
         let state = state.lock().await;
         let root = root_of(&state)?.to_path_buf();
-        let start = if path.is_empty() {
+        let start = if path.is_empty() || path == "." {
             root.clone()
         } else {
             resolve(&root, &path)?

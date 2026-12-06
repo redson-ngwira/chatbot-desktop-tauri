@@ -7,7 +7,6 @@ import ModelPicker from './ModelPicker';
 import ConversationMenu from './ConversationMenu';
 import { isNativeClient } from '../shared/lib/client';
 interface Props {
-  savingModel?: boolean;
   onRefreshModels?: () => Promise<void>;
   session: Session | null;
   messages: Message[];
@@ -20,6 +19,7 @@ interface Props {
   projectId?: string;
   empty: boolean;
   workMode: boolean;
+  showLocalModes?: boolean;
   onWorkMode: (value: boolean) => void;
   theme: Theme;
   exportChat: () => void;
@@ -30,7 +30,6 @@ interface Props {
   onSchedule: (search: string) => void;
 }
 export default function Topbar({
-  savingModel = false,
   onRefreshModels,
   session,
   messages,
@@ -43,6 +42,7 @@ export default function Topbar({
   projectId,
   empty,
   workMode,
+  showLocalModes = false,
   onWorkMode,
   theme,
   exportChat,
@@ -85,13 +85,13 @@ export default function Topbar({
           <ModelPicker
             session={session}
             model={model}
-            disabled={busy || savingModel}
+            disabled={busy}
             onChange={setModel}
             onRefresh={onRefreshModels}
           />
         )}
       </div>
-      {session?.user && !current && (
+      {(session?.user || showLocalModes) && !current && (
         <div className="chat-mode-switch" role="group" aria-label="Conversation mode">
           <button
             type="button"

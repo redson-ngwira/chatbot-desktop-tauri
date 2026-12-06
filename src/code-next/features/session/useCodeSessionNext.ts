@@ -82,6 +82,17 @@ export type { CodingModel } from './contextBudget';
 export type { AgentMode, CodePlan, LiveTool, OutputStream } from './sessionTypes';
 
 const MAX_ROUNDS = 24;
+
+/** Ported from main: trivial prompts answered locally without a model call. */
+function directReply(prompt: string, mode: AgentMode): string | undefined {
+  if (/^(?:hi|hey|hello|good (?:morning|afternoon|evening))[!?.]*$/i.test(prompt)) {
+    return 'Hi! What would you like to work on in this project?';
+  }
+  if (mode === 'build' && /^(?:please )?(?:create|make) (?:a |new |a new )?(?:folder|directory)(?: (?:here|in this project))?[!?.]*$/i.test(prompt)) {
+    return 'What should I name the folder?';
+  }
+}
+
 const askPermissions: ExecutionPermissions = { stageEdits: false, runChecks: false };
 const noExecution: ExecutionCapabilities = { checks: [], commands: [], workspaceCommands: false };
 
@@ -189,7 +200,8 @@ async function accountModelTurn(
         'X-Redchats-Local-Commands': `snapshot-v1:${execution.commands.join(',')}`,
       } : {}),
     },
-    body: JSON.stringify({ model, messages: modelTurns(messages), projectContext: project }),
+    body: JSON.stringify({ model, messages: modelTurns(messages), projectContext: project,
+      createDirectory: execution.directoryCreation || undefined }),
   });
   const type = response.headers.get('content-type')?.split(';', 1)[0].trim();
   if (response.ok && type === TURN_STREAM_TYPE && response.body) {
@@ -324,7 +336,7 @@ function displayPlan(text: string) {
 
 /* ------------------------------------------- approvals, steering, settling */
 
-const RECOVERABLE_TOOLS = new Set(['write_file', 'edit_file', 'run_project_check', 'run_project_command']);
+const RECOVERABLE_TOOLS = new Set(['write_file', 'edit_file', 'create_directory', 'run_project_check', 'run_project_command']);
 const MAX_FOLLOW_UP_BYTES = 20_000;
 
 function unresolvedCalls(turns: Turn[]): ToolCall[] {
@@ -572,7 +584,7 @@ export function useCodeSessionNext(
   const taskId = task?.id;
   const model = savedModel && (local || models.includes(savedModel))
     ? savedModel
-    : models[0] || '';
+    : (models.includes('nvidia-nemotron-super-vl') ? 'nvidia-nemotron-super-vl' : models[0]) || '';
   const modelReady = models.includes(model);
   const inputTokens = catalog.find(({ id }) => id === model)?.inputTokens;
   const draft = task?.draft ?? '';
@@ -785,6 +797,19 @@ export function useCodeSessionNext(
         onError('This request is too large for the coding model. Shorten it or attach the relevant project files.');
         return;
       }
+      const reply = !resume && !approvePlan && !restore ? directReply(prompt, runMode) : undefined;
+      if (reply) {
+        onError('');
+        await editTask((task) => ({
+          turns: [
+            ...settleInterruptedTurns(task.turns, 'The previous run ended before this tool result was saved.'),
+            { role: 'user', content: prompt, calls: [], toolId: '' },
+            { role: 'assistant', content: reply, calls: [], toolId: '' },
+          ],
+          draft: '',
+        }), taskId);
+        return;
+      }
       const controller = new AbortController();
       const run: RunKey = { id: crypto.randomUUID(), taskId };
       active.current = { controller, key: run };
@@ -991,7 +1016,7 @@ export function useCodeSessionNext(
   }
 
   return {
-    models,
+    models: catalog,
     model,
     modelReady,
     inputTokens,

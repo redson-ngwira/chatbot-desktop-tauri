@@ -92,13 +92,13 @@ export const DEFAULT_EXECUTION_OPTIONS: readonly ComposerExecutionOption[] = [
   },
   {
     value: 'checks',
-    label: 'Auto-run isolated commands',
+    label: 'Run checks automatically',
     permissions: { stageEdits: false, runChecks: true },
     description: 'Run available isolated commands automatically. Ask before staging edits.',
   },
   {
-    value: 'yolo',
-    label: 'YOLO · isolated commands',
+    value: 'automatic',
+    label: 'Stage and check automatically',
     permissions: { stageEdits: true, runChecks: true },
     description: 'Stage edits and run isolated commands automatically. Applying edits still takes a review.',
   },

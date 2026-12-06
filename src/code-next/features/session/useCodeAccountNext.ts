@@ -37,15 +37,17 @@ interface SessionPayload {
   desktopProjectChecks?: boolean;
   desktopProjectCommands?: boolean;
   desktopWorkspaceCommands?: boolean;
+  desktopDirectoryCreation?: boolean;
   modelCatalog?: {
     id: string;
+    label?: string;
     tools?: boolean;
     configured?: boolean;
     codingInputTokens?: number;
   }[];
 }
 
-export function useCodeAccountNext(visible: boolean) {
+export function useCodeAccountNext(enabled: boolean) {
   const [account, setAccount] = useState<CodeAccount>();
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState('');
@@ -62,7 +64,14 @@ export function useCodeAccountNext(visible: boolean) {
   }, []);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!enabled) return;
+    if (!navigator.onLine) {
+      setChecking(false);
+      setError('Reconnect to use your account models.');
+      const reconnect = () => setAttempt((value) => value + 1);
+      window.addEventListener('online', reconnect, { once: true });
+      return () => window.removeEventListener('online', reconnect);
+    }
     const controller = new AbortController();
     setChecking(true);
     setError('');
@@ -74,7 +83,7 @@ export function useCodeAccountNext(visible: boolean) {
         const item = metadata.get(id);
         return item?.tools === false || item?.configured === false
           ? []
-          : [{ id, inputTokens: item?.codingInputTokens }];
+          : [{ id, label: item?.label, inputTokens: item?.codingInputTokens }];
       });
       const execution = session.user && (session.desktopProjectChecks || session.desktopProjectCommands)
         ? await readExecutionCapabilities()
@@ -89,6 +98,7 @@ export function useCodeAccountNext(visible: boolean) {
               execution: {
                 checks: session.desktopProjectChecks ? execution.checks : [],
                 commands: session.desktopProjectCommands ? execution.commands : [],
+                directoryCreation: session.desktopDirectoryCreation === true,
                 workspaceCommands: session.desktopWorkspaceCommands === true && execution.workspaceCommands,
               },
             }
@@ -97,15 +107,19 @@ export function useCodeAccountNext(visible: boolean) {
     })()
       .catch(() => {
         if (!controller.signal.aborted) {
-          setAccount(undefined);
           setError('Could not confirm your account.');
         }
       })
       .finally(() => {
         if (!controller.signal.aborted) setChecking(false);
       });
-    return () => controller.abort();
-  }, [attempt, visible]);
+    const reconnect = () => setAttempt((value) => value + 1);
+    window.addEventListener('online', reconnect);
+    return () => {
+      controller.abort();
+      window.removeEventListener('online', reconnect);
+    };
+  }, [attempt, enabled]);
 
   return { account, checking, error, retry: () => setAttempt((value) => value + 1) };
 }

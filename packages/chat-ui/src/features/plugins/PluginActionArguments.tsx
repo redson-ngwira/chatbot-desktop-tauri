@@ -1,31 +1,56 @@
 import type { PluginAction } from './types';
-export default function PluginActionArguments({ action }: { action: PluginAction }) {
-  const args = action.arguments;
-  if (
-    action.tool === 'send_message' &&
-    typeof args.to === 'string' &&
-    typeof args.subject === 'string' &&
-    typeof args.body === 'string'
-  )
-    return (
-      <div className="plugin-email-preview">
-        <dl>
-          <div>
-            <dt>To</dt>
-            <dd>{args.to}</dd>
-          </div>
-          <div>
-            <dt>Subject</dt>
-            <dd>{args.subject || '(No subject)'}</dd>
-          </div>
-        </dl>
-        <pre>{args.body}</pre>
-      </div>
-    );
+
+export function actionLabel(tool: string) {
+  const name = tool
+    .replace(/^[A-Z0-9]+_(?=[A-Z])/, '')
+    .replaceAll('_', ' ')
+    .trim();
+  return name ? name[0].toUpperCase() + name.slice(1).toLowerCase() : 'App action';
+}
+
+function fieldLabel(value: string) {
+  const name = value.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ');
+  return name[0]?.toUpperCase() + name.slice(1);
+}
+
+export default function PluginActionArguments({
+  action,
+}: {
+  action: Pick<PluginAction, 'arguments'>;
+}) {
+  const fields = Object.entries(action.arguments);
+  if (!fields.length) return null;
   return (
-    <details open={action.status === 'pending'}>
-      <summary>Review what will be sent to the service</summary>
-      <pre>{JSON.stringify(args, null, 2)}</pre>
-    </details>
+    <div className="plugin-action-fields">
+      <dl>
+        {fields.map(([key, value]) => (
+          <div key={key}>
+            <dt>{fieldLabel(key)}</dt>
+            <dd>
+              {value === null ? (
+                'Empty'
+              ) : typeof value === 'string' ? (
+                value || 'Empty'
+              ) : typeof value === 'boolean' ? (
+                value ? (
+                  'Yes'
+                ) : (
+                  'No'
+                )
+              ) : typeof value === 'number' ? (
+                value
+              ) : Array.isArray(value) && value.every((item) => typeof item === 'string') ? (
+                value.join(', ') || 'Empty list'
+              ) : (
+                <details>
+                  <summary>View value</summary>
+                  <pre>{JSON.stringify(value, null, 2)}</pre>
+                </details>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }

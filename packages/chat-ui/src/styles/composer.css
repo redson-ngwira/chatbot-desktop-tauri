@@ -247,3 +247,16 @@
 .composer-tools-panel .tool-option small {
   margin-top: 1px;
 }
+
+.composer-markdown-preview {
+  grid-area: input;
+  flex: 1;
+  min-width: 0;
+  max-height: min(260px, 32vh);
+  overflow: auto;
+  padding: 5px 7px;
+  overflow-wrap: anywhere;
+}
+.composer-markdown-preview > :first-child {
+  margin-top: 0;
+}

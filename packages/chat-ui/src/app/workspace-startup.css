@@ -27,3 +27,22 @@
   color: var(--muted);
   font-size: 14px;
 }
+.desktop-connection {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 4px 12px 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.desktop-connection button {
+  border: 0;
+  padding: 2px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

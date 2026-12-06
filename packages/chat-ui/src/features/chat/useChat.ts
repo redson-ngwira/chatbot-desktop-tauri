@@ -1,4 +1,7 @@
 import { replaceChatLocation } from '../../shared/lib/chatLocation';
+import { recordToolActivity } from './activityTrace';
+import { detailStore, openDetail, type DetailFile } from './details/store';
+import { canPreviewDocument } from '../library/filePresentation';
 import { parseCommand } from './composer/commands/parser';
 import { parseImageGeneration } from '../../shared/lib/imageGeneration';
 import { flushPendingInteractions } from './presentation/pendingInteractions';
@@ -360,7 +363,11 @@ export function useChat({
           };
           setMessages((list) =>
             list.map((m) =>
-              m.id === assistantId ? { ...m, meta: { ...m.meta, ...activity } } : m,
+              m.id === assistantId ? { ...m, meta: {
+                ...m.meta,
+                ...activity,
+                liveActivity: recordToolActivity(m.meta?.liveActivity, activity.toolName, activity.toolStatus),
+              } } : m,
             ),
           );
         }
@@ -379,6 +386,14 @@ export function useChat({
           const message = payload as Message;
           completed = message;
           setMessages((list) => list.map((m) => (m.id === message.id ? message : m)));
+          if (message.status === 'complete' && !detailStore.snapshot() &&
+              window.matchMedia('(min-width: 1101px)').matches) {
+            const files = (message.attachments ?? []).filter((file): file is DetailFile =>
+              !!file.id && canPreviewDocument(file),
+            );
+            const website = files.find((file) => file.mime === 'application/zip' || /\.html?$/i.test(file.name));
+            if (website) openDetail({ kind: 'document', file: website, files });
+          }
         }
       });
     } catch (e) {

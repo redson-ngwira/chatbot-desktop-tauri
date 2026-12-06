@@ -1,0 +1,136 @@
+.workbook-preview {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.workbook-formula-bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.workbook-address {
+  min-width: 42px;
+  padding: 3px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.workbook-fx,
+.workbook-saved-value,
+.workbook-print,
+.workbook-limit {
+  color: var(--muted);
+}
+.workbook-cell-content {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workbook-scroll {
+  max-height: min(60dvh, 560px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.workbook-grid {
+  min-width: 100%;
+  width: max-content;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.workbook-grid th,
+.workbook-grid td {
+  min-width: 0;
+  padding: 0;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.workbook-grid th {
+  text-align: center;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--code);
+}
+.workbook-grid thead th {
+  height: 25px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.workbook-grid tr > th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.workbook-grid thead tr > th:first-child {
+  z-index: 3;
+}
+.workbook-cell {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 6px;
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.workbook-grid td[data-selected],
+.workbook-cell:focus-visible {
+  outline: 2px solid #2b8d65;
+  outline-offset: -2px;
+}
+.workbook-footer,
+.workbook-sheets,
+.workbook-print {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.workbook-footer {
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  padding: 4px 8px;
+}
+.workbook-sheets {
+  overflow: auto;
+}
+.workbook-sheets button {
+  border: 0;
+  background: transparent;
+  padding: 5px 10px;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+.workbook-sheets button[aria-pressed='true'] {
+  border-bottom-color: #2b8d65;
+  color: var(--text);
+  font-weight: 650;
+}
+.workbook-print {
+  font-size: 11px;
+}
+.workbook-limit,
+.workbook-empty {
+  display: block;
+  padding: 6px 10px;
+  font-size: 12px;
+}

@@ -106,7 +106,7 @@ function traceActions(steps: Step[]): TraceAction[] {
 
 function WorkspaceInner({ visible, onChat }: { visible: boolean; onChat: () => void }) {
   const [error, setError] = useState('');
-  const [localCode, setLocalCode] = useState(false);
+  const [localCode, setLocalCode] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
   const [termVisited, setTermVisited] = useState(false);
   const [browserVisited, setBrowserVisited] = useState(false);
   const layout = useLayoutState();
@@ -114,7 +114,7 @@ function WorkspaceInner({ visible, onChat }: { visible: boolean; onChat: () => v
   const { panel, setPanel } = usePanel();
   const reviewButton = useRef<HTMLButtonElement>(null);
 
-  const connected = useCodeAccountNext(visible && !localCode);
+  const connected = useCodeAccountNext(!localCode);
   const local = useLocalCodeProfileNext(localCode);
   const account = localCode ? local.account : connected.account;
   const accountId = account?.id ?? '';
@@ -266,7 +266,21 @@ function WorkspaceInner({ visible, onChat }: { visible: boolean; onChat: () => v
                   renderText={(text) => <MarkdownContent content={text} showSourceDetails={false} />}
                 />
               )}
-              emptyState={<p className="cn-pane-empty" role="status">Describe the change you want in this project.</p>}
+              emptyState={files.root ? (
+                <p className="cn-pane-empty" role="status">Describe the change you want in this project.</p>
+              ) : (
+                <div className="cn-pane-empty">
+                  <p>Choose the folder you want Code to read and work in.</p>
+                  <button
+                    type="button"
+                    className="cn-btn"
+                    disabled={files.opening}
+                    onClick={() => { if (canChangeFolder()) void files.openFolder(); }}
+                  >
+                    {files.opening ? 'Opening folder…' : 'Open folder'}
+                  </button>
+                </div>
+              )}
             />
             {session.streamingText && <pre aria-live="polite" style={{ whiteSpace: 'pre-wrap', padding: '0 var(--cn-space-12)' }}>{session.streamingText}</pre>}
             {session.plan && !session.plan.approved && (
@@ -292,7 +306,27 @@ function WorkspaceInner({ visible, onChat }: { visible: boolean; onChat: () => v
               onDecide={(choice, reason) => session.respond(choice, reason)}
             />
           )}
+          {files.root && (
           <ComposerNext
+            header={
+              <label>
+                Model{' '}
+                <select
+                  className="cn-select"
+                  aria-label="Model"
+                  value={session.model}
+                  disabled={session.busy || !session.modelReady}
+                  onChange={(e) => session.setModel(e.target.value)}
+                >
+                  {session.model && !session.modelReady && (
+                    <option value={session.model}>{session.model} (unavailable)</option>
+                  )}
+                  {session.models.map((m) => (
+                    <option key={m.id} value={m.id}>{m.label || m.id}</option>
+                  ))}
+                </select>
+              </label>
+            }
             value={session.draft}
             onChange={session.setDraft}
             busy={session.busy}
@@ -314,9 +348,10 @@ function WorkspaceInner({ visible, onChat }: { visible: boolean; onChat: () => v
             placeholder={
               !files.root ? 'Open a folder to start coding…' :
               session.busy ? 'Agent is working — queue a follow-up or stop…' :
-              'Describe the change… (@ to attach a file soon)'
+              'Describe the change… (@ to attach a project file)'
             }
           />
+          )}
         </div>
       }
       inspector={

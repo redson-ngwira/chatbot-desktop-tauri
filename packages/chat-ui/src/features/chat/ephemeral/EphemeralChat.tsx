@@ -1,18 +1,32 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowUp, Square } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Shield, Square } from 'lucide-react';
+import { defaultModel } from '../../../shared/lib/models';
+import type { Session } from '../../../shared/types';
 import { clientFetch } from '../../../shared/lib/client';
 import MarkdownContent from '../rendering/MarkdownContent';
 import './ephemeral.css';
 
 type Turn = { role: 'user' | 'assistant'; content: string };
-type Props = { mode: 'guest' | 'temporary'; model?: string; onLogin?: () => void };
+type Props = {
+  mode: 'guest' | 'temporary';
+  model?: string;
+  initialDraft?: string;
+  canSend?: boolean;
+  onLogin?: () => void;
+  onClose?: () => void;
+};
 
-export default function EphemeralChat({ mode, model, onLogin }: Props) {
+export default function EphemeralChat({ mode, model, initialDraft = '', canSend = true, onLogin, onClose }: Props) {
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialDraft);
   const [error, setError] = useState('');
+  const [pending, setPending] = useState('');
+  const [fallbackModel, setFallbackModel] = useState('');
+  const [modelError, setModelError] = useState('');
+  const activeModel = model || fallbackModel;
+  const ready = canSend && (mode === 'guest' || !!activeModel);
   const [busy, setBusy] = useState(false);
   const [limit, setLimit] = useState(0);
   const [locked, setLocked] = useState(false);
@@ -20,7 +34,7 @@ export default function EphemeralChat({ mode, model, onLogin }: Props) {
   const tail = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (mode !== 'guest') return;
+    if (mode !== 'guest' || !canSend) return;
     const controller = new AbortController();
     void clientFetch('/api/chat/ephemeral', { signal: controller.signal })
       .then(async (response) => {
@@ -35,14 +49,31 @@ export default function EphemeralChat({ mode, model, onLogin }: Props) {
         if (!controller.signal.aborted) setLocked(true);
       });
     return () => controller.abort();
-  }, [mode]);
+  }, [canSend, mode]);
+  useEffect(() => {
+    if (mode !== 'temporary' || model || !canSend) return;
+    const controller = new AbortController();
+    void clientFetch('/api/session', { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const session = await response.json() as Session;
+        const selected = defaultModel(session);
+        if (!session.user || !selected) throw new Error();
+        if (!controller.signal.aborted) setFallbackModel(selected);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setModelError('Sign in and choose an available model to start.');
+      });
+    return () => controller.abort();
+  }, [canSend, mode, model]);
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
-    if (turns.length) tail.current?.scrollIntoView({ block: 'nearest' });
-  }, [turns]);
+    if (turns.length || pending) tail.current?.scrollIntoView({ block: 'nearest' });
+  }, [turns, pending]);
 
   async function send(event: FormEvent) {
     event.preventDefault();
+    if (!ready || (mode === 'guest' && !limit)) return;
     if (request.current || !draft.trim() || locked) return;
     const input = draft.trim();
     if (new TextEncoder().encode(input).length > 6000) {
@@ -52,6 +83,7 @@ export default function EphemeralChat({ mode, model, onLogin }: Props) {
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
+    setPending(input);
     setError('');
     const history = [...turns.slice(-10), { role: 'user', content: input } satisfies Turn];
     while (
@@ -65,7 +97,7 @@ export default function EphemeralChat({ mode, model, onLogin }: Props) {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         signal: controller.signal,
-        body: JSON.stringify({ mode, model, messages: history }),
+        body: JSON.stringify({ mode, model: activeModel, messages: history }),
       });
       const reply = (await response.json()) as { content?: string; error?: string };
       if (!response.ok || !reply.content) {
@@ -89,22 +121,30 @@ export default function EphemeralChat({ mode, model, onLogin }: Props) {
       if (request.current === controller) {
         request.current = null;
         setBusy(false);
+        setPending('');
       }
     }
   }
 
   return (
     <section
-      className="ephemeral-chat"
+      className={`ephemeral-chat ${mode === 'temporary' ? 'ephemeral-temporary' : ''}`}
       aria-label={mode === 'guest' ? 'Guest chat' : 'Temporary chat'}
     >
       {mode === 'temporary' && (
-        <p className="ephemeral-note">
-          Temporary chats don’t use memory or appear in history. Messages are sent to the selected
-          model.
-        </p>
+        <header className="ephemeral-header">
+          <span><Shield size={16} aria-hidden /> Temporary chat</span>
+          {onClose ? <button type="button" onClick={onClose}><ArrowLeft size={15} aria-hidden /> Leave</button>
+            : <a href="/"><ArrowLeft size={15} aria-hidden /> Back to Redchats</a>}
+        </header>
       )}
-      {!!turns.length && (
+      {mode === 'temporary' && !turns.length && !pending && (
+        <div className="ephemeral-intro">
+          <h1>Start a temporary chat</h1>
+          <p>Messages are sent to your selected model. This chat stays out of history and doesn’t use saved memory.</p>
+        </div>
+      )}
+      {(turns.length > 0 || pending) && (
         <div className="ephemeral-transcript">
           {turns.map((turn, index) => (
             <article
@@ -114,12 +154,18 @@ export default function EphemeralChat({ mode, model, onLogin }: Props) {
               {turn.role === 'user' ? turn.content : <MarkdownContent content={turn.content} />}
             </article>
           ))}
+          {pending && (
+            <>
+              <article className="ephemeral-user">{pending}</article>
+              <p className="ephemeral-status" role="status">Waiting for a reply…</p>
+            </>
+          )}
           <div ref={tail} />
         </div>
       )}
-      {error && (
+      {(error || (!activeModel && modelError)) && (
         <p role="alert" className="ephemeral-note">
-          {error}
+          {error || modelError}
         </p>
       )}
       {mode === 'guest' && locked ? (
@@ -154,7 +200,7 @@ export default function EphemeralChat({ mode, model, onLogin }: Props) {
               <Square size={15} />
             </button>
           ) : (
-            <button aria-label="Send" className="ephemeral-send" disabled={!draft.trim()}>
+            <button aria-label="Send" className="ephemeral-send" disabled={!ready || (mode === 'guest' && !limit) || !draft.trim()}>
               <ArrowUp size={18} />
             </button>
           )}

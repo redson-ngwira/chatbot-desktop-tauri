@@ -101,8 +101,7 @@
   overflow: hidden;
 }
 
-.host-content > .app,
-.host-content > .code-workspace,
+.host-chat-surface > .app,
 .host-content > .ephemeral-chat {
   height: 100%;
 }
@@ -171,6 +170,7 @@
   outline-offset: 2px;
 }
 
+.host-chat-surface,
 .host-code-surface {
   height: 100%;
 }
@@ -185,4 +185,13 @@
   border: 1px solid #ddd;
   border-radius: 7px;
   background: #fff;
+}
+
+.host-loading-surface {
+  padding: 16px;
+  color: var(--muted, #555);
+}
+
+.host-content:has(> .ephemeral-temporary) {
+  background: var(--bg);
 }

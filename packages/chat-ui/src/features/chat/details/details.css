@@ -36,6 +36,46 @@
   line-height: 1.7;
   min-height: 0;
 }
+.detail-file-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 5px 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.detail-file-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  max-width: min(20rem, 75%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 5px 5px 0 0;
+  padding: 7px 10px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.detail-file-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.detail-file-tabs button[aria-selected='true'] {
+  border-bottom-color: currentColor;
+  color: var(--text);
+}
+.detail-file-tabs button:hover,
+.detail-file-tabs button:focus-visible {
+  background: var(--hover);
+  outline-offset: -2px;
+}
 .detail-body h3 {
   font-size: 1.15rem;
   line-height: 1.4;
@@ -191,6 +231,9 @@
     border-radius: 0;
     border-right: 0;
   }
+  .detail-document {
+    width: 100vw;
+  }
 }
 
 .detail-header-actions {
@@ -201,8 +244,19 @@
 }
 
 .detail-document .detail-body {
-  padding: clamp(1.25rem, 3vw, 2rem);
+  padding: 12px;
+  flex: 1;
 }
+.detail-document .detail-body:has(.source-document) { padding: 0; }
+.detail-document[data-expanded='true'] {
+  inset: 16px;
+  width: auto;
+}
+.detail-document[data-expanded='true'] .source-document-content {
+  height: calc(100dvh - 185px);
+  max-height: none;
+}
+.detail-document[data-expanded='true'] .website-preview iframe { height: calc(100dvh - 205px); }
 
 .detail-document header h2 {
   overflow-wrap: anywhere;
@@ -226,4 +280,29 @@
   html[data-chat-details='open']:has(.detail-presentation) .app > .main {
     margin-right: calc(min(45vw, 920px) + 20px);
   }
+}
+
+.detail-file-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.detail-file-heading > div {
+  min-width: 0;
+}
+.detail-file-heading small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.detail-file-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--hover);
 }

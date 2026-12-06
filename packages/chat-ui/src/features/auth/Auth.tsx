@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, Eye, EyeOff, LoaderCircle, Mail } from 'lucide-react';
 import { api, post } from '../../shared/lib/api';
+import { isNativeClient, openClientGoogleSignIn } from '../../shared/lib/client';
 import type { User } from '../../shared/types';
 import Modal from '../../shared/ui/Modal';
 import type { AuthOptions } from './options';
 import BrandMark from '../../shared/brand/BrandMark';
 import GoogleMark from './GoogleMark';
 
-type Mode = 'email' | 'password' | 'register' | 'reset' | 'code';
+type Mode = 'email' | 'password' | 'register' | 'reset' | 'code' | 'desktop-google';
 export default function Auth({
   onClose,
   onSuccess,
@@ -32,6 +33,7 @@ export default function Auth({
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(Date.now());
   const request = useRef<AbortController | null>(null);
+  const desktopProof = useRef('');
   useEffect(() => {
     // Returning from Google's account screen via Back can restore this page
     // from the browser's memory with its old disabled button state.
@@ -114,21 +116,81 @@ export default function Auth({
     }
   }
   async function google() {
+    const controller = new AbortController();
+    request.current = controller;
     setBusy(true);
     setRedirecting(true);
     setError('');
     try {
+      if (isNativeClient()) {
+        const hex = (value: Uint8Array) => Array.from(value, (byte) => byte.toString(16).padStart(2, '0')).join('');
+        const proof = hex(crypto.getRandomValues(new Uint8Array(32)));
+        const proofHash = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(proof))));
+        const { url } = await api<{ url: string }>('/auth/google/desktop/start', {
+          ...post({ proofHash }), signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        await openClientGoogleSignIn(url);
+        desktopProof.current = proof;
+        setMode('desktop-google');
+        setCode('');
+        setBusy(false);
+        setRedirecting(false);
+        return;
+      }
       const result = await api<{ url: string }>(
         '/auth/google/start',
-        post({ intent: 'login', password: '' }),
+        { ...post({ intent: 'login', password: '' }), signal: controller.signal },
       );
-      window.location.assign(result.url);
+      if (!controller.signal.aborted) window.location.assign(result.url);
     } catch (error) {
+      if (controller.signal.aborted) return;
       setError((error as Error).message);
       setBusy(false);
       setRedirecting(false);
+    } finally {
+      if (request.current === controller) request.current = null;
     }
   }
+  async function finishDesktopGoogle(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !desktopProof.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    setError('');
+    try {
+      const user = await api<User>('/auth/google/desktop/finish', {
+        ...post({ proof: desktopProof.current, code }), signal: controller.signal,
+      });
+      desktopProof.current = '';
+      onSuccess(user);
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      setError(failure instanceof Error ? failure.message : 'Google sign-in could not be completed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (mode === 'desktop-google') return (
+    <Modal title="Finish Google sign-in" onClose={onClose} className="auth-dialog">
+      <p className="modal-description">Finish signing in in your browser, then enter the one-time code shown there.</p>
+      <form className="form-stack" onSubmit={(event) => void finishDesktopGoogle(event)}>
+        <label>
+          Sign-in code
+          <input required autoFocus autoComplete="one-time-code" autoCapitalize="none" spellCheck={false}
+            minLength={12} maxLength={12} pattern="[a-fA-F0-9]{12}" value={code}
+            onChange={(event) => setCode(event.target.value.trim())} />
+        </label>
+        {error && <p role="alert" className="form-error">{error}</p>}
+        <button className="primary-button" disabled={busy} type="submit">Sign in</button>
+        <button className="text-link" disabled={busy} type="button" onClick={() => {
+          desktopProof.current = '';
+          change(options?.emailCode ? 'email' : 'password');
+        }}><ArrowLeft size={14} /> Back to sign-in</button>
+      </form>
+    </Modal>
+  );
   const title =
     mode === 'code'
       ? 'Check your email'

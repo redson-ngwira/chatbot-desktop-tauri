@@ -2,7 +2,15 @@ import { X } from 'lucide-react';
 import type { PluginsState } from './state';
 import PluginIcon from './PluginIcon';
 
-export default function SelectedPlugins({ state, busy }: { state: PluginsState; busy: boolean }) {
+export default function SelectedPlugins({
+  state,
+  busy,
+  onRemove,
+}: {
+  state: PluginsState;
+  busy: boolean;
+  onRemove: (slug: string) => void;
+}) {
   const selected = state.paused ? [] : state.installed.filter((p) => state.selected.includes(p.id));
   if (!selected.length) return null;
   return (
@@ -15,7 +23,10 @@ export default function SelectedPlugins({ state, busy }: { state: PluginsState; 
             type="button"
             aria-label={`Remove ${p.manifest.name}`}
             disabled={busy}
-            onClick={() => state.select(state.selected.filter((id) => id !== p.id))}
+            onClick={() => {
+              state.select(state.selected.filter((id) => id !== p.id));
+              onRemove(p.manifest.slug);
+            }}
           >
             <X size={13} />
           </button>

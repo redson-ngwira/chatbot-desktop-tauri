@@ -315,9 +315,8 @@
   gap: 6px;
   padding-inline-start: 18px;
 }
-.chat-work-progress li span:last-child {
+.chat-work-progress li small {
   color: var(--muted);
-  margin-inline-start: 10px;
 }
 .workspace > :last-child > .chat-work-status {
   width: min(calc(100% - 32px), var(--chat-column));

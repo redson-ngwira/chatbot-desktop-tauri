@@ -9,6 +9,7 @@ export function useCommandMenu({
   editor,
   disabled,
   onError,
+  matchToken,
 }: {
   draft: string;
   setDraft: (value: string) => void;
@@ -16,6 +17,10 @@ export function useCommandMenu({
   editor: RefObject<HTMLTextAreaElement | null>;
   disabled: boolean;
   onError: (message: string) => void;
+  matchToken?: (
+    value: string,
+    caret: number,
+  ) => { query: string; start: number; end: number } | undefined;
 }) {
   const id = useId();
   const [focused, setFocused] = useState(false);
@@ -25,7 +30,12 @@ export function useCommandMenu({
   const [page, setPage] = useState<{ entry: CommandEntry; original: string; suffix: string }>();
   const popup = useRef<HTMLDivElement | null>(null);
   const originalDraft = useRef<string | null>(null);
-  const query = page ? draft.replace(/^\//, '') : commandQuery(draft, caret);
+  const token = matchToken?.(draft, caret);
+  const query = matchToken
+    ? token?.query
+    : page
+      ? draft.replace(/^\//, '')
+      : commandQuery(draft, caret);
   const results = filterCommands(page?.entry.children ?? entries, query ?? '');
   const open = focused && !disabled && query !== undefined && dismissed !== draft;
   const activeIndex = Math.max(
@@ -52,6 +62,17 @@ export function useCommandMenu({
   }
   function choose(entry: CommandEntry, direct = false) {
     if (disabled) return;
+    if (matchToken) {
+      if (!token || entry.choose?.() === false) return;
+      const suffix = draft.slice(token.end);
+      const prefix = draft.slice(0, token.start) + (entry.prefix ?? '');
+      const nextDraft = prefix + (suffix.startsWith(' ') ? suffix.slice(1) : suffix);
+      setDraft(nextDraft);
+      setDismissed(nextDraft);
+      setActive('');
+      focus(nextDraft, prefix.length);
+      return;
+    }
     const command = parseCommand(draft);
     const suffix =
       page?.suffix ??
@@ -85,12 +106,14 @@ export function useCommandMenu({
     }
     if (open) {
       if (current) choose(current);
+      else if (matchToken) return false;
       else
         onError(
           'No matching command. Choose an installed skill, or start with // to send slash text literally.',
         );
       return true;
     }
+    if (matchToken) return false;
     const command = parseCommand(draft);
     if (command && !command.qualified && builtinCommands.has(command.name)) {
       const entry = entries.find((value) => value.name === command.name);
@@ -199,6 +222,7 @@ export function useCommandMenu({
         return true;
       }
       if (event.key === 'Enter' && !event.shiftKey) {
+        if (matchToken && !current) return false;
         event.preventDefault();
         submit();
         return true;

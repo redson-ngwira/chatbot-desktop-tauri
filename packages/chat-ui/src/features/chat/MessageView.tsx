@@ -161,13 +161,20 @@ const MessageView = memo(function MessageView({
       {m.meta?.fallbackFrom && (
         <p className="message-route-notice">A backup model was used for this response.</p>
       )}
-      {m.status === 'streaming' && !workReply && <ResponseActivity message={m} />}
+      {m.status === 'streaming' && !workReply && !m.meta?.liveActivity?.length && <ResponseActivity message={m} />}
       {!workReply && (
-        <ResponseWork value={m.meta?.work ?? m.meta?.orchestration} responseStatus={m.status} />
+        <ResponseWork
+          value={m.meta?.work ?? m.meta?.orchestration}
+          live={m.status === 'streaming' ? m.meta?.liveActivity : undefined}
+          responseStatus={m.status}
+          durationMs={m.meta?.durationMs}
+          mode={m.meta?.mode}
+        />
       )}
       {webLayout && !!searchImages?.length && (
         <ImageGallery images={searchImages} layout="strip" title="Images from search" />
       )}
+      <FileCards files={otherFiles} generated />
       {rich && rich.version >= 2 ? (
         <VisualResponse
           key={`${m.id}:${m.versionCount ?? 1}:${rich.state?.revision ?? 0}`}
@@ -187,6 +194,7 @@ const MessageView = memo(function MessageView({
           sources={m.meta?.sources}
           citations={m.meta?.citations}
           canReviewSkills={!readOnly}
+          hideReferences
         />
       ) : m.status === 'streaming' || imageResponse || workReply ? null : (
         <p className="muted">
@@ -212,7 +220,6 @@ const MessageView = memo(function MessageView({
       {m.meta?.pluginDraft && (
         <PluginDraftCard value={m.meta.pluginDraft} disabled={busy || readOnly} />
       )}
-      <FileCards files={otherFiles} generated />
       <SourcePanel sources={m.meta?.sources} summary={webLayout} />
       {m.meta?.memoryJobId && <MemoryActivity id={m.meta.memoryJobId} createdAt={m.createdAt} />}
       {m.meta?.memoryActionStatus === 'complete' && (

@@ -1,3 +1,4 @@
+import { removeAppMentions } from '../features/chat/composer/commands/appMentions';
 import { useChatNavigation } from './navigation/useChatNavigation';
 import LibraryScreen from './LibraryScreen';
 import { usePlugins } from '../features/plugins/state';
@@ -14,6 +15,7 @@ import { stopPlayback } from '../features/voice/playback';
 import { closeActiveVoice } from '../features/voice/session';
 import { useVoiceOptions } from '../features/voice/useVoiceOptions';
 import { authResultMessages } from '../features/auth/options';
+import GoogleProfileSetup from '../features/auth/GoogleProfileSetup';
 import DetailPanelHost from '../features/chat/details/DetailPanelHost';
 import { dismissDetail } from '../features/chat/details/store';
 import type { Kind } from '../features/library/types';
@@ -42,7 +44,7 @@ import { useContextHandoff } from '../features/chat/useContextHandoff';
 import { useWorkRun } from '../features/chat/useWorkRun';
 import WorkRunStatus from '../features/chat/WorkRunStatus';
 import { draftWorkFromReply } from '../features/chat/workHandoff';
-import { hasServerFeature } from '../shared/lib/client';
+import { hasServerFeature, isNativeClient } from '../shared/lib/client';
 import { subscribeHostActions } from '../shared/lib/hostActions';
 import Sidebar from '../features/conversations/Sidebar';
 import ResponsiveNavigation, { navigationDrawerQuery } from '../features/conversations/ResponsiveNavigation';
@@ -62,7 +64,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { ArrowDown, LoaderCircle, X } from 'lucide-react';
 import { api, post, modelLabel } from '../shared/lib/api';
 import { libraryAPI } from '../shared/graphql/library';
-import { isCreationMode, type Message, type User, type CreationMode } from '../shared/types';
+import { isCreationMode, type Message, type Session, type User, type CreationMode } from '../shared/types';
 import Composer from '../features/chat/Composer';
 import { usePresentationFollowUp } from '../features/chat/presentation/usePresentationFollowUp';
 import WorkspaceStartup from './WorkspaceStartup';
@@ -72,7 +74,12 @@ const PluginsWorkspace = lazy(() => import('../features/plugins/PluginsWorkspace
 const VoiceDock = lazy(() => import('../features/voice/VoiceDock'));
 const WorkPlan = lazy(() => import('../features/chat/WorkPlan'));
 
-function App({ visible = true }: { visible?: boolean } = {}) {
+const desktopStartingSession: Session = { user: null, models: [], configured: false, registration: false };
+
+function App({
+  visible = true,
+  onModelChange,
+}: { visible?: boolean; onModelChange?: (model: string) => void } = {}) {
   const route = useWorkspaceRoute();
   const { theme, setTheme } = useTheme();
   const [mode, setMode] = useState<CreationMode>('chat');
@@ -99,7 +106,12 @@ function App({ visible = true }: { visible?: boolean } = {}) {
   const [findText, setFindText] = useState('');
   const [findIndex, setFindIndex] = useState(0);
   const [model, setModel] = useState('');
-  const { session, setSession, bootError, boot, refreshModels } = useSession(setModel);
+  const { session: accountSession, setSession, bootError, online, boot, refreshModels } = useSession(setModel);
+  const desktop = isNativeClient();
+  const openingSession = desktop && !accountSession;
+  const session = accountSession ?? (desktop ? desktopStartingSession : null);
+  const cloudAvailable = online && !openingSession;
+  useEffect(() => onModelChange?.(model), [model, onModelChange]);
   const voiceOptions = useVoiceOptions(session?.user?.id);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const voiceOpenRef = useRef(false);
@@ -147,10 +159,10 @@ function App({ visible = true }: { visible?: boolean } = {}) {
   } = useConversationList(session?.user?.id, notify);
   const dialogReturnFocus = useRef<HTMLElement | null>(null);
   const onSearch = useCallback(() => {
-    if (!session) return;
+    if (!session || !cloudAvailable) return;
     dialogReturnFocus.current = document.activeElement as HTMLElement | null;
     setDialog(session.user ? 'search' : 'auth');
-  }, [session]);
+  }, [session, cloudAvailable]);
   const closeDialog = useCallback(() => {
     setDialog(null);
     const previous = dialogReturnFocus.current;
@@ -181,8 +193,8 @@ function App({ visible = true }: { visible?: boolean } = {}) {
     setMenu(null);
   }, []);
   const onAuth = useCallback(() => {
-    if (session && !session.user) setDialog('auth');
-  }, [session]);
+    if (cloudAvailable && session && !session.user) setDialog('auth');
+  }, [cloudAvailable, session]);
   const onSessionExpired = useCallback(async () => {
     const next = await boot();
     if (next && !next.user) notify('Your session expired. Sign in to continue.');
@@ -552,7 +564,8 @@ function App({ visible = true }: { visible?: boolean } = {}) {
       notify,
       onClose: closeDialog,
     });
-  useConversationTitles(session?.user?.id, chats, current, setChats, setCurrent);
+  const responseCompleted = messages.some((message) => message.role === 'assistant' && message.status === 'complete');
+  useConversationTitles(session?.user?.id, chats, current, responseCompleted, setChats, setCurrent);
   useHistorySync({
     userID: session?.user?.id,
     current,
@@ -654,7 +667,7 @@ function App({ visible = true }: { visible?: boolean } = {}) {
     setWorkDraft(false);
     setMode('chat');
     setDraft(
-      'Help me create a reusable skill. Ask what workflow I want to repeat and what the result should look like. Once we agree, draft it in a single fenced Markdown code block. Start with YAML front matter containing a lowercase hyphenated name and a description, then write the instructions. Let me review the draft before saving.',
+      'Help me create a reusable skill. Ask what workflow I want to repeat and what the result should look like. Once we agree, use the skill draft tool if available, or draft it in a single fenced Markdown code block. Start with YAML front matter containing a lowercase hyphenated name and a description, then write the instructions. Let me review the draft before saving.',
     );
   };
   const onSkillChat = (skill: SkillSummary) => {
@@ -722,13 +735,12 @@ function App({ visible = true }: { visible?: boolean } = {}) {
     setProjectID('');
     setSearchHistory(true);
   }, [session?.user?.id]);
-  const { chooseModel, savingModel } = usePreferredModel({
+  const chooseModel = usePreferredModel({
     session,
     account,
     hasConversation: !!current,
     busy,
     setModel,
-    notify,
   });
   const closeVoice = useCallback(() => {
     stop();
@@ -961,7 +973,13 @@ function App({ visible = true }: { visible?: boolean } = {}) {
         onManage={() => onSkills()}
       />
     ) : null,
-    pluginsSlot: session?.user ? <SelectedPlugins state={plugins} busy={busy || workBusy} /> : null,
+    pluginsSlot: session?.user ? (
+      <SelectedPlugins
+        state={plugins}
+        busy={busy || workBusy}
+        onRemove={(slug) => setDraft((value) => removeAppMentions(value, slug))}
+      />
+    ) : null,
     onSkills: () => (session?.user ? onSkills(true) : onAuth()),
     onLibrary: () => (session?.user ? onLibraryPicker() : onAuth()),
     skillsSlot: <SkillSelection state={skills} disabled={busy || loadingChat} />,
@@ -985,13 +1003,13 @@ function App({ visible = true }: { visible?: boolean } = {}) {
     canVision:
       session?.modelCatalog?.find((item) => item.id === model)?.vision ??
       !!session?.capabilities?.images,
-    canUpload: !!session?.user,
+    canUpload: cloudAvailable && !!session?.user,
     onLogin: onAuth,
     mode,
     setMode,
     canImage: !!session?.capabilities?.imageGeneration,
     canTranscribe: voiceOptions.dictation,
-    canVoice: !workMode && !workBusy && (voiceOptions.realtime || voiceOptions.standard),
+    canVoice: cloudAvailable && !workMode && !workBusy && (voiceOptions.realtime || voiceOptions.standard),
     onVoice: () => {
       if (!session?.user) {
         onAuth();
@@ -1049,12 +1067,8 @@ function App({ visible = true }: { visible?: boolean } = {}) {
     </Suspense>
   );
   const composer =
-    !visible ? null : session && !session.user ? (
-      <EphemeralChat mode="guest" onLogin={onAuth} />
-    ) : work.checking ? (
-      <p className="loading-chat" role="status">
-        {work.error || 'Opening composer…'}
-      </p>
+    !visible ? null : accountSession && !accountSession.user ? (
+      <EphemeralChat mode="guest" initialDraft={draft} canSend={cloudAvailable} onLogin={onAuth} />
     ) : current?.archived ? (
       <ArchivedNotice key={current.id} id={current.id} />
     ) : (
@@ -1076,13 +1090,14 @@ function App({ visible = true }: { visible?: boolean } = {}) {
           files={files}
           setFiles={setFiles}
           busy={busy || workBusy}
+          canSend={cloudAvailable && !work.checking}
           workMode={workMode}
           modelControl={
             workMode && (
               <ModelPicker
                 session={session}
                 model={model}
-                disabled={busy || workBusy || savingModel}
+                disabled={busy || workBusy}
                 onChange={(value) => void chooseModel(value)}
                 onRefresh={refreshModels}
               />
@@ -1142,6 +1157,17 @@ function App({ visible = true }: { visible?: boolean } = {}) {
     <div className={`app ${collapsed ? 'sidebar-collapsed' : ''}`}>
       <DetailPanelHost
         hidden={!visible || !!dialog || route.active || route.pluginsActive || route.schedules !== null}
+        onSuggest={current ? (file, suggestion) => {
+          setDraft((draft) => {
+            const location = `${suggestion.file}, line ${suggestion.line}`;
+            const reference = JSON.stringify(suggestion.text);
+            const next = `In ${location} (current line ${reference}), please ${suggestion.request}`;
+            return draft.trim() ? `${draft}\n\n${next}` : next;
+          });
+          setFiles((files) => files.some((item) => item.id === file.id) ? files : [...files, file]);
+          dismissDetail();
+          requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus());
+        } : undefined}
       />
       <ResponsiveNavigation open={visible && sidebar} dialogOpen={!!dialog} onOpenChange={onSidebarChange}>
         <Sidebar
@@ -1162,6 +1188,7 @@ function App({ visible = true }: { visible?: boolean } = {}) {
           dialogOpen={!!dialog}
           busy={busy || voiceOpen}
           session={session}
+          cloudAvailable={cloudAvailable}
           chats={chats}
           current={current}
           onSearch={onSearch}
@@ -1202,12 +1229,12 @@ function App({ visible = true }: { visible?: boolean } = {}) {
           onNewChat={newChat}
           model={model}
           setModel={(value) => void chooseModel(value)}
-          savingModel={savingModel}
           busy={busy || voiceOpen || workBusy}
           current={current}
           projectId={projectID}
           empty={empty}
           workMode={workMode}
+          showLocalModes={openingSession}
           onWorkMode={chooseWork}
           theme={theme}
           exportChat={exportChat}
@@ -1228,6 +1255,14 @@ function App({ visible = true }: { visible?: boolean } = {}) {
             })()
           }
         />
+        {desktop && (!cloudAvailable || bootError) && (
+          <div className="desktop-connection" role="status">
+            <span>{!online ? 'Offline. You can still write a draft or open Code.' :
+              bootError ? 'Redchats couldn’t connect. Your workspace is still open.' :
+                'Connecting to Redchats…'}</span>
+            {bootError && online && <button type="button" onClick={() => void boot()}>Reconnect</button>}
+          </div>
+        )}
         {findOpen && !empty && (
           <Findbar
             text={findText}
@@ -1260,7 +1295,7 @@ function App({ visible = true }: { visible?: boolean } = {}) {
             ) : empty ? (
               <Welcome
                 name={session?.user?.name}
-                workMode={!!session.user && workMode}
+                workMode={(!!session.user || openingSession) && workMode}
                 onImage={
                   !!session.user && !voiceOpen && composerFeatures.canImage
                     ? () => {
@@ -1491,6 +1526,10 @@ function App({ visible = true }: { visible?: boolean } = {}) {
         </div>
       )}
       <SpeechPlayer />
+      {session.user && (
+        <GoogleProfileSetup key={session.user.id} userId={session.user.id}
+          active={visible && !dialog} onSaved={onUser} />
+      )}
       {toast && (
         <div className="toast" role="status">
           <span>{toast}</span>

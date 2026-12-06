@@ -232,6 +232,8 @@ export function describeToolCall(call: ToolCallLike): ToolCallDescription {
         path,
         summary: typeof args.query === 'string' ? args.query : undefined,
       };
+    case 'create_directory':
+      return { kind: 'edit', label: `Create folder ${file}` };
     case 'write_file':
       return { kind: 'edit', label: `Propose ${file}`, path };
     case 'edit_file':

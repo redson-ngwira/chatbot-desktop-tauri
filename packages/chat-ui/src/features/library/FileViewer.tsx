@@ -104,7 +104,7 @@ export default function FileViewer({
   }, [id, mime, pdf, image, audio, video, previewVersion, revision]);
 
   const media = useFileURL(
-    pdf || image || audio || video ? `/api/uploads/${id}/inline?revision=${revision}` : '',
+    image || audio || video ? `/api/uploads/${id}/inline?revision=${revision}` : '',
   );
   const slides = preview?.slides ?? [];
 
@@ -235,7 +235,7 @@ export default function FileViewer({
           ) : preview?.sheets?.length ? (
             <WorkbookPreview sheets={preview.sheets} />
           ) : pdf ? (
-            <PdfPreview url={media.url} />
+            <PdfPreview url={`/api/uploads/${id}/inline?revision=${revision}`} name={file.name} />
           ) : audio ? (
             media.url ? <audio controls src={media.url} aria-label={file.name} /> : <p role="status">Loading audio…</p>
           ) : video ? (

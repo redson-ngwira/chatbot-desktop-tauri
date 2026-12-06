@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, WrapText } from 'lucide-react';
 import hljs from 'highlight.js/lib/core';
 import javascript from 'highlight.js/lib/languages/javascript';
@@ -14,8 +14,20 @@ import sql from 'highlight.js/lib/languages/sql';
 import yaml from 'highlight.js/lib/languages/yaml';
 import java from 'highlight.js/lib/languages/java';
 import cpp from 'highlight.js/lib/languages/cpp';
+import csharp from 'highlight.js/lib/languages/csharp';
+import dart from 'highlight.js/lib/languages/dart';
+import elixir from 'highlight.js/lib/languages/elixir';
+import ini from 'highlight.js/lib/languages/ini';
+import kotlin from 'highlight.js/lib/languages/kotlin';
+import latex from 'highlight.js/lib/languages/latex';
+import lua from 'highlight.js/lib/languages/lua';
+import php from 'highlight.js/lib/languages/php';
+import r from 'highlight.js/lib/languages/r';
+import ruby from 'highlight.js/lib/languages/ruby';
+import swift from 'highlight.js/lib/languages/swift';
 import markdown from 'highlight.js/lib/languages/markdown';
 import { downloadText } from '../../shared/lib/api';
+import SourceDocument, { type SourceSuggestion } from '../files/SourceDocument';
 for (const [name, grammar] of Object.entries({
   javascript,
   typescript,
@@ -30,6 +42,17 @@ for (const [name, grammar] of Object.entries({
   yaml,
   java,
   cpp,
+  csharp,
+  dart,
+  elixir,
+  ini,
+  kotlin,
+  latex,
+  lua,
+  php,
+  r,
+  ruby,
+  swift,
   markdown,
 }))
   hljs.registerLanguage(name, grammar);
@@ -46,6 +69,14 @@ const aliases: Record<string, string> = {
   yml: 'yaml',
   rs: 'rust',
   c: 'cpp',
+  h: 'cpp',
+  cs: 'csharp',
+  ex: 'elixir',
+  exs: 'elixir',
+  kt: 'kotlin',
+  rb: 'ruby',
+  tex: 'latex',
+  toml: 'ini',
   md: 'markdown',
 };
 const extensions: Record<string, string> = {
@@ -63,23 +94,54 @@ export default function HighlightedCode({
   text,
   language,
   streaming = false,
+  filePreview = false,
+  filename,
+  onSuggest,
 }: {
   text: string;
   language: string;
   streaming?: boolean;
+  filePreview?: boolean;
+  filename?: string;
+  onSuggest?: (suggestion: SourceSuggestion) => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   const [wrap, setWrap] = useState(false);
+  const [extended, setExtended] = useState<typeof hljs | null>(null);
   const lang = aliases[language.toLowerCase()] || language.toLowerCase();
+  useEffect(() => {
+    if (!lang || streaming || extended || hljs.getLanguage(lang)) return;
+    let mounted = true;
+    void import('highlight.js')
+      .then(({ default: library }) => {
+        if (mounted) setExtended(library);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [lang, streaming, extended]);
   const html = useMemo(() => {
-    if (streaming || text.length > 100000 || !hljs.getLanguage(lang)) return null;
+    const highlighter = hljs.getLanguage(lang) ? hljs : extended;
+    if (streaming || text.length > 100000 || !highlighter?.getLanguage(lang)) return null;
     try {
-      return hljs.highlight(text, { language: lang, ignoreIllegals: true }).value;
+      return highlighter.highlight(text, { language: lang, ignoreIllegals: true }).value;
     } catch {
       return null;
     }
-  }, [text, lang, streaming]);
+  }, [text, lang, streaming, extended]);
+  if (filePreview) {
+    return (
+      <SourceDocument
+        text={text}
+        highlighted={html}
+        filename={filename}
+        language={lang}
+        onSuggest={onSuggest}
+      />
+    );
+  }
   return (
     <div className="code-block">
       <div className="code-toolbar">
@@ -140,7 +202,11 @@ export default function HighlightedCode({
           </button>
         </div>
       </div>
-      {error && <small className="code-action-error" role="status">{error}</small>}
+      {error && (
+        <small className="code-action-error" role="status">
+          {error}
+        </small>
+      )}
       <pre
         className={wrap ? 'code-wrap' : ''}
         tabIndex={0}

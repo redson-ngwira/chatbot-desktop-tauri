@@ -7,9 +7,11 @@ export function useConversationTitles(
   userID: string | undefined,
   chats: Conversation[],
   current: Conversation | null,
+  responseCompleted: boolean,
   setChats: Dispatch<SetStateAction<Conversation[]>>,
   setCurrent: Dispatch<SetStateAction<Conversation | null>>,
 ) {
+  const waiting = responseCompleted && current?.titleStatus === 'waiting' ? current.id : undefined;
   const ids = [
     ...new Set(
       [...chats, ...(current ? [current] : [])]
@@ -20,16 +22,23 @@ export function useConversationTitles(
     .sort()
     .join(',');
   useEffect(() => {
-    if (!userID || !ids) return;
+    if (!userID || (!ids && !waiting)) return;
     const controller = new AbortController();
     let live = true;
     let inFlight = false;
+    const waitingUntil = Date.now() + 20_000;
     const refresh = async () => {
       if (inFlight || document.visibilityState !== 'visible') return;
       inFlight = true;
       try {
         const values: Conversation[] = [];
-        const pending = ids.split(',');
+        const pending = ids ? ids.split(',') : [];
+        if (waiting && Date.now() < waitingUntil && !pending.includes(waiting))
+          pending.push(waiting);
+        if (!pending.length) {
+          clearInterval(timer);
+          return;
+        }
         for (let i = 0; i < pending.length; i += 64)
           values.push(
             ...(await workspace.conversationTitles(pending.slice(i, i + 64), controller.signal)),
@@ -47,6 +56,7 @@ export function useConversationTitles(
       }
     };
     const timer = setInterval(() => void refresh(), 2000);
+    void refresh();
     const visible = () => {
       void refresh();
     };
@@ -57,5 +67,5 @@ export function useConversationTitles(
       clearInterval(timer);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [userID, ids, setChats, setCurrent]);
+  }, [userID, ids, waiting, setChats, setCurrent]);
 }

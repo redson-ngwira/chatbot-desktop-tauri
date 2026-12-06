@@ -3,6 +3,7 @@ pub(crate) mod checks;
 pub(crate) mod context;
 pub(crate) mod execution;
 pub mod file_finder;
+mod directories;
 pub(crate) mod files;
 pub(crate) mod git;
 mod journal;

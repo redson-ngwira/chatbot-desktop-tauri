@@ -17,6 +17,9 @@ export function connectionStatus(
       hint: 'Authorization expired. Reconnect your account.',
     };
   if (installed?.connection?.status === 'connected') {
+    if (!installed.connection.tools.length) {
+      return { label: 'Connected', tone: 'attention', hint: 'Open settings to refresh available tools.' };
+    }
     const count = installed.connection.tools.filter((tool) => tool.enabled).length;
     return count
       ? {

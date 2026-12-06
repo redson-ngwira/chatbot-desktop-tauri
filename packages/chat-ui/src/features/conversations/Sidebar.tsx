@@ -36,6 +36,7 @@ interface Props {
   dialogOpen: boolean;
   busy: boolean;
   session: Session | null;
+  cloudAvailable?: boolean;
   chats: Conversation[];
   current: Conversation | null;
   onSearch: () => void;
@@ -72,6 +73,7 @@ export default function Sidebar({
   dialogOpen,
   busy,
   session,
+  cloudAvailable = true,
   chats,
   current,
   onSearch,
@@ -107,7 +109,7 @@ export default function Sidebar({
           <button
             className="icon-button"
             onClick={onSearch}
-            disabled={!session}
+            disabled={!session || !cloudAvailable}
             aria-label="Search chats"
             title="Search chats"
           >
@@ -281,7 +283,7 @@ export default function Sidebar({
               <Settings2 size={17} />
               <span>Settings</span>
             </button>
-            <button className="sidebar-signin" onClick={onLogin} disabled={!session}>
+            <button className="sidebar-signin" onClick={onLogin} disabled={!session || !cloudAvailable}>
               Sign in to your space <ArrowUpRight size={17} />
             </button>
           </>

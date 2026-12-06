@@ -1,5 +1,8 @@
 use serde::Deserialize;
-use std::sync::{Arc, atomic::AtomicBool};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use tauri::State;
 
 use super::execution::ToolKind;
@@ -17,6 +20,7 @@ fn parse<T: serde::de::DeserializeOwned>(arguments: &str) -> Result<T, String> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct PathInput {
+    #[serde(default)]
     path: String,
 }
 
@@ -31,6 +35,7 @@ pub(super) struct ReadInput {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SearchInput {
+    #[serde(default)]
     path: String,
     query: String,
 }
@@ -50,8 +55,15 @@ pub(super) struct EditInput {
     new_text: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct DirectoryInput {
+    path: String,
+}
+
 pub(super) enum Tool {
     List(PathInput),
+    Directory(DirectoryInput),
     Read(ReadInput),
     Search(SearchInput),
     Write(WriteInput),
@@ -64,6 +76,7 @@ impl Tool {
     pub(super) fn parse(name: &str, arguments: &str) -> Result<Self, String> {
         match name {
             "list_files" => parse(arguments).map(Self::List),
+            "create_directory" => parse(arguments).map(Self::Directory),
             "read_file" => parse(arguments).map(Self::Read),
             "search_files" => parse(arguments).map(Self::Search),
             "write_file" => parse(arguments).map(Self::Write),
@@ -82,6 +95,7 @@ impl Tool {
         match self {
             Self::List(_) | Self::Read(_) | Self::Search(_) => ToolKind::Read,
             Self::Write(_) | Self::Edit(_) => ToolKind::Edit,
+            Self::Directory(_) => ToolKind::Directory,
             Self::Check(_) | Self::Command(_) => ToolKind::Check,
         }
     }
@@ -113,6 +127,14 @@ impl Tool {
                             .collect::<Vec<_>>()
                             .join("\n")
                     })
+            }
+            Self::Directory(input) => {
+                let state = state.lock().await;
+                let root = super::paths::root_of(&state)?;
+                if stopped.load(Ordering::Acquire) {
+                    return Err("The coding run was stopped.".into());
+                }
+                super::directories::create(root, &input.path)
             }
             Self::Read(input) => {
                 changes::read_for_task(

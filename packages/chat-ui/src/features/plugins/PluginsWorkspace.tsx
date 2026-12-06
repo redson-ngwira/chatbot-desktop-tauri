@@ -83,9 +83,37 @@ export default function PluginsWorkspace({
 
   useEffect(() => {
     if (!browserConnection) return;
-    const reload = () => state.reload();
-    window.addEventListener('focus', reload);
-    return () => window.removeEventListener('focus', reload);
+    const controller = new AbortController();
+    let inFlight = false;
+    const check = async () => {
+      if (inFlight || controller.signal.aborted || document.visibilityState !== 'visible') return;
+      inFlight = true;
+      try {
+        const app = await pluginAPI.connection(browserConnection, controller.signal);
+        if (app.connection?.status === 'connected' && !controller.signal.aborted) {
+          setBrowserConnection('');
+          setPending(app);
+          state.reload();
+        }
+      } catch {
+        // A closed browser or a temporary connection error leaves the pending app open.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const timer = window.setInterval(() => void check(), 3000);
+    const expiry = window.setTimeout(() => {
+      setBrowserConnection('');
+      setError('Connection timed out. Sign in to the same Redchats account in the browser, then try again.');
+    }, 10 * 60 * 1000);
+    window.addEventListener('focus', check);
+    void check();
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      clearTimeout(expiry);
+      window.removeEventListener('focus', check);
+    };
   }, [browserConnection, state.reload]);
 
   useEffect(() => {
@@ -204,6 +232,11 @@ export default function PluginsWorkspace({
       </header>
       <div className="plugins-scroll">
         <div className="plugin-directory-content">
+          {requestedApp && state.websiteOrigin && !state.loading && !callbackManifest && (
+            <p className="form-error" role="alert">
+              This app isn’t installed for this account. Sign in with the same Redchats account you use on desktop.
+            </p>
+          )}
           {!state.supported ? (
             <section className="plugins-empty">
               <h1>Apps</h1>

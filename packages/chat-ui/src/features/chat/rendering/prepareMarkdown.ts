@@ -1,6 +1,6 @@
 // Normalize explicit LaTeX delimiters without touching code or currency.
 // Keep a position map so provider citations still refer to the original answer.
-export function prepareMarkdown(content: string) {
+export function prepareMarkdown(content: string, hideReferences = false) {
   const edits: { start: number; end: number; value: string }[] = [];
   const protectedRanges: [number, number][] = [];
   const code = /(^[ \t]{0,3}(`{3,}|~{3,})[^\n]*\n)|(`+)/gm;
@@ -27,6 +27,18 @@ export function prepareMarkdown(content: string) {
       }
     }
     protectedRanges.push([start, code.lastIndex]);
+  }
+  if (hideReferences) {
+    const references =
+      /<reference_file[ \t]+name="[^"\r\n]*"\s*>[\s\S]*?(?:<\/reference_file\s*>|$)/gi;
+    while ((match = references.exec(content))) {
+      const start = match.index;
+      if (!protectedRanges.some(([a, b]) => start >= a && start < b)) {
+        edits.push({ start, end: references.lastIndex, value: '' });
+        protectedRanges.push([start, references.lastIndex]);
+      }
+    }
+    protectedRanges.sort(([a], [b]) => a - b);
   }
   const markers = /\\[([\])]/g;
   let rangeIndex = 0;

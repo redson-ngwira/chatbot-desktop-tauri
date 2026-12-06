@@ -310,6 +310,7 @@ export interface ExecutionCapabilities {
   checks: ExecutionCheck[];
   commands: string[];
   workspaceCommands: boolean;
+  directoryCreation?: boolean;
 }
 
 /* ------------------------------------------------------------------ */

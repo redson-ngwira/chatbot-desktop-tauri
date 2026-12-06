@@ -72,7 +72,9 @@ export function modelLabel(id: string) {
   return (id.split('/').pop() || id).replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 export async function downloadText(filename: string, text: string, type = 'text/markdown') {
-  const blob = new Blob([text], { type });
+  return downloadBlob(filename, new Blob([text], { type }));
+}
+export async function downloadBlob(filename: string, blob: Blob) {
   if (isNativeClient()) {
     await saveClientFile(filename, blob);
     return;

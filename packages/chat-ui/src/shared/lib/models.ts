@@ -1,18 +1,15 @@
 import type { Session } from '../types';
-import { readModelPreferences } from './modelPreferences';
+
+const preferredDefault = 'nvidia-nemotron-super-vl';
 
 export function defaultModel(session: Session | null, accountDefault = ''): string {
-  for (const selected of [readModelPreferences(session?.user?.id).selected, accountDefault]) {
-    if (
-      selected &&
-      session?.models.includes(selected) &&
-      session.modelCatalog?.find((entry) => entry.id === selected)?.configured !== false
-    )
-      return selected;
+  if (!session) return '';
+  const available = (id: string) =>
+    session.modelCatalog?.find((entry) => entry.id === id)?.configured !== false;
+  for (const id of [accountDefault, preferredDefault]) {
+    if (id && session.models.includes(id) && available(id)) return id;
   }
   return (
-    session?.models.find(
-      (id) => session.modelCatalog?.find((model) => model.id === id)?.configured !== false,
-    ) ?? ''
+    session.models.find(available) ?? ''
   );
 }

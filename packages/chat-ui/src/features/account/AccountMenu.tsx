@@ -203,7 +203,7 @@ export default function AccountMenu({ user, busy, hidden, onNavigate, onLogout, 
                 <>
                   <button role="menuitem" tabIndex={-1} onClick={() => navigate('help')}>
                     <BookOpen size={17} />
-                    Help center
+                    Documentation
                   </button>
                   <button role="menuitem" tabIndex={-1} onClick={() => navigate('shortcuts')}>
                     <Keyboard size={17} />

@@ -16,7 +16,9 @@ use tauri::ipc::Channel;
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ProjectCheck {
     check: catalog::Check,
+    #[serde(default)]
     directory: String,
+    #[serde(default)]
     include_proposals: bool,
 }
 
@@ -25,7 +27,9 @@ pub struct ProjectCheck {
 pub struct ProjectCommand {
     program: String,
     args: Vec<String>,
+    #[serde(default)]
     directory: String,
+    #[serde(default)]
     include_proposals: bool,
 }
 
@@ -190,6 +194,7 @@ async fn run_snapshot(
         changes::proposed_files,
         paths::{atomic_write, resolve, root_of, snapshot},
     };
+    let directory = if directory == "." { String::new() } else { directory };
     let (root, proposals) = {
         let state = state.lock().await;
         let root = root_of(&state)?.to_path_buf();

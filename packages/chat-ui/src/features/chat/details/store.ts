@@ -1,7 +1,8 @@
 import type { Attachment, Source } from '../../../shared/types';
 import type { TopicCard, VideoCard, PlaceCard } from '../../../shared/lib/presentation';
+export type DetailFile = Attachment & { id: string };
 export type Detail =
-  | { kind: 'document'; file: Attachment & { id: string } }
+  | { kind: 'document'; file: DetailFile; files?: DetailFile[] }
   | { kind: 'sources'; sources: Source[] }
   | { kind: 'source'; source: Source; related?: Source[] }
   | { kind: 'topic'; topic: TopicCard }

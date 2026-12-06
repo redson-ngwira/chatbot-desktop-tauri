@@ -37,6 +37,7 @@ export type ModelInfo = {
   tools?: boolean;
 };
 export type Session = {
+  product?: { name: string; creator: string; documentation: string };
   modelCatalog?: ModelInfo[];
   user: User | null;
   configured: boolean;
@@ -95,6 +96,7 @@ export type ResponseWork = {
 export type MessageMeta = {
   work?: ResponseWork | null;
   orchestration?: ResponseWork;
+  liveActivity?: NonNullable<ResponseWork['steps']>;
   contextTrimmed?: boolean;
 
   pluginDraft?: string;

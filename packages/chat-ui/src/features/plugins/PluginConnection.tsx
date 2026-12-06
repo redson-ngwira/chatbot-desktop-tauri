@@ -83,6 +83,13 @@ export default function PluginConnection({
           {plugin.connection.error}
         </p>
       )}
+      {connected && !tools.length && (
+        <div className="plugin-connection-actions">
+          <p role="status">Account connected. Tools could not be loaded yet.</p>
+          <button type="button" className="secondary-button" disabled={working}
+            onClick={() => void run(() => pluginAPI.refresh(plugin.id))}>Refresh tools</button>
+        </div>
+      )}
       {!connected && browserPending && connector.auth === 'oauth' && (
         <div className="plugin-connection-actions">
           <p role="status">Finish connecting in your browser using the same Redchats account.</p>

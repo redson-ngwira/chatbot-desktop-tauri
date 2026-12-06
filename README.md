@@ -124,6 +124,12 @@ build time. Remote images, map tiles and audio remain allowed because the shared
 Work and Scheduled tasks need an always-on backend worker. For local use, run the API with
 `WORK_PROCESS=all`.
 
+## Startup and offline use
+
+The desktop opens the workspace from installed assets while the account request runs in the background. Switching to Code keeps Chat and Work mounted, preserving the current conversation and draft during the session. Temporary Chat uses the selected model from the existing workspace.
+
+When the system reports that it is offline, Chat and Work accept a draft and keep sending unavailable until reconnection. Code opens the local workspace without checking the Redchats account. A previously loaded account Code workspace keeps its local project open if a refresh fails. Remote models, account data that has not been loaded, and cloud Work still need a connection.
+
 ## Local Code
 
 1. Start Ollama and install a model with tool support. The desktop connects to the default Ollama

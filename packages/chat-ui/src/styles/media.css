@@ -99,6 +99,22 @@
   max-width: 100%;
   width: 100%;
 }
+.file-bundle-download button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 12px;
+}
+.file-bundle-download p {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
 .file-card {
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -191,20 +207,36 @@
   }
 }
 
+.file-card-info.file-card-openable {
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+}
+.file-card-openable > .icon-button {
+  align-self: center;
+  margin-inline-end: 14px;
+}
 .file-card-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   flex: 1;
   min-width: 0;
   text-align: start;
   appearance: none;
-  padding: 0.25rem 0;
+  padding: 15px;
   color: inherit;
   font: inherit;
   background: none;
   border: 0;
   cursor: pointer;
 }
-
-.file-card-preview:hover strong {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+.file-card-openable:has(.file-card-preview:hover) {
+  background: var(--hover);
+}
+.file-card-openable:has(.file-card-preview[aria-pressed='true']) {
+  background: color-mix(in srgb, var(--text) 6%, var(--surface));
+}
+.file-card-preview:focus-visible {
+  outline-offset: -3px;
 }

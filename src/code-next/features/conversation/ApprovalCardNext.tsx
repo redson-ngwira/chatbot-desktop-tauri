@@ -44,6 +44,7 @@ export interface ApprovalCardNextProps {
 }
 
 const CHOICE_BY_INDEX: readonly ApprovalChoice[] = ['yes', 'always', 'no', 'skip'];
+const CREATE_DIRECTORY_CHOICES: readonly ApprovalChoice[] = ['yes', 'no', 'skip'];
 const SHORTCUT_COUNT = 4;
 
 export function ApprovalCardNext({
@@ -83,7 +84,8 @@ export function ApprovalCardNext({
   }, [confirmingNo]);
 
   function choiceForIndex(index: number): ApprovalChoice | undefined {
-    return choices?.[index] ?? CHOICE_BY_INDEX[index];
+    const effective = choices ?? (request.call.name === 'create_directory' ? CREATE_DIRECTORY_CHOICES : CHOICE_BY_INDEX);
+    return effective[index];
   }
 
   function decide(index: number) {

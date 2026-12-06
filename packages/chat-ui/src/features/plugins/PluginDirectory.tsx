@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Search, X } from 'lucide-react';
 import PluginIcon from './PluginIcon';
 import PluginDirectoryRows from './PluginDirectoryRows';
@@ -28,6 +28,7 @@ export default function PluginDirectory({
   busy: boolean;
 }) {
   const [filter, setFilter] = useState({ category: '', limit: PAGE_SIZE });
+  const more = useRef<HTMLDivElement>(null);
   const publicView = view === 'discover';
   const collection = publicView
     ? state.catalog.filter((item) => item.connector?.toolkit)
@@ -46,6 +47,18 @@ export default function PluginDirectory({
   const browse = publicView && !terms.length && !filter.category;
   const popular = browse && state.catalogProvider === 'composio' ? entries.slice(0, 8) : [];
   const rest = entries.slice(popular.length, filter.limit);
+  const hasMore = entries.length > filter.limit;
+  useEffect(() => {
+    const marker = more.current;
+    if (!hasMore || !marker) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      setFilter((current) => ({ ...current, limit: current.limit + PAGE_SIZE }));
+    }, { rootMargin: '240px' });
+    observer.observe(marker);
+    return () => observer.disconnect();
+  }, [hasMore, filter.limit, query, view]);
   function selectView(next: typeof view) {
     setFilter({ category: '', limit: PAGE_SIZE });
     onView(next);
@@ -69,7 +82,10 @@ export default function PluginDirectory({
             maxLength={200}
           />
           {query && (
-            <button type="button" aria-label="Clear app search" onClick={() => onQuery('')}>
+            <button type="button" aria-label="Clear app search" onClick={() => {
+              setFilter((current) => ({ ...current, limit: PAGE_SIZE }));
+              onQuery('');
+            }}>
               <X size={15} />
             </button>
           )}
@@ -172,15 +188,7 @@ export default function PluginDirectory({
               : 'No connected apps yet.'}
         </p>
       )}
-      {entries.length > filter.limit && (
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={() => setFilter((current) => ({ ...current, limit: current.limit + PAGE_SIZE }))}
-        >
-          Show more apps
-        </button>
-      )}
+      {hasMore && <div ref={more} style={{ height: 1 }} aria-hidden="true" />}
     </div>
   );
 }
