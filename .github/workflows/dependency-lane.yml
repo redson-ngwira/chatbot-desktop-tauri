@@ -1,0 +1,49 @@
+name: Dependency lane
+
+# Practices P5 closure (2026-12-07): cargo-deny is an open-source CLI
+# (MIT/Apache-2.0) runnable locally and via the free EmbarkStudios action
+# on a standard GitHub-hosted runner — no paid key or service is involved.
+# The local equivalent is `cargo deny check` (see AGENTS.md check tiers).
+# The fixture-secret scanner lane (.gitleaks.toml) is NOT created here:
+# Folder 11 (V-26) is its single first-creation home, re-gated at 14b/E21.
+
+on:
+  push:
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'deny.toml'
+      - 'crates/**/Cargo.toml'
+      - 'src-tauri/Cargo.toml'
+      - '.github/workflows/dependency-lane.yml'
+  pull_request:
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'deny.toml'
+      - 'crates/**/Cargo.toml'
+      - 'src-tauri/Cargo.toml'
+      - '.github/workflows/dependency-lane.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-lane-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cargo-deny:
+    name: cargo-deny (advisories, licences, bans)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@v1
+        with:
+          manifest-path: ./Cargo.toml
+          command: check
+          arguments: advisories licenses bans

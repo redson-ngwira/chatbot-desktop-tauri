@@ -52,3 +52,37 @@ the gate itself remains open until Step 1 evidence is filed.
   adding item), evidenced at folder gates by recorded command output.
 - Until then: no dependency-lane claim may be made for any folder, and
   every dependency addition still owes the inspect-before-adding check.
+
+## Addendum 2026-12-07 (Folder 16b) — P5 gate CLOSED: free lane created
+
+Evidence date: **2026-12-07**. Sources read this pass (Context7,
+high-reputation library entries): `/embarkstudios/cargo-deny` and
+`/gitleaks/gitleaks` documentation, plus the live
+`EmbarkStudios/cargo-deny-action` `action.yml` fetched directly.
+
+- **cargo-deny / cargo audit**: open-source CLI (MIT OR Apache-2.0),
+  runnable locally (`cargo deny check advisories licenses bans`) and in
+  CI via the free `EmbarkStudios/cargo-deny-action` (Docker-based,
+  `command`/`arguments` inputs) on a standard GitHub-hosted runner. The
+  RustSec advisory DB it consults is public; no key, paid plan, or
+  hosted service is required. This satisfies the free-tier condition:
+  the same lane the repo already funds with standard runners
+  (`release.yml`) carries it, and the CLI remains runnable locally with
+  no runner at all.
+- **Fixture scanner (named, V-11)**: **gitleaks** (MIT, open-source CLI;
+  installable via package managers/Docker/source and runnable locally
+  against a path — Context7 `/gitleaks/gitleaks`). The CLI is the free
+  lane; the hosted `gitleaks-action` is **not** adopted (its workflow
+  references a licence secret for organisations — not needed, not
+  paid for). First creation of `.gitleaks.toml` + step remains Folder 11
+  V-26 (already landed; config header records placeholders proof);
+  planted-secret proof re-gated at 14b/E21. 16b creates no scanner step.
+
+**Binary outcome: lane created.** `.github/workflows/dependency-lane.yml`
++ `deny.toml` (minimal: advisories/licenses/bans; unknown licences deny)
+landed in Folder 16b, pinned by major version (`actions/checkout@v7`,
+`EmbarkStudios/cargo-deny-action@v1`). Local lane in AGENTS.md check
+tiers (`cargo deny check`) is the same tool, so the gate never depends
+on CI minutes. Remaining honesty limits: first CI run of the lane is
+unverified until it executes on GitHub; licence allowlist must grow only
+via the inspect-before-adding checklist in `_template.md`.

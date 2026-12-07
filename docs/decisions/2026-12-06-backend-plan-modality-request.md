@@ -60,3 +60,28 @@ supplied / refused / still absent, with consuming task IDs.
   estimates and modality gating beyond client defaults remain BLOCKED.
 - No client folder-end claim may assert backend Plan enforcement,
   usage/cache/cost splits, or a `Retry-After` guarantee until supplied.
+
+## Addendum 2026-12-07 (Folder 16b) — outcome: still absent (P13)
+
+Per-field outcome required by P13, recorded 2026-12-07: **every requested
+field is still absent.** No backend reply supplying, refusing, or
+partially granting B-PLAN fields (backend system-prompt/mode channel,
+`todo_write`/`exit_plan_mode`, server plan artifacts/feedback, mid-run
+refresh) or B-CAT fields (per-model modalities/limits, usage/cache-read
+splits, exact cost, `Retry-After` guarantee) exists in the tree or in
+sources read this pass, and this addendum invents none.
+
+- **Backend inference decision (context):** D-LOCAL=B stands
+  (`2026-12-06-local-profile-decision.md`) — the backend provides
+  inference, account-only; there is no local-profile fallback to hide
+  behind. That decision governs *where inference runs*; it does not
+  supply any field requested above.
+- **Still open:** B-PLAN and B-CAT remain BLOCKED (PLAN §2) with this
+  note as their named in-plan proposal task. Client fallbacks unchanged:
+  client-only Plan artifact/marker protocol, refresh-on-touch (B-PLAN);
+  tri-state `unknown` rendering, never 0/estimate (B-CAT, errors E7).
+- **Consuming tasks when supplied:** errors E20 (B-CAT splits/cost/
+  Retry-After), F12/F18 Plan shaping (B-PLAN server tools/artifacts).
+  Revisit trigger: a backend reply recorded verbatim in a further
+  addendum — per-field supplied / refused / still-absent, never a
+  blanket "agreed".

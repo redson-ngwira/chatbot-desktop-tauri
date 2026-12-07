@@ -1,0 +1,116 @@
+name: CI matrix (per-OS probes)
+
+# Practices P15/RP-I13 half: Linux leg is the real gate (workspace cargo
+# test/clippy + npm build/check:sizes). macOS/Windows legs call the same
+# probes but are honestly non-blocking while B-MAC/B-WIN keep partitioned
+# runners unavailable-by-policy: continue-on-error with findings uploaded
+# as artifacts, never a green column claimed for an OS that did not run
+# the probe to completion. Auditor note: promote a leg to blocking only
+# when its probe (RP-I2 bwrap / RP-A3 fixture run) executes there.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (blocking)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install Linux packaging prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libayatana-appindicator3-dev
+      - name: Set up Rust
+        run: rustup toolchain install stable --profile minimal
+      - run: npm ci
+      - name: File-size ratchet
+        run: npm run check:sizes
+      - name: TypeScript + Vite build
+        run: npm run build
+      - name: Workspace tests
+        run: cargo test --workspace --locked
+      - name: Workspace clippy
+        run: cargo clippy --workspace --locked -- -D warnings
+
+  macos-probe:
+    name: macOS probe (unverified-by-policy, non-blocking)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Set up Rust
+        run: rustup toolchain install stable --profile minimal
+      - run: npm ci
+      - name: File-size ratchet (probe)
+        continue-on-error: true
+        run: npm run check:sizes
+      - name: Workspace tests (probe — Seatbelt runner unavailable-by-policy, B-MAC)
+        continue-on-error: true
+        run: cargo test --workspace --locked
+      - uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: ci-matrix-macos-findings-${{ github.sha }}
+          path: |
+            **/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  windows-probe:
+    name: Windows probe (unverified-by-policy, non-blocking)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    continue-on-error: true
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Set up Rust
+        run: rustup toolchain install stable --profile minimal --target x86_64-pc-windows-msvc
+      - run: npm ci
+      - name: File-size ratchet (probe)
+        continue-on-error: true
+        run: npm run check:sizes
+      - name: Workspace tests (probe — Windows runner decision RP-I7/B-WIN open)
+        continue-on-error: true
+        run: cargo test --workspace --locked
+      - uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: ci-matrix-windows-findings-${{ github.sha }}
+          path: |
+            **/*.log
+          if-no-files-found: ignore
+          retention-days: 7
