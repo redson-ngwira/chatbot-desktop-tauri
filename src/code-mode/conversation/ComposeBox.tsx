@@ -11,6 +11,7 @@
 // useComposeInteraction.ts, trays/footer in ComposerParts.tsx.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Sparkles } from 'lucide-react';
 import { useSurfaceStack } from '../shell/SurfaceStack.tsx';
 import {
   composerSeat, deriveComposerPosture, submitHint,
@@ -169,7 +170,11 @@ export function ComposeBox(props: ComposeBoxProps) {
     <div className={`cm-conv-composer${props.isBlank === true ? ' cm-conv-hero' : ''}`}
       data-posture={posture.posture}>
       {props.isBlank === true ? (
-        <h2 className="cm-conv-hero-title">{props.heroTitle ?? 'Start a task'}</h2>
+        <div className="cm-conv-hero-head">
+          <span className="cm-conv-hero-mark" aria-hidden="true"><Sparkles size={22} /></span>
+          <h2 className="cm-conv-hero-title">{props.heroTitle ?? 'Start a task'}</h2>
+          <p className="cm-conv-hero-sub">Describe your task — the agent works in your project files.</p>
+        </div>
       ) : null}
       {posture.posture === 'retrying' && posture.retryLabel !== undefined ? (
         <p className="cm-conv-composer-retry" role="status">{posture.retryLabel}</p>
@@ -218,6 +223,12 @@ export function ComposeBox(props: ComposeBoxProps) {
         {!ix.search.open && slash.phase.phase !== 'closed' ? (<SlashMenu phase={slash.phase} selectedIndex={slash.selectedIndex} onSelect={slash.select} onHover={slash.hover} />) : null}
         {ix.picker !== null ? (
           <MentionPicker items={ix.picker.items} query={ix.pickerQuery}
+            conversations={(pooledEntries ?? []).map((e) => ({
+              id: `conv-${e.taskId}-${e.turnIndex ?? 0}`,
+              label: (e.taskTitle ?? e.text).slice(0, 64),
+              detail: e.text.slice(0, 90),
+              kind: 'symbol' as const,
+            }))}
             selectedIndex={ix.picker.index} onHover={ix.hoverPicker}
             onSelect={ix.selectMention} />
         ) : null}
@@ -260,7 +271,6 @@ export function ComposeBox(props: ComposeBoxProps) {
           }}
           onCompositionEnd={() => { compositionEndedAt.current = Date.now(); }} />
         {!ix.search.open && ghost.visibleText !== null ? (<><span aria-hidden="true" className="cm-conv-note cm-conv-ghost" style={{ position: 'absolute', left: 9, top: 9, pointerEvents: 'none' }}>{ghost.visibleText}</span><span className="cm-conv-sr-only">Suggested next prompt — press Tab or Right to use it.</span></>) : null}
-      </div>
       {(props.dictationStrip === true || props.speechSeam !== undefined || props.editorSeam !== undefined) ? (<DictationStrip text={draft} speechSeam={props.speechSeam} editorSeam={props.editorSeam} onAppendText={(t) => { const r = appendAtCaret(draft, caret, t); updateDraft(r.text); focusCaret(r.caret); }} onReplaceText={(t) => { updateDraft(t); focusCaret(t.length); }} />) : null}
       {posture.posture === 'settling' ? (
         <p className="cm-conv-note" role="status">Settling your previous session…</p>
@@ -280,6 +290,7 @@ export function ComposeBox(props: ComposeBoxProps) {
           busy, actionable, posture: posture.posture, text: draft,
         })}
         notice={notice} />
+      </div>
     </div>
   );
 }

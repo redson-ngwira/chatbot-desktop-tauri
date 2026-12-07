@@ -1,0 +1,154 @@
+/* Composer chip dropdown menus (Devin pattern): mode menu with
+   descriptions + checkmark, model menu with search. Anchored above
+   the chip row inside the floating composer card. */
+
+.cm-conv-switcher-row { position: relative; }
+
+.cm-conv-chipbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: var(--cm-font-size-sm, 12.5px);
+  font-weight: 500;
+  color: var(--cm-text, #0f172a);
+  background: var(--cm-panel, #f8fafc);
+  border: 1px solid var(--cm-border, #e2e8f0);
+  border-radius: 999px;
+  padding: 4px 12px 4px 10px;
+  cursor: pointer;
+  box-shadow: var(--cm-shadow-sm, none);
+}
+.cm-conv-chipbtn:hover { background: var(--cm-panel-alt, #f1f5f9); }
+.cm-conv-chipbtn:focus-visible { outline: 2px solid var(--cm-focus-ring, #2563eb); outline-offset: 1px; }
+
+.cm-conv-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 240px;
+  padding: 6px;
+  background: var(--cm-raised, #fff);
+  border: 1px solid var(--cm-border-strong, #cbd5e1);
+  border-radius: 14px;
+  box-shadow: var(--cm-shadow-lg, 0 12px 32px rgb(0 0 0 / 0.14));
+}
+.cm-conv-model-menu { left: auto; right: 0; width: 340px; max-width: 92vw; }
+.cm-conv-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  padding: 8px 10px;
+  cursor: pointer;
+  color: var(--cm-text, #0f172a);
+}
+.cm-conv-menu-row:hover:not(:disabled) { background: var(--cm-panel, #f8fafc); }
+.cm-conv-menu-row:disabled { opacity: 0.55; cursor: not-allowed; }
+.cm-conv-menu-row--sel { background: var(--cm-accent-soft, #dbeafe); }
+.cm-conv-menu-icon { display: inline-flex; color: var(--cm-text-muted, #64748b); flex: none; }
+.cm-conv-menu-text { display: flex; flex-direction: column; gap: 0; min-width: 0; flex: 1; }
+.cm-conv-menu-label { font-weight: 550; overflow-wrap: anywhere; }
+.cm-conv-menu-desc { color: var(--cm-text-muted, #64748b); font-size: var(--cm-font-size-sm, 12.5px); overflow-wrap: anywhere; }
+.cm-conv-menu-check { color: var(--cm-accent, #2563eb); flex: none; }
+.cm-conv-menu-foot {
+  margin: 4px 2px 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cm-border, #e2e8f0);
+  color: var(--cm-text-muted, #64748b);
+  font-size: var(--cm-font-size-sm, 12.5px);
+}
+.cm-conv-menu-foot kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  border: 1px solid var(--cm-border-strong, #cbd5e1);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 0 5px;
+  margin: 0 1px;
+  background: var(--cm-panel, #f8fafc);
+}
+.cm-conv-menu-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 4px;
+  border: 1px solid var(--cm-border, #e2e8f0);
+  border-radius: 9px;
+  background: var(--cm-panel, #f8fafc);
+  color: var(--cm-text-muted, #64748b);
+}
+.cm-conv-menu-search input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  border: 0;
+  background: transparent;
+  color: var(--cm-text, #0f172a);
+  outline: none;
+}
+.cm-conv-menu-empty {
+  margin: 6px 10px;
+  color: var(--cm-text-muted, #64748b);
+  font-size: var(--cm-font-size-sm, 12.5px);
+}
+.cm-conv-model-menu { max-height: 340px; overflow-y: auto; }
+
+/* @-mention category menu (Devin pattern) */
+.cm-conv-mention-cats { display: flex; flex-direction: column; gap: 2px; }
+.cm-conv-mention-cat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  padding: 8px 10px;
+  cursor: pointer;
+  color: var(--cm-text, #0f172a);
+}
+.cm-conv-mention-cat:hover:not(:disabled) { background: var(--cm-panel, #f8fafc); }
+.cm-conv-mention-cat:disabled { opacity: 0.5; cursor: not-allowed; }
+.cm-conv-mention-cat-icon { display: inline-flex; color: var(--cm-text-muted, #64748b); flex: none; }
+.cm-conv-mention-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: var(--cm-font-size-sm, 12.5px);
+  font-weight: 500;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  padding: 5px 10px;
+  cursor: pointer;
+  color: var(--cm-accent, #2563eb);
+}
+.cm-conv-mention-back:hover { background: var(--cm-panel, #f8fafc); }
+
+/* Send button: circle arrow (Devin pattern) */
+.cm-conv-seat-btn.cm-conv-primary {
+  border-radius: 999px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  line-height: 1;
+  flex: none;
+}

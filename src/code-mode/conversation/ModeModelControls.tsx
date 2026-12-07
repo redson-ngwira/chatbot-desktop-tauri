@@ -15,7 +15,9 @@
 import { useState } from 'react';
 import type { CodingModel } from '../bridge/shapes/catalog.ts';
 import type { AgentMode, Permissions } from '../bridge/shapes/run.ts';
+import { Code } from 'lucide-react';
 import { describeModelAvailability } from '../session/catalog/resolveModel.ts';
+import { ModeMenu, ModelMenu } from './ModeMenus.tsx';
 import { formatTokenCount } from './contextUsage.ts';
 
 export interface ModeOption { id: AgentMode; label: string }
@@ -70,6 +72,7 @@ export function ModeModelControls(props: ModeModelControlsProps) {
   const [moreReasoning, setMoreReasoning] = useState(false);
   const [notice, setNotice] = useState('');
   const [modelOpen, setModelOpen] = useState(false);
+  const [modeOpen, setModeOpen] = useState(false);
   const busy = props.busy === true;
   const locked = busy || props.approvalPending === true || props.folderReady === false;
   const lockReason = props.folderReady === false
@@ -105,20 +108,19 @@ export function ModeModelControls(props: ModeModelControlsProps) {
   return (
     <span className="cm-conv-switcher" data-switcher-slot="s-11">
       <span className="cm-conv-switcher-row" role="group" aria-label="Mode">
-        {(props.modeOptions ?? DEFAULT_MODE_OPTIONS).map((option) => (
-          <button key={option.id} type="button"
-            className={`cm-conv-mini${props.mode === option.id ? ' cm-conv-selected' : ''}`}
-            aria-pressed={props.mode === option.id}
-            aria-disabled={locked || undefined}
-            onClick={() => {
-              if (locked) { refuse(); return; }
-              props.onSelectMode?.(option.id);
-              setNotice(props.modeLifetimeLabel ?? 'Accepted for future turns.');
-            }}>
-            {option.label}
-            {props.mode === option.id ? <span className="cm-conv-sr-only"> (current)</span> : null}
-          </button>
-        ))}
+        <button type="button" className="cm-conv-chipbtn"
+          aria-expanded={modeOpen} aria-haspopup="menu"
+          aria-disabled={locked || undefined}
+          aria-label={`Mode: ${(props.modeOptions ?? DEFAULT_MODE_OPTIONS).find((o) => o.id === props.mode)?.label ?? props.mode ?? 'Build'}`}
+          onClick={() => { if (locked) { refuse(); return; } setModeOpen((v) => !v); setModelOpen(false); }}>
+          <Code size={13} aria-hidden="true" />
+          {(props.modeOptions ?? DEFAULT_MODE_OPTIONS).find((o) => o.id === props.mode)?.label ?? props.mode ?? 'Build'}
+        </button>
+        {modeOpen ? (
+          <ModeMenu options={props.modeOptions ?? DEFAULT_MODE_OPTIONS} value={props.mode}
+            onSelect={(id) => { props.onSelectMode?.(id); setNotice(props.modeLifetimeLabel ?? 'Accepted for future turns.'); }}
+            onClose={() => setModeOpen(false)} />
+        ) : null}
       </span>
       {props.permissions !== undefined && props.onPermissionsChange !== undefined ? (
         <span className="cm-conv-switcher-row">
@@ -143,59 +145,21 @@ export function ModeModelControls(props: ModeModelControlsProps) {
         </span>
       ) : null}
       <span className="cm-conv-switcher-row">
-        <button type="button" className="cm-conv-mini"
+        <button type="button" className="cm-conv-chipbtn"
           aria-expanded={modelOpen} aria-haspopup="listbox"
           aria-disabled={locked || undefined}
-          onClick={() => { if (locked) { refuse(); return; } setModelOpen((v) => !v); }}>
-          Model: {selectedModel?.label ?? selectedModel?.id ??
-            props.effectiveModelId ?? 'none selected'}
+          onClick={() => { if (locked) { refuse(); return; } setModelOpen((v) => !v); setModeOpen(false); }}>
+          {selectedModel?.label ?? selectedModel?.id ?? props.effectiveModelId ?? 'No model'}
         </button>
-        <button type="button" className="cm-conv-mini"
-          onClick={() => setModelOpen((v) => !v)}>
-          Choose model
-        </button>
+        {modelOpen ? (
+          <ModelMenu models={props.models}
+            selectedModelId={props.selectedModelId}
+            effectiveModelId={props.effectiveModelId ?? null}
+            factsFor={(m) => capabilityFacts(m).join(' · ')}
+            onPick={(m) => { void pickModel(m); }}
+            onClose={() => setModelOpen(false)} />
+        ) : null}
       </span>
-      {modelOpen ? (
-        <span className="cm-conv-model-list" role="listbox" aria-label="Models">
-          {props.models.map((model) => {
-            const unavailable = model.unavailableReason !== undefined;
-            const isCurrent = model.id === props.selectedModelId ||
-              (props.selectedModelId === undefined && model.id === props.effectiveModelId);
-            const verdict = props.promptBytesVerdict?.(model);
-            return (
-              <span key={model.id} className="cm-conv-model-row">
-                <button type="button" role="option" aria-selected={isCurrent}
-                  aria-current={isCurrent || undefined}
-                  disabled={unavailable}
-                  className={`cm-conv-model-item${isCurrent ? ' cm-conv-selected' : ''}`}
-                  onClick={() => void pickModel(model)}>
-                  <strong>{model.label ?? model.id}</strong>
-                  {isCurrent ? <span className="cm-conv-current-tag">Current</span> : null}
-                  <span className="cm-conv-model-facts">
-                    {capabilityFacts(model).join(' · ')}
-                  </span>
-                  {model.description !== undefined && model.description !== '' ? (
-                    <span className="cm-conv-model-facts">{model.description}</span>
-                  ) : null}
-                  {verdict !== undefined ? (
-                    <span className="cm-conv-note" role="status">{verdict}</span>
-                  ) : null}
-                </button>
-                {unavailable ? (
-                  <span className="cm-conv-note">
-                    Unavailable: {model.unavailableReason}
-                    {props.fallbackModelLabel !== undefined
-                      ? ` Fallback: ${props.fallbackModelLabel}.` : null}
-                  </span>
-                ) : null}
-              </span>
-            );
-          })}
-          {props.models.length === 0 ? (
-            <span className="cm-conv-note">No models in the catalogue yet — refresh the model list.</span>
-          ) : null}
-        </span>
-      ) : null}
       {levels.length > 0 ? (
         <span className="cm-conv-switcher-row">
           <span className="cm-conv-note">Reasoning:</span>

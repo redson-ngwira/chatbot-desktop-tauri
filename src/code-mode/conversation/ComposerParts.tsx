@@ -127,9 +127,10 @@ export function ComposerFooter(props: ComposerFooterProps) {
           ) : null}
           <button type="button" className="cm-conv-seat-btn cm-conv-primary"
             disabled={props.primaryDisabled}
+            aria-label={seat.primaryLabel}
             aria-describedby={primaryReason !== null ? 'cm-conv-send-reason' : undefined}
             onClick={() => props.onPrimary()}>
-            {seat.primaryLabel}
+            {seat.primary === 'send' ? (<><span aria-hidden="true">↑</span><span className="cm-conv-sr-only">{seat.primaryLabel}</span></>) : seat.primaryLabel}
           </button>
         </span>
       </div>

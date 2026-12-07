@@ -332,3 +332,14 @@
   .cm-conv-context-tray { min-width: 0; width: min(92vw, 320px); }
   .cm-conv-timeline { padding: 16px 14px 20px; }
 }
+
+/* Hero welcome (Antigravity pattern) */
+.cm-conv-hero-head { text-align: center; padding: 34px 16px 4px; }
+.cm-conv-hero-mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 52px; height: 52px; border-radius: 999px;
+  background: var(--cm-accent-soft, #dbeafe); color: var(--cm-accent, #2563eb);
+  box-shadow: var(--cm-shadow-sm, none);
+}
+.cm-conv-hero-sub { margin: 0 0 18px; color: var(--cm-text-muted, #64748b); font-size: 14px; }
+.cm-conv-hero-title { margin: 14px 0 6px; }
