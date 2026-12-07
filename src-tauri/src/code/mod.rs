@@ -9,6 +9,7 @@
 pub mod checks;
 pub mod context;
 pub mod execution;
+pub mod extensions;
 pub mod files;
 pub mod git;
 pub mod projects;

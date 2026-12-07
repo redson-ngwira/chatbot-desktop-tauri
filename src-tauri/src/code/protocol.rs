@@ -379,6 +379,17 @@ pub use crate::terminal::{
     TerminalCloseDto, TerminalInfoDto, TerminalResizeDto, TerminalStartDto, TerminalWriteDto,
 };
 
+// --- Extensions DTOs (RP-U1..U4 / B-U1; F17) ---
+// Single source: definitions live with their owners under
+// `code::extensions::{skills,mcp,hooks,acp}` (same precedent as the
+// terminal re-exports above); this home only re-exports them so F2
+// has one Rust mirror index. No new command strings: B-U1 rides the
+// existing `code_project_context` / capabilities / ticket commands.
+pub use super::extensions::{
+    AcpNegotiation, AcpThreadKind, ExtensionsContext, HookCheckpointResult, McpServerDescriptor,
+    McpToolDescriptor, RetiredSkill, SkillPolicy, SkillScope, SkillSummary,
+};
+
 /// Crate-enum wire string via its own serde spelling (single source).
 pub fn wire_of<T: Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {
