@@ -147,6 +147,92 @@ export type EnforcementLevel = 'full' | 'partial' | 'unavailable';
 export type SandboxBackend = 'bwrap' | 'seatbelt' | 'windows-acl' | 'none';
 
 /**
+ * B-S14 parallel-read admission (PLAN F19, mirroring rust RP-H7 /
+ * `execution/parallel.rs` field-for-field): a bounded ticket-keyed
+ * batch riding `code_prepare_tool`/`code_execute_tool` per ticket
+ * (no new command). Reads overlap up to `READ_BATCH_CAP`; edit/check
+ * are barriers. A write-kind ticket in a read batch is a type-level
+ * impossibility: `ReadBatchTicket.tool`/`kind` admit no edit/check.
+ */
+
+/** Maximum concurrently executing reads in one batch (RP-H7 cap 4). */
+export const READ_BATCH_CAP = 4;
+
+/** The exact Read tool names admitted to overlap (RP-H7). */
+export const READ_TOOL_NAMES: readonly ParallelReadToolName[] = [
+  'list_files',
+  'read_file',
+  'read_document',
+  'find_paths',
+  'search_files',
+  'project_matches',
+  'git_status',
+  'project_context',
+];
+
+/** The eight read tools admitted to overlap (RP-H7 admission set). */
+export type ParallelReadToolName =
+  | 'list_files'
+  | 'read_file'
+  | 'read_document'
+  | 'find_paths'
+  | 'search_files'
+  | 'project_matches'
+  | 'git_status'
+  | 'project_context';
+
+/** Fail-closed admission: kind exactly `read` and a named read tool. */
+export function isParallelReadTool(
+  name: string,
+  kind: ToolKind,
+): name is ParallelReadToolName {
+  return kind === 'read' && (READ_TOOL_NAMES as readonly string[]).includes(name);
+}
+
+/**
+ * One admitted read ticket in a batch: the per-ticket order index is
+ * its ticket (input) order, in which results commit regardless of
+ * completion order. `kind` is the literal `'read'` by construction.
+ */
+export interface ReadBatchTicket {
+  ticketId: string;
+  callId: string;
+  tool: ParallelReadToolName;
+  kind: 'read';
+  orderIndex: number;
+}
+
+/**
+ * Admission envelope for one bounded read batch (cap 4): at most
+ * `READ_BATCH_CAP` tickets, indices in ticket order. Rides the
+ * per-ticket prepare/execute commands; no batch command exists.
+ */
+export interface ReadBatchAdmission {
+  batchId: string;
+  cap: typeof READ_BATCH_CAP;
+  tickets: readonly ReadBatchTicket[];
+}
+
+/**
+ * One planned scheduling segment over a model step (mirrors rust
+ * `Segment`): consecutive admitted reads grouped by input index, or
+ * a single barrier whose kind is `edit`/`check` — never `read`.
+ */
+export type AdmissionSegment =
+  | { type: 'reads'; batchId: string; orderIndices: readonly number[] }
+  | { type: 'barrier'; orderIndex: number; kind: Exclude<ToolKind, 'read'> };
+
+/**
+ * One settled call in a batch (mirrors rust `BatchOutcome`), always
+ * reported in ticket order: cancelled-unstarted calls settle
+ * synthetically so call/result pairing survives; started work drains.
+ */
+export type BatchOutcome<T> =
+  | { state: 'completed'; value: T }
+  | { state: 'failed'; error: string }
+  | { state: 'cancelled-unstarted' };
+
+/**
  * `code_execution_capabilities` payload (RP-I1 triple; facts only,
  * never a grant). "Available but no tools" (`tools: []` under `full`)
  * is distinct from `unavailable` enforcement.

@@ -18,7 +18,7 @@ use redchats_code_review::{JournalHandle, Phase, reconcile};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 /// One single-use prepare->decide->execute ticket (RP-H1/H5).
 #[derive(Debug, Clone)]
@@ -93,6 +93,14 @@ pub struct CodeState {
     journal_dir: Mutex<Option<PathBuf>>,
     run_counter: AtomicU64,
     ticket_counter: AtomicU64,
+    /// Ticket-keyed in-flight map (RP-H7 consumption, F19 wiring):
+    /// ticket id -> barrier flag (`true` = Edit/Check/unknown barrier,
+    /// `false` = admitted Read). `executing_cv` signals every settle
+    /// so barrier/cap waiters re-check admission; the legacy
+    /// `ActiveRun::executing_ticket` slot stays as the `runs.rs`
+    /// `was_executing` witness and is refreshed from this map.
+    pub(crate) executing_tickets: Mutex<HashMap<String, bool>>,
+    pub(crate) executing_cv: Condvar,
 }
 
 impl Default for CodeState {
@@ -124,6 +132,8 @@ impl CodeState {
             journal_dir: Mutex::new(journal_dir),
             run_counter: AtomicU64::new(0),
             ticket_counter: AtomicU64::new(0),
+            executing_tickets: Mutex::new(HashMap::new()),
+            executing_cv: Condvar::new(),
         }
     }
 
