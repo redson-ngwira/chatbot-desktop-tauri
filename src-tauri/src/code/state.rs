@@ -20,6 +20,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
+pub mod slots;
+
+pub use slots::{AgentPtyDispatch, McpSlot};
+
 /// One single-use prepare->decide->execute ticket (RP-H1/H5).
 #[derive(Debug, Clone)]
 pub struct Ticket {
@@ -64,21 +68,6 @@ impl Default for SearchInner {
     }
 }
 
-/// MCP supervisor slot (F17 wiring): the supervisor holds boxed
-/// `McpTransport`s; the trait carries no `Send` bound (extensions
-/// seam), but the only transports ever registered are the stdio
-/// production transport and scripted test fakes — both `Send` by
-/// construction — and every access is serialised by this mutex.
-/// The slot therefore asserts `Send`/`Sync` so it can live in the
-/// Tauri-managed `CodeState`; registering a non-`Send` transport
-/// through `with_mcp` would break that invariant.
-struct McpSlot(Mutex<McpSupervisor>);
-
-// SAFETY: see `McpSlot` docs — mutex-serialised access, `Send` transports only.
-unsafe impl Send for McpSlot {}
-// SAFETY: see `McpSlot` docs — `Mutex` gates all supervisor access.
-unsafe impl Sync for McpSlot {}
-
 /// Managed host state for all `code_*` commands.
 pub struct CodeState {
     journals: Mutex<HashMap<(String, PathBuf), JournalHandle>>,
@@ -90,6 +79,7 @@ pub struct CodeState {
     grants: Mutex<Vec<GrantKey>>,
     sandbox: Arc<dyn CheckSandbox>,
     mcp: McpSlot,
+    agent_pty: Mutex<AgentPtyDispatch>,
     journal_dir: Mutex<Option<PathBuf>>,
     run_counter: AtomicU64,
     ticket_counter: AtomicU64,
@@ -129,6 +119,7 @@ impl CodeState {
             grants: Mutex::new(Vec::new()),
             sandbox,
             mcp: McpSlot(Mutex::new(McpSupervisor::new())),
+            agent_pty: Mutex::new(AgentPtyDispatch::new()),
             journal_dir: Mutex::new(journal_dir),
             run_counter: AtomicU64::new(0),
             ticket_counter: AtomicU64::new(0),
@@ -153,6 +144,19 @@ impl CodeState {
         f: impl FnOnce(&mut McpSupervisor) -> Result<R, String>,
     ) -> Result<R, String> {
         let mut slot = self.mcp.0.lock().map_err(|_| "state lock poisoned")?;
+        f(&mut slot)
+    }
+
+    /// Agent-PTY store access (F20): serialised through the slot
+    /// mutex; dispatch only (user terminal registry is separate).
+    pub fn with_agent_pty<R>(
+        &self,
+        f: impl FnOnce(&mut AgentPtyDispatch) -> Result<R, String>,
+    ) -> Result<R, String> {
+        let mut slot = self
+            .agent_pty
+            .lock()
+            .map_err(|_| "state lock poisoned".to_owned())?;
         f(&mut slot)
     }
 

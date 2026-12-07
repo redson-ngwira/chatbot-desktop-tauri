@@ -1,5 +1,7 @@
 //! Tool catalogue argument types and parsing (`deny_unknown_fields`, RP-M6).
 
+use super::super::super::actuation::AgentPtyRef;
+use super::super::super::actuation::browser::{BrowserAction, parse_browser_action};
 use super::super::super::extensions::mcp::parse_qualified_name;
 use redchats_code_core::policy::ToolKind;
 use serde::Deserialize;
@@ -51,6 +53,46 @@ pub struct McpCallArgs {
     pub tool: String,
     pub arguments: String,
 }
+/// Agent-PTY session selector exactly as the ticket port forwards it
+/// (`bridge/ports/actuation.ts`): either the minted `AgentPtyRef`
+/// object the `agent_pty_open` result carries, or its bare id string.
+/// Dispatch resolves bare ids only to refs this process minted; the
+/// agent store re-checks the full (account, project, run,
+/// generation) binding on every call either way.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum AgentPtySessionArg {
+    Ref(AgentPtyRef),
+    Id(String),
+}
+/// `browser_action` wrapper: `action` stays a raw value here so the
+/// closed-enum strict parse (`parse_browser_action`, no
+/// `evaluate`/`run_code`/hosted spelling) owns the verb refusal.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BrowserActionArgs {
+    pub action: serde_json::Value,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgentPtySendArgs {
+    pub session: AgentPtySessionArg,
+    pub input: String,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgentPtyReadArgs {
+    pub session: AgentPtySessionArg,
+    #[serde(default, alias = "maxLines")]
+    pub max_lines: Option<usize>,
+    #[serde(default, alias = "promptMarker")]
+    pub prompt_marker: Option<String>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgentPtySessionArgs {
+    pub session: AgentPtySessionArg,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunProjectCommandArgs {
@@ -76,6 +118,12 @@ pub enum ToolArgs {
     StageDocument(StageDocumentArgs),
     RunProjectCommand(RunProjectCommandArgs),
     Mcp(McpCallArgs),
+    BrowserAction(BrowserAction),
+    AgentPtyOpen(EmptyArgs),
+    AgentPtySend(AgentPtySendArgs),
+    AgentPtyRead(AgentPtyReadArgs),
+    AgentPtyInterrupt(AgentPtySessionArgs),
+    AgentPtyClose(AgentPtySessionArgs),
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedCall {
@@ -99,6 +147,14 @@ pub fn parse_call(
         return Err(format!("{name} arguments must be a JSON object"));
     }
     let canonical = value.to_string(); // serde_json maps sort keys: canonical
+    // Same host bound as MCP passthrough (see MCP_ARGUMENTS_CAP_BYTES).
+    if matches!(name, "browser_action" | "agent_pty_send")
+        && canonical.len() > MCP_ARGUMENTS_CAP_BYTES
+    {
+        return Err(format!(
+            "{name} arguments exceed the 32 KiB limit and were refused."
+        ));
+    }
     let bad = |e: serde_json::Error| format!("{name} arguments invalid: {e}");
     let from = |kind: ToolKind, args: ToolArgs| {
         Ok((
@@ -151,6 +207,36 @@ pub fn parse_call(
             ToolKind::Check,
             ToolArgs::RunProjectCommand(serde_json::from_value(value).map_err(bad)?),
         ),
+        // Actuation (F20/B-U3 ticket path): Check-kind like MCP
+        // (`mcp_requirement` matrix) — ticketed, never automatic.
+        // `browser_action` parse enforces only the closed enum; the
+        // BrowserGate refusal seam stays in dispatch (no bypass here).
+        "browser_action" => {
+            let args: BrowserActionArgs = serde_json::from_value(value).map_err(bad)?;
+            let action = parse_browser_action(&args.action)
+                .map_err(|e| format!("{name} arguments invalid: {e}"))?;
+            from(ToolKind::Check, ToolArgs::BrowserAction(action))
+        }
+        "agent_pty_open" => from(
+            ToolKind::Check,
+            ToolArgs::AgentPtyOpen(serde_json::from_value(value).map_err(bad)?),
+        ),
+        "agent_pty_send" => from(
+            ToolKind::Check,
+            ToolArgs::AgentPtySend(serde_json::from_value(value).map_err(bad)?),
+        ),
+        "agent_pty_read" => from(
+            ToolKind::Check,
+            ToolArgs::AgentPtyRead(serde_json::from_value(value).map_err(bad)?),
+        ),
+        "agent_pty_interrupt" => from(
+            ToolKind::Check,
+            ToolArgs::AgentPtyInterrupt(serde_json::from_value(value).map_err(bad)?),
+        ),
+        "agent_pty_close" => from(
+            ToolKind::Check,
+            ToolArgs::AgentPtyClose(serde_json::from_value(value).map_err(bad)?),
+        ),
         other => {
             // MCP server-qualified names (`mcp__<server>__<tool>`): the
             // extensions parser owns the grammar (reused, not duplicated).
@@ -181,5 +267,117 @@ pub fn parse_call(
                 Err(format!("unknown tool {other:?}"))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn session_ref() -> serde_json::Value {
+        json!({"id": "agentpty-1-0123456789abcdef", "generation": 1,
+               "account": "acct", "project": "/tmp/p", "run": "run-1",
+               "cols": 120, "rows": 40})
+    }
+
+    #[test]
+    fn parse_accepts_browser_action_as_check() {
+        let (parsed, _) =
+            parse_call("browser_action", &json!({"action": {"kind": "snapshot"}})).unwrap();
+        assert_eq!(parsed.kind, ToolKind::Check, "browser rides Check matrix");
+        assert!(matches!(
+            parsed.args,
+            ToolArgs::BrowserAction(BrowserAction::Snapshot)
+        ));
+        let navigated = parse_call(
+            "browser_action",
+            &json!({"action": {"kind": "navigate", "url": "http://localhost:5173/"}}),
+        )
+        .unwrap();
+        assert!(matches!(
+            navigated.0.args,
+            ToolArgs::BrowserAction(BrowserAction::Navigate { .. })
+        ));
+        // JSON-string arguments take the same path (port ticket shape).
+        let via_string =
+            parse_call("browser_action", &json!("{\"action\":{\"kind\":\"tabs\"}}")).unwrap();
+        assert_eq!(via_string.0.kind, ToolKind::Check);
+    }
+
+    #[test]
+    fn parse_accepts_all_agent_pty_names_as_check() {
+        for (name, args) in [
+            ("agent_pty_open", json!({})),
+            (
+                "agent_pty_send",
+                json!({"session": session_ref(), "input": "echo hi"}),
+            ),
+            (
+                "agent_pty_send",
+                json!({"session": "agentpty-1-x", "input": "echo hi"}),
+            ),
+            ("agent_pty_read", json!({"session": "s", "max_lines": 4})),
+            ("agent_pty_read", json!({"session": session_ref()})),
+            ("agent_pty_interrupt", json!({"session": session_ref()})),
+            ("agent_pty_close", json!({"session": "s"})),
+        ] {
+            let (parsed, _) = parse_call(name, &args).unwrap();
+            assert_eq!(parsed.kind, ToolKind::Check, "{name}");
+            assert_eq!(parsed.name, name);
+        }
+        let (sent, _) = parse_call(
+            "agent_pty_send",
+            &json!({"session": "s1", "input": "echo hi"}),
+        )
+        .unwrap();
+        match sent.args {
+            ToolArgs::AgentPtySend(a) => {
+                assert_eq!(a.session, AgentPtySessionArg::Id("s1".into()));
+                assert_eq!(a.input, "echo hi");
+            }
+            other => panic!("expected AgentPtySend, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parse_rejects_malformed_actuation_calls() {
+        // Closed enum: evaluate/run_code/hosted never parse as actions.
+        for bad_kind in ["evaluate", "run_code", "hosted"] {
+            let err = parse_call(
+                "browser_action",
+                &json!({"action": {"kind": bad_kind, "code": "alert(1)"}}),
+            )
+            .unwrap_err();
+            assert!(err.contains("closed enum"), "{bad_kind}: {err}");
+        }
+        for (name, args) in [
+            ("browser_action", json!({})),
+            ("browser_action", json!({"action": {"kind": "navigate"}})),
+            (
+                "browser_action",
+                json!({"action": {"kind": "snapshot"}, "evil": 1}),
+            ),
+            ("browser_action", json!({"action": {"target": "#x"}})),
+            ("agent_pty_open", json!({"session": "x"})),
+            ("agent_pty_send", json!({"session": "x"})),
+            ("agent_pty_send", json!({"input": "hi"})),
+            (
+                "agent_pty_send",
+                json!({"session": "x", "input": "hi", "evil": 1}),
+            ),
+            ("agent_pty_read", json!({"session": 123})),
+            ("agent_pty_interrupt", json!({})),
+            ("agent_pty_close", json!({"session": "x", "input": "hi"})),
+            ("terminal_write", json!({"session": "x", "input": "hi"})),
+        ] {
+            assert!(parse_call(name, &args).is_err(), "{name} {args}");
+        }
+        let err = parse_call(
+            "agent_pty_send",
+            &json!({"session": "x", "input": "y".repeat(33_000)}),
+        )
+        .unwrap_err();
+        assert!(err.contains("32 KiB"), "host cap mirrors MCP: {err}");
     }
 }
