@@ -127,3 +127,17 @@
   .cm-files-tab { max-width: 150px; }
   .cm-doc-gutter { width: 2.8em; padding-right: 6px; }
 }
+
+/* --- 2026-12-07 visual polish (refs: docs/ui-references) --- */
+.cm-files-btn { font-weight: 500; padding: 4px 12px; border-radius: 7px; box-shadow: var(--cm-shadow-sm); }
+.cm-files-tabstrip { gap: 4px; padding: 6px 8px; background: var(--cm-panel); }
+.cm-files-tab { border-radius: 8px 8px 0 0; }
+.cm-files-tab--active { box-shadow: inset 0 -2px 0 var(--cm-accent); font-weight: 600; }
+.cm-tree-row { padding: 3px 8px 3px 2px; border-radius: 6px; font-size: 12.5px; line-height: 1.5; }
+.cm-tree-scroll { padding: 6px 4px; }
+.cm-doc-lines { font-size: 12.5px; line-height: 1.6; }
+.cm-editor-area { font-size: 13px; line-height: 1.6; padding: 12px 14px; }
+.cm-quickopen { border-radius: 14px; box-shadow: var(--cm-shadow-lg); }
+.cm-quickopen-item { padding: 8px 10px; border-radius: 8px; }
+.cm-files-derived-part, .cm-compare-pane { border-radius: 10px; box-shadow: var(--cm-shadow-sm); }
+.cm-files-toolbar { padding: 8px 10px; }

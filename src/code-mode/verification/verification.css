@@ -89,3 +89,13 @@
 }
 .cm-ver-review { display: flex; flex-direction: column; gap: 2px; }
 .cm-ver-outputs { display: flex; flex-direction: column; gap: 4px; }
+
+/* --- 2026-12-07 visual polish (refs: docs/ui-references) --- */
+.cm-ver-term, .cm-ver-browser, .cm-ver-trace { font-size: 12.5px; gap: 10px; }
+.cm-ver-btn { font-weight: 500; padding: 4px 12px; border-radius: 7px; box-shadow: var(--cm-shadow-sm); }
+.cm-ver-tab { border-radius: 8px; padding: 3px 6px; }
+.cm-ver-tab.is-active { border-color: var(--cm-accent); box-shadow: inset 0 -2px 0 var(--cm-accent); font-weight: 600; }
+.cm-ver-trace-row { border-radius: 8px; padding: 7px 10px; box-shadow: var(--cm-shadow-sm); line-height: 1.5; }
+.cm-ver-inspector { border-radius: 12px; box-shadow: var(--cm-shadow-sm); padding: 12px; }
+.cm-ver-pre { border-radius: 8px; padding: 10px 12px; font-size: 12px; line-height: 1.55; }
+.cm-ver-report-grid dt { font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; }

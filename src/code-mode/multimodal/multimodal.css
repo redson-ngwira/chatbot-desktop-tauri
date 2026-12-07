@@ -58,3 +58,11 @@
 /* M-20 transcript panel (F22): seam-driven states, explicit insert. */
 .cm-multi-transcript { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 .cm-multi-transcript .cm-multi-mini { margin-top: 6px; }
+
+/* --- 2026-12-07 visual polish (refs: docs/ui-references) --- */
+.cm-multi-chip { border-radius: 10px; padding: 8px 10px; box-shadow: var(--cm-shadow-sm); }
+.cm-multi-gate { border-radius: 12px; box-shadow: var(--cm-shadow-sm); }
+.cm-multi-mini { font-weight: 500; padding: 3px 10px; border-radius: 7px; box-shadow: var(--cm-shadow-sm); }
+.cm-multi-derived { border-radius: 10px; padding: 10px 12px; box-shadow: var(--cm-shadow-sm); }
+.cm-multi-derived-text { border-radius: 8px; padding: 8px 10px; line-height: 1.55; }
+.cm-multi-progress { height: 18px; }

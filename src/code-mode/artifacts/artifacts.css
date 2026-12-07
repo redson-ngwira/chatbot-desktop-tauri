@@ -91,3 +91,13 @@
   .cm-art-card-body { padding: 4px 6px 6px; }
   .cm-art-output, .cm-art-plan-text { max-height: 240px; }
 }
+
+/* --- 2026-12-07 visual polish (refs: docs/ui-references) --- */
+.cm-art-card { border-radius: 12px; box-shadow: var(--cm-shadow-sm); margin: 8px 0; }
+.cm-art-card-head { padding: 8px 12px; }
+.cm-art-card-body { padding: 10px 12px 12px; }
+.cm-art-btn { font-weight: 500; padding: 4px 12px; border-radius: 7px; box-shadow: var(--cm-shadow-sm); }
+.cm-art-output, .cm-art-plan-text { border-radius: 10px; padding: 10px 12px; line-height: 1.55; }
+.cm-art-todostrip { border-radius: 10px; box-shadow: var(--cm-shadow-sm); }
+.cm-art-evidence, .cm-art-bundle-file { border-radius: 10px; }
+.cm-art-badge { font-weight: 600; }

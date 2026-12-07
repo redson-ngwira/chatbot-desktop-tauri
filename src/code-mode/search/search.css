@@ -31,3 +31,12 @@
 .cm-search-footers { margin: 8px 0 0; padding-top: 6px; border-top: 1px solid var(--cm-border, #d7dbe0); color: var(--cm-text-muted, #5c6470); }
 .cm-search-footers p { margin: 0 0 4px; overflow-wrap: anywhere; }
 .cm-search-exclusion { border-top: 1px solid var(--cm-border, #d7dbe0); }
+
+/* --- 2026-12-07 visual polish (refs: docs/ui-references) --- */
+.cm-search { padding: 12px; gap: 10px; }
+.cm-search-input { padding: 8px 12px; border-radius: 8px; background: var(--cm-raised); box-shadow: var(--cm-shadow-sm); }
+.cm-search-btn { font-weight: 500; padding: 5px 12px; border-radius: 7px; box-shadow: var(--cm-shadow-sm); }
+.cm-search-hit { padding: 7px 10px; border-radius: 8px; }
+.cm-search-hit:hover:not(:disabled) { background: var(--cm-accent-soft); }
+.cm-search-path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.cm-search-excerpt { font-size: 12.5px; line-height: 1.55; }
