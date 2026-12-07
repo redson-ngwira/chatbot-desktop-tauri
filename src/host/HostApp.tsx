@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ChatApp, EphemeralChat, onFolderRequest, publishFolderResult } from '@workspace/chat-ui';
 import MenuBar, { type HostSurface, type NativeAction } from './MenuBar';
+import { subscribeDiagnostics } from '../runtime/diagnostics.ts';
 import './styles.css';
 
 export default function HostApp() {
@@ -23,6 +24,11 @@ export default function HostApp() {
       }),
     [],
   );
+
+  // E3 runtime contract (Folder 14a): app-root diagnostics subscription.
+  // Records are retained by the runtime ring; the E4 strip (14b) consumes
+  // this subscription when it lands — no UI here.
+  useEffect(() => subscribeDiagnostics(() => {}), []);
 
   const openSurface = useCallback((next: HostSurface) => {
     if (next === 'temporary') setTemporaryChat((value) => value + 1);
