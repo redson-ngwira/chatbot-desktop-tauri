@@ -1,4 +1,4 @@
-// Journalled proposals (R-02..R-06, R-12, R-15, R-17..R-19, R-23a):
+// Journalled proposals (R-02..R-06, R-12, R-15, R-17..R-19, R-23a/R-23b):
 // proposed/applied/conflict groups over the frozen commands via this
 // folder's injectable seam (defaults: bridge ports when account+root
 // are given). Every mutation refetches phases (R-16) — no optimistic
@@ -9,10 +9,14 @@ import { codeChanges, codeForgetEdit, codeReview, codeUndo } from '../bridge/por
 import type { RecordView } from '../bridge/shapes/proposal.ts';
 import { HunkDiff, type HunkCommentRequest } from './HunkDiff.tsx';
 import {
-  actionsForRecord, deriveAppliedPatchDelta, emptyKindFor, filterRecords, groupRecords,
-  hunkCommentMessage, isBundleInexact, isRecordInexact, kindLabelOf, planApplyAll,
+  actionsForRecord, emptyKindFor, filterRecords, groupRecords,
+  hunkCommentMessage, isBundleInexact, isRecordInexact, kindLabelOf,
   type AppliedPatchDelta, type ProposalOutcome,
 } from './proposalModel.ts';
+import {
+  planPreflightAll, runPreflightAllApply,
+  type PreflightAllResult, type PreflightProbe,
+} from './preflightAllModel.ts';
 import './review.css';
 
 export type ProposalActionFn = (record: RecordView) => Promise<unknown>;
@@ -35,6 +39,8 @@ export interface ProposalReviewProps {
   onQueueHunkComment?(message: string, request: HunkCommentRequest): void;
   /** Supplied exactness per record id (R-15/R-19); absent = exact until an outcome says otherwise. */
   exactById?: Readonly<Record<string, boolean>>;
+  /** Host disk/revision probe for preflight-all (R-23b): false = stale. Absent = refetched phase/revision only. */
+  preflightProbe?: PreflightProbe;
 }
 
 type Notice = { kind: 'status' | 'alert'; text: string };
@@ -68,6 +74,7 @@ export function ProposalReview(props: ProposalReviewProps) {
   const [filter, setFilter] = useState('');
   const [delta, setDelta] = useState<AppliedPatchDelta | null>(null);
   const [outcomes, setOutcomes] = useState<ProposalOutcome[] | null>(null);
+  const [preflight, setPreflight] = useState<PreflightAllResult | null>(null);
 
   const records = props.records ?? internalRecords;
   const loading = props.loading ?? fetchLoading;
@@ -109,6 +116,7 @@ export function ProposalReview(props: ProposalReviewProps) {
     const fn = seam[kind];
     if (fn === undefined || !actionsForRecord(record)[kind].enabled || busyId !== null || busyAll) return;
     setBusyId(record.id);
+    setPreflight(null);
     setNotice(null);
     try {
       await fn(record);
@@ -122,30 +130,39 @@ export function ProposalReview(props: ProposalReviewProps) {
     }
   };
 
-  // R-23a serial half: preflight each file at click time (phase check
-  // against last-refetched records), apply sorted; earlier files stay
-  // applied on mid-bundle failure (R-15). Preflight-all is F19.
+  // R-23b preflight-all (F19): preflight every bundle file before
+  // touching anything — one stale file refuses the whole Apply-all
+  // (zero writes, per-file reasons listed below). All-ready applies
+  // serially in sorted order (R-23a semantics preserved: earlier
+  // files stay applied on a mid-bundle failure; R-15 exactness).
+  const runPreflight = () => {
+    if (busyAll || busyId !== null) return;
+    const result = planPreflightAll(records, props.preflightProbe);
+    setPreflight(result);
+    setNotice(result.ready
+      ? { kind: 'status', text: `Preflight passed for ${result.outcomes.length} proposal(s) — every file is ready. Apply-all will apply them serially in sorted order.` }
+      : { kind: 'alert', text: 'Preflight is not clean — stale file(s) are listed below. Nothing was written.' });
+  };
+
   const applyAll = async () => {
-    const plan = planApplyAll(records);
-    if (plan.eligible.length === 0 || busyAll || busyId !== null || seam.apply === undefined) return;
+    if (busyAll || busyId !== null || seam.apply === undefined) return;
     setBusyAll(true);
     setNotice(null);
-    const results: ProposalOutcome[] = plan.skipped.map((s) => ({ id: s.record.id, path: s.record.path, status: 'skipped', message: s.reason }));
-    for (const record of plan.eligible) {
-      try {
-        await seam.apply(record);
-        results.push({ id: record.id, path: record.path, status: 'applied', message: '' });
-      } catch (cause) {
-        results.push({ id: record.id, path: record.path, status: 'failed', message: errText(cause, 'apply failed') });
-      }
+    const run = await runPreflightAllApply({ records, probe: props.preflightProbe, apply: seam.apply });
+    setPreflight(run.preflight);
+    if (!run.attempted) {
+      setOutcomes(null);
+      setDelta(null);
+      setNotice({ kind: 'alert', text: 'Apply-all refused before touching anything: preflight found stale file(s), listed below. Nothing was written — discard or fix the stale proposal(s), then preflight again.' });
+    } else {
+      setOutcomes(run.outcomes);
+      setDelta(run.delta);
+      setNotice(run.delta.exact
+        ? { kind: 'status', text: `Applied ${run.outcomes.filter((r) => r.status === 'applied').length} proposal(s) in sorted order. Phases refetched.` }
+        : { kind: 'alert', text: 'Apply-all finished with failures — the bundle is labelled inexact below. Earlier applied files stay applied; no rollback is claimed.' });
     }
-    const nextDelta = deriveAppliedPatchDelta(results);
-    setDelta(nextDelta);
-    setOutcomes(results);
-    setNotice(nextDelta.exact
-      ? { kind: 'status', text: `Applied ${results.filter((r) => r.status === 'applied').length} proposal(s) in sorted order. Phases refetched.` }
-      : { kind: 'alert', text: 'Apply-all finished with failures or skips — the bundle is labelled inexact below. Earlier applied files stay applied; no rollback is claimed.' });
     await refetchOrNotice('Apply-all');
+    setPreflight(null);
     setBusyAll(false);
   };
 
@@ -236,15 +253,24 @@ export function ProposalReview(props: ProposalReviewProps) {
         <span className="cm-review-spacer" />
         <label className="cm-review-sr" htmlFor="cm-proposal-filter">Filter proposals by path</label>
         <input id="cm-proposal-filter" type="search" placeholder="Filter by path…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <button type="button" className="cm-review-btn"
+          disabled={groups.proposed.length === 0 || busyAll || busyId !== null}
+          title={groups.proposed.length === 0 ? 'No proposed changes to preflight.' : 'Preflight every proposed file (snapshot == before, revision current) before touching anything — one stale file refuses the whole bundle'}
+          onClick={runPreflight}>Preflight all</button>
         <button type="button" className="cm-review-btn cm-review-btn--primary"
           disabled={groups.proposed.length === 0 || seam.apply === undefined || busyAll || busyId !== null}
-          title={seam.apply === undefined ? 'No session/bridge seam is wired for Apply in this host.' : groups.proposed.length === 0 ? 'No proposed changes to apply.' : 'Apply each proposed file serially in sorted order, preflighting each at click time'}
+          title={seam.apply === undefined ? 'No session/bridge seam is wired for Apply in this host.' : groups.proposed.length === 0 ? 'No proposed changes to apply.' : 'Preflight all files first; if every file is ready, apply serially in sorted order with exact per-file outcomes'}
           onClick={() => void applyAll()}>Apply all</button>
       </header>
       {bundleInexact ? <p className="cm-review-inexact-banner" role="alert">Bundle is inexact — a partial apply happened, so no trustworthy net diff is presented for the affected files. Per-file outcomes are listed; earlier applied files stay applied.</p> : null}
       {outcomes !== null && outcomes.length > 0 ? (
         <ul className="cm-review-outcomes" aria-label="Apply-all per-file outcomes" aria-live="polite">
           {outcomes.map((o) => <li key={o.id}><strong>{o.status}</strong> — {o.path}{o.message !== '' ? <span>: {o.message}</span> : null}</li>)}
+        </ul>
+      ) : null}
+      {preflight !== null && preflight.outcomes.length > 0 ? (
+        <ul className="cm-review-outcomes" aria-label="Preflight-all per-file outcomes" aria-live="polite">
+          {preflight.outcomes.map((o) => <li key={o.id}><strong>{o.status}</strong> — {o.path} (rev {o.revision}){o.reason !== '' ? <span>: {o.reason}</span> : null}</li>)}
         </ul>
       ) : null}
       {notice !== null ? <p className="cm-review-notice" role={notice.kind}>{notice.text}</p> : null}

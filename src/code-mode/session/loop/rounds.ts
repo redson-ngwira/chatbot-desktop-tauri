@@ -12,6 +12,7 @@ import { applySynthesis, buildSynthesisEvidence, buildSynthesisRequest, isSynthe
 import { appendModeGuidance, BUDGET_EXHAUSTED, clipPlanText, decideInstructionApplication, detectPlanMarker, MAX_ROUNDS_CONTINUE, MODE_GUIDANCE_VERSION, type InstructionSnapshot } from './guidance.ts';
 import { isContextOverflowError, type AccountReply, type AccountTurnSpec } from './accountTurn.ts';
 import type { ToolCallOutcome } from './toolCalls.ts';
+import { executeReadSegment, planSegments } from './parallelReads.ts';
 
 export type RoundStopReason = 'done' | 'max-rounds' | 'call-limit' | 'stopped' | 'error' | 'latest-step-too-large' | 'job-wake-budget';
 /** S2-9 mailbox notice (client half; registry wiring is F18/S2-13). */
@@ -218,24 +219,49 @@ export async function runRounds(taskIn: TaskRecord, deps: RoundDeps): Promise<Ro
       }
       return finish('done');
     }
-    for (const call of reply.calls) {
-      if (signal.aborted) return finish('stopped');
-      if (callsMade >= CALL_LIMIT) {
-        task = { ...task, turns: [...task.turns, makeTurn({ role: 'assistant', content: BUDGET_EXHAUSTED, trace: { state: 'call-limit' } })] };
-        await persistCoalesced();
-        return finish('call-limit');
+    // S2-14 (opt-in per batch by this loop): read segments of >1 call
+    // that fit the call budget overlap (cap 4) and settle in ticket
+    // order; barriers and every other call keep the serial loop below
+    // byte-identical (including its call-limit refusal shape).
+    for (const segment of planSegments(reply.calls)) {
+      const segmentCalls = segment.type === 'reads' ? segment.calls : [segment.call];
+      if (segment.type === 'reads' && segment.calls.length > 1 && callsMade + segment.calls.length <= CALL_LIMIT) {
+        const outcomes = await executeReadSegment(segment.calls, async (call) => deps.executeToolCall(call, {
+          signal, originTurnId: replyTurn.id as string,
+          visionCapable: deps.model.inputModalities?.includes('image') ?? false,
+          onLiveOutput: deps.onLiveOutput ? (text) => deps.onLiveOutput?.(call.id, text) : undefined,
+        }), { signal });
+        for (let i = 0; i < segment.calls.length; i += 1) {
+          const call = segment.calls[i];
+          const outcome = outcomes[i];
+          callsMade += 1;
+          if (outcome.instructionTouch) instructionTouch = true;
+          const toolTurn: SessionTurn = { role: 'tool', toolId: call.id, content: outcome.content, ...(outcome.failed ? { failed: true } : {}), trace: outcome.trace, ...(outcome.attachments !== undefined ? { attachments: outcome.attachments } : {}) };
+          task = { ...task, turns: [...task.turns, makeTurn(toolTurn)] };
+          await persistCoalesced();
+        }
+        if (signal.aborted) return finish('stopped'); // abort checkpoint (4) after await
+        continue;
       }
-      callsMade += 1;
-      const outcome = await deps.executeToolCall(call, {
-        signal, originTurnId: replyTurn.id as string,
-        visionCapable: deps.model.inputModalities?.includes('image') ?? false,
-        onLiveOutput: deps.onLiveOutput ? (text) => deps.onLiveOutput?.(call.id, text) : undefined,
-      });
-      if (outcome.instructionTouch) instructionTouch = true;
-      const toolTurn: SessionTurn = { role: 'tool', toolId: call.id, content: outcome.content, ...(outcome.failed ? { failed: true } : {}), trace: outcome.trace, ...(outcome.attachments !== undefined ? { attachments: outcome.attachments } : {}) };
-      task = { ...task, turns: [...task.turns, makeTurn(toolTurn)] };
-      await persistCoalesced();
-      if (signal.aborted) return finish('stopped'); // abort checkpoint (4) after await
+      for (const call of segmentCalls) {
+        if (signal.aborted) return finish('stopped');
+        if (callsMade >= CALL_LIMIT) {
+          task = { ...task, turns: [...task.turns, makeTurn({ role: 'assistant', content: BUDGET_EXHAUSTED, trace: { state: 'call-limit' } })] };
+          await persistCoalesced();
+          return finish('call-limit');
+        }
+        callsMade += 1;
+        const outcome = await deps.executeToolCall(call, {
+          signal, originTurnId: replyTurn.id as string,
+          visionCapable: deps.model.inputModalities?.includes('image') ?? false,
+          onLiveOutput: deps.onLiveOutput ? (text) => deps.onLiveOutput?.(call.id, text) : undefined,
+        });
+        if (outcome.instructionTouch) instructionTouch = true;
+        const toolTurn: SessionTurn = { role: 'tool', toolId: call.id, content: outcome.content, ...(outcome.failed ? { failed: true } : {}), trace: outcome.trace, ...(outcome.attachments !== undefined ? { attachments: outcome.attachments } : {}) };
+        task = { ...task, turns: [...task.turns, makeTurn(toolTurn)] };
+        await persistCoalesced();
+        if (signal.aborted) return finish('stopped'); // abort checkpoint (4) after await
+      }
     }
   }
 }

@@ -8,6 +8,7 @@
 //! are in-memory only.
 //! `code_execution_capabilities` reports facts and grants nothing (RP-H6).
 pub mod delegation_dto;
+pub mod parallel;
 pub mod permissions;
 pub mod registry;
 pub mod subagents;
