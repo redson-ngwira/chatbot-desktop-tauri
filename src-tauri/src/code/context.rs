@@ -8,8 +8,12 @@
 //! Kept content is framed with the close marker neutralised and the
 //! subordination sentence stated (RP-G14).
 
+use super::extensions::skills::{
+    RetiredSkill, SkillRoots, SkillSummary, discover_at, retire_loudly,
+};
 use super::projects::validate_root_dir;
-use super::protocol::{ProjectContext, ProjectSource};
+use super::protocol::ProjectSource;
+use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -19,6 +23,21 @@ pub const SHARED_BUDGET_BYTES: usize = 12_288;
 pub const PER_FILE_BUDGET_BYTES: usize = 3_072;
 /// Maximum instruction files carried (chain pin).
 pub const MAX_FILES: usize = 8;
+
+/// `code_project_context` result with the B-U1 extensions slice
+/// (F17 wiring): the base `ProjectContext` fields (`sources`,
+/// `notices`, wire-identical to `protocol::ProjectContext`) plus the
+/// skills catalogue discovered over the project root. Additive on
+/// the wire — older consumers read `sources`/`notices` only, and
+/// absent skills serialise as empty arrays, never fabricated entries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtendedProjectContext {
+    pub sources: Vec<ProjectSource>,
+    pub notices: Vec<String>,
+    pub skills: Vec<SkillSummary>,
+    pub retired_skills: Vec<RetiredSkill>,
+}
 
 const OPEN_MARKER: &str = "[Project instructions";
 const CLOSE_MARKER: &str = "[/Project instructions]";
@@ -95,7 +114,7 @@ fn frame(path: &Path, content: &str) -> String {
 
 /// Bounded context assembly. Pure over `root` (chain discovery is
 /// filesystem reads only; no journal/run state is consumed, RP-G12).
-pub fn context_at(root: &Path) -> Result<ProjectContext, String> {
+pub fn context_at(root: &Path) -> Result<ExtendedProjectContext, String> {
     let root = validate_root_dir(root)?;
     let mut notices: Vec<String> = Vec::new();
     let mut candidates = discover(&root);
@@ -151,12 +170,35 @@ pub fn context_at(root: &Path) -> Result<ProjectContext, String> {
             truncated,
         })
         .collect();
-    Ok(ProjectContext { sources, notices })
+
+    // Skills slice (F17 wiring): discovery over the project root only
+    // (`<root>/.redchats/skills/<name>/SKILL.md`); user/bundled roots
+    // are empty paths here (this producer is resolved over the project
+    // root alone), so absent skills yield empty fields. Invalid skill
+    // files are refused by name into `notices`, never silently absent.
+    // Retirement is computed against the current snapshot itself, so
+    // listed-but-fully-non-invocable skills retire loudly here;
+    // `removed` entries need a previous snapshot the session owns.
+    let discovery = discover_at(&SkillRoots {
+        project: root.join(".redchats").join("skills"),
+        user: PathBuf::new(),
+        bundled: PathBuf::new(),
+    });
+    for refused in &discovery.refused {
+        notices.push(format!("skill refused: {refused}"));
+    }
+    let retired_skills = retire_loudly(&discovery.skills, &discovery.skills);
+    Ok(ExtendedProjectContext {
+        sources,
+        notices,
+        skills: discovery.skills,
+        retired_skills,
+    })
 }
 
 /// `code_project_context` command.
 #[tauri::command]
-pub fn code_project_context(root: String) -> Result<ProjectContext, String> {
+pub fn code_project_context(root: String) -> Result<ExtendedProjectContext, String> {
     context_at(Path::new(&root))
 }
 
@@ -262,6 +304,58 @@ mod tests {
         let ctx = context_at(&big).unwrap();
         let specific = ctx.sources.last().unwrap();
         assert!(specific.truncated);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    fn write_skill(root: &Path, dir: &str, text: &str) {
+        let skill_dir = root.join(".redchats/skills").join(dir);
+        fs::create_dir_all(&skill_dir).unwrap();
+        fs::write(skill_dir.join("SKILL.md"), text).unwrap();
+    }
+
+    #[test]
+    fn skills_fields_empty_when_absent_and_discovered_when_present() {
+        let base = temp("skills");
+        // Absent skills root: empty fields, never fabricated entries.
+        let ctx = context_at(&base).unwrap();
+        assert!(ctx.skills.is_empty());
+        assert!(ctx.retired_skills.is_empty());
+
+        write_skill(
+            &base,
+            "demo",
+            "---\nname: demo\ndescription: demo skill\n---\nbody\n",
+        );
+        write_skill(
+            &base,
+            "locked",
+            "---\nname: locked\ndescription: locked skill\nmodel-invocable: false\nuser-invocable: false\n---\nbody\n",
+        );
+        write_skill(&base, "broken", "---\nname: broken\n---\nno description\n");
+        let ctx = context_at(&base).unwrap();
+        let demo = ctx.skills.iter().find(|s| s.name == "demo").unwrap();
+        assert_eq!(demo.description, "demo skill");
+        assert_eq!(demo.scope, super::super::extensions::skills::SkillScope::Project);
+        assert!(demo.path.ends_with(".redchats/skills/demo/SKILL.md"));
+        // Listed-but-unloadable still listed, and retires loudly.
+        assert!(ctx.skills.iter().any(|s| s.name == "locked"), "locked listed");
+        assert!(
+            ctx.retired_skills
+                .iter()
+                .any(|r| r.name == "locked" && r.reason == "non-invocable"),
+            "non-invocable retirement is loud: {:?}",
+            ctx.retired_skills
+        );
+        // Invalid skill files refuse by name into notices.
+        assert!(
+            ctx.notices.iter().any(|n| n.contains("skill refused") && n.contains("broken")),
+            "refusals named: {:?}",
+            ctx.notices
+        );
+        // Wire shape carries the additive fields alongside sources/notices.
+        let json = serde_json::to_string(&ctx).unwrap();
+        assert!(json.contains("\"retiredSkills\":"), "{json}");
+        assert!(json.contains("\"skills\":"), "{json}");
         let _ = fs::remove_dir_all(&base);
     }
 }

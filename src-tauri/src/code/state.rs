@@ -11,6 +11,7 @@
 //! journal scoping always uses the explicit account argument.
 
 use super::execution::tools::{CheckSandbox, UnavailableCheckSandbox};
+use super::extensions::mcp::McpSupervisor;
 use redchats_code_core::policy::{AgentMode, GrantKey, Permissions, Requirement, ToolKind};
 use redchats_code_review::{JournalHandle, Phase, reconcile};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -62,6 +63,21 @@ impl Default for SearchInner {
     }
 }
 
+/// MCP supervisor slot (F17 wiring): the supervisor holds boxed
+/// `McpTransport`s; the trait carries no `Send` bound (extensions
+/// seam), but the only transports ever registered are the stdio
+/// production transport and scripted test fakes — both `Send` by
+/// construction — and every access is serialised by this mutex.
+/// The slot therefore asserts `Send`/`Sync` so it can live in the
+/// Tauri-managed `CodeState`; registering a non-`Send` transport
+/// through `with_mcp` would break that invariant.
+struct McpSlot(Mutex<McpSupervisor>);
+
+// SAFETY: see `McpSlot` docs — mutex-serialised access, `Send` transports only.
+unsafe impl Send for McpSlot {}
+// SAFETY: see `McpSlot` docs — `Mutex` gates all supervisor access.
+unsafe impl Sync for McpSlot {}
+
 /// Managed host state for all `code_*` commands.
 pub struct CodeState {
     journals: Mutex<HashMap<(String, PathBuf), JournalHandle>>,
@@ -71,6 +87,7 @@ pub struct CodeState {
     run: Mutex<Option<ActiveRun>>,
     grants: Mutex<Vec<GrantKey>>,
     sandbox: Arc<dyn CheckSandbox>,
+    mcp: McpSlot,
     journal_dir: Mutex<Option<PathBuf>>,
     run_counter: AtomicU64,
     ticket_counter: AtomicU64,
@@ -100,6 +117,7 @@ impl CodeState {
             run: Mutex::new(None),
             grants: Mutex::new(Vec::new()),
             sandbox,
+            mcp: McpSlot(Mutex::new(McpSupervisor::new())),
             journal_dir: Mutex::new(journal_dir),
             run_counter: AtomicU64::new(0),
             ticket_counter: AtomicU64::new(0),
@@ -109,6 +127,20 @@ impl CodeState {
     /// Sandbox seam accessor (capabilities + check dispatch).
     pub fn sandbox(&self) -> Arc<dyn CheckSandbox> {
         self.sandbox.clone()
+    }
+
+    /// MCP supervisor access (F17 wiring): one closure under the
+    /// supervisor lock, so generation lookup + pinned call stay
+    /// atomic. Default state is empty (no servers configured);
+    /// `mcp__*` dispatch refuses named "not configured" until a
+    /// server is registered here — config loading stays with the
+    /// host composition that registers servers.
+    pub fn with_mcp<R>(
+        &self,
+        f: impl FnOnce(&mut McpSupervisor) -> Result<R, String>,
+    ) -> Result<R, String> {
+        let mut slot = self.mcp.0.lock().map_err(|_| "state lock poisoned")?;
+        f(&mut slot)
     }
 
     /// Journal directory: explicit value wins; otherwise resolved
@@ -337,6 +369,17 @@ mod tests {
         );
         let _ = fs::remove_dir_all(&root);
         let _ = fs::remove_dir_all(&jdir);
+    }
+
+    #[test]
+    fn mcp_supervisor_defaults_empty_and_stdio_transport_is_send() {
+        fn assert_send<T: Send>() {}
+        assert_send::<super::super::extensions::mcp::StdioMcpTransport>();
+        let state = CodeState::new();
+        let count = state
+            .with_mcp(|sup| Ok(sup.catalogue().len()))
+            .unwrap();
+        assert_eq!(count, 0, "no MCP servers configured by default");
     }
 
     #[test]

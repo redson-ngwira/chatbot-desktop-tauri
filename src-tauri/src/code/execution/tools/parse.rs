@@ -1,7 +1,15 @@
 //! Tool catalogue argument types and parsing (`deny_unknown_fields`, RP-M6).
 
+use super::super::super::extensions::mcp::parse_qualified_name;
 use redchats_code_core::policy::ToolKind;
 use serde::Deserialize;
+
+/// Host-side bound on one MCP call's canonical argument serialisation
+/// (bytes). Mirrors the session layer's 32 KiB tool-argument cap
+/// (`TOOL_ARGUMENT_CAP_BYTES`, applied to the raw model arguments in
+/// `toolCalls.ts`) so a direct bridge caller cannot bypass it with a
+/// passthrough MCP payload.
+pub const MCP_ARGUMENTS_CAP_BYTES: usize = 32 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -33,6 +41,16 @@ pub struct StageDocumentArgs {
     #[serde(default)]
     pub content: Option<String>,
 }
+/// One MCP passthrough call: `arguments` is the canonical JSON-object
+/// serialisation (sorted keys), re-parsed verbatim at dispatch. The
+/// server's own schema owns field validation (extensions contract);
+/// this host only bounds the payload and qualifies the name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpCallArgs {
+    pub server: String,
+    pub tool: String,
+    pub arguments: String,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunProjectCommandArgs {
@@ -57,6 +75,7 @@ pub enum ToolArgs {
     ProjectContext(EmptyArgs),
     StageDocument(StageDocumentArgs),
     RunProjectCommand(RunProjectCommandArgs),
+    Mcp(McpCallArgs),
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedCall {
@@ -132,6 +151,35 @@ pub fn parse_call(
             ToolKind::Check,
             ToolArgs::RunProjectCommand(serde_json::from_value(value).map_err(bad)?),
         ),
-        other => Err(format!("unknown tool {other:?}")),
+        other => {
+            // MCP server-qualified names (`mcp__<server>__<tool>`): the
+            // extensions parser owns the grammar (reused, not duplicated).
+            // Check-kind per the code-core matrix (`mcp_requirement`):
+            // ticketed like `run_project_command`, never automatic.
+            if other.starts_with("mcp__") {
+                match parse_qualified_name(other) {
+                    Some((server, tool)) => {
+                        if canonical.len() > MCP_ARGUMENTS_CAP_BYTES {
+                            return Err(format!(
+                                "{other} arguments exceed the 32 KiB limit and were refused."
+                            ));
+                        }
+                        from(
+                            ToolKind::Check,
+                            ToolArgs::Mcp(McpCallArgs {
+                                server,
+                                tool,
+                                arguments: canonical.clone(),
+                            }),
+                        )
+                    }
+                    None => Err(format!(
+                        "malformed mcp tool name {other:?} (expected mcp__<server>__<tool>)"
+                    )),
+                }
+            } else {
+                Err(format!("unknown tool {other:?}"))
+            }
+        }
     }
 }

@@ -3,7 +3,6 @@ import { codeBeginRun, codeEndRun, codeExecuteTool, codePrepareTool } from '../.
 import { codeProjectContext as fetchProjectContextPort } from '../../bridge/ports/proposals.ts';
 import type { CodingModel } from '../../bridge/shapes/catalog.ts';
 import type { AgentMode, BeginRunResult, Decision, Permissions } from '../../bridge/shapes/run.ts';
-import type { ProjectContext } from '../../bridge/shapes/project.ts';
 import { accumulateLedger, type SessionTurn, type TaskRecord } from '../record/schema.ts';
 import { readinessFailureFor, type ReadinessState } from '../../store/readiness.ts';
 import type { CoalescingWriter, ScopeRef } from '../store/coalescingWriter.ts';
@@ -17,11 +16,14 @@ import { RECOVERABLE_APPROVAL_TOOLS, SETTLE_MARKER_STARTED, settleInterruptedTai
 import { runAccountTurnOnce, runCodeSynthesis, type AccountTransport } from './accountTurn.ts';
 import { createToolCallRunner, type ToolCallRunner, type ToolPorts } from './toolCalls.ts';
 import { runRounds } from './rounds.ts';
+import { wrapToolPortsWithCheckpoints, type CheckpointHook } from './checkpoints.ts';
+import { foldSkillsIntoChainDigest, renderSkillsCatalogue, skillsCatalogueDigest } from '../catalog/skillsCatalog.ts';
+import type { ExtendedProjectContext } from '../../bridge/shapes/extensions.ts';
 
 export interface SendPorts {
   beginRun(args: { account: string; root: string; mode: AgentMode; permissions?: Permissions }): Promise<BeginRunResult>;
   endRun(runId: string): Promise<unknown>;
-  projectContext(root: string): Promise<ProjectContext>;
+  projectContext(root: string): Promise<ExtendedProjectContext>;
   toolPorts: ToolPorts;
 }
 export const defaultSendPorts: SendPorts = {
@@ -42,6 +44,8 @@ export interface SendDeps {
   onDelta?: (chunk: string) => void; onLiveOutput?: (callId: string, text: string) => void;
   /** Account transport seam (default: runtime request()); tests inject scripted sources. */
   transport?: AccountTransport;
+  /** Internal checkpoint hooks composed around the tool ports (P8-8); absent/empty = pass-through. */
+  checkpointHooks?: readonly CheckpointHook[];
   now?: () => number; newId?: () => string; synthesiseEnabled?: boolean;
 }
 export interface SendInput { task: TaskRecord; text: string; mode: AgentMode; root: string; accountId: string; permissions?: Permissions; attachments?: SessionTurn['attachments'] }
@@ -73,7 +77,10 @@ export function createTaskRunCoordinator(deps: SendDeps): TaskRunCoordinator {
     holder.tasks = holder.tasks.some((t) => t.id === task.id) ? holder.tasks.map((t) => (t.id === task.id ? task : t)) : [...holder.tasks, task];
   };
   const runner = createToolCallRunner({
-    ports: ports.toolPorts, directory: deps.scope.root,
+    // Checkpoint seam (P8-8): hooks run inside the ticketed path —
+    // block short-circuits the inner execute, addContext appends quoted.
+    ports: wrapToolPortsWithCheckpoints(ports.toolPorts, deps.checkpointHooks ?? []),
+    directory: deps.scope.root,
     persistPending: async (approval) => {
       if (holder.task === null) throw new Error('No active task for approval staging.');
       replaceTask({ ...holder.task, pendingApproval: approval });
@@ -161,7 +168,7 @@ export function createTaskRunCoordinator(deps: SendDeps): TaskRunCoordinator {
         }
         activeRunId = run.runId; began = true;
         runner.beginRun();
-        let context: ProjectContext | null = null; let contextUnavailable = false;
+        let context: ExtendedProjectContext | null = null; let contextUnavailable = false;
         try { context = await ports.projectContext(input.root); }
         catch {
           contextUnavailable = true; // G-73b: proceed context-less, never abort send
@@ -169,12 +176,22 @@ export function createTaskRunCoordinator(deps: SendDeps): TaskRunCoordinator {
         }
         if (signal.aborted) return { task, ok: false, errorMessage: 'Request cancelled.', runId: run.runId, stopReason: 'stopped' }; // abort checkpoint (1)
         const instructions: InstructionSnapshot | null = context === null ? null : await buildInstructionSnapshot(context.sources.map((s) => ({ path: s.path, text: s.text })));
+        // Skills catalogue (P8-7, F17 wiring): rendered once per send from
+        // the extended project context when the host advertises the field;
+        // policy/budget omission happens inside the consumer. The digest
+        // folds into the chain digest so membership/policy changes move
+        // the prompt-version digest exactly like instruction changes.
+        const skills = context?.skills;
+        const skillsRender = skills === undefined ? null : renderSkillsCatalogue(skills);
+        const chainDigest = skills === undefined
+          ? (instructions?.chainDigest ?? null)
+          : await foldSkillsIntoChainDigest(instructions?.chainDigest ?? null, await skillsCatalogueDigest(skills));
         const snapshot = {
           effectiveModelId: model.id,
           ...(facts.contextWindow !== undefined ? { contextWindow: facts.contextWindow } : {}),
           ...(facts.codingInputTokens !== undefined ? { codingInputTokens: facts.codingInputTokens } : {}),
           modalityHash: await sha256Hex(modalityHashInput(model)),
-          promptVersionDigest: await computePromptVersionDigest(MODE_GUIDANCE_VERSION, instructions?.chainDigest ?? null),
+          promptVersionDigest: await computePromptVersionDigest(MODE_GUIDANCE_VERSION, chainDigest),
           wireBytes: budgets.wireBytes, promptBytes: budgets.promptBytes, maxEntries: budgets.maxEntries,
           capturedAtMs: now(), ...(contextUnavailable ? { projectContext: 'unavailable' } : {}),
         };
@@ -209,7 +226,10 @@ export function createTaskRunCoordinator(deps: SendDeps): TaskRunCoordinator {
           transport: ({ spec, signal: s, onDelta }) => runAccountTurnOnce(spec, { signal: s, onDelta: onDelta ?? deps.onDelta, transport: deps.transport }),
           executeToolCall: (call, opts) => runner.executeToolCall(call, opts),
           persist: async (t, tier) => { task = t; await persist(t, tier); },
-          projectContextText: context === null ? null : context.sources.map((s) => s.text).join('\n\n'),
+          projectContextText: context === null ? null : [
+            context.sources.map((s) => s.text).join('\n\n'),
+            ...(skillsRender !== null && skillsRender.text !== '' ? [`[skills catalogue]\n${skillsRender.text}`] : []),
+          ].filter((part) => part !== '').join('\n\n') || null,
           instructions,
           refreshInstructions: async () => buildInstructionSnapshot((await ports.projectContext(input.root)).sources.map((s) => ({ path: s.path, text: s.text }))),
           synthesize: deps.synthesiseEnabled === false ? undefined : async ({ content, signal: s }) => {

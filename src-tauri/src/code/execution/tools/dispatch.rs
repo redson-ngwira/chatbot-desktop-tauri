@@ -2,6 +2,7 @@
 //! run, never from model arguments).
 
 use super::super::super::checks;
+use super::super::super::extensions::mcp::parse_qualified_name;
 use super::super::super::{context, files, git, search, state::CodeState};
 use super::parse::{ParsedCall, ToolArgs};
 use super::plan::{plan_check, run_check};
@@ -9,6 +10,40 @@ use std::path::Path;
 
 fn to_value<T: serde::Serialize>(value: &T) -> Result<serde_json::Value, String> {
     serde_json::to_value(value).map_err(|e| e.to_string())
+}
+
+/// Dispatch one MCP call through the supervised client in `CodeState`.
+///
+/// `session_id` is the dispatch account (the stable per-account scope
+/// the ticket path carries; no task/run id rides the ticket). The
+/// supervisor enforces the exact (server x session x tool) grant and
+/// the pinned generation internally — its refusal strings surface
+/// verbatim as the tool error (no new wire fields).
+///
+/// Generation pinning: `Some(g)` pins `g` (a stale pin refuses with
+/// the extensions "stale mcp generation" literal); `None` pins the
+/// generation current at dispatch, looked up and called under the
+/// same supervisor lock so the pin cannot race a swap. A
+/// prepare-time pin would need ticket storage outside this seam —
+/// see the wiring report.
+pub fn dispatch_mcp(
+    state: &CodeState,
+    session_id: &str,
+    qualified: &str,
+    arguments: &serde_json::Value,
+    expected_generation: Option<u64>,
+) -> Result<serde_json::Value, String> {
+    let (server, _tool) = parse_qualified_name(qualified)
+        .ok_or_else(|| format!("not an mcp-qualified tool name: {qualified:?}"))?;
+    state.with_mcp(|supervisor| {
+        let Some(descriptor) = supervisor.descriptor(&server) else {
+            return Err(format!(
+                "mcp server {server:?} is not configured (no MCP servers are configured)"
+            ));
+        };
+        let pin = expected_generation.or(descriptor.generation);
+        supervisor.call_tool(session_id, qualified, arguments.clone(), pin)
+    })
 }
 
 /// Dispatch one parsed call (root/account come from the active run, never args).
@@ -62,5 +97,13 @@ pub fn dispatch(
             &plan_check(catalog, a)?,
             a.writable,
         )?),
+        ToolArgs::Mcp(a) => {
+            // Post-ticket only (prepare already minted the single-use
+            // ticket): re-parse the ticketed canonical arguments and
+            // route to the supervisor with the current generation pinned.
+            let arguments: serde_json::Value = serde_json::from_str(&a.arguments)
+                .map_err(|e| format!("{} arguments invalid: {e}", call.name))?;
+            dispatch_mcp(state, account, &call.name, &arguments, None)
+        }
     }
 }
