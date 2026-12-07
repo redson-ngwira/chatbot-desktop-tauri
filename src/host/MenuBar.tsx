@@ -2,30 +2,33 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { dispatchHostAction } from '@workspace/chat-ui';
 import { canEdit, captureEditTarget, runEdit, selectModifier } from './editActions';
-import { menus, type HostSurface, type MenuItem, type NativeAction } from './menuItems';
+import { bindingTable, menus, type HostSurface, type MenuItem, type NativeAction } from './menuItems';
+import {
+  bindingContextForTarget, decideDispatch, detectPrimary, isTextFieldTarget,
+} from '../code-mode/shell/keymap.ts';
 
 export type { HostSurface, NativeAction } from './menuItems';
 
-const applicationShortcuts = Object.values(menus).flat().filter((item) => item.shortcut && !item.edit);
-const keys: Record<string, string> = { BracketLeft: '[', BracketRight: ']', Equal: '=', Minus: '-', Slash: '/', Comma: ',' };
-
-function shortcutFor(event: KeyboardEvent) {
-  if (event.key === 'F11' && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) return 'F11';
-  const primary = selectModifier === '⌘' ? event.metaKey : event.ctrlKey;
-  if (!primary || event.altKey) return;
-  const key = keys[event.code] ?? event.key.toUpperCase();
-  return `${event.shiftKey ? 'Shift+' : ''}${key}`;
-}
+// 15b context-aware dispatch (K1/K4): this listener owns the host-menu
+// partition of the one binding table; Code rows are owned by HostApp's
+// named listener. The pure decision (keymap.ts) consults surface+context
+// and effective chords before anything fires — e.g. Ctrl+N can never run
+// the chat action while the Code surface is active. Execution reuses the
+// existing run() seam below (dispatchHostAction / onSurface / onNative).
+const hostMenuRows = bindingTable.filter((row) => row.dispatch === 'host-menu');
+const menuItemsById = new Map(Object.values(menus).flat().map((item) => [item.id, item]));
 
 function menuShortcut(shortcut?: string) {
   if (!shortcut || shortcut === 'F11') return shortcut;
   return `${selectModifier}${shortcut}`;
 }
 
-export default function MenuBar({ surface, onSurface, onNative }: {
+export default function MenuBar({ surface, onSurface, onNative, keymapOverrides }: {
   surface: HostSurface;
   onSurface: (surface: HostSurface) => void;
   onNative: (action: NativeAction) => Promise<void>;
+  /** ST-22 effective-chord overrides ({} until the Code store mounts at F21). */
+  keymapOverrides?: Readonly<Record<string, string>>;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -60,10 +63,20 @@ export default function MenuBar({ surface, onSurface, onNative }: {
       const next = event.target;
       if (next instanceof Element && !root.current?.contains(next)) content.current = next;
     };
-    const shortcut = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.repeat) return;
-      const item = applicationShortcuts.find((entry) => entry.shortcut === shortcutFor(event));
-      if (!item) return;
+    const onApplicationKeyDown = (event: KeyboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const decision = decideDispatch(event, {
+        surface,
+        context: bindingContextForTarget(target, surface),
+        inTextField: isTextFieldTarget(target),
+      }, {
+        overrides: keymapOverrides ?? {},
+        primary: detectPrimary(typeof navigator === 'undefined' ? undefined : navigator.platform),
+        rows: hostMenuRows,
+      });
+      if (decision === null) return;
+      const item = menuItemsById.get(decision.actionId);
+      if (item === undefined) return;
       event.preventDefault();
       void run(item);
     };
@@ -72,13 +85,13 @@ export default function MenuBar({ surface, onSurface, onNative }: {
     };
     document.addEventListener('focusin', remember);
     document.addEventListener('pointerdown', dismiss);
-    window.addEventListener('keydown', shortcut);
+    window.addEventListener('keydown', onApplicationKeyDown);
     return () => {
       document.removeEventListener('focusin', remember);
       document.removeEventListener('pointerdown', dismiss);
-      window.removeEventListener('keydown', shortcut);
+      window.removeEventListener('keydown', onApplicationKeyDown);
     };
-  }, [run]);
+  }, [run, surface, keymapOverrides]);
 
   useEffect(() => {
     if (open) panel.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();

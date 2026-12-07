@@ -106,6 +106,15 @@ export const codeBindings: readonly CodeBinding[] = [
   { id: 'model.cycle', context: 'code', label: 'Cycle Model', shortcut: '/', surface: 'code', dispatch: '15b' },
   { id: 'composer.mode-cycle', context: 'composer', label: 'Cycle Mode (Ask → Plan → Build)', chord: 'shift+tab', dispatch: '15b' },
   { id: 'composer.steer', context: 'composer', label: 'Steer Current Run', shortcut: 'Enter', dispatch: '15b' },
+  // K5/C-41: conversation's textarea handler already consumes Ctrl+R
+  // in the composer (it preventDefaults first); the row lives here so
+  // the table/cheatsheet/palette name one chord for one job (P is
+  // quick-open) and the 15b dispatch proves it never double-fires.
+  { id: 'composer.history-search', context: 'composer', label: 'Prompt History Search', shortcut: 'R', dispatch: '15b' },
+  // C-49 expand-all: Timeline already exposes expandAll/onExpandAllChange
+  // (the 15b HostApp seam toggles it at the F21 live mount). Primary-
+  // modifier syntax like every row ('O' -> Ctrl+O / Cmd+O by platform).
+  { id: 'transcript.expand-all', context: 'code', label: 'Expand/Collapse All Transcript', shortcut: 'O', dispatch: '15b' },
   // OS-reserved chords a webview cannot reliably receive are recorded
   // unbound with the reason, never promised as bindings (K4/K8).
   {

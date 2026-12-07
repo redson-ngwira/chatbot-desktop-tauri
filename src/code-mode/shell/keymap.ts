@@ -6,7 +6,7 @@
 // module only projects the K1 table into that validator's binding shape
 // and resolves effective chords (override else table default).
 
-import { bindingTable, type BindingContext, type BindingRow } from '../../host/menuItems.ts';
+import { bindingTable, type BindingContext, type BindingRow, type HostSurface } from '../../host/menuItems.ts';
 import {
   isReservedChord,
   normalizeChord,
@@ -15,7 +15,7 @@ import {
 } from '../store/preferences.ts';
 
 export { bindingTable };
-export type { BindingContext, BindingRow };
+export type { BindingContext, BindingRow, HostSurface };
 
 // --- K2 surface stack: order composer < mention/search < approval <
 // --- recovered/plan-approval. Within a tier the most recently pushed
@@ -197,3 +197,102 @@ export function resolveEffectiveChord(
   }
   return defaultChordFor(row, primary);
 }
+
+// --- 15b pure dispatch (K1/K4/K5/K6): one decision for both DOM seams
+// (MenuBar host rows, HostApp code rows); editor/plain typing never dispatch.
+export interface KeyChordEvent { key: string; code?: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean; isComposing?: boolean; repeat?: boolean; defaultPrevented?: boolean }
+export function detectPrimary(platform: string | undefined): PrimaryModifier { return /mac|iphone|ipad/i.test(platform ?? '') ? 'meta' : 'ctrl'; }
+const KEY_TOKENS: Record<string, string> = { escape: 'escape', esc: 'escape', ' ': 'space', spacebar: 'space', tab: 'tab', enter: 'enter', return: 'enter', arrowup: 'arrowup', arrowdown: 'arrowdown', arrowleft: 'arrowleft', arrowright: 'arrowright',
+  home: 'home', end: 'end', pageup: 'pageup', pagedown: 'pagedown', delete: 'delete', backspace: 'backspace' };
+const CODE_TOKENS: Record<string, string> = { BracketLeft: '[', BracketRight: ']', Equal: '=', Minus: '-', Slash: '/', Comma: ',', Period: '.', Semicolon: ';', Quote: "'", Backslash: '\\',
+  Digit0: '0', Digit1: '1', Digit2: '2', Digit3: '3', Digit4: '4', Digit5: '5', Digit6: '6', Digit7: '7', Digit8: '8', Digit9: '9' };
+export function chordFromKeyEvent(event: KeyChordEvent): string | null {
+  const raw = event.key.toLowerCase();
+  if (['control', 'meta', 'shift', 'alt'].includes(raw)) return null;
+  const token = CODE_TOKENS[event.code ?? ''] ?? KEY_TOKENS[raw] ?? (/^f\d{1,2}$/.test(raw) ? raw : raw.length === 1 ? raw : null);
+  if (token === null) return null;
+  const mods = [event.ctrlKey ? 'ctrl' : null, event.altKey ? 'alt' : null, event.shiftKey ? 'shift' : null, event.metaKey ? 'meta' : null].filter(Boolean);
+  return normalizeChord([...mods, token].join('+'));
+}
+export interface DispatchContext { surface: HostSurface; context: BindingContext; approvalTop?: boolean; busy?: boolean; inTextField?: boolean }
+const SPECIFICITY: Record<BindingContext, number> = { approval: 5, composer: 4, list: 3, code: 2, chat: 2, editor: 1, global: 0 };
+function dispatchEligible(row: BindingRow, ctx: DispatchContext): boolean {
+  if (row.context === 'editor' || row.unboundReason !== undefined) return false;
+  if (ctx.approvalTop === true && row.context !== 'global') return false;
+  if (row.id === 'composer.mode-cycle' && ctx.busy === true) return false;
+  if (row.context === 'global') return true;
+  if (row.context === 'chat') return ctx.surface === 'chat' || ctx.surface === 'temporary';
+  if (row.context === 'composer') return ctx.surface === 'code' && ctx.context === 'composer';
+  if (row.context === 'approval') return ctx.surface === 'code' && ctx.context === 'approval';
+  if (row.context === 'list') return ctx.surface === 'code' && ctx.context !== 'approval';
+  return ctx.surface === 'code';
+}
+export function decideDispatch(event: KeyChordEvent, ctx: DispatchContext,
+  opts: { overrides?: KeymapOverrides; primary?: PrimaryModifier; rows?: readonly BindingRow[] } = {},
+): { actionId: string; row: BindingRow; chord: string } | null {
+  if (event.defaultPrevented === true || event.isComposing === true || event.repeat === true) return null;
+  const chord = chordFromKeyEvent(event);
+  if (chord === null || chord === 'escape' || (!chord.includes('+') && chord !== 'f11')) return null;
+  const matches = (opts.rows ?? bindingTable).filter((row) => dispatchEligible(row, ctx) && resolveEffectiveChord(row, opts.overrides ?? {}, opts.primary ?? 'ctrl') === chord);
+  matches.sort((a, b) => SPECIFICITY[b.context] - SPECIFICITY[a.context]);
+  const row = matches[0];
+  return row !== undefined ? { actionId: row.id, row, chord } : null;
+}
+// DOM-edge target classification (structural, node-testable).
+export interface KeyTargetLike { tagName?: string; isContentEditable?: boolean; closest?(selector: string): { getAttribute?(name: string): string | null } | null }
+const BINDING_CONTEXTS: readonly BindingContext[] = ['global', 'chat', 'code', 'composer', 'approval', 'list', 'editor'];
+export function isTextFieldTarget(t: KeyTargetLike | null | undefined): boolean { const tag = t?.tagName?.toUpperCase(); return tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || t?.isContentEditable === true; }
+export function bindingContextForTarget(t: KeyTargetLike | null | undefined, surface: HostSurface): BindingContext {
+  const declared = t?.closest?.('[data-binding-context]')?.getAttribute?.('data-binding-context');
+  if (declared && BINDING_CONTEXTS.includes(declared as BindingContext)) return declared as BindingContext;
+  if (t?.closest?.('[role="tablist"]')) return surface === 'code' ? 'list' : 'chat';
+  const tag = t?.tagName?.toUpperCase();
+  if (tag === 'TEXTAREA') return surface === 'code' ? 'composer' : 'chat';
+  if (tag === 'INPUT' || tag === 'SELECT' || t?.isContentEditable === true) return surface === 'code' ? 'editor' : 'chat';
+  return surface === 'code' ? 'code' : 'chat';
+}
+// K3 approval keys: pure mirror of DecisionCard's onKeyDown (card executes).
+export type ApprovalKeyDecision = { type: 'none' | 'type' | 'skip' } | { type: 'move' | 'select' | 'submit'; index: number };
+export function decideApprovalKey(event: KeyChordEvent & { keyCode?: number }, ctx: { inTextField: boolean; optionCount: number; selected: number }): ApprovalKeyDecision {
+  if (event.defaultPrevented === true || event.isComposing === true || event.repeat === true || event.keyCode === 229) return { type: 'none' };
+  if (event.key === 'Escape') return { type: 'skip' };
+  if (ctx.inTextField) return { type: 'type' };
+  const count = Math.max(1, ctx.optionCount); const sel = Math.min(count - 1, Math.max(0, ctx.selected));
+  if (event.key === 'ArrowDown') return { type: 'move', index: Math.min(count - 1, sel + 1) };
+  if (event.key === 'ArrowUp') return { type: 'move', index: Math.max(0, sel - 1) };
+  if (/^[1-4]$/.test(event.key)) return { type: 'select', index: Math.min(count - 1, Number(event.key) - 1) };
+  return event.key === 'Enter' ? { type: 'submit', index: sel } : { type: 'none' };
+}
+export function cycleNext<T extends string>(current: string | undefined, options: readonly T[]): T | undefined { return options.length === 0 ? undefined : options[(options.indexOf(current as T) + 1) % options.length]; }
+export function paneTabIndex(actionId: string): number | null { const m = /^pane\.tab\.(\d)$/.exec(actionId); if (m === null) return null; const n = Number(m[1]); return n >= 1 && n <= 6 ? n - 1 : null; }
+const CHORD_NAMES: Record<string, string> = { ctrl: 'Ctrl', meta: 'Cmd', alt: 'Alt', shift: 'Shift', escape: 'Esc', enter: 'Enter', tab: 'Tab', space: 'Space' }; export function formatChord(chord: string): string { return chord.split('+').map((p) => CHORD_NAMES[p] ?? (p.startsWith('arrow') ? p[5].toUpperCase() + p.slice(6) : p.length === 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1))).join('+'); }
+// K4 palette projection + query (component is the thin DOM edge).
+export interface PaletteEntry { id: string; label: string; context: BindingContext; chord: string | null; displayChord: string }
+export function paletteEntries(primary: PrimaryModifier, overrides: KeymapOverrides = {}, surface: HostSurface = 'code'): PaletteEntry[] {
+  const ctx: BindingContext = surface === 'code' ? 'composer' : 'chat';
+  return bindingTable.filter((row) => dispatchEligible(row, { surface, context: ctx })).map((row) => { const chord = resolveEffectiveChord(row, overrides, primary); return { id: row.id, label: row.label, context: row.context, chord, displayChord: chord !== null ? formatChord(chord) : '' }; });
+}
+function subsequence(needle: string, haystack: string): boolean { let i = 0; for (const ch of haystack) { if (ch === needle[i]) i += 1; if (i === needle.length) return true; } return i === needle.length; }
+export function filterPaletteCommands(query: string, entries: readonly PaletteEntry[]): PaletteEntry[] {
+  const tokens = query.toLowerCase().trim().split(/\s+/).filter(Boolean); if (tokens.length === 0) return [...entries];
+  const score = (e: PaletteEntry, t: string): number => { const l = e.label.toLowerCase(); return l.startsWith(t) ? 4 : l.includes(t) ? 3 : e.id.toLowerCase().includes(t) || e.context.includes(t) || e.displayChord.toLowerCase().includes(t) ? 2 : subsequence(t, l) ? 1 : -1; };
+  return entries.map((e, i) => ({ e, i, ok: tokens.every((t) => score(e, t) >= 0), s: tokens.reduce((a, t) => a + score(e, t), 0) })).filter((h) => h.ok).sort((a, b) => b.s - a.s || a.i - b.i).map((h) => h.e);
+}
+export function movePaletteSelection(index: number, key: string, count: number): number {
+  if (!(count > 0)) return 0; const cur = Math.min(count - 1, Math.max(0, index));
+  return key === 'ArrowDown' ? (cur + 1) % count : key === 'ArrowUp' ? (cur - 1 + count) % count : key === 'Home' ? 0 : key === 'End' ? count - 1 : cur;
+}
+// K7 cheatsheet projection (component renders this, never a second list).
+export interface CheatsheetRow { id: string; label: string; context: BindingContext; chord: string | null; displayChord: string; unboundReason?: string }
+export interface CheatsheetGroup { context: BindingContext; label: string; rows: CheatsheetRow[] }
+export const CONTEXT_GROUP_LABELS: Record<BindingContext, string> = { global: 'Global', chat: 'Chat', code: 'Code', composer: 'Composer', approval: 'Approval', list: 'Panes', editor: 'Editor' };
+const GROUP_ORDER: readonly BindingContext[] = ['global', 'code', 'composer', 'approval', 'list', 'chat', 'editor'];
+export function buildCheatsheetGroups(primary: PrimaryModifier, overrides: KeymapOverrides = {}, surface: HostSurface = 'code'): CheatsheetGroup[] {
+  const rows = bindingTable.filter((row) => surface === 'code' ? row.context !== 'chat' : row.context === 'global' || row.context === 'chat' || row.context === 'editor'); const groups: CheatsheetGroup[] = [];
+  for (const row of rows) { const chord = row.unboundReason !== undefined ? null : resolveEffectiveChord(row, overrides, primary); const projected: CheatsheetRow = { id: row.id, label: row.label, context: row.context, chord, displayChord: chord !== null ? formatChord(chord) : '', ...(row.unboundReason !== undefined ? { unboundReason: row.unboundReason } : {}) };
+    let group = groups.find((g) => g.context === row.context); if (group === undefined) { group = { context: row.context, label: CONTEXT_GROUP_LABELS[row.context], rows: [] }; groups.push(group); } group.rows.push(projected); }
+  return groups.sort((a, b) => GROUP_ORDER.indexOf(a.context) - GROUP_ORDER.indexOf(b.context));
+}
+/** K10 fixed section: platform-supplied keys, fixture-checked verbatim. */
+export const PLATFORM_TEXT_SECTION = 'Text editing (platform-defined, not guaranteed):\nCtrl+A start of line · Ctrl+E end of line · Ctrl+K kill to end of line · Ctrl+U kill to start of line · Ctrl+W delete word\nShift+Enter new line in the composer · Ctrl+J new line in the composer\nThese keys are supplied by the platform/webview and are not intercepted by the app. No vim or emacs application editing mode exists.\n';
+
