@@ -76,6 +76,11 @@ export const CUSTOMIZE_FIXTURES: Record<CustomizeTab, CustomizeItem[]> = {
       description: 'Design-quality rule, code-review skill, and review command packaged together.',
       body: 'Installs the design and review components used by the UI workflow.',
     },
+    {
+      name: 'code-review',
+      description: 'Automated code review for pull requests using multiple specialized agents with confidence-based scoring.',
+      body: 'Reviews a pull request with multiple specialized agents and confidence-based scoring.',
+    },
   ],
   MCPs: [
     {
@@ -135,11 +140,83 @@ export const CUSTOMIZE_FIXTURES: Record<CustomizeTab, CustomizeItem[]> = {
   ],
 };
 
-/** Case-insensitive name filter for the Customize list. */
+/** Case-insensitive name/description filter for the Customize list. */
 export function filterCustomizeItems(items: CustomizeItem[], query: string): CustomizeItem[] {
   const needle = query.trim().toLowerCase();
   if (needle === '') return items;
-  return items.filter((item) => item.name.toLowerCase().includes(needle));
+  return items.filter(
+    (item) =>
+      item.name.toLowerCase().includes(needle)
+      || item.description.toLowerCase().includes(needle),
+  );
+}
+
+// ---- sectioned lists (screenshots 00_07_29+: User/Plugins groups with
+// totals and collapsed tails). MCPs render from customizeFixtures
+// instead, so sectionsForTab('MCPs') is empty by design. ----
+
+import {
+  COMMANDS_PLUGINS, HOOK_SECTIONS, SKILLS_PLUGINS, SKILLS_USER, SUBAGENTS_PLUGINS,
+} from './customizeFixtures.ts';
+
+export type CustomizeScope = 'All' | 'User' | 'Plugins';
+
+export interface ItemSection {
+  id: string;
+  title: string;
+  /** Fixture total including the collapsed tail (may exceed items). */
+  total: number;
+  items: CustomizeItem[];
+  /** Section head shows the "+ New" button (User sections in Cursor). */
+  showNew: boolean;
+}
+
+export function sectionsForTab(tab: CustomizeTab): ItemSection[] {
+  switch (tab) {
+    case 'Plugins':
+      return [{ id: 'plugins-user', title: 'User', total: CUSTOMIZE_FIXTURES.Plugins.length, items: CUSTOMIZE_FIXTURES.Plugins, showNew: true }];
+    case 'MCPs':
+      return [];
+    case 'Skills':
+      return [
+        { id: 'skills-user', title: 'User', total: 78, items: SKILLS_USER, showNew: true },
+        { id: 'skills-plugins', title: 'Plugins', total: 303, items: SKILLS_PLUGINS, showNew: false },
+      ];
+    case 'Subagents':
+      return [
+        { id: 'subagents-user', title: 'User', total: 1, items: CUSTOMIZE_FIXTURES.Subagents.slice(0, 1), showNew: true },
+        { id: 'subagents-plugins', title: 'Plugins', total: 68, items: SUBAGENTS_PLUGINS, showNew: false },
+      ];
+    case 'Rules':
+      return [{ id: 'rules-user', title: 'User', total: CUSTOMIZE_FIXTURES.Rules.length, items: CUSTOMIZE_FIXTURES.Rules, showNew: true }];
+    case 'Commands':
+      return [
+        { id: 'commands-user', title: 'User', total: 0, items: [], showNew: true },
+        { id: 'commands-plugins', title: 'Plugins', total: COMMANDS_PLUGINS.length, items: COMMANDS_PLUGINS, showNew: false },
+      ];
+    case 'Hooks':
+      return HOOK_SECTIONS.map((s, i) => ({
+        id: `hooks-${i}`,
+        title: s.title,
+        total: s.total,
+        items: s.items,
+        showNew: false,
+      }));
+    default:
+      return [];
+  }
+}
+
+/** Scope pill filter: All shows every section; User/Plugins narrow to theirs. */
+export function sectionMatchesScope(section: ItemSection, scope: CustomizeScope): boolean {
+  if (scope === 'All') return true;
+  if (scope === 'User') return section.title === 'User' || section.title === 'Claude User';
+  return section.title === 'Plugins';
+}
+
+/** Rows hidden behind a section's "Show N more" footer. */
+export function collapsedCount(section: ItemSection, shown: number): number {
+  return Math.max(0, section.total - shown);
 }
 
 /** The selected item if still visible, otherwise the first visible item. */

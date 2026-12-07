@@ -1,41 +1,76 @@
-import { useState } from 'react';
-import { Check, FileDiff, RotateCcw, X } from 'lucide-react';
-import type { Decisions, Hunk } from './paneModel.ts';
+import { useEffect, useRef, useState } from 'react';
 import {
-  acceptAll, decisionFor, fileStats, pendingHunks, rejectAll,
+  ArrowLeftRight, Check, ChevronDown, ChevronRight, FileCode2, FileDiff,
+  GitBranch, History, Minus, Plus, RotateCcw, X,
+} from 'lucide-react';
+import type { ChangeFile, ChangeScope, Decisions, Hunk } from './paneModel.ts';
+import {
+  CHANGE_SCOPES, acceptAll, decisionFor, fileStats, pendingHunks, rejectAll,
   resolvedLines, withDecision,
 } from './paneModel.ts';
-import { DIFF_HUNKS, DIFF_PATH } from './fixtures.ts';
+import { CHANGES_FILES, DIFF_PATH } from './fixtures.ts';
 import './panes.css';
 
 export interface DiffReviewPaneProps {
   path?: string;
   hunks?: Hunk[];
+  files?: ChangeFile[];
 }
 
+const SCOPE_ICON: Record<ChangeScope['id'], typeof History> = {
+  turn: History,
+  uncommitted: FileDiff,
+  staged: Plus,
+  unstaged: Minus,
+  commits: GitBranch,
+};
+
 /**
- * Per-hunk accept/reject with a sticky Keep/Undo-style action bar.
- * ⌘/Ctrl+Enter accepts all, ⌘/Ctrl+Shift+Backspace rejects all
- * (Cursor keyboard-shortcuts docs). Local fixture state only.
+ * Changes review (Cursor screenshots 00_08_13+): scope selector
+ * ("Last Agent Turn +1552" / Uncommitted / Staged / Unstaged / Commits)
+ * over stacked per-file diff sections with per-hunk accept/reject and a
+ * sticky action bar. ⌘/Ctrl+Enter accepts all, ⌘/Ctrl+Shift+Backspace
+ * rejects all (Cursor keyboard-shortcuts docs). Local fixture state.
  */
-export function DiffReviewPane({ path = DIFF_PATH, hunks = DIFF_HUNKS }: DiffReviewPaneProps) {
+export function DiffReviewPane({ path, hunks, files: filesProp }: DiffReviewPaneProps) {
+  const files: ChangeFile[] = filesProp
+    ?? (hunks ? [{ path: path ?? DIFF_PATH, hunks }] : CHANGES_FILES);
+  const allHunks = files.flatMap((f) => f.hunks);
+  const [scopeId, setScopeId] = useState<ChangeScope['id']>('turn');
+  const [menuOpen, setMenuOpen] = useState(false);
   const [decisions, setDecisions] = useState<Decisions>({});
-  const stats = fileStats(hunks);
-  const pending = pendingHunks(hunks, decisions);
-  const reviewed = hunks.length - pending.length;
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const scope = CHANGE_SCOPES.find((s) => s.id === scopeId) ?? CHANGE_SCOPES[0];
+  const pending = pendingHunks(allHunks, decisions);
+  const reviewed = allHunks.length - pending.length;
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
 
   const onPaneKey = (e: React.KeyboardEvent) => {
     if (!(e.metaKey || e.ctrlKey)) return;
     if (e.key === 'Enter') {
       e.preventDefault();
-      setDecisions((d) => acceptAll(hunks, d));
+      setDecisions((d) => acceptAll(allHunks, d));
     } else if (e.key === 'Backspace' && e.shiftKey) {
       e.preventDefault();
-      setDecisions((d) => rejectAll(hunks, d));
+      setDecisions((d) => rejectAll(allHunks, d));
     }
   };
 
-  if (hunks.length === 0) {
+  if (files.length === 0) {
     return (
       <div className="rp" aria-label="Diff review">
         <div className="rp-empty">
@@ -48,76 +83,129 @@ export function DiffReviewPane({ path = DIFF_PATH, hunks = DIFF_HUNKS }: DiffRev
 
   return (
     <div className="rp" aria-label="Diff review" tabIndex={0} onKeyDown={onPaneKey}>
-      <div className="rp-diff-scroll">
-        <div className="rp-file-head">
-          <span className="rp-file-path">{path}</span>
-          <span className="rp-file-stats" aria-label={`${stats.added} additions, ${stats.removed} deletions`}>
-            <span className="rp-stat-add">+{stats.added}</span>{' '}
-            <span className="rp-stat-del">-{stats.removed}</span>
-          </span>
-        </div>
+      <div className="rp-changes-head" ref={menuRef}>
+        <button
+          type="button"
+          className="rp-scope-btn"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((v) => !v)}
+        >
+          <ArrowLeftRight size={13} aria-hidden />
+          <span>{scope.label}</span>
+          {scope.stat ? <span className="rp-scope-stat">{scope.stat}</span> : null}
+          <ChevronDown size={13} aria-hidden />
+        </button>
+        {menuOpen && (
+          <div className="rp-scope-menu" role="menu" aria-label="Changes scope">
+            {CHANGE_SCOPES.map((s) => {
+              const Icon = SCOPE_ICON[s.id];
+              const selected = s.id === scopeId;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={selected}
+                  className="rp-scope-item"
+                  onClick={() => { setScopeId(s.id); setMenuOpen(false); }}
+                >
+                  <Icon size={13} aria-hidden />
+                  <span>{s.label}</span>
+                  {s.stat ? <span className="rp-scope-stat">{s.stat}</span> : null}
+                  {selected
+                    ? <Check size={13} className="rp-scope-check" aria-hidden />
+                    : s.id === 'commits'
+                      ? <ChevronRight size={13} className="rp-scope-check" aria-hidden />
+                      : null}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
-        {hunks.map((hunk) => {
-          const decision = decisionFor(decisions, hunk.id);
-          const decided = decision !== 'pending';
+      <div className="rp-diff-scroll">
+        {files.map((file) => {
+          const stats = fileStats(file.hunks);
           return (
-            <section key={hunk.id} className={`rp-hunk${decided ? ' is-decided' : ''}`} aria-label={hunk.header}>
-              <div className="rp-hunk-head">
-                {decided ? (
-                  <>
-                    <span className={`rp-decided-label is-${decision}`}>
-                      {decision === 'accepted' ? <Check aria-hidden style={{ width: 12, height: 12 }} /> : <X aria-hidden style={{ width: 12, height: 12 }} />}
-                      {decision === 'accepted' ? 'Accepted' : 'Rejected'}
-                    </span>
-                    <button
-                      type="button" className="rp-icon-btn" aria-label={`Undo decision for hunk ${hunk.header}`}
-                      title="Undo decision"
-                      onClick={() => setDecisions((d) => withDecision(d, hunk.id, 'pending'))}
-                      style={{ marginLeft: 'auto' }}
-                    >
-                      <RotateCcw aria-hidden />
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <span>{hunk.header}</span>
-                    <span className="rp-hunk-actions">
-                      <button
-                        type="button" className="rp-icon-btn" aria-label={`Accept hunk ${hunk.header}`}
-                        title="Accept hunk"
-                        onClick={() => setDecisions((d) => withDecision(d, hunk.id, 'accepted'))}
-                      >
-                        <Check aria-hidden />
-                      </button>
-                      <button
-                        type="button" className="rp-icon-btn" aria-label={`Reject hunk ${hunk.header}`}
-                        title="Reject hunk"
-                        onClick={() => setDecisions((d) => withDecision(d, hunk.id, 'rejected'))}
-                      >
-                        <X aria-hidden />
-                      </button>
-                    </span>
-                  </>
-                )}
+            <section key={file.path} className="rp-change-file" aria-label={file.path}>
+              <div className="rp-file-head">
+                <FileCode2 size={13} className="rp-file-icon" aria-hidden />
+                <span className="rp-file-path">{file.path}</span>
+                <span className="rp-file-stats">
+                  <span className="rp-stat-add">+{stats.added}</span>{' '}
+                  {stats.removed > 0 ? <span className="rp-stat-del">-{stats.removed}</span> : null}
+                </span>
+                {file.isNew ? <span className="rp-new-badge">New</span> : null}
               </div>
-              <div className="rp-hunk-body">
-                {resolvedLines(hunk, decision).map((line, i) => {
-                  const sign = line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' ';
-                  const no = line.kind === 'del' ? line.oldNo : line.newNo;
-                  return (
-                    <div
-                      key={i}
-                      className={`rp-line${!decided && line.kind === 'add' ? ' is-add' : ''}${
-                        !decided && line.kind === 'del' ? ' is-del' : ''
-                      }`}
-                    >
-                      <span className="rp-gutter">{no ?? ''}</span>
-                      <span className="rp-sign">{sign}</span>
-                      <span>{line.text || ' '}</span>
+
+              {file.hunks.map((hunk) => {
+                const decision = decisionFor(decisions, hunk.id);
+                const decided = decision !== 'pending';
+                return (
+                  <section key={hunk.id} className={`rp-hunk${decided ? ' is-decided' : ''}`} aria-label={hunk.header}>
+                    {hunk.header ? (
+                      <div className="rp-hunk-head">
+                        {decided ? (
+                          <>
+                            <span className={`rp-decided-label is-${decision}`}>
+                              {decision === 'accepted' ? <Check aria-hidden style={{ width: 12, height: 12 }} /> : <X aria-hidden style={{ width: 12, height: 12 }} />}
+                              {decision === 'accepted' ? 'Accepted' : 'Rejected'}
+                            </span>
+                            <button
+                              type="button" className="rp-icon-btn" aria-label={`Undo decision for hunk ${hunk.header}`}
+                              title="Undo decision"
+                              onClick={() => setDecisions((d) => withDecision(d, hunk.id, 'pending'))}
+                              style={{ marginLeft: 'auto' }}
+                            >
+                              <RotateCcw aria-hidden />
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <span>{hunk.header}</span>
+                            <span className="rp-hunk-actions">
+                              <button
+                                type="button" className="rp-icon-btn" aria-label={`Accept hunk ${hunk.header}`}
+                                title="Accept hunk"
+                                onClick={() => setDecisions((d) => withDecision(d, hunk.id, 'accepted'))}
+                              >
+                                <Check aria-hidden />
+                              </button>
+                              <button
+                                type="button" className="rp-icon-btn" aria-label={`Reject hunk ${hunk.header}`}
+                                title="Reject hunk"
+                                onClick={() => setDecisions((d) => withDecision(d, hunk.id, 'rejected'))}
+                              >
+                                <X aria-hidden />
+                              </button>
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    ) : null}
+                    <div className="rp-hunk-body">
+                      {resolvedLines(hunk, decision).map((line, i) => {
+                        const sign = line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' ';
+                        const no = line.kind === 'del' ? line.oldNo : line.newNo;
+                        return (
+                          <div
+                            key={i}
+                            className={`rp-line${!decided && line.kind === 'add' ? ' is-add' : ''}${
+                              !decided && line.kind === 'del' ? ' is-del' : ''
+                            }`}
+                          >
+                            <span className="rp-gutter">{no ?? ''}</span>
+                            <span className="rp-sign">{sign}</span>
+                            <span>{line.text || ' '}</span>
+                          </div>
+                        );
+                      })}
                     </div>
-                  );
-                })}
-              </div>
+                  </section>
+                );
+              })}
             </section>
           );
         })}
@@ -125,20 +213,20 @@ export function DiffReviewPane({ path = DIFF_PATH, hunks = DIFF_HUNKS }: DiffRev
 
       <div className="rp-diff-bar">
         <span>
-          1 file · {pending.length} hunk{pending.length === 1 ? '' : 's'} pending
+          {files.length} file{files.length === 1 ? '' : 's'} · {pending.length} hunk{pending.length === 1 ? '' : 's'} pending
           {reviewed > 0 ? ` · ${reviewed} reviewed` : ''}
         </span>
         <span className="rp-diff-bar-spacer" />
         <span className="rp-kbd-hint">⌘↵ accept all</span>
         <button
           type="button" className="rp-btn" disabled={pending.length === 0}
-          onClick={() => setDecisions((d) => rejectAll(hunks, d))}
+          onClick={() => setDecisions((d) => rejectAll(allHunks, d))}
         >
           <X aria-hidden /> Reject all
         </button>
         <button
           type="button" className="rp-btn rp-btn-primary" disabled={pending.length === 0}
-          onClick={() => setDecisions((d) => acceptAll(hunks, d))}
+          onClick={() => setDecisions((d) => acceptAll(allHunks, d))}
         >
           <Check aria-hidden /> Accept all
         </button>

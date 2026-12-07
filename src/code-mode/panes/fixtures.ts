@@ -2,7 +2,7 @@
 // Shared contract types are owned by the foundation agent in app/data.ts;
 // re-exported here so pane callers have one wiring seam.
 import type { ChatMessage, CodeDataSource, DiffLine } from '../app/data.ts';
-import type { EditorLine, Hunk, PaneTab, Tok, TokCls } from './paneModel.ts';
+import type { ChangeFile, EditorLine, Hunk, PaneTab, Tok, TokCls } from './paneModel.ts';
 
 export type { ChatMessage, CodeDataSource, DiffLine };
 
@@ -82,6 +82,57 @@ export const DIFF_HUNKS: Hunk[] = [
       { kind: 'add', text: '    rm.update_daily_state(_account(10_000), now=now)', newNo: 96 },
       { kind: 'add', text: '    assert rm.evaluate(signal, _account(), [], _symbol_info()) is None', newNo: 97 },
     ],
+  },
+];
+
+// ---- Changes review files (screenshots 00_08_13+: config/default.yaml
+// new-file wash, strategies __init__, test_risk.py hunks) ----
+
+export const CHANGES_FILES: ChangeFile[] = [
+  {
+    path: 'config/default.yaml',
+    isNew: true,
+    hunks: [
+      {
+        id: 'yaml-1',
+        header: '',
+        lines: [
+          { kind: 'add', text: 'dry_run: true', newNo: 1 },
+          { kind: 'add', text: 'poll_interval_seconds: 60', newNo: 2 },
+          { kind: 'add', text: 'timeframe: M15', newNo: 3 },
+          { kind: 'add', text: 'bars: 200', newNo: 4 },
+          { kind: 'add', text: '', newNo: 5 },
+          { kind: 'add', text: 'symbols:', newNo: 6 },
+          { kind: 'add', text: '  - EURUSD', newNo: 7 },
+          { kind: 'add', text: '  - GBPUSD', newNo: 8 },
+          { kind: 'add', text: '', newNo: 9 },
+          { kind: 'add', text: 'strategies:', newNo: 10 },
+          { kind: 'add', text: '  EURUSD: ema_crossover', newNo: 11 },
+          { kind: 'add', text: '  GBPUSD: rsi_mean_reversion', newNo: 12 },
+        ],
+      },
+    ],
+  },
+  {
+    path: 'src/strategies/__init__.py',
+    isNew: true,
+    hunks: [
+      {
+        id: 'init-1',
+        header: '',
+        lines: [
+          { kind: 'add', text: '"""Pluggable trading strategies."""', newNo: 1 },
+          { kind: 'add', text: '', newNo: 2 },
+          { kind: 'add', text: 'from src.strategies.registry import get_strategy, list_strategies', newNo: 3 },
+          { kind: 'add', text: '', newNo: 4 },
+          { kind: 'add', text: '__all__ = ["get_strategy", "list_strategies"]', newNo: 5 },
+        ],
+      },
+    ],
+  },
+  {
+    path: DIFF_PATH,
+    hunks: DIFF_HUNKS,
   },
 ];
 

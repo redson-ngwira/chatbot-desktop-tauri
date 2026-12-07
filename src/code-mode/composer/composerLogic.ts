@@ -105,6 +105,34 @@ export function resolveSendKey(input: {
   return force ? 'force-send' : 'send';
 }
 
+/**
+ * A context reference chip attached inside the composer card, as shown
+ * when an editor selection is added to chat (Cursor screenshots
+ * 23_53_40+): `risk.py L127-130`. Pure label/dedupe helpers live here.
+ */
+export interface ContextChip {
+  id: string;
+  file: string;
+  startLine: number;
+  endLine: number;
+}
+
+export function contextChipLabel(chip: ContextChip): string {
+  return chip.startLine === chip.endLine
+    ? `${chip.file} L${chip.startLine}`
+    : `${chip.file} L${chip.startLine}-${chip.endLine}`;
+}
+
+/** Append unless an identical reference is already attached. */
+export function withContextChip(chips: ContextChip[], chip: ContextChip): ContextChip[] {
+  if (chips.some((c) => c.id === chip.id)) return chips;
+  return [...chips, chip];
+}
+
+export function withoutContextChip(chips: ContextChip[], id: string): ContextChip[] {
+  return chips.filter((c) => c.id !== id);
+}
+
 /** What the round send button does on click, given local run state. */
 export type SendButtonAction = 'send' | 'stop' | 'none';
 

@@ -1,0 +1,73 @@
+import { useState } from 'react';
+import {
+  ChevronDown, FileCode2, FileText, MoreHorizontal, Settings,
+} from 'lucide-react';
+import type { ChangedFile } from '../app/data.ts';
+import { parseStat } from './diffStat.ts';
+
+export interface FilesChangedCardProps {
+  files: ChangedFile[];
+  /** Opens the Changes review pane (wired by the app host when present). */
+  onReview?: () => void;
+}
+
+function fileIcon(path: string) {
+  if (/\.(ya?ml|toml)$/i.test(path)) return { Icon: FileCode2, cls: 'cm-fc-icon cm-fc-icon--yaml' };
+  if (/\.example$|^\.env/i.test(path)) return { Icon: Settings, cls: 'cm-fc-icon cm-fc-icon--env' };
+  if (/\.md$/i.test(path)) return { Icon: FileText, cls: 'cm-fc-icon cm-fc-icon--md' };
+  if (/\.py$/i.test(path)) return { Icon: FileCode2, cls: 'cm-fc-icon cm-fc-icon--py' };
+  return { Icon: FileText, cls: 'cm-fc-icon' };
+}
+
+const INITIAL_ROWS = 4;
+
+/**
+ * Turn-summary card (Cursor screenshots 00_08_03+): "20 Files Changed"
+ * with a Review action, per-file stats right-aligned, and a collapsed
+ * tail ("Show 16 more") that expands in place. Stats render only from
+ * the payload stat strings — nothing is invented here.
+ */
+export default function FilesChangedCard({ files, onReview }: FilesChangedCardProps) {
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? files : files.slice(0, INITIAL_ROWS);
+  const remaining = files.length - shown.length;
+
+  return (
+    <div className="cm-files-changed" aria-label={`${files.length} files changed`}>
+      <div className="cm-fc-head">
+        <span className="cm-fc-title">{files.length} Files Changed</span>
+        {onReview ? (
+          <button type="button" className="cm-fc-review" onClick={onReview}>
+            Review
+          </button>
+        ) : null}
+      </div>
+      <ul className="cm-fc-list">
+        {shown.map((file) => {
+          const { Icon, cls } = fileIcon(file.path);
+          const stat = parseStat(file.stat);
+          return (
+            <li key={file.path} className="cm-fc-row">
+              <Icon size={13} className={cls} aria-hidden />
+              <span className="cm-fc-path">{file.path}</span>
+              {stat?.add ? <span className="cm-tool-stat-add">{stat.add}</span> : null}
+              {stat?.del ? <span className="cm-tool-stat-del">{stat.del}</span> : null}
+            </li>
+          );
+        })}
+      </ul>
+      {remaining > 0 ? (
+        <button
+          type="button"
+          className="cm-fc-more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(true)}
+        >
+          <MoreHorizontal size={13} aria-hidden />
+          Show {remaining} more
+          <ChevronDown size={12} aria-hidden />
+        </button>
+      ) : null}
+    </div>
+  );
+}

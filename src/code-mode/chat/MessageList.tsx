@@ -1,5 +1,6 @@
 import type { ChatMessage } from '../app/data.ts';
 import AssistantTurn from './AssistantTurn.tsx';
+import FilesChangedCard from './FilesChangedCard.tsx';
 import PlanCard from './PlanCard.tsx';
 import ToolRow from './ToolRow.tsx';
 import UserBubble from './UserBubble.tsx';
@@ -8,9 +9,12 @@ import './chat.css';
 export default function MessageList({
   messages,
   timeLabel,
+  onReviewChanges,
 }: {
   messages: ChatMessage[];
   timeLabel?: string;
+  /** Opens the Changes review pane from a files-changed card, when wired. */
+  onReviewChanges?: () => void;
 }) {
   // Empty state welcome is owned by Composer (showWelcome), per the
   // rebuild spec — MessageList renders nothing until first message.
@@ -28,6 +32,14 @@ export default function MessageList({
               return <ToolRow key={message.id} message={message} />;
             case 'plan':
               return <PlanCard key={message.id} message={message} />;
+            case 'files-changed':
+              return (
+                <FilesChangedCard
+                  key={message.id}
+                  files={message.files}
+                  onReview={onReviewChanges}
+                />
+              );
             default:
               return null;
           }

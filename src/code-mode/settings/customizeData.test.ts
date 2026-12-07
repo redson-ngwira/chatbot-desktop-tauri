@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  CUSTOMIZE_FIXTURES, CUSTOMIZE_TABS, filterCustomizeItems, makeUntitledItem,
-  nextUntitledName, pickCustomizeItem,
+  CUSTOMIZE_FIXTURES, CUSTOMIZE_TABS, collapsedCount, filterCustomizeItems,
+  makeUntitledItem, nextUntitledName, pickCustomizeItem, sectionMatchesScope,
+  sectionsForTab,
 } from './customizeData.ts';
 
 const RULE_NAMES_IN_ORDER = [
@@ -63,5 +64,46 @@ describe('New button derivations', () => {
       'untitled-3',
     );
     assert.equal(nextUntitledName(CUSTOMIZE_FIXTURES.Rules), 'untitled');
+  });
+});
+
+describe('sectioned customize lists (00_07_29+ screenshots)', () => {
+  it('Skills sections carry the screenshot totals and samples', () => {
+    const sections = sectionsForTab('Skills');
+    assert.deepEqual(sections.map((s) => [s.title, s.total]), [['User', 78], ['Plugins', 303]]);
+    assert.equal(sections[0].items[0].name, 'ask-matt');
+    assert.equal(sections[1].items[0].name, 'access');
+    assert.equal(sections[0].showNew, true);
+    assert.equal(sections[1].showNew, false);
+  });
+
+  it('Commands has an empty User section and 4 plugin commands', () => {
+    const sections = sectionsForTab('Commands');
+    assert.deepEqual(sections.map((s) => [s.title, s.total]), [['User', 0], ['Plugins', 4]]);
+    assert.equal(sections[1].items[1].name, 'code-review');
+  });
+
+  it('Hooks groups keep source titles and totals', () => {
+    const sections = sectionsForTab('Hooks');
+    assert.deepEqual(
+      sections.map((s) => [s.title, s.total]),
+      [['Claude User', 2], ['superpowers', 1], ['ralph-loop', 1], ['ecc', 21]],
+    );
+  });
+
+  it('scope filter keeps All, User (incl. Claude User), and Plugins', () => {
+    const hooks = sectionsForTab('Hooks');
+    assert.equal(hooks.filter((s) => sectionMatchesScope(s, 'All')).length, 4);
+    assert.deepEqual(
+      hooks.filter((s) => sectionMatchesScope(s, 'User')).map((s) => s.title),
+      ['Claude User'],
+    );
+    assert.equal(sectionsForTab('Skills').filter((s) => sectionMatchesScope(s, 'Plugins')).length, 1);
+  });
+
+  it('collapsedCount derives the Show-more tail from the fixture total', () => {
+    const skills = sectionsForTab('Skills');
+    assert.equal(collapsedCount(skills[0], skills[0].items.length), 73);
+    assert.equal(collapsedCount(skills[1], 5), 298);
   });
 });

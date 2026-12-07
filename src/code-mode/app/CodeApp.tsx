@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import {
-  ExternalLink, Monitor, PanelLeft, Search,
-} from 'lucide-react';
 import { mockDataSource, type CodeDataSource } from './data.ts';
 import MessageList from '../chat/MessageList.tsx';
 import Composer from '../composer/Composer.tsx';
+import {
+  withContextChip, withoutContextChip, type ContextChip,
+} from '../composer/composerLogic.ts';
 import PanesHost from './PanesHost.tsx';
+import Appbar from './Appbar.tsx';
+import {
+  canGoBack, canGoForward, initialHistory, navBack, navForward, navPush,
+} from './historyModel.ts';
 import Sidebar, { type SidebarView } from '../sidebar/Sidebar.tsx';
 import CustomizePage from '../settings/CustomizePage.tsx';
-import { Button, Tooltip } from '../ui/index.ts';
 import './theme/tokens.css';
 import './CodeApp.css';
 
@@ -48,6 +51,9 @@ export default function CodeApp({
   );
   // Bumped after send/createSession so the (possibly mock) source is re-read.
   const [, setVersion] = useState(0);
+  const [nav, setNav] = useState(() => initialHistory(data.sessions()[0]?.id ?? null));
+  const [mainChips, setMainChips] = useState<ContextChip[]>([]);
+  const [reviewNonce, setReviewNonce] = useState(0);
 
   // Mirror the host theme: chat-ui's useTheme writes
   // documentElement[data-theme]; observe it like the previous shell did.
@@ -63,7 +69,12 @@ export default function CodeApp({
 
   const activeSession = sessions.find((s) => s.id === activeSessionId);
   const messages = activeSessionId !== null ? data.messages(activeSessionId) : [];
-  const rightPane = panes ?? children ?? <PanesHost />;
+  const rightPane = panes ?? children ?? (
+    <PanesHost
+      onAddToChat={(chip) => setMainChips((chips) => withContextChip(chips, chip))}
+      activateSignal={{ kind: 'diff', nonce: reviewNonce }}
+    />
+  );
 
   function refreshFromSource(): void {
     setSessions(data.sessions());
@@ -73,14 +84,36 @@ export default function CodeApp({
   function handleNewChat(): void {
     const created = data.createSession();
     setActiveSessionId(created.id);
+    setNav((n) => navPush(n, created.id));
+    setMainChips([]);
     setView('chat');
     refreshFromSource();
   }
 
   function handleSelectSession(sessionId: string): void {
     setActiveSessionId(sessionId);
+    setNav((n) => navPush(n, sessionId));
+    setMainChips([]);
     setView('chat');
     setVersion((v) => v + 1);
+  }
+
+  function handleBack(): void {
+    const { history, id } = navBack(nav);
+    if (id === null) return;
+    setNav(history);
+    setActiveSessionId(id);
+    setMainChips([]);
+    setView('chat');
+  }
+
+  function handleForward(): void {
+    const { history, id } = navForward(nav);
+    if (id === null) return;
+    setNav(history);
+    setActiveSessionId(id);
+    setMainChips([]);
+    setView('chat');
   }
 
   function handleSend(text: string): void {
@@ -95,63 +128,21 @@ export default function CodeApp({
 
   return (
     <div className="code-mode-root cm-shell-root" data-theme={theme}>
-      <header className={`cm-appbar${sidebarOpen ? '' : ' cm-appbar--sidebar-closed'}`}>
-        <span className="cm-appbar-left">
-          <Tooltip label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
-              aria-expanded={sidebarOpen}
-              onClick={() => setSidebarOpen((open) => !open)}
-            >
-              <PanelLeft size={16} />
-            </Button>
-          </Tooltip>
-          <Tooltip label="Search sessions">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Search sessions"
-              aria-pressed={filterOpen}
-              onClick={() => setFilterOpen((open) => !open)}
-            >
-              <Search size={16} />
-            </Button>
-          </Tooltip>
-        </span>
-
-        <span className="cm-appbar-center">
-          {view === 'customize' ? (
-            <span className="cm-appbar-title">Customize</span>
-          ) : (
-            <>
-              <span className="cm-session-pill">
-                <Monitor size={13} aria-hidden="true" />
-                <span className="cm-session-pill-title">
-                  {view === 'automations' ? 'Automations' : (activeSession?.title ?? 'New chat')}
-                </span>
-              </span>
-              <span className="cm-appbar-mode">Agent</span>
-            </>
-          )}
-        </span>
-
-        <span className="cm-appbar-right">
-          <Tooltip label="Open in IDE (not wired in this preview)">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Open in IDE (not available in this preview)"
-              aria-disabled="true"
-              title="IDE handoff is not wired in this preview"
-              onClick={(event) => event.preventDefault()}
-            >
-              <ExternalLink size={15} />
-            </Button>
-          </Tooltip>
-        </span>
-      </header>
+      <Appbar
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen((open) => !open)}
+        filterOpen={filterOpen}
+        onToggleFilter={() => setFilterOpen((open) => !open)}
+        canBack={canGoBack(nav)}
+        onBack={handleBack}
+        canForward={canGoForward(nav)}
+        onForward={handleForward}
+        view={view}
+        sessions={sessions}
+        activeSessionId={activeSessionId}
+        onSelectSession={handleSelectSession}
+        onNewChat={handleNewChat}
+      />
 
       <div className={`cm-layout${sidebarOpen ? '' : ' cm-layout--sidebar-closed'}`}>
         {sidebarOpen && (
@@ -188,13 +179,18 @@ export default function CodeApp({
                 {chat ?? (
                   <>
                     <div className="cm-thread-scroll">
-                      <MessageList messages={messages} />
+                      <MessageList
+                        messages={messages}
+                        onReviewChanges={() => setReviewNonce((n) => n + 1)}
+                      />
                     </div>
                     <div className="cm-composer-zone">
                       <Composer
                         data={data}
+                        chips={mainChips}
+                        onRemoveChip={(id) => setMainChips((chips) => withoutContextChip(chips, id))}
                         showWelcome={messages.length === 0}
-                        onSend={(text) => handleSend(text)}
+                        onSend={(text) => { handleSend(text); setMainChips([]); }}
                       />
                     </div>
                   </>

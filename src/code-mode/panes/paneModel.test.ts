@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  acceptAll, closeOtherTabs, closeTab, decisionFor, fileStats, hunkStats,
-  pendingHunks, rejectAll, resolvedLines, runTerminalCommand, withDecision,
+  CHANGE_SCOPES, acceptAll, closeOtherTabs, closeTab, decisionFor, fileStats, hunkStats,
+  pendingHunks, rejectAll, resolvedLines, runTerminalCommand, selectionRefFromLines, withDecision,
 } from './paneModel.ts';
 import type { Hunk, PaneTab, TermLine } from './paneModel.ts';
 
@@ -115,5 +115,24 @@ describe('fixture terminal', () => {
     const lines = runTerminalCommand(start, 'pwd');
     assert.equal(runTerminalCommand(lines, '  ').length, lines.length);
     assert.equal(runTerminalCommand(lines, 'clear').length, 0);
+  });
+});
+
+describe('selection references', () => {
+  it('normalises line order and rejects empty selections', () => {
+    assert.deepEqual(selectionRefFromLines('risk.py', [130, 127, 129]), {
+      file: 'risk.py', startLine: 127, endLine: 130,
+    });
+    assert.equal(selectionRefFromLines('risk.py', []), null);
+  });
+});
+
+describe('change scopes', () => {
+  it('carries the five screenshot scope labels with the turn stat', () => {
+    assert.deepEqual(
+      CHANGE_SCOPES.map((s) => s.label),
+      ['Last Agent Turn', 'Uncommitted', 'Staged', 'Unstaged', 'Commits'],
+    );
+    assert.equal(CHANGE_SCOPES[0].stat, '+1552');
   });
 });

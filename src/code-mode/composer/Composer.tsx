@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Folder, GitBranch, Mic } from 'lucide-react';
+import { ArrowUp, FileCode2, Folder, GitBranch, Mic, X } from 'lucide-react';
 import type { CodeDataSource } from '../app/data.ts';
 import EmptyWelcome from '../chat/EmptyWelcome.tsx';
 import AttachButton from './AttachButton.tsx';
@@ -8,8 +8,8 @@ import ModeChipMenu from './ModeChipMenu.tsx';
 import ModelMenu, { DEMO_MODELS } from './ModelMenu.tsx';
 import SlashMenu from './SlashMenu.tsx';
 import {
-  cycleMode, detectTrigger, insertTokenAtCaret, resolveSendButton, resolveSendKey,
-  type ComposerMode, type ModelOption, type SendAction, type TriggerKind,
+  contextChipLabel, cycleMode, detectTrigger, insertTokenAtCaret, resolveSendButton, resolveSendKey,
+  type ComposerMode, type ContextChip, type ModelOption, type SendAction, type TriggerKind,
 } from './composerLogic.ts';
 import {
   safeBranchName, safeFolderName, speechRecognitionAvailable, startDictation, useRotatingTip,
@@ -22,15 +22,20 @@ export interface ComposerSendContext {
   mode: ComposerMode;
   modelId: string;
   action: Exclude<SendAction, 'newline' | 'none'>;
+  /** Editor-selection references attached to this send (parent-owned). */
+  chips: ContextChip[];
 }
 
 export default function Composer({
   data, files = DEMO_FILES, models: modelsProp, showWelcome = false,
-  initialMode = 'code', initialModelId, onSend, onStop, onModeChange, onModelChange,
+  initialMode = 'code', initialModelId, chips = [], onRemoveChip, onSend, onStop, onModeChange, onModelChange,
 }: {
   data?: CodeDataSource;
   files?: MentionFile[];
   models?: ModelOption[];
+  /** Editor-selection reference chips rendered inside the card. */
+  chips?: ContextChip[];
+  onRemoveChip?: (id: string) => void;
   showWelcome?: boolean;
   initialMode?: ComposerMode;
   initialModelId?: string;
@@ -72,7 +77,7 @@ export default function Composer({
   const doSend = (action: ComposerSendContext['action']) => {
     const value = text.trim();
     if (!value) return;
-    onSend?.(value, { mode, modelId, action });
+    onSend?.(value, { mode, modelId, action, chips });
     setSending(true);
     setText('');
     closeMenus();
@@ -169,6 +174,34 @@ export default function Composer({
           <SlashMenu query={trigger?.query ?? ''} onSelectToken={selectToken} />
         ) : null}
         <div className="cm-composer-card">
+          {chips.length > 0 ? (
+            <div className="cm-chips" aria-label="Attached context">
+              {chips.map((chip) => {
+                const label = contextChipLabel(chip);
+                return (
+                  <span key={chip.id} className="cm-chip">
+                    <FileCode2 size={13} className="cm-chip-icon" aria-hidden />
+                    <span className="cm-chip-file">{chip.file}</span>
+                    <span className="cm-chip-lines">
+                      {chip.startLine === chip.endLine
+                        ? `L${chip.startLine}`
+                        : `L${chip.startLine}-${chip.endLine}`}
+                    </span>
+                    {onRemoveChip ? (
+                      <button
+                        type="button"
+                        className="cm-chip-remove"
+                        aria-label={`Remove ${label}`}
+                        onClick={() => onRemoveChip(chip.id)}
+                      >
+                        <X size={12} aria-hidden />
+                      </button>
+                    ) : null}
+                  </span>
+                );
+              })}
+            </div>
+          ) : null}
           <textarea ref={textareaRef} className="cm-composer-input" value={text}
             placeholder={placeholder} aria-label="Message" rows={1}
             onChange={handleTextChange} onSelect={trackCaret} onClick={trackCaret} />

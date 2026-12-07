@@ -16,13 +16,22 @@ export interface SessionItem {
 export interface DiffLine {
   kind: 'add' | 'del' | 'ctx';
   text: string;
+  /** Gutter number (new-side for add/ctx, old-side for del). */
+  oldNo?: number;
+  newNo?: number;
+}
+
+export interface ChangedFile {
+  path: string;
+  stat?: string;
 }
 
 export type ChatMessage =
   | { kind: 'user'; id: string; text: string }
   | { kind: 'assistant'; id: string; text: string; thoughtLabel?: string }
   | { kind: 'tool'; id: string; verb: string; target: string; stat?: string; detail?: string; diff?: DiffLine[] }
-  | { kind: 'plan'; id: string; title: string; summary: string };
+  | { kind: 'plan'; id: string; title: string; summary: string }
+  | { kind: 'files-changed'; id: string; files: ChangedFile[] };
 
 export interface CodeDataSource {
   sessions(): SessionItem[];
@@ -69,6 +78,30 @@ const INITIAL_MESSAGES: Record<string, ChatMessage[]> = {
       text: 'MT5 points us away from Go for the trading core. I will lock a stack and multi-strategy design around that, then write the plan.',
       thoughtLabel: 'Thought briefly',
     },
+    {
+      kind: 'tool',
+      id: 'gc-5b',
+      verb: 'Edited',
+      target: 'risk.py',
+      stat: '+6 -5',
+      diff: [
+        { kind: 'ctx', text: '        if step <= 0:', oldNo: 153, newNo: 153 },
+        { kind: 'ctx', text: '            step = 0.01', oldNo: 154, newNo: 154 },
+        { kind: 'ctx', text: '', oldNo: 155, newNo: 155 },
+        { kind: 'add', text: '        # Never upsize above the risk budget — reject if below broker minimum', newNo: 156 },
+        { kind: 'ctx', text: '        lots = math.floor(raw_lots / step) * step', oldNo: 156, newNo: 157 },
+        { kind: 'del', text: '        lots = max(vmin, min(vmax, lots))', oldNo: 157 },
+        { kind: 'del', text: '        if lots < vmin or raw_lots < vmin * 0.5:', oldNo: 158 },
+        { kind: 'del', text: '            if raw_lots < vmin:', oldNo: 159 },
+        { kind: 'del', text: '                return 0.0', oldNo: 160 },
+        { kind: 'del', text: '        return round(lots, 2)', oldNo: 161 },
+        { kind: 'add', text: '        lots = min(lots, vmax)', newNo: 158 },
+        { kind: 'add', text: '        if lots < vmin:', newNo: 159 },
+        { kind: 'add', text: '            return 0.0', newNo: 160 },
+        { kind: 'add', text: '        decimals = max(0, int(round(-math.log10(step)))) if step < 1 else 0', newNo: 161 },
+        { kind: 'add', text: '        return round(lots, decimals)', newNo: 162 },
+      ],
+    },
     { kind: 'plan', id: 'gc-6', title: 'MT5 Forex Bot', summary: 'Three switchable strategies (EMA crossover, RSI mean reversion, Bollinger breakout) behind one shared risk manager.' },
     {
       kind: 'tool',
@@ -76,6 +109,32 @@ const INITIAL_MESSAGES: Record<string, ChatMessage[]> = {
       verb: 'Ran',
       target: 'Create venv, install deps, run tests',
       detail: '12s',
+    },
+    {
+      kind: 'files-changed',
+      id: 'gc-8',
+      files: [
+        { path: 'requirements.txt', stat: '+6' },
+        { path: '.env.example', stat: '+8' },
+        { path: 'default.yaml', stat: '+40' },
+        { path: '__init__.py', stat: '+1' },
+        { path: 'models.py', stat: '+71' },
+        { path: 'README.md', stat: '+66' },
+        { path: 'ema_crossover.py', stat: '+66' },
+        { path: 'risk.py', stat: '+6 -5' },
+        { path: 'mt5_client.py', stat: '+90 -13' },
+        { path: 'engine.py', stat: '+3' },
+        { path: 'rsi_mean_reversion.py', stat: '+11 -5' },
+        { path: 'bollinger_breakout.py', stat: '+57' },
+        { path: 'registry.py', stat: '+33' },
+        { path: 'test_risk.py', stat: '+8' },
+        { path: 'test_engine.py', stat: '+41' },
+        { path: 'pytest.ini', stat: '+3' },
+        { path: 'strategies.py', stat: '+12' },
+        { path: 'config.py', stat: '+18' },
+        { path: 'main.py', stat: '+24' },
+        { path: 'utils.py', stat: '+9' },
+      ],
     },
   ],
   'fix-pytest-imports': [

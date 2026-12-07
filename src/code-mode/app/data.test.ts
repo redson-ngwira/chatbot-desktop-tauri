@@ -82,10 +82,11 @@ describe('mock data source: send / createSession / models', () => {
 
   it('send ignores blank text and returns isolated message copies', () => {
     const source = createMockDataSource();
+    const before = source.messages('general-chat').length;
     source.send('general-chat', '   ');
-    assert.equal(source.messages('general-chat').length, 7);
+    assert.equal(source.messages('general-chat').length, before);
     source.messages('general-chat').pop();
-    assert.equal(source.messages('general-chat').length, 7);
+    assert.equal(source.messages('general-chat').length, before);
   });
 
   it('createSession prepends a fresh unique session with no messages', () => {

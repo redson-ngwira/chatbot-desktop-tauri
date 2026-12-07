@@ -71,6 +71,57 @@
   white-space: nowrap;
 }
 
+.cm-session-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cm-session-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  color: var(--cm-faint);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--cm-r-md);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cm-session-tab.is-active {
+  color: var(--cm-text);
+  background: var(--cm-surface-2);
+  border-color: var(--cm-border);
+  font-weight: 500;
+}
+
+.cm-session-tab:not(.is-active) .cm-session-tab-title {
+  font-style: italic;
+}
+
+.cm-session-tab:hover {
+  color: var(--cm-text);
+  background: var(--cm-surface-2);
+}
+
+.cm-session-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cm-session-tab--new {
+  flex: none;
+  padding: 0 7px;
+  color: var(--cm-muted);
+}
+
 .cm-appbar-title {
   font-size: 12.5px;
   font-weight: 500;

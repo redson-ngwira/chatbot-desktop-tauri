@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
-  Blocks, Check, Clock, FolderOpen, FolderPlus, Home, ListFilter, Plus, Settings, Workflow,
+  Blocks, Check, CircleDashed, Clock, FolderOpen, FolderPlus, Github, Home, ListFilter, Plus, Settings, Workflow,
 } from 'lucide-react';
 import type { SessionItem } from '../app/data.ts';
 import { Button, Input, ScrollArea } from '../ui/index.ts';
@@ -192,6 +192,26 @@ export default function Sidebar({
           )}
         </div>
       </ScrollArea>
+
+      <div className="cm-getting-started">
+        <div className="cm-gs-head">
+          <span className="cm-gs-title">Getting Started</span>
+          <span className="cm-gs-progress">
+            1/3
+            <CircleDashed size={13} className="cm-gs-ring" aria-hidden="true" />
+          </span>
+        </div>
+        <Button
+          variant="secondary"
+          className="cm-gs-btn"
+          aria-disabled="true"
+          title="GitHub connection isn't available in this preview"
+          onClick={(event) => event.preventDefault()}
+        >
+          <Github size={13} aria-hidden="true" />
+          Connect GitHub
+        </Button>
+      </div>
 
       <div className="cm-user-chip">
         <span className="cm-user-avatar" aria-hidden="true">{userInitials(userName)}</span>

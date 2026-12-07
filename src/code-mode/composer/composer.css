@@ -55,6 +55,25 @@
   box-shadow: 0 1px 3px rgb(0 0 0 / 6%);
   padding: 12px 14px 10px;
 }
+
+/* Editor-selection reference chips (inside the card, above the text) */
+.cm-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.cm-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12.5px; line-height: 1.4;
+  padding: 2px 4px 2px 8px;
+  border-radius: 8px;
+  background: var(--cm-hover);
+}
+.cm-chip-icon { color: #2f6fed; flex: none; }
+.cm-chip-file { font-weight: 550; }
+.cm-chip-lines { color: var(--cm-muted); }
+.cm-chip-remove {
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; background: none; cursor: pointer; color: var(--cm-muted);
+  padding: 2px; border-radius: 5px;
+}
+.cm-chip-remove:hover { color: var(--cm-fg); background: var(--cm-menu-bg); }
 .cm-composer-input {
   display: block;
   width: 100%;

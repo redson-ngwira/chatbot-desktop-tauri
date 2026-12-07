@@ -21,6 +21,7 @@
   flex-direction: column;
   min-height: 0;
   height: 100%;
+  position: relative;
   background: var(--surface, var(--bg, #fff));
   color: var(--text, #252525);
   font: 13px/1.5 system-ui, sans-serif;
@@ -265,3 +266,62 @@
 }
 .rp-autopill:hover { background: var(--hover, #f0f0f0); color: var(--text, #252525); }
 .rp-autopill svg { width: 12px; height: 12px; }
+
+/* ---- editor selection pill (Add to Chat / Add to Side Chat) ---- */
+.rp-sel-pill {
+  position: absolute; z-index: 6;
+  display: inline-flex; align-items: center; gap: 2px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #e0e0e0); border-radius: 9px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+  padding: 3px;
+}
+.rp-sel-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: 12.5px/1.4 system-ui, sans-serif; color: var(--text, #252525);
+  background: none; border: 0; border-radius: 6px; padding: 4px 8px; cursor: pointer;
+  white-space: nowrap;
+}
+.rp-sel-btn:hover { background: var(--hover, #f0f0f0); }
+.rp-sel-kbd {
+  font: 10.5px ui-monospace, monospace; color: var(--muted, #737373);
+  border: 1px solid var(--border, #ddd); border-radius: 4px; padding: 0 4px;
+}
+.rp-sel-div { width: 1px; height: 16px; background: var(--border, #e0e0e0); }
+
+/* ---- Changes scope selector + file sections ---- */
+.rp-changes-head { position: relative; padding: 8px 12px 4px; }
+.rp-scope-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: 13px system-ui, sans-serif; color: var(--text, #252525);
+  background: none; border: 0; border-radius: 7px; padding: 4px 8px; cursor: pointer;
+}
+.rp-scope-btn:hover { background: var(--hover, #f0f0f0); }
+.rp-scope-stat { color: #1a7f37; font-size: 12px; }
+:root[data-theme='dark'] .rp-scope-stat { color: #3fb950; }
+.rp-scope-menu {
+  position: absolute; left: 12px; top: 36px; z-index: 7; min-width: 230px;
+  background: var(--surface, #fff); border: 1px solid var(--border, #e0e0e0);
+  border-radius: 10px; box-shadow: 0 8px 28px rgb(0 0 0 / 14%); padding: 4px;
+}
+.rp-scope-item {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  font: 13px system-ui, sans-serif; color: var(--text, #252525);
+  background: none; border: 0; border-radius: 7px; padding: 6px 8px; cursor: pointer;
+  text-align: left;
+}
+.rp-scope-item:hover { background: var(--hover, #f0f0f0); }
+.rp-scope-check { margin-left: auto; color: var(--muted, #737373); flex: none; }
+.rp-file-icon { color: var(--muted, #737373); flex: none; align-self: center; }
+.rp-new-badge { margin-left: auto; font-size: 12px; color: #1a7f37; }
+:root[data-theme='dark'] .rp-new-badge { color: #3fb950; }
+.rp-change-file { margin-bottom: 6px; }
+
+/* ---- side chat ---- */
+.rp-sidechat-scroll { flex: 1; overflow-y: auto; min-height: 0; }
+.rp-sidechat-composer { flex: none; padding: 10px 14px 4px; }
+.rp-sidechat-foot {
+  flex: none; display: flex; align-items: center; gap: 6px;
+  padding: 4px 18px 10px; font-size: 12px; color: var(--muted, #737373);
+}
+.rp-sidechat-foot-sep { width: 10px; }

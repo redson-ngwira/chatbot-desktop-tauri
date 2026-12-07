@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Columns2, ExternalLink, FileCode2, FileDiff, Globe, ListChecks,
-  MoreHorizontal, Plus, SquareArrowOutUpRight, Terminal, X,
+  MessageCircle, MoreHorizontal, Plus, SquareArrowOutUpRight, Terminal, X,
 } from 'lucide-react';
 import type { PaneKind, PaneTab } from './paneModel.ts';
 import './panes.css';
@@ -12,6 +12,7 @@ const KIND_ICON: Record<PaneKind, typeof FileCode2> = {
   terminal: Terminal,
   browser: Globe,
   plan: ListChecks,
+  sidechat: MessageCircle,
 };
 
 export interface PaneTabsProps {

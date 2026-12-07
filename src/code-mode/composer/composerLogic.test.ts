@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  contextChipLabel,
   cycleMode,
   detectTrigger,
   filterModels,
   insertTokenAtCaret,
   resolveSendButton,
   resolveSendKey,
+  withContextChip,
+  withoutContextChip,
 } from './composerLogic.ts';
 
 describe('detectTrigger', () => {
@@ -101,5 +104,25 @@ describe('resolveSendButton (send -> stop state machine)', () => {
     assert.equal(resolveSendButton({ isSending: false, hasText: true }), 'send');
     assert.equal(resolveSendButton({ isSending: true, hasText: false }), 'stop');
     assert.equal(resolveSendButton({ isSending: true, hasText: true }), 'send');
+  });
+});
+
+describe('context chips (editor selection references)', () => {
+  const chip = { id: 'risk.py-127-130', file: 'risk.py', startLine: 127, endLine: 130 };
+
+  it('labels ranges Lx-y and single lines Lx', () => {
+    assert.equal(contextChipLabel(chip), 'risk.py L127-130');
+    assert.equal(
+      contextChipLabel({ id: 'a-5-5', file: 'a.py', startLine: 5, endLine: 5 }),
+      'a.py L5',
+    );
+  });
+
+  it('append dedupes by id; removal filters by id', () => {
+    const once = withContextChip([], chip);
+    assert.equal(withContextChip(once, chip).length, 1);
+    assert.equal(withContextChip(once, { ...chip, id: 'risk.py-141-147' }).length, 2);
+    assert.deepEqual(withoutContextChip(once, chip.id), []);
+    assert.equal(withoutContextChip(once, 'missing').length, 1);
   });
 });

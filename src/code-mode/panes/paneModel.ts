@@ -23,7 +23,46 @@ export interface EditorLine {
 
 // ---- tabs ----
 
-export type PaneKind = 'editor' | 'diff' | 'terminal' | 'browser' | 'plan';
+export type PaneKind = 'editor' | 'diff' | 'terminal' | 'browser' | 'plan' | 'sidechat';
+
+/** A selected editor range turned into a chat context reference. */
+export interface SelectionRef {
+  file: string;
+  startLine: number;
+  endLine: number;
+}
+
+/** Build a selection reference from line numbers (order-normalised). */
+export function selectionRefFromLines(
+  file: string,
+  lines: number[],
+): SelectionRef | null {
+  if (lines.length === 0) return null;
+  const sorted = [...lines].sort((a, b) => a - b);
+  return { file, startLine: sorted[0], endLine: sorted[sorted.length - 1] };
+}
+
+/** Changes-review scopes (Cursor screenshot 00_08_24, verbatim labels). */
+export interface ChangeScope {
+  id: 'turn' | 'uncommitted' | 'staged' | 'unstaged' | 'commits';
+  label: string;
+  stat?: string;
+}
+
+export const CHANGE_SCOPES: ChangeScope[] = [
+  { id: 'turn', label: 'Last Agent Turn', stat: '+1552' },
+  { id: 'uncommitted', label: 'Uncommitted' },
+  { id: 'staged', label: 'Staged' },
+  { id: 'unstaged', label: 'Unstaged' },
+  { id: 'commits', label: 'Commits' },
+];
+
+/** One file section inside the Changes review view. */
+export interface ChangeFile {
+  path: string;
+  isNew?: boolean;
+  hunks: Hunk[];
+}
 
 export interface PaneTab {
   id: string;

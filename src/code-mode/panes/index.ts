@@ -10,3 +10,5 @@ export { BrowserPane } from './BrowserPane.tsx';
 export type { BrowserPaneProps } from './BrowserPane.tsx';
 export { PlanDocPane } from './PlanDocPane.tsx';
 export type { PlanDocPaneProps } from './PlanDocPane.tsx';
+export { SideChatPane } from './SideChatPane.tsx';
+export type { SideChatPaneProps } from './SideChatPane.tsx';
