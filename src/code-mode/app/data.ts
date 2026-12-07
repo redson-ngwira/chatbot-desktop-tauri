@@ -30,7 +30,7 @@ export interface ChangedFile {
 
 export type ChatMessage =
   | { kind: 'user'; id: string; text: string }
-  | { kind: 'assistant'; id: string; text: string; thoughtLabel?: string }
+  | { kind: 'assistant'; id: string; text: string; thoughtLabel?: string; workedLabel?: string }
   | { kind: 'tool'; id: string; verb: string; target: string; stat?: string; detail?: string; diff?: DiffLine[] }
   | { kind: 'plan'; id: string; title: string; summary: string }
   | { kind: 'files-changed'; id: string; files: ChangedFile[] };
@@ -42,6 +42,12 @@ export interface CodeDataSource {
   createSession(): SessionItem;
   models(): { id: string; label: string; facts?: string; unavailable?: string }[];
   folderName(): string;
+  /** Overflow-menu mutations (mock-backed; real seam wires later). */
+  setPinned(sessionId: string, pinned: boolean): void;
+  renameSession(sessionId: string, title: string): void;
+  setUnread(sessionId: string, unread: boolean): void;
+  forkSession(sessionId: string): SessionItem | null;
+  archiveSession(sessionId: string): void;
 }
 
 const INITIAL_SESSIONS: SessionItem[] = [
@@ -79,6 +85,7 @@ const INITIAL_MESSAGES: Record<string, ChatMessage[]> = {
       id: 'gc-5',
       text: '**Recommendation: Python + MetaTrader 5**, not Go.\n\nGo has no solid official MT5 API — you\'d end up building a bridge. Python has the official `MetaTrader5` package and is much better for multi-strategy work.\n\n**What we\'ll build**\n\n- Pluggable strategies you switch in YAML (EMA crossover, RSI mean reversion, Bollinger breakout)\n- Shared risk manager (position size, daily loss halt, max positions)\n- Dry-run on by default; demo first\n- CLI for live/paper loop + simple backtest\n\nOn Kali you\'ll need MT5 via Wine or a Windows VPS; the bot code stays the same.\n\nApprove the plan and I\'ll start scaffolding.',
       thoughtLabel: 'Thought briefly',
+      workedLabel: '1m 9s',
     },
     {
       kind: 'tool',
@@ -237,6 +244,45 @@ export function createMockDataSource(): CodeDataSource {
 
     folderName(): string {
       return 'nsx';
+    },
+
+    setPinned(sessionId: string, pinned: boolean): void {
+      const session = sessions.find((s) => s.id === sessionId);
+      if (session) session.pinned = pinned;
+    },
+
+    renameSession(sessionId: string, title: string): void {
+      const trimmed = title.trim();
+      if (trimmed === '') return;
+      const session = sessions.find((s) => s.id === sessionId);
+      if (session) session.title = trimmed;
+    },
+
+    setUnread(sessionId: string, unread: boolean): void {
+      const session = sessions.find((s) => s.id === sessionId);
+      if (session) session.unread = unread;
+    },
+
+    forkSession(sessionId: string): SessionItem | null {
+      const source = sessions.find((s) => s.id === sessionId);
+      if (!source) return null;
+      sessionCounter += 1;
+      const item: SessionItem = {
+        id: `fork-${sessionCounter}`,
+        title: `Copy of ${source.title}`,
+        updatedLabel: 'now',
+        status: 'done',
+      };
+      sessions.unshift(item);
+      const copied = (messagesBySession.get(sessionId) ?? []).map((m) => ({ ...m }));
+      messagesBySession.set(item.id, copied);
+      return { ...item };
+    },
+
+    archiveSession(sessionId: string): void {
+      const idx = sessions.findIndex((s) => s.id === sessionId);
+      if (idx >= 0) sessions.splice(idx, 1);
+      messagesBySession.delete(sessionId);
     },
   };
 }

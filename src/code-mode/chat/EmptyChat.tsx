@@ -53,6 +53,13 @@ export interface EmptyChatProps {
   children: ReactNode;
   onPlanNewIdea(): void;
   onSuggestion(prompt: string): void;
+  /**
+   * Split panes show the repository selector and a Multitask chip
+   * (screenshots 01_04_04+) instead of "Start from scratch".
+   */
+  variant?: 'default' | 'split';
+  folderName?: string;
+  onMultitask?: () => void;
 }
 
 /**
@@ -61,21 +68,36 @@ export interface EmptyChatProps {
  * suggestion rows, and the conversation-import footer. Selectors and
  * import are honestly disabled in this preview wave.
  */
-export default function EmptyChat({ children, onPlanNewIdea, onSuggestion }: EmptyChatProps) {
+export default function EmptyChat({
+  children, onPlanNewIdea, onSuggestion, variant = 'default', folderName, onMultitask,
+}: EmptyChatProps) {
   return (
     <div className="cm-empty-wrap">
       <div className="cm-empty-main">
         <div className="cm-empty-selectors">
-          <button
-            type="button"
-            className="cm-empty-selector"
-            aria-disabled="true"
-            title="Start mode isn't available in this preview"
-            onClick={(event) => event.preventDefault()}
-          >
-            Start from scratch
-            <ChevronDown size={13} aria-hidden="true" />
-          </button>
+          {variant === 'split' ? (
+            <button
+              type="button"
+              className="cm-empty-selector"
+              aria-disabled="true"
+              title="Repository picker isn't available in this preview"
+              onClick={(event) => event.preventDefault()}
+            >
+              {folderName || 'Repository'}
+              <ChevronDown size={13} aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="cm-empty-selector"
+              aria-disabled="true"
+              title="Start mode isn't available in this preview"
+              onClick={(event) => event.preventDefault()}
+            >
+              Start from scratch
+              <ChevronDown size={13} aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             className="cm-empty-selector"
@@ -96,6 +118,11 @@ export default function EmptyChat({ children, onPlanNewIdea, onSuggestion }: Emp
             Plan New Idea
             <span className="cm-empty-plan-kbd">⇥ Tab</span>
           </button>
+          {variant === 'split' && onMultitask ? (
+            <button type="button" className="cm-empty-plan-chip" onClick={onMultitask}>
+              Multitask
+            </button>
+          ) : null}
         </div>
 
         <div className="cm-starters" role="list" aria-label="Starters">

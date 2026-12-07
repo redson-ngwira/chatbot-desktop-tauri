@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, GitFork, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { Check, ChevronDown, Copy, GitFork, ThumbsDown, ThumbsUp } from 'lucide-react';
 import type { ChatMessage } from '../app/data.ts';
 import ThoughtRow from './ThoughtRow.tsx';
 import MarkdownText from './MarkdownText.tsx';
@@ -39,6 +39,7 @@ export default function AssistantTurn({
 }) {
   const [vote, setVote] = useState<'up' | 'down' | null>(null);
   const [copied, setCopied] = useState(false);
+  const [workedOpen, setWorkedOpen] = useState(false);
 
   const onCopy = () => {
     void copyText(message.text).then((ok) => {
@@ -78,6 +79,25 @@ export default function AssistantTurn({
         </button>
         {timeLabel ? <time>{timeLabel}</time> : null}
       </div>
+      {message.workedLabel ? (
+        <>
+          <button
+            type="button"
+            className="cm-worked"
+            aria-expanded={workedOpen}
+            onClick={() => setWorkedOpen((v) => !v)}
+          >
+            Worked for {message.workedLabel}
+            <ChevronDown size={13} className="cm-worked-chevron" data-open={workedOpen || undefined} aria-hidden />
+          </button>
+          {workedOpen ? (
+            <div className="cm-worked-detail">
+              {message.thoughtLabel ? `${message.thoughtLabel} · ` : ''}
+              {message.workedLabel}
+            </div>
+          ) : null}
+        </>
+      ) : null}
     </div>
   );
 }

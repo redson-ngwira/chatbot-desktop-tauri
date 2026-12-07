@@ -6,6 +6,10 @@ export interface SessionTabsProps {
   activeSessionId: string | null;
   onSelect(sessionId: string): void;
   onNew(): void;
+  /** Session currently being renamed from the overflow menu. */
+  editingId?: string | null;
+  onRenameCommit?: (sessionId: string, title: string) => void;
+  onRenameCancel?: () => void;
 }
 
 /**
@@ -13,11 +17,37 @@ export interface SessionTabsProps {
  * chat is a raised pill with a monitor icon; other open chats sit muted
  * beside it, and "+" starts a new chat.
  */
-export default function SessionTabs({ sessions, activeSessionId, onSelect, onNew }: SessionTabsProps) {
+export default function SessionTabs({
+  sessions, activeSessionId, onSelect, onNew, editingId, onRenameCommit, onRenameCancel,
+}: SessionTabsProps) {
   return (
     <div className="cm-session-tabs" role="tablist" aria-label="Open chats">
       {sessions.map((session) => {
         const active = session.id === activeSessionId;
+        if (editingId === session.id) {
+          const commit = (value: string) => {
+            if (value.trim() !== '') onRenameCommit?.(session.id, value);
+            else onRenameCancel?.();
+          };
+          return (
+            <span key={session.id} className="cm-session-tab is-active" role="tab" aria-selected={active}>
+              <Monitor size={13} aria-hidden />
+              <input
+                className="cm-session-tab-rename"
+                aria-label="Rename chat"
+                defaultValue={session.title}
+                autoFocus
+                onFocus={(event) => event.currentTarget.select()}
+                onClick={(event) => event.stopPropagation()}
+                onBlur={(event) => commit(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') commit(event.currentTarget.value);
+                  if (event.key === 'Escape') onRenameCancel?.();
+                }}
+              />
+            </span>
+          );
+        }
         return (
           <button
             key={session.id}

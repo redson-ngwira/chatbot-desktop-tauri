@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { mockDataSource, type CodeDataSource } from './data.ts';
-import MessageList from '../chat/MessageList.tsx';
-import EmptyChat from '../chat/EmptyChat.tsx';
 import Composer from '../composer/Composer.tsx';
 import {
   withContextChip, withoutContextChip, type ComposerMode, type ContextChip,
 } from '../composer/composerLogic.ts';
 import SettingsShell from '../settings/page/SettingsShell.tsx';
 import MarketplacePage from '../settings/marketplace/MarketplacePage.tsx';
-import OnRepoRail from '../panes/OnRepoRail.tsx';
+import ChatSurface from './ChatSurface.tsx';
+import { useChatSplits } from './useChatSplits.tsx';
+import { useHostTheme } from './useHostTheme.ts';
 import type { PaneKind } from '../panes/paneModel.ts';
 import type { CustomizeTab } from '../settings/customizeData.ts';
 import PanesHost from './PanesHost.tsx';
@@ -34,11 +34,6 @@ export interface CodeAppProps {
   children?: ReactNode;
 }
 
-function readDocumentTheme(): string {
-  if (typeof document === 'undefined') return 'light';
-  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-}
-
 export default function CodeApp({
   data: dataProp,
   accountId,
@@ -50,7 +45,7 @@ export default function CodeApp({
   const [view, setView] = useState<SidebarView>('chat');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [filterOpen, setFilterOpen] = useState(false);
-  const [theme, setTheme] = useState(readDocumentTheme);
+  const theme = useHostTheme();
   const [sessions, setSessions] = useState(() => data.sessions());
   const [activeSessionId, setActiveSessionId] = useState<string | null>(
     () => data.sessions()[0]?.id ?? null,
@@ -59,28 +54,29 @@ export default function CodeApp({
   const [, setVersion] = useState(0);
   const [nav, setNav] = useState(() => initialHistory(data.sessions()[0]?.id ?? null));
   const [mainChips, setMainChips] = useState<ContextChip[]>([]);
-  // Right pane starts closed (the "On <repo>" rail shows instead, per
-  // screenshots 00_43_24+); opening a kind flips it open + activates.
+  // Right pane starts closed ("On <repo>" rail shows instead, 00_43_24+).
   const [panesOpen, setPanesOpen] = useState(false);
   const [paneSignal, setPaneSignal] = useState<{ kind: PaneKind; nonce: number } | null>(null);
   const [customizeTabHint, setCustomizeTabHint] = useState<CustomizeTab>('Rules');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const splits = useChatSplits({
+    data,
+    sessions,
+    initialSessionId: data.sessions()[0]?.id ?? null,
+    onSessionCreated: (id) => {
+      setActiveSessionId(id);
+      setNav((n) => navPush(n, id));
+    },
+    onBeforeSplit: () => setPanesOpen(false),
+    onArchiveShortcut: () => archiveActiveSession(),
+    shortcutsEnabled: editingId === null,
+  });
+  const { assignFocused, openSplit } = splits;
   // Starter/Plan-chip seeding: bumped nonce remounts the composer with
   // the seeded mode/text (empty-chat suggestions, screenshot 00_13_06).
   const [composerSeed, setComposerSeed] = useState<{ text: string; mode: ComposerMode; nonce: number }>(
     { text: '', mode: 'code', nonce: 0 },
   );
-
-  // Mirror the host theme: chat-ui's useTheme writes
-  // documentElement[data-theme]; observe it like the previous shell did.
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const root = document.documentElement;
-    const sync = (): void => setTheme(readDocumentTheme());
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => observer.disconnect();
-  }, []);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId);
   const messages = activeSessionId !== null ? data.messages(activeSessionId) : [];
@@ -106,6 +102,7 @@ export default function CodeApp({
     const created = data.createSession();
     setActiveSessionId(created.id);
     setNav((n) => navPush(n, created.id));
+    assignFocused(created.id);
     setMainChips([]);
     setView('chat');
     refreshFromSource();
@@ -114,6 +111,7 @@ export default function CodeApp({
   function handleSelectSession(sessionId: string): void {
     setActiveSessionId(sessionId);
     setNav((n) => navPush(n, sessionId));
+    assignFocused(sessionId);
     setMainChips([]);
     setView('chat');
     setVersion((v) => v + 1);
@@ -124,6 +122,7 @@ export default function CodeApp({
     if (id === null) return;
     setNav(history);
     setActiveSessionId(id);
+    assignFocused(id);
     setMainChips([]);
     setView('chat');
   }
@@ -133,7 +132,31 @@ export default function CodeApp({
     if (id === null) return;
     setNav(history);
     setActiveSessionId(id);
+    assignFocused(id);
     setMainChips([]);
+    setView('chat');
+  }
+
+  function archiveActiveSession(): void {
+    if (activeSessionId === null) return;
+    data.archiveSession(activeSessionId);
+    const remaining = data.sessions();
+    refreshFromSource();
+    const nextId = remaining[0]?.id ?? null;
+    setActiveSessionId(nextId);
+    if (nextId !== null) setNav((n) => navPush(n, nextId));
+    assignFocused(nextId);
+    setMainChips([]);
+  }
+
+  function forkActiveSession(): void {
+    if (activeSessionId === null) return;
+    const fork = data.forkSession(activeSessionId);
+    if (!fork) return;
+    refreshFromSource();
+    setActiveSessionId(fork.id);
+    setNav((n) => navPush(n, fork.id));
+    assignFocused(fork.id);
     setView('chat');
   }
 
@@ -145,6 +168,13 @@ export default function CodeApp({
 
   function openAutomations(): void {
     setView('automations');
+  }
+
+  function mutateActive(fn: (id: string) => void): void {
+    if (activeSessionId !== null) {
+      fn(activeSessionId);
+      refreshFromSource();
+    }
   }
 
   function renderComposer(locationRow = true) {
@@ -180,6 +210,20 @@ export default function CodeApp({
         activeSessionId={activeSessionId}
         onSelectSession={handleSelectSession}
         onNewChat={handleNewChat}
+        menuSession={activeSession ?? null}
+        onSplit={openSplit}
+        onTogglePin={() => mutateActive((id) => data.setPinned(id, !(activeSession?.pinned ?? false)))}
+        onRename={() => setEditingId(activeSessionId)}
+        onToggleUnread={() => mutateActive((id) => data.setUnread(id, !(activeSession?.unread ?? false)))}
+        onFork={forkActiveSession}
+        onArchive={archiveActiveSession}
+        editingId={editingId}
+        onRenameCommit={(id, title) => {
+          data.renameSession(id, title);
+          setEditingId(null);
+          refreshFromSource();
+        }}
+        onRenameCancel={() => setEditingId(null)}
       />
       ) : null}
 
@@ -227,33 +271,22 @@ export default function CodeApp({
             </div>
           ) : (
             <div className={`cm-content${rightPane !== undefined && rightPane !== null ? ' cm-content--with-panes' : ''}`}>
-              <section className="cm-center" aria-label={activeSession?.title ?? 'Chat'}>
-                {chat ?? (messages.length === 0 ? (
-                  <EmptyChat
-                    onPlanNewIdea={() =>
-                      setComposerSeed((s) => ({ ...s, mode: 'plan', nonce: s.nonce + 1 }))}
-                    onSuggestion={(prompt) =>
-                      setComposerSeed((s) => ({ ...s, text: prompt, nonce: s.nonce + 1 }))}
-                  >
-                    {renderComposer(false)}
-                  </EmptyChat>
-                ) : (
-                  <>
-                    <div className="cm-thread-scroll">
-                      <MessageList
-                        messages={messages}
-                        onReviewChanges={() => openPane('diff')}
-                      />
-                    </div>
-                    <div className="cm-composer-zone">
-                      {renderComposer()}
-                    </div>
-                  </>
-                ))}
-                {!chat && !panesOpen && messages.length > 0 ? (
-                  <OnRepoRail folderName={data.folderName()} onOpen={openPane} />
-                ) : null}
-              </section>
+              <ChatSurface
+                chatOverride={chat}
+                messages={messages}
+                activeTitle={activeSession?.title ?? 'Chat'}
+                composerEmpty={renderComposer(false)}
+                composerThread={renderComposer()}
+                onPlanNewIdea={() =>
+                  setComposerSeed((s) => ({ ...s, mode: 'plan', nonce: s.nonce + 1 }))}
+                onSuggestion={(prompt) =>
+                  setComposerSeed((s) => ({ ...s, text: prompt, nonce: s.nonce + 1 }))}
+                onReviewChanges={() => openPane('diff')}
+                splitView={splits.splitActive ? splits.renderTree() : null}
+                showRail={!chat && !splits.splitActive && !panesOpen && messages.length > 0}
+                folderName={data.folderName()}
+                onOpenPane={openPane}
+              />
               {rightPane !== undefined && rightPane !== null && (
                 <section className="cm-panes" aria-label="Pane">{rightPane}</section>
               )}

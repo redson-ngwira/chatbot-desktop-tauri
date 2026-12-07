@@ -33,9 +33,14 @@ export default function FilesChangedCard({ files, onReview }: FilesChangedCardPr
   const remaining = files.length - shown.length;
 
   return (
-    <div className="cm-files-changed" aria-label={`${files.length} files changed`}>
+    <div
+      className="cm-files-changed"
+      aria-label={files.length === 1 ? '1 file changed' : `${files.length} files changed`}
+    >
       <div className="cm-fc-head">
-        <span className="cm-fc-title">{files.length} Files Changed</span>
+        <span className="cm-fc-title">
+          {files.length} File{files.length === 1 ? '' : 's'} Changed
+        </span>
         {onReview ? (
           <button type="button" className="cm-fc-review" onClick={onReview}>
             Review

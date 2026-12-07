@@ -1,9 +1,10 @@
 import {
-  ArrowLeft, ArrowRight, ExternalLink, Monitor, MoreHorizontal, PanelLeft, Search,
+  ArrowLeft, ArrowRight, ExternalLink, Monitor, PanelLeft, Search,
 } from 'lucide-react';
 import type { SessionItem } from './data.ts';
 import type { SidebarView } from '../sidebar/Sidebar.tsx';
 import SessionTabs from './SessionTabs.tsx';
+import AppbarMenu from './AppbarMenu.tsx';
 import { Button, Tooltip } from '../ui/index.ts';
 
 export interface AppbarProps {
@@ -20,18 +21,31 @@ export interface AppbarProps {
   activeSessionId: string | null;
   onSelectSession(sessionId: string): void;
   onNewChat(): void;
+  /** Active session for the overflow menu (screenshot 01_03_49). */
+  menuSession: SessionItem | null;
+  onSplit(dir: 'row' | 'col'): void;
+  onTogglePin(): void;
+  onRename(): void;
+  onToggleUnread(): void;
+  onFork(): void;
+  onArchive(): void;
+  editingId: string | null;
+  onRenameCommit(sessionId: string, title: string): void;
+  onRenameCancel(): void;
 }
 
 /**
  * Top appbar (Cursor agents window): sidebar toggle + session search +
  * back/forward navigation history on the left, session tabs (or the
- * Customize/Automations title) in the centre, IDE handoff + overflow
- * on the right. IDE/overflow are honestly disabled in this preview.
+ * Customize/Automations title) in the centre, IDE handoff + chat
+ * overflow menu on the right. The IDE handoff is honestly disabled.
  */
 export default function Appbar({
   sidebarOpen, onToggleSidebar, filterOpen, onToggleFilter,
   canBack, onBack, canForward, onForward,
   view, sessions, activeSessionId, onSelectSession, onNewChat,
+  menuSession, onSplit, onTogglePin, onRename, onToggleUnread, onFork, onArchive,
+  editingId, onRenameCommit, onRenameCancel,
 }: AppbarProps) {
   return (
     <header className={`cm-appbar${sidebarOpen ? '' : ' cm-appbar--sidebar-closed'}`}>
@@ -99,6 +113,9 @@ export default function Appbar({
             activeSessionId={activeSessionId}
             onSelect={onSelectSession}
             onNew={onNewChat}
+            editingId={editingId}
+            onRenameCommit={onRenameCommit}
+            onRenameCancel={onRenameCancel}
           />
         )}
       </span>
@@ -116,18 +133,15 @@ export default function Appbar({
             <ExternalLink size={15} />
           </Button>
         </Tooltip>
-        <Tooltip label="Chat actions (not available in this preview)">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Chat actions (not available in this preview)"
-            aria-disabled="true"
-            title="Chat actions are not wired in this preview"
-            onClick={(event) => event.preventDefault()}
-          >
-            <MoreHorizontal size={15} />
-          </Button>
-        </Tooltip>
+        <AppbarMenu
+          session={menuSession}
+          onSplit={onSplit}
+          onTogglePin={onTogglePin}
+          onRename={onRename}
+          onToggleUnread={onToggleUnread}
+          onFork={onFork}
+          onArchive={onArchive}
+        />
       </span>
     </header>
   );

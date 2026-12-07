@@ -1,0 +1,70 @@
+/* Split chat layout (screenshots 01_04_04+). */
+
+.cm-split-root {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.cm-split-group {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cm-split-group--row { flex-direction: row; }
+.cm-split-group--col { flex-direction: column; }
+
+.cm-split-group > * + * { border-left: 1px solid var(--cm-border); }
+.cm-split-group--col > * + * { border-left: 0; border-top: 1px solid var(--cm-border); }
+
+.cm-split-leaf {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--cm-bg);
+}
+
+.cm-split-leaf-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 8px 10px 6px 14px;
+}
+
+.cm-split-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--cm-text);
+  background: var(--cm-surface-2);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-r-md);
+  padding: 4px 10px;
+}
+
+.cm-split-head-spacer { flex: 1 1 auto; }
+
+.cm-split-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cm-muted);
+  cursor: pointer;
+  padding: 0;
+}
+
+.cm-split-menu-btn:hover { background: var(--cm-surface-2); color: var(--cm-text); }
+
+.cm-split-menu { width: 240px; }

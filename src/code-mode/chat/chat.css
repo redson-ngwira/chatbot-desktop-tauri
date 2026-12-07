@@ -290,7 +290,7 @@
   padding: 2px 0;
   cursor: not-allowed;
 }
-.cm-empty-plan-row { margin-top: 10px; }
+.cm-empty-plan-row { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
 .cm-empty-plan-chip {
   display: inline-flex;
   align-items: center;

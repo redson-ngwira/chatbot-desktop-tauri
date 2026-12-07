@@ -109,3 +109,45 @@ describe('mock data source: send / createSession / models', () => {
     assert.equal(mockDataSource.folderName(), 'nsx');
   });
 });
+
+describe('overflow-menu mutations (pin/rename/unread/fork/archive)', () => {
+  it('setPinned flips the pinned flag', () => {
+    const source = createMockDataSource();
+    source.setPinned('fix-pytest-imports', true);
+    assert.equal(source.sessions().find((s) => s.id === 'fix-pytest-imports')?.pinned, true);
+    source.setPinned('general-chat', false);
+    assert.equal(source.sessions().find((s) => s.id === 'general-chat')?.pinned, false);
+  });
+
+  it('renameSession trims and ignores blank titles', () => {
+    const source = createMockDataSource();
+    source.renameSession('general-chat', '  Renamed chat  ');
+    assert.equal(source.sessions()[0].title, 'Renamed chat');
+    source.renameSession('general-chat', '   ');
+    assert.equal(source.sessions()[0].title, 'Renamed chat');
+  });
+
+  it('setUnread toggles the unread flag', () => {
+    const source = createMockDataSource();
+    source.setUnread('general-chat', true);
+    assert.equal(source.sessions()[0].unread, true);
+    source.setUnread('general-chat', false);
+    assert.equal(source.sessions()[0].unread, false);
+  });
+
+  it('forkSession copies messages under a Copy title', () => {
+    const source = createMockDataSource();
+    const fork = source.forkSession('general-chat');
+    if (fork === null) throw new Error('fork missing');
+    assert.equal(fork.title, 'Copy of General chat');
+    assert.equal(source.messages(fork.id).length, source.messages('general-chat').length);
+    assert.equal(source.forkSession('missing'), null);
+  });
+
+  it('archiveSession removes the session and its messages', () => {
+    const source = createMockDataSource();
+    source.archiveSession('general-chat');
+    assert.equal(source.sessions().some((s) => s.id === 'general-chat'), false);
+    assert.deepEqual(source.messages('general-chat'), []);
+  });
+});

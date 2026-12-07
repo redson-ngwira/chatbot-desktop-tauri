@@ -1,0 +1,82 @@
+/* Chat overflow menu (screenshot 01_03_49). */
+
+.cm-appmenu-wrap {
+  position: relative;
+  display: inline-flex;
+  z-index: 42;
+}
+
+.cm-appmenu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 43;
+  width: 264px;
+  padding: 5px;
+  background: var(--cm-surface);
+  border: 1px solid var(--cm-border);
+  border-radius: 12px;
+  box-shadow: var(--cm-shadow-lg);
+}
+
+.cm-appmenu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  color: var(--cm-text);
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 9px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.cm-appmenu-item:hover { background: var(--cm-surface-2); }
+
+.cm-appmenu-icon {
+  color: var(--cm-muted);
+  flex: none;
+}
+
+.cm-appmenu-shortcut {
+  font-size: 12px;
+  color: var(--cm-faint);
+  flex: none;
+}
+
+.cm-appmenu-divider {
+  height: 1px;
+  background: var(--cm-border);
+  margin: 5px 4px;
+}
+
+.cm-appmenu-subwrap {
+  position: relative;
+  display: block;
+}
+
+.cm-appmenu-submenu {
+  position: absolute;
+  right: calc(100% + 6px);
+  top: -5px;
+  z-index: 44;
+  width: 252px;
+  padding: 10px 12px;
+  background: var(--cm-surface);
+  border: 1px solid var(--cm-border);
+  border-radius: 12px;
+  box-shadow: var(--cm-shadow-lg);
+}
+
+.cm-appmenu-submuted {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--cm-muted);
+}
+
+.cm-appmenu-submuted:last-child { margin-bottom: 0; }
