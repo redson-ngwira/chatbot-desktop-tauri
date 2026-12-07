@@ -130,7 +130,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  padding: 11px 0;
+  padding: 9px 0;
   border-top: 1px solid var(--cm-border);
 }
 
@@ -164,11 +164,13 @@
   flex: none;
   border-radius: var(--cm-r-pill);
   border: 0;
-  background: var(--cm-surface-3);
+  background: #cfcfcf;
   padding: 2px;
   cursor: pointer;
   transition: background 120ms ease;
 }
+
+:root[data-theme='dark'] .cm-set-toggle { background: var(--cm-surface-3); }
 
 .cm-set-toggle-knob {
   display: block;
@@ -206,8 +208,8 @@
   color: var(--cm-text);
   background: var(--cm-surface);
   border: 1px solid var(--cm-border-strong);
-  border-radius: var(--cm-r-md);
-  padding: 5px 10px;
+  border-radius: 8px;
+  padding: 4px 10px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -252,7 +254,7 @@
   flex: none;
   background: var(--cm-surface);
   border: 1px solid var(--cm-border-strong);
-  border-radius: var(--cm-r-md);
+  border-radius: 8px;
   overflow: hidden;
 }
 
@@ -260,8 +262,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   background: none;
   border: 0;
   color: var(--cm-muted);
@@ -288,9 +290,47 @@
 
 .cm-set-slider {
   width: 100%;
-  accent-color: var(--cm-text);
+  -webkit-appearance: none;
+  appearance: none;
+  height: 20px;
+  background: transparent;
   cursor: pointer;
 }
+
+.cm-set-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--cm-r-pill);
+  background: #d9d9d9;
+}
+
+.cm-set-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  margin-top: -5.5px;
+  border-radius: 50%;
+  background: #3d3d3d;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+}
+
+.cm-set-slider::-moz-range-track {
+  height: 4px;
+  border-radius: var(--cm-r-pill);
+  background: #d9d9d9;
+}
+
+.cm-set-slider::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #3d3d3d;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+}
+
+:root[data-theme='dark'] .cm-set-slider::-webkit-slider-runnable-track { background: #3d3d3d; }
+:root[data-theme='dark'] .cm-set-slider::-moz-range-track { background: #3d3d3d; }
 
 .cm-set-slider-labels {
   display: flex;

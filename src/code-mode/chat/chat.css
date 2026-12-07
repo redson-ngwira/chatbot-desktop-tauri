@@ -3,12 +3,13 @@
    can be overridden by the app theme tokens (--cm-*). */
 .cm-chat {
   --cm-fg: #1a1a1a;
-  --cm-muted: #8a8a8a;
-  --cm-faint: #b5b5b5;
+  --cm-muted: #767676;
+  --cm-faint: #a3a3a3;
   --cm-border: #e6e6e6;
+  --cm-card-bg: #fff;
   --cm-user-bg: #ececec;
-  --cm-add-bg: #e9f9ee;
-  --cm-del-bg: #fdeeee;
+  --cm-add-bg: #cdf3dc;
+  --cm-del-bg: #ffdcd7;
   --cm-add-fg: #1a7f37;
   --cm-del-fg: #cf222e;
   --cm-plan-build: #ea580c;
@@ -21,6 +22,7 @@
     --cm-muted: #9a9a9a;
     --cm-faint: #666;
     --cm-border: #2e2e2e;
+    --cm-card-bg: #1e1e1e;
     --cm-user-bg: #2a2a2a;
     --cm-add-bg: #12291a;
     --cm-del-bg: #2e1414;
@@ -34,6 +36,7 @@
     --cm-muted: #9a9a9a;
     --cm-faint: #666;
     --cm-border: #2e2e2e;
+    --cm-card-bg: #1e1e1e;
     --cm-user-bg: #2a2a2a;
     --cm-add-bg: #12291a;
     --cm-del-bg: #2e1414;
@@ -100,7 +103,6 @@
   align-items: center;
   gap: 5px;
   font-size: 12.5px;
-  font-style: italic;
   color: var(--cm-muted);
   margin-bottom: 6px;
 }
@@ -123,7 +125,9 @@
 }
 .cm-tool-row[data-expandable='true'] { cursor: pointer; }
 .cm-tool-row .cm-tool-verb { font-weight: 550; color: var(--cm-fg); }
-.cm-tool-row .cm-tool-target { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.cm-tool-row .cm-tool-target { font-size: 13px; }
+.cm-tool-row[data-verb='Ran'] { color: var(--cm-muted); }
+.cm-tool-row[data-verb='Ran'] .cm-tool-verb { color: var(--cm-muted); font-weight: 500; }
 .cm-tool-stat-add { color: var(--cm-add-fg); font-weight: 550; }
 .cm-tool-stat-del { color: var(--cm-del-fg); font-weight: 550; }
 .cm-tool-chevron { align-self: center; transition: transform 120ms ease; flex: none; }
@@ -152,7 +156,7 @@
 .cm-diff-line .cm-diff-sign { width: 18px; flex: none; text-align: center; user-select: none; opacity: 0.75; }
 .cm-diff-line[data-kind='add'] { background: var(--cm-add-bg); }
 .cm-diff-line[data-kind='del'] { background: var(--cm-del-bg); }
-.cm-diff-line[data-kind='ctx'] { color: var(--cm-muted); }
+.cm-diff-line[data-kind='ctx'] { color: var(--cm-fg); }
 
 /* Files-changed summary card (turn footer in Cursor screenshots) */
 .cm-files-changed {
@@ -189,8 +193,8 @@
 .cm-plan-card {
   border: 1px solid var(--cm-border);
   border-radius: 12px;
-  padding: 12px 14px;
-  background: transparent;
+  padding: 11px 14px;
+  background: var(--cm-card-bg);
 }
 .cm-plan-head {
   display: flex;
@@ -206,7 +210,7 @@
   cursor: pointer;
 }
 .cm-plan-eyebrow { font-size: 11.5px; color: var(--cm-muted); }
-.cm-plan-title { font-size: 13.5px; font-weight: 550; margin-top: 1px; }
+.cm-plan-title { font-size: 14px; font-weight: 600; margin-top: 1px; }
 .cm-plan-head .cm-tool-chevron { margin-left: auto; }
 .cm-plan-summary {
   font-size: 13px;

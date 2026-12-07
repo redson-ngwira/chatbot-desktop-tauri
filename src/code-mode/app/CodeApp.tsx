@@ -134,7 +134,7 @@ export default function CodeApp({
     setView('automations');
   }
 
-  function renderComposer() {
+  function renderComposer(locationRow = true) {
     return (
       <Composer
         key={`composer-${composerSeed.nonce}`}
@@ -143,6 +143,7 @@ export default function CodeApp({
         onRemoveChip={(id) => setMainChips((chips) => withoutContextChip(chips, id))}
         initialMode={composerSeed.mode}
         initialText={composerSeed.text}
+        locationRow={locationRow}
         onSend={(text) => { handleSend(text); setMainChips([]); }}
       />
     );
@@ -217,7 +218,7 @@ export default function CodeApp({
                     onSuggestion={(prompt) =>
                       setComposerSeed((s) => ({ ...s, text: prompt, nonce: s.nonce + 1 }))}
                   >
-                    {renderComposer()}
+                    {renderComposer(false)}
                   </EmptyChat>
                 ) : (
                   <>

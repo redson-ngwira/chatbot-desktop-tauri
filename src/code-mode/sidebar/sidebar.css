@@ -164,14 +164,14 @@
 }
 
 .cm-session-row--active {
-  background: var(--cm-surface);
-  border-color: var(--cm-border);
-  box-shadow: var(--cm-shadow-sm);
+  background: var(--cm-surface-3);
+  border-color: transparent;
+  box-shadow: none;
   font-weight: 500;
 }
 
 .cm-session-row--active:hover {
-  background: var(--cm-surface);
+  background: var(--cm-surface-3);
 }
 
 .cm-session-title {
@@ -185,7 +185,7 @@
 .cm-session-time {
   flex-shrink: 0;
   font-size: 11px;
-  color: var(--cm-faint);
+  color: var(--cm-muted);
 }
 
 .cm-session-dot {

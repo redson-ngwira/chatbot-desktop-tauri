@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { CodeDataSource } from '../app/data.ts';
 
 export const PLACEHOLDER_TIPS = [
-  'Message… @ for context, / for commands',
+  'Plan, Build, / for skills, @ for context',
   'Describe the change you want…',
-  'Ask about this codebase…',
+  'Message… @ for context, / for commands',
 ] as const;
 
 export function useRotatingTip(active: boolean): string {
@@ -18,24 +17,6 @@ export function useRotatingTip(active: boolean): string {
     return () => window.clearInterval(id);
   }, [active]);
   return PLACEHOLDER_TIPS[index] ?? PLACEHOLDER_TIPS[0];
-}
-
-export function safeFolderName(data?: CodeDataSource): string | null {
-  try {
-    return data?.folderName?.() ?? null;
-  } catch {
-    return null;
-  }
-}
-
-/** Branch chip seam: not in the current CodeDataSource; omitted until it lands. */
-export function safeBranchName(data?: CodeDataSource): string | null {
-  const maybe = data as unknown as { branchName?: () => string } | undefined;
-  try {
-    return typeof maybe?.branchName === 'function' ? maybe.branchName() : null;
-  } catch {
-    return null;
-  }
 }
 
 interface RecognitionLike {

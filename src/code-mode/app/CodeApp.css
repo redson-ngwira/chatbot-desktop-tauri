@@ -87,7 +87,7 @@
   height: 28px;
   padding: 0 10px;
   font-size: 12.5px;
-  color: var(--cm-faint);
+  color: var(--cm-muted);
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--cm-r-md);

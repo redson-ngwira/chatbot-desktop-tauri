@@ -1,11 +1,11 @@
 /* Plan & Usage cards. */
-.cm-plan-cards {
+.cm-usage-cards {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 14px;
 }
 
-.cm-plan-card {
+.cm-usage-card {
   background: var(--cm-surface-2);
   border: 1px solid var(--cm-border);
   border-radius: 12px;
@@ -13,7 +13,7 @@
   min-height: 104px;
 }
 
-.cm-plan-card-head {
+.cm-usage-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -22,7 +22,7 @@
   margin-bottom: 8px;
 }
 
-.cm-plan-bar {
+.cm-usage-bar {
   height: 6px;
   border-radius: var(--cm-r-pill);
   background: var(--cm-surface-3);
@@ -30,11 +30,11 @@
   margin-bottom: 8px;
 }
 
-.cm-plan-bar-fill {
+.cm-usage-bar-fill {
   height: 100%;
   border-radius: var(--cm-r-pill);
   background: #2f6fed;
 }
 
-.cm-plan-card-sub { font-size: 12.5px; color: var(--cm-muted); }
+.cm-usage-card-sub { font-size: 12.5px; color: var(--cm-muted); }
 

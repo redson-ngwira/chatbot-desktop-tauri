@@ -110,7 +110,7 @@ export default function EmptyChat({ children, onPlanNewIdea, onSuggestion }: Emp
                 onClick={() => onSuggestion(suggestion.prompt)}
               >
                 <span className={`cm-starter-icon ${suggestion.iconClass}`} aria-hidden="true">
-                  <Icon size={13} />
+                  <Icon size={13} fill={suggestion.id === 'deploy' ? 'currentColor' : 'none'} />
                 </span>
                 <span className="cm-starter-label">{suggestion.label}</span>
                 <span className="cm-starter-desc">{suggestion.desc}</span>

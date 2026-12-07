@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  ChevronDown, FileCode2, FileText, MoreHorizontal, Settings,
+  FileCode2, FileText, MoreHorizontal, Settings,
 } from 'lucide-react';
 import type { ChangedFile } from '../app/data.ts';
 import { parseStat } from './diffStat.ts';
@@ -65,7 +65,6 @@ export default function FilesChangedCard({ files, onReview }: FilesChangedCardPr
         >
           <MoreHorizontal size={13} aria-hidden />
           Show {remaining} more
-          <ChevronDown size={12} aria-hidden />
         </button>
       ) : null}
     </div>

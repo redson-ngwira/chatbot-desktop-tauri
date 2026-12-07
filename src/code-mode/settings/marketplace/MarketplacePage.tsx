@@ -61,7 +61,7 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
                   onChange={(event) => setQuery(event.target.value)}
                 />
               </span>
-              <Button onClick={onManage}>Manage</Button>
+              <Button className="cm-mp-manage" onClick={onManage}>Manage</Button>
             </div>
 
             <div className="cm-mp-scopes" role="group" aria-label="Marketplace scope">

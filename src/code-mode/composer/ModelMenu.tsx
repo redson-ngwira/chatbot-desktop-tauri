@@ -33,6 +33,14 @@ export default function ModelMenu({
   const [query, setQuery] = useState('');
   const filtered = filterModels(models, query);
   const selected = models.find((m) => m.id === selectedId) ?? models[0];
+  // Chip label matches Cursor: the auto entry reads just "Auto", and a
+  // fact already carried in the model name is not repeated.
+  const chipIsAuto = !selected || selected.id === 'auto/best-free';
+  const chipName = chipIsAuto ? 'Auto' : selected.name;
+  const chipFact = chipIsAuto || !selected.fact
+    || selected.name.toLowerCase().endsWith(selected.fact.toLowerCase())
+    ? null
+    : selected.fact;
 
   return (
     <div className="cm-composer-wrap">
@@ -41,11 +49,11 @@ export default function ModelMenu({
         className="cm-chip-btn"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Model: ${selected?.name ?? 'Auto'}. Switch model`}
+        aria-label={`Model: ${chipName}. Switch model`}
         onClick={() => onOpenChange(!open)}
       >
-        <span>{selected?.name ?? 'Auto'}</span>
-        {selected?.fact ? <span className="cm-chip-fact">{selected.fact}</span> : null}
+        <span>{chipName}</span>
+        {chipFact ? <span className="cm-chip-fact">{chipFact}</span> : null}
         <ChevronDown size={13} aria-hidden />
       </button>
       {open ? (

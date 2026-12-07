@@ -167,6 +167,19 @@
   color: var(--cm-muted);
 }
 .cm-location-chip { display: inline-flex; align-items: center; gap: 5px; }
+.cm-location-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: not-allowed;
+}
+/* The host focus ring must not box the borderless textarea. */
+.code-mode-root .cm-composer-input:focus-visible { outline: none; }
 
 /* Menus anchored above the composer */
 .cm-menu-backdrop {

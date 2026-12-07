@@ -44,10 +44,9 @@ export default function CustomizePage({
   const [scopeOpen, setScopeOpen] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [additions, setAdditions] = useState(EMPTY_ADDITIONS);
-  const [selected, setSelected] = useState<SelectedItem | null>(() => {
-    const first = sectionsForTab('Rules')[0]?.items[0];
-    return first ? { sectionId: 'rules-user', item: first } : null;
-  });
+  // No initial selection: the list sits full-width (screenshots
+  // 00_07_41+) until a row is clicked and the Properties rail opens.
+  const [selected, setSelected] = useState<SelectedItem | null>(null);
   const [pluginItem, setPluginItem] = useState<CustomizeItem | null>(null);
   const [execLogCount, setExecLogCount] = useState(HOOK_EXECUTION_LOG_TOTAL);
 
@@ -61,8 +60,7 @@ export default function CustomizePage({
   function selectTab(next: CustomizeTab): void {
     setTab(next);
     setPluginItem(null);
-    const first = sectionsForTab(next)[0]?.items[0];
-    setSelected(first ? { sectionId: sectionsForTab(next)[0].id, item: first } : null);
+    setSelected(null);
   }
 
   function handleNew(): void {

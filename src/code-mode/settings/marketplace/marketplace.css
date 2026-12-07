@@ -145,7 +145,17 @@
   min-width: 0;
 }
 
-.cm-mp-add-btn { border-radius: var(--cm-r-pill); flex: none; }
+.cm-mp-add-btn {
+  border-radius: var(--cm-r-pill);
+  flex: none;
+  background: #eeeeee;
+  border-color: transparent;
+  color: #2b2b2b;
+}
+.cm-mp-add-btn:hover { background: #e2e2e2; }
+:root[data-theme='dark'] .cm-mp-add-btn { background: #2a2a2a; color: #ededed; }
+:root[data-theme='dark'] .cm-mp-add-btn:hover { background: #343434; }
+.cm-mp-manage { border-radius: 8px; }
 .cm-mp-added { color: var(--cm-muted); flex: none; }
 
 .cm-mp-empty {

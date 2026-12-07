@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, FileCode2, Folder, GitBranch, Mic, X } from 'lucide-react';
+import { ArrowUp, ChevronDown, FileCode2, Mic, Monitor, X } from 'lucide-react';
 import type { CodeDataSource } from '../app/data.ts';
 import AttachButton from './AttachButton.tsx';
 import MentionMenu, { DEMO_FILES, type MentionFile } from './MentionMenu.tsx';
@@ -11,7 +11,7 @@ import {
   type ComposerMode, type ContextChip, type ModelOption, type SendAction, type TriggerKind,
 } from './composerLogic.ts';
 import {
-  safeBranchName, safeFolderName, speechRecognitionAvailable, startDictation, useRotatingTip,
+  speechRecognitionAvailable, startDictation, useRotatingTip,
 } from './composerSupport.ts';
 import './composer.css';
 
@@ -27,7 +27,7 @@ export interface ComposerSendContext {
 
 export default function Composer({
   data, files = DEMO_FILES, models: modelsProp,
-  initialMode = 'code', initialModelId, initialText = '', chips = [], onRemoveChip, onSend, onStop, onModeChange, onModelChange,
+  initialMode = 'code', initialModelId, initialText = '', chips = [], onRemoveChip, locationRow = true, onSend, onStop, onModeChange, onModelChange,
 }: {
   data?: CodeDataSource;
   files?: MentionFile[];
@@ -39,6 +39,8 @@ export default function Composer({
   initialModelId?: string;
   /** Seed text applied on mount (starter suggestions remount to reseed). */
   initialText?: string;
+  /** Show the "This Computer" environment row under the card. */
+  locationRow?: boolean;
   onSend?: (text: string, context: ComposerSendContext) => void;
   onStop?: () => void;
   onModeChange?: (mode: ComposerMode) => void;
@@ -63,8 +65,6 @@ export default function Composer({
   const tip = useRotatingTip(!hasText && !sending);
   const placeholder = sending ? 'Send follow-up…' : tip;
   const sendButton = resolveSendButton({ isSending: sending, hasText });
-  const folderName = safeFolderName(data);
-  const branchName = safeBranchName(data);
 
   const focusAt = (caret: number) => {
     const ta = textareaRef.current;
@@ -233,14 +233,13 @@ export default function Composer({
           </div>
         </div>
       </div>
-      {folderName || branchName ? (
+      {locationRow ? (
         <div className="cm-location-row">
-          {folderName ? (
-            <span className="cm-location-chip"><Folder size={13} aria-hidden />{folderName}</span>
-          ) : null}
-          {branchName ? (
-            <span className="cm-location-chip"><GitBranch size={13} aria-hidden />{branchName}</span>
-          ) : null}
+          <button type="button" className="cm-location-btn" aria-disabled="true"
+            title="Environment picker isn't available in this preview"
+            onClick={(event) => event.preventDefault()}>
+            <Monitor size={13} aria-hidden /> This Computer <ChevronDown size={13} aria-hidden />
+          </button>
         </div>
       ) : null}
     </div>

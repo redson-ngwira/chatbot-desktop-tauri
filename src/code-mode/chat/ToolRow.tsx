@@ -16,6 +16,7 @@ export default function ToolRow({ message }: { message: ToolMessage }) {
       <button
         type="button"
         className="cm-tool-row"
+        data-verb={message.verb}
         data-expandable={expandable || undefined}
         aria-expanded={expandable ? open : undefined}
         onClick={expandable ? () => setOpen((v) => !v) : undefined}
