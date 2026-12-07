@@ -4,6 +4,7 @@
 //! thin delegations to `redchats-code-vcs` parsers/plans. No
 //! worktree-create registration exists here (P14 gate open).
 
+pub mod checkpoint;
 pub mod pull_request;
 pub mod summary;
 pub mod worktrees;

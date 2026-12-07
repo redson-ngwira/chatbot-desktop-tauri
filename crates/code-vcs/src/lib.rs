@@ -15,6 +15,7 @@ use std::io;
 pub mod git;
 pub mod github;
 pub mod pull_request;
+pub mod worktree_runs;
 pub mod worktrees;
 
 /// Every handleable rejection (RP-A10 rule 6; error type is never `()`).
@@ -86,6 +87,10 @@ pub use github::{
 };
 pub use pull_request::{
     PullRequestContext, build_context, build_open_url, context_from_outputs, parse_branch_header,
+};
+pub use worktree_runs::{
+    P14_RATIFIED, PER_REPO_WORKTREE_CAP, RunWorktreePlan, SetupCopyPlan, WorktreeRunError,
+    guard_cleanup, plan_run_switch, plan_run_worktree, plan_setup_copy, run_branch,
 };
 pub use worktrees::{
     WorktreeCreatePlan, WorktreeCreateRequest, WorktreeCreateResult, guard_switch,

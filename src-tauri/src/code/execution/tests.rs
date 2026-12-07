@@ -2,10 +2,15 @@
 //! the former `execution::tests` module in `mod.rs`).
 
 use super::super::checks;
-use super::super::protocol::{DOOM_LOOP_REFUSAL, DUPLICATE_ID_REFUSAL, Decision, RUN_BUSY_REFUSAL};
+use super::super::protocol::{
+    BeginRunRequest, ChildDescriptorDto, DOOM_LOOP_REFUSAL, DUPLICATE_ID_REFUSAL, Decision,
+    RUN_BUSY_REFUSAL,
+};
 use super::super::state::CodeState;
+use super::registry::{JobOutcome, JobRecord, RunRecord};
+use super::subagents::read_parent_links;
 use super::tools;
-use super::{begin_at, capabilities_at, end_at, execute_at, prepare_at};
+use super::{begin_at, begin_delegated_at, capabilities_at, end_at, execute_at, prepare_at};
 use redchats_code_core::policy::AgentMode;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -35,15 +40,132 @@ fn catalog() -> checks::programs::Catalog {
     Default::default()
 }
 
+// RP-U5 replaces the single-active-run admission with the bounded
+// registry (cap 8): a second begin now succeeds (the former
+// `second_begin_refused_with_busy_literal` assertion is superseded
+// by this test plus the cap refusal below, where the pinned
+// RUN_BUSY literal still applies).
 #[test]
-fn second_begin_refused_with_busy_literal() {
+fn second_begin_succeeds_under_registry_cap() {
     let root = temp("root");
     let (state, _j) = state_with_run(&root);
+    let second = begin_at(&state, "acct", AgentMode::Build, None, &root).unwrap();
+    assert_ne!(second.run_id, "run-1");
+    assert_eq!(state.registry_len(), 2, "both runs registered");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn ninth_begin_refused_at_cap_and_end_frees_slot() {
+    let root = temp("root");
+    let (state, _j) = state_with_run(&root);
+    let mut first = None;
+    for i in 0..7 {
+        let begun = begin_at(&state, "acct", AgentMode::Build, None, &root).unwrap();
+        if i == 0 {
+            first = Some(begun.run_id.clone());
+        }
+    }
+    assert_eq!(state.registry_len(), 8);
     assert_eq!(
         begin_at(&state, "acct", AgentMode::Build, None, &root).unwrap_err(),
-        RUN_BUSY_REFUSAL
+        RUN_BUSY_REFUSAL,
+        "cap refusal reuses the pinned busy literal (RP-U5/RP-G8)"
     );
+    let caps = capabilities_at(&state, &catalog());
+    assert_eq!(caps.max_concurrent_runs, 8);
+    assert_eq!(caps.max_jobs_per_run, 10);
+    assert_eq!(caps.runs.len(), 8, "live roster from the registry");
+    assert!(caps.runs.iter().all(|r| r.started_at_ms.is_some()));
+    let ended = end_at(&state, &first.expect("first extra run id")).unwrap();
+    assert!(ended.ended && !ended.was_executing);
+    assert_eq!(state.registry_len(), 7, "settlement frees the slot");
+    begin_at(&state, "acct", AgentMode::Build, None, &root).unwrap();
+    assert_eq!(state.registry_len(), 8);
     let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn end_refuses_while_jobs_still_running_then_settles() {
+    let root = temp("root");
+    let (state, _j) = state_with_run(&root);
+    let run_id = state
+        .with_run(|s| Ok(s.as_ref().map(|r| r.run_id.clone()).unwrap()))
+        .unwrap();
+    state
+        .with_registry(|reg| {
+            reg.add_job(&run_id, JobRecord::new("job-a", "shell", "build"))
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
+        .unwrap();
+    let refused = end_at(&state, &run_id).unwrap_err();
+    assert!(
+        refused.contains("job-a"),
+        "JobsStillRunning names jobs: {refused}"
+    );
+    assert!(state.has_active_run(), "refusal leaves the slot held");
+    state
+        .with_registry(|reg| {
+            reg.settle_job(&run_id, "job-a", JobOutcome::Completed)
+                .map_err(|e| e.to_string())
+        })
+        .unwrap();
+    assert!(end_at(&state, &run_id).unwrap().ended);
+    assert!(!state.has_active_run());
+    assert_eq!(state.registry_len(), 0);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn delegated_begin_records_lineage_and_writes_parent_link() {
+    let root = temp("root");
+    let jdir = temp("j");
+    let state = CodeState::with_parts(
+        std::sync::Arc::new(tools::UnavailableCheckSandbox),
+        Some(jdir.clone()),
+    );
+    state
+        .with_registry(|reg| {
+            let mut rec = RunRecord::new("run-parent", "/repo");
+            rec.task_id = Some("task-parent".into());
+            rec.depth_floor = 2;
+            reg.register(rec).map_err(|e| e.to_string())
+        })
+        .unwrap();
+    let child = begin_delegated_at(
+        &state,
+        &BeginRunRequest {
+            account: "acct".into(),
+            root: root.to_string_lossy().into_owned(),
+            mode: AgentMode::Build,
+            permissions: None,
+            descriptor: Some(ChildDescriptorDto {
+                version: 1,
+                provider: None,
+                model: None,
+                effort: None,
+                persona: None,
+                tool_filter: None,
+            }),
+            parent_task_id: Some("task-parent".into()),
+            depth_floor: None,
+        },
+    )
+    .unwrap();
+    let record = state
+        .with_registry(|reg| Ok(reg.get(&child.run_id).expect("child registered").clone()))
+        .unwrap();
+    assert_eq!(record.parent_run_id.as_deref(), Some("run-parent"));
+    assert_eq!(record.parent_task_id.as_deref(), Some("task-parent"));
+    assert_eq!(record.depth_floor, 3, "parent floor + 1");
+    assert!(record.started_at_ms.is_some());
+    let links = read_parent_links(&jdir).unwrap();
+    assert_eq!(links.len(), 1, "link written before registration");
+    assert_eq!(links[0].child_run_id, child.run_id);
+    assert_eq!(links[0].descriptor_version, 1);
+    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(&jdir);
 }
 #[test]
 fn ticket_lifecycle_single_use_decline_and_automatic_refusal() {

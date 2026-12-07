@@ -2,10 +2,11 @@
 
 use super::super::checks;
 use super::super::protocol::{
-    BeginRunResult, Decision, EndRunResult, ExecutionCapabilities, PrepareResult, ToolResult,
+    BeginRunRequest, BeginRunResult, ChildDescriptorDto, Decision, EndRunResult,
+    ExecutionCapabilities, PrepareResult, ToolResult,
 };
 use super::super::state::CodeState;
-use super::runs::{begin_at, capabilities_at, end_at};
+use super::runs::{begin_at, begin_delegated_at, capabilities_at, end_at};
 use super::tickets::{execute_at, prepare_at};
 use super::tools;
 use redchats_code_core::policy::{AgentMode, Permissions};
@@ -21,14 +22,33 @@ fn journal_and_catalog(
 }
 
 #[tauri::command]
+// IPC-fixed signature (state + account/root/mode/permissions + additive
+// delegation optionals); bundling would change the frozen bridge call shape.
+#[allow(clippy::too_many_arguments)]
 pub fn code_begin_run(
     state: State<'_, CodeState>,
     account: String,
     root: String,
     mode: AgentMode,
     permissions: Option<Permissions>,
+    descriptor: Option<ChildDescriptorDto>,
+    parent_task_id: Option<String>,
+    depth_floor: Option<u32>,
 ) -> Result<BeginRunResult, String> {
-    begin_at(&state, &account, mode, permissions, Path::new(&root))
+    if descriptor.is_some() || parent_task_id.is_some() || depth_floor.is_some() {
+        let request = BeginRunRequest {
+            account,
+            root,
+            mode,
+            permissions,
+            descriptor,
+            parent_task_id,
+            depth_floor,
+        };
+        begin_delegated_at(&state, &request)
+    } else {
+        begin_at(&state, &account, mode, permissions, Path::new(&root))
+    }
 }
 #[tauri::command]
 pub fn code_prepare_tool(

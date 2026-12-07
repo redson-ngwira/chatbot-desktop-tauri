@@ -10,6 +10,7 @@
 //! app has one main webview and one signed-in account at a time);
 //! journal scoping always uses the explicit account argument.
 
+use super::execution::registry::RunRegistry;
 use super::execution::tools::{CheckSandbox, UnavailableCheckSandbox};
 use super::extensions::mcp::McpSupervisor;
 use redchats_code_core::policy::{AgentMode, GrantKey, Permissions, Requirement, ToolKind};
@@ -85,6 +86,7 @@ pub struct CodeState {
     current_root: Mutex<Option<PathBuf>>,
     search: SearchInner,
     run: Mutex<Option<ActiveRun>>,
+    registry: Mutex<RunRegistry>,
     grants: Mutex<Vec<GrantKey>>,
     sandbox: Arc<dyn CheckSandbox>,
     mcp: McpSlot,
@@ -115,6 +117,7 @@ impl CodeState {
             current_root: Mutex::new(None),
             search: SearchInner::default(),
             run: Mutex::new(None),
+            registry: Mutex::new(RunRegistry::new()),
             grants: Mutex::new(Vec::new()),
             sandbox,
             mcp: McpSlot(Mutex::new(McpSupervisor::new())),
@@ -160,6 +163,14 @@ impl CodeState {
         Ok(dir)
     }
 
+    /// Configured journal dir without an app handle (F18 wiring):
+    /// `None` until `journal_dir` resolves or tests pin one. Lets
+    /// delegated begins write the parent-link sidecar when a dir is
+    /// honestly configured; never invents a path.
+    pub fn configured_journal_dir(&self) -> Option<PathBuf> {
+        self.journal_dir.lock().ok().and_then(|d| d.clone())
+    }
+
     pub fn next_run_id(&self) -> String {
         let n = self.run_counter.fetch_add(1, Ordering::Relaxed) + 1;
         format!("run-{n}")
@@ -184,6 +195,21 @@ impl CodeState {
 
     pub fn has_active_run(&self) -> bool {
         self.with_run(|run| Ok(run.is_some())).unwrap_or(false)
+    }
+
+    /// Delegation run registry (RP-U5/F18; additive beside the single
+    /// active run): bodies must be short and never call back in.
+    pub fn with_registry<R>(
+        &self,
+        f: impl FnOnce(&mut RunRegistry) -> Result<R, String>,
+    ) -> Result<R, String> {
+        let mut slot = self.registry.lock().map_err(|_| "state lock poisoned")?;
+        f(&mut slot)
+    }
+
+    /// Registered delegation runs (roster length; 0 = honest empty).
+    pub fn registry_len(&self) -> usize {
+        self.registry.lock().map(|r| r.len()).unwrap_or(0)
     }
 
     /// Standing Always grants snapshot (RP-H3).
@@ -376,9 +402,7 @@ mod tests {
         fn assert_send<T: Send>() {}
         assert_send::<super::super::extensions::mcp::StdioMcpTransport>();
         let state = CodeState::new();
-        let count = state
-            .with_mcp(|sup| Ok(sup.catalogue().len()))
-            .unwrap();
+        let count = state.with_mcp(|sup| Ok(sup.catalogue().len())).unwrap();
         assert_eq!(count, 0, "no MCP servers configured by default");
     }
 

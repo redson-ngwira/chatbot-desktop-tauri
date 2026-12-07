@@ -355,19 +355,6 @@ pub struct CheckToolResult {
     pub snapshot_errors: Vec<String>,
 }
 
-/// `code_execution_capabilities` payload (RP-I1 triple; facts only,
-/// never a grant — RP-H6; no `directoryCreation` phantom field).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ExecutionCapabilities {
-    pub enforcement: String,
-    pub backend: String,
-    pub reason: String,
-    pub check_programs: Vec<String>,
-    pub writable_checks: bool,
-    pub tools: Vec<String>,
-}
-
 // --- Terminal shapes (RP-F9a additive pins; sibling-owned bodies) ---
 // Single source (coordinator ratification): the `terminal` module owns
 // the DTO definitions; this protocol home only re-exports them so F2
@@ -388,6 +375,19 @@ pub use crate::terminal::{
 pub use super::extensions::{
     AcpNegotiation, AcpThreadKind, ExtensionsContext, HookCheckpointResult, McpServerDescriptor,
     McpToolDescriptor, RetiredSkill, SkillPolicy, SkillScope, SkillSummary,
+};
+
+// --- Delegation DTOs (RP-U5..U8 / F18; additive) ---
+// Single source: definitions live in
+// `code::execution::delegation_dto` (the delegation surface's owner);
+// this home only re-exports them so `crate::code::protocol::*` paths
+// are unchanged (same precedent as terminal/extensions above). The
+// `ExecutionCapabilities` payload lives there too: it carries the
+// additive registry facts populated by `runs::capabilities_at`.
+pub use super::execution::delegation_dto::{
+    BeginRunRequest, CheckpointPlanDto, ChildDescriptorDto, ExecutionCapabilities, GateEvidenceDto,
+    JobNoticeDto, JobRecordDto, ParentLinkDto, PrBodyDto, RunRecordDto, SettlementDto,
+    StopRequestDto, SubagentResultDto, WakeModeDto, WorktreeRunDto,
 };
 
 /// Crate-enum wire string via its own serde spelling (single source).

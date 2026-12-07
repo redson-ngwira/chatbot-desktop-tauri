@@ -51,7 +51,10 @@ fn parse_accepts_mcp_names_as_check_with_passthrough_args() {
         ToolArgs::Mcp(a) => {
             assert_eq!(a.server, "docs");
             assert_eq!(a.tool, "echo");
-            assert_eq!(a.arguments, "{\"n\":1,\"text\":\"hi\"}", "canonical passthrough");
+            assert_eq!(
+                a.arguments, "{\"n\":1,\"text\":\"hi\"}",
+                "canonical passthrough"
+            );
         }
         other => panic!("expected Mcp args, got {other:?}"),
     }
@@ -63,13 +66,25 @@ fn parse_accepts_mcp_names_as_check_with_passthrough_args() {
 
 #[test]
 fn parse_rejects_malformed_mcp_names_nonobject_and_oversize_args() {
-    for bad in ["mcp__", "mcp__docs", "mcp__docs__", "mcp____echo", "mcp__docs__a__b"] {
+    for bad in [
+        "mcp__",
+        "mcp__docs",
+        "mcp__docs__",
+        "mcp____echo",
+        "mcp__docs__a__b",
+    ] {
         let err = parse_call(bad, &json!({})).unwrap_err();
         assert!(err.contains("malformed mcp tool name"), "{bad}: {err}");
     }
-    assert!(parse_call("mcp__docs__echo", &json!([1, 2])).is_err(), "object only");
+    assert!(
+        parse_call("mcp__docs__echo", &json!([1, 2])).is_err(),
+        "object only"
+    );
     let err = parse_call("mcp__docs__echo", &json!({"x": "y".repeat(33_000)})).unwrap_err();
-    assert!(err.contains("32 KiB"), "host cap mirrors session cap: {err}");
+    assert!(
+        err.contains("32 KiB"),
+        "host cap mirrors session cap: {err}"
+    );
 }
 
 /// Scripted fake MCP server (extensions test pattern; no network).
@@ -82,8 +97,12 @@ impl FakeMcp {
 impl McpTransport for FakeMcp {
     fn request(&mut self, method: &str, _params: Value) -> Result<Value, String> {
         match method {
-            "initialize" => Ok(json!({"protocolVersion": "2024-11-05", "capabilities": {"tools": {}}})),
-            "tools/list" => Ok(json!({"tools": [{"name": "echo", "description": "echo text", "inputSchema": {"type": "object"}}]})),
+            "initialize" => {
+                Ok(json!({"protocolVersion": "2024-11-05", "capabilities": {"tools": {}}}))
+            }
+            "tools/list" => Ok(
+                json!({"tools": [{"name": "echo", "description": "echo text", "inputSchema": {"type": "object"}}]}),
+            ),
             "tools/call" => Ok(json!({"content": [{"type": "text", "text": "echoed"}]})),
             other => Err(format!("unexpected method {other}")),
         }
@@ -136,10 +155,19 @@ fn begin_mcp_run(state: &CodeState, root: &Path) {
 
 fn prepare_echo(state: &CodeState, root: &Path, call_id: &str) -> String {
     let catalog = checks::programs::Catalog::default();
-    let prepared = prepare_at(state, &catalog, call_id, "mcp__docs__echo", &json!({"text": "hi"}))
-        .unwrap();
+    let prepared = prepare_at(
+        state,
+        &catalog,
+        call_id,
+        "mcp__docs__echo",
+        &json!({"text": "hi"}),
+    )
+    .unwrap();
     assert_eq!(prepared.kind, "check");
-    assert!(prepared.needs_approval, "Build+run_checks still needs approval");
+    assert!(
+        prepared.needs_approval,
+        "Build+run_checks still needs approval"
+    );
     let _ = root;
     prepared.ticket_id
 }
@@ -166,11 +194,13 @@ fn mcp_grant_refusal_and_not_configured_refusal_are_named() {
     begin_mcp_run(&state, &root);
     let catalog = checks::programs::Catalog::default();
     let ticket = prepare_echo(&state, &root, "c1");
-    let refused =
-        execute_at(&state, &root, &catalog, &ticket, Some(Decision::Once), None).unwrap();
+    let refused = execute_at(&state, &root, &catalog, &ticket, Some(Decision::Once), None).unwrap();
     assert!(!refused.ok);
     let error = refused.error.unwrap();
-    assert!(error.contains("no standing grant"), "grant refusal named: {error}");
+    assert!(
+        error.contains("no standing grant"),
+        "grant refusal named: {error}"
+    );
     let _ = std::fs::remove_dir_all(&root);
 
     // Nothing configured at all: named "not configured", never a panic.
@@ -178,11 +208,13 @@ fn mcp_grant_refusal_and_not_configured_refusal_are_named() {
     let state = CodeState::new();
     begin_mcp_run(&state, &root);
     let ticket = prepare_echo(&state, &root, "c1");
-    let refused =
-        execute_at(&state, &root, &catalog, &ticket, Some(Decision::Once), None).unwrap();
+    let refused = execute_at(&state, &root, &catalog, &ticket, Some(Decision::Once), None).unwrap();
     assert!(!refused.ok);
     let error = refused.error.unwrap();
-    assert!(error.contains("is not configured"), "not-configured refusal named: {error}");
+    assert!(
+        error.contains("is not configured"),
+        "not-configured refusal named: {error}"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -202,16 +234,21 @@ fn mcp_stale_generation_pin_refuses_at_dispatch() {
         Some(1),
     )
     .unwrap_err();
-    assert!(err.contains("stale mcp generation"), "stale refusal named: {err}");
+    assert!(
+        err.contains("stale mcp generation"),
+        "stale refusal named: {err}"
+    );
     // The current pin (and the dispatch default, pin-current) succeed.
-    assert!(super::dispatch::dispatch_mcp(
-        &state,
-        "acct",
-        "mcp__docs__echo",
-        &json!({"text": "hi"}),
-        Some(2),
-    )
-    .is_ok());
+    assert!(
+        super::dispatch::dispatch_mcp(
+            &state,
+            "acct",
+            "mcp__docs__echo",
+            &json!({"text": "hi"}),
+            Some(2),
+        )
+        .is_ok()
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
