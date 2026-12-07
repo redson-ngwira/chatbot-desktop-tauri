@@ -25,8 +25,9 @@
 .cm-tasks-note { margin: 0; color: var(--cm-text-muted, #5c6470); overflow-wrap: anywhere; }
 
 /* Rows */
-.cm-tasks-row { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border: 1px solid var(--cm-border, #d7dbe0); border-radius: var(--cm-radius-sm, 5px); background: var(--cm-raised, #ffffff); }
-.cm-tasks-row--active { border-color: var(--cm-accent, #2456c8); box-shadow: inset 2px 0 0 var(--cm-accent, #2456c8); }
+.cm-tasks-row { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--cm-border, #e2e8f0); border-radius: var(--cm-radius, 10px); background: var(--cm-raised, #ffffff); }
+.cm-tasks-row:hover { border-color: var(--cm-border-strong, #cbd5e1); }
+.cm-tasks-row--active { border-color: var(--cm-accent, #2563eb); box-shadow: inset 3px 0 0 var(--cm-accent, #2563eb), var(--cm-shadow-sm, none); }
 .cm-tasks-dot { flex: none; width: 9px; height: 9px; margin-top: 4px; border-radius: 999px; background: var(--cm-text-muted, #5c6470); }
 .cm-tasks-dot[data-dot='action'] { background: var(--cm-badge-attention-bg, #b3261e); }
 .cm-tasks-dot[data-dot='plan'] { background: var(--cm-warn, #8a5a00); }

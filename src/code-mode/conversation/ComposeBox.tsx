@@ -34,6 +34,7 @@ import { queueItemsFromProducer, type QueuedPromptItem } from './queueModel.ts';
 import type { SlashCommand, SlashCommandSeam } from './SlashMenuModel.ts'; import { appendAtCaret, type EditorSeam, type SpeechSeam } from './DictationStripModel.ts';
 import { pooledEntriesFromSeam, pooledLabelsForMatches, HISTORY_SCOPE_LABELS, type HistoryScope, type PooledPromptEntry } from './historyScope.ts';
 import './conversation.css';
+import './composer.css';
 
 export type { TrayAttachment } from './ComposerParts.tsx';
 export type { ComposeSubmitPayload } from './useComposeInteraction.ts';

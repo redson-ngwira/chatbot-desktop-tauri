@@ -173,12 +173,14 @@
 .cm-btn {
   font: inherit;
   font-size: var(--cm-font-size-sm);
+  font-weight: 500;
   color: var(--cm-text);
   background: var(--cm-raised);
   border: 1px solid var(--cm-border-strong);
-  border-radius: var(--cm-radius-sm);
-  padding: var(--cm-space-1) var(--cm-space-2);
+  border-radius: 7px;
+  padding: 5px 10px;
   cursor: pointer;
+  box-shadow: var(--cm-shadow-sm);
 }
 
 .cm-btn:hover:not(:disabled) {
@@ -233,20 +235,25 @@
   gap: var(--cm-space-1);
   font: inherit;
   font-size: var(--cm-font-size-sm);
+  font-weight: 500;
   color: var(--cm-text-muted);
   background: transparent;
   border: 1px solid transparent;
   border-bottom: 0;
-  border-radius: var(--cm-radius-sm) var(--cm-radius-sm) 0 0;
-  padding: var(--cm-space-1) var(--cm-space-2);
+  border-radius: 8px 8px 0 0;
+  padding: 6px 10px;
   cursor: pointer;
   white-space: nowrap;
 }
 
+.cm-tab:hover { color: var(--cm-text); background: var(--cm-panel-alt); }
+
 .cm-tab[aria-selected='true'] {
   color: var(--cm-text);
+  font-weight: 600;
   background: var(--cm-raised);
   border-color: var(--cm-border);
+  box-shadow: inset 0 -2px 0 var(--cm-accent);
 }
 
 .cm-tab-badge {
@@ -277,7 +284,7 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  padding: var(--cm-space-3);
+  padding: 14px;
   background: var(--cm-raised);
 }
 
