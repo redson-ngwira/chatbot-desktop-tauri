@@ -66,6 +66,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.cm-user-slash { color: #ea580c; font-weight: 550; }
 
 /* Assistant turn */
 .cm-assistant-text {

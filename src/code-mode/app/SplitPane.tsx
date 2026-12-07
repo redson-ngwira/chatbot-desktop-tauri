@@ -19,6 +19,8 @@ export interface SplitPaneProps {
   onSplit(dir: 'row' | 'col'): void;
   onClose(): void;
   onSend(text: string): void;
+  /** /canvas sends open the Canvas pane (host-wired). */
+  onOpenCanvas?: () => void;
 }
 
 function paneShortcuts(): { splitCol: string; splitRow: string; close: string } {
@@ -36,7 +38,7 @@ function paneShortcuts(): { splitCol: string; splitRow: string; close: string } 
  */
 export default function SplitPane({
   data, title, hasSession, messages, folderName, canClose,
-  onFocus, onSplit, onClose, onSend,
+  onFocus, onSplit, onClose, onSend, onOpenCanvas,
 }: SplitPaneProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [seed, setSeed] = useState<{ text: string; mode: ComposerMode; nonce: number }>(
@@ -52,6 +54,7 @@ export default function SplitPane({
       initialMode={seed.mode}
       initialText={seed.text}
       locationRow={!empty}
+      onOpenCanvas={onOpenCanvas}
       onSend={(text) => onSend(text)}
     />
   );

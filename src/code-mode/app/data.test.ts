@@ -20,7 +20,41 @@ describe('mock data source: sessions (screenshot fixtures)', () => {
   it('sessions() returns copies, not the internal list', () => {
     const source = createMockDataSource();
     source.sessions().pop();
-    assert.equal(source.sessions().length, 4);
+    assert.equal(source.sessions().length, 5);
+  });
+
+  it('dummy-data-canvas sits at index 1 with the /canvas thread and artifact card', () => {
+    const source = createMockDataSource();
+    assert.deepEqual(source.sessions()[1], {
+      id: 'dummy-data-canvas',
+      title: 'Dummy data canvas',
+      updatedLabel: '1m',
+      status: 'running',
+    });
+    const messages = source.messages('dummy-data-canvas');
+    assert.deepEqual(messages[0], {
+      kind: 'user',
+      id: 'dc-1',
+      text: '/canvas Make me a canvas that has dammy data',
+    });
+    assert.equal(messages[1].kind, 'assistant');
+    if (messages[1].kind === 'assistant') assert.equal(messages[1].thoughtLabel, 'Thought 1s');
+    assert.deepEqual(messages[2], { kind: 'tool', id: 'dc-3', verb: 'Exploring', target: '3 files' });
+    assert.equal(messages[3].kind, 'assistant');
+    if (messages[3].kind === 'assistant') {
+      assert.ok(messages[3].text.startsWith('**GateGuard facts**'));
+      assert.ok(messages[3].text.includes('**0 files**'));
+    }
+    assert.equal(messages[4].kind, 'assistant');
+    if (messages[4].kind === 'assistant') {
+      assert.ok(messages[4].text.includes('[Storefront overview](canvas://storefront)'));
+    }
+    assert.deepEqual(messages[5], {
+      kind: 'canvas-artifact',
+      id: 'dc-6',
+      title: 'Dummy Data Demo',
+      file: 'dummy-data-demo.canvas.tsx',
+    });
   });
 });
 

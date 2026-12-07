@@ -18,6 +18,8 @@ export interface ChatSurfaceProps {
   onPlanNewIdea(): void;
   onSuggestion(prompt: string): void;
   onReviewChanges(): void;
+  /** Opens the Canvas pane (canvas cards/links, /canvas sends). */
+  onOpenCanvas?: () => void;
   /** Split grid rendered instead of the single thread when active. */
   splitView: ReactNode | null;
   showRail: boolean;
@@ -34,7 +36,7 @@ export interface ChatSurfaceProps {
 export default function ChatSurface({
   chatOverride, messages, activeTitle,
   composerEmpty, composerThread,
-  onPlanNewIdea, onSuggestion, onReviewChanges,
+  onPlanNewIdea, onSuggestion, onReviewChanges, onOpenCanvas,
   splitView, showRail, folderName, onOpenPane,
 }: ChatSurfaceProps) {
   const threadScrollRef = useRef<HTMLDivElement | null>(null);
@@ -74,6 +76,7 @@ export default function ChatSurface({
             <MessageList
               messages={messages}
               onReviewChanges={onReviewChanges}
+              onOpenCanvas={onOpenCanvas}
             />
           </div>
           {newMsgCount > 0 ? (

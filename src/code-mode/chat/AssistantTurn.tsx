@@ -33,9 +33,12 @@ async function copyText(text: string): Promise<boolean> {
 export default function AssistantTurn({
   message,
   timeLabel,
+  onOpenCanvas,
 }: {
   message: AssistantMessage;
   timeLabel?: string;
+  /** Opens the Canvas pane from a `canvas:` markdown link, when wired. */
+  onOpenCanvas?: () => void;
 }) {
   const [vote, setVote] = useState<'up' | 'down' | null>(null);
   const [copied, setCopied] = useState(false);
@@ -53,7 +56,7 @@ export default function AssistantTurn({
   return (
     <div>
       {message.thoughtLabel ? <ThoughtRow label={message.thoughtLabel} /> : null}
-      <MarkdownText text={message.text} />
+      <MarkdownText text={message.text} onOpenCanvas={onOpenCanvas} />
       <div className="cm-feedback">
         <button
           type="button"

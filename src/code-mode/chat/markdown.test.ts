@@ -36,6 +36,21 @@ describe('parseInline', () => {
     ]);
   });
 
+  it('marks canvas: and http inline links with their URLs', () => {
+    assert.deepEqual(parseInline('Created [Storefront overview](canvas://storefront) — see [docs](https://example.com/a)'), [
+      { text: 'Created ' },
+      { text: 'Storefront overview', link: 'canvas://storefront' },
+      { text: ' — see ' },
+      { text: 'docs', link: 'https://example.com/a' },
+    ]);
+  });
+
+  it('keeps an unmatched [ literal (no link applied)', () => {
+    const parts = parseInline('a [bracket with no close');
+    assert.equal(parts.map((p) => p.text).join(''), 'a [bracket with no close');
+    assert.ok(parts.every((p) => !p.link));
+  });
+
   it('keeps unmatched markers literal (no marks applied)', () => {
     const parts = parseInline('a ** b ` c');
     assert.equal(parts.map((p) => p.text).join(''), 'a ** b ` c');

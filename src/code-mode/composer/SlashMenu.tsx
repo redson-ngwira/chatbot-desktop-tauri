@@ -3,6 +3,7 @@ import { Zap } from 'lucide-react';
 // Fixture slash commands. In Cursor `/` attaches a skill/command to one
 // message (docs/agent/prompting); ours insert the `/name` token.
 export const SLASH_COMMANDS = [
+  { name: 'canvas', hint: 'Create a canvas — a live React panel beside the chat' },
   { name: 'compact', hint: 'Summarize and compact the conversation' },
   { name: 'continue', hint: 'Continue where the agent left off' },
   { name: 'review changes', hint: 'Review the current diff' },

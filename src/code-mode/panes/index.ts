@@ -15,3 +15,4 @@ export type { SideChatPaneProps } from './SideChatPane.tsx';
 export { FilesPane } from './FilesPane.tsx';
 export type { FilesPaneProps } from './FilesPane.tsx';
 export { CanvasPane } from './CanvasPane.tsx';
+export { PullRequestsPane } from './PullRequestsPane.tsx';

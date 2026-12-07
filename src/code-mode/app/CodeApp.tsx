@@ -50,12 +50,12 @@ export default function CodeApp({
   const [activeSessionId, setActiveSessionId] = useState<string | null>(
     () => data.sessions()[0]?.id ?? null,
   );
-  // Bumped after send/createSession so the (possibly mock) source is re-read.
   const [, setVersion] = useState(0);
   const [nav, setNav] = useState(() => initialHistory(data.sessions()[0]?.id ?? null));
   const [mainChips, setMainChips] = useState<ContextChip[]>([]);
   // Right pane starts closed ("On <repo>" rail shows instead, 00_43_24+).
   const [panesOpen, setPanesOpen] = useState(false);
+  const [canvasDemo, setCanvasDemo] = useState(false);
   const [paneSignal, setPaneSignal] = useState<{ kind: PaneKind; nonce: number } | null>(null);
   const [customizeTabHint, setCustomizeTabHint] = useState<CustomizeTab>('Rules');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -63,20 +63,14 @@ export default function CodeApp({
     data,
     sessions,
     initialSessionId: data.sessions()[0]?.id ?? null,
-    onSessionCreated: (id) => {
-      setActiveSessionId(id);
-      setNav((n) => navPush(n, id));
-    },
+    onSessionCreated: (id) => { setActiveSessionId(id); setNav((n) => navPush(n, id)); },
     onBeforeSplit: () => setPanesOpen(false),
     onArchiveShortcut: () => archiveActiveSession(),
+    onOpenCanvas: () => openCanvasDemo(),
     shortcutsEnabled: editingId === null,
   });
   const { assignFocused, openSplit } = splits;
-  // Starter/Plan-chip seeding: bumped nonce remounts the composer with
-  // the seeded mode/text (empty-chat suggestions, screenshot 00_13_06).
-  const [composerSeed, setComposerSeed] = useState<{ text: string; mode: ComposerMode; nonce: number }>(
-    { text: '', mode: 'code', nonce: 0 },
-  );
+  const [composerSeed, setComposerSeed] = useState<{ text: string; mode: ComposerMode; nonce: number }>({ text: '', mode: 'code', nonce: 0 });
 
   const activeSession = sessions.find((s) => s.id === activeSessionId);
   const messages = activeSessionId !== null ? data.messages(activeSessionId) : [];
@@ -85,6 +79,7 @@ export default function CodeApp({
       onAddToChat={(chip) => setMainChips((chips) => withContextChip(chips, chip))}
       activateSignal={paneSignal}
       onEmpty={() => setPanesOpen(false)}
+      canvasDemo={canvasDemo}
     />
   ) : null);
 
@@ -92,6 +87,8 @@ export default function CodeApp({
     setPanesOpen(true);
     setPaneSignal((s) => ({ kind, nonce: (s?.nonce ?? 0) + 1 }));
   }
+
+  function openCanvasDemo(): void { setCanvasDemo(true); openPane('canvas'); }
 
   function refreshFromSource(): void {
     setSessions(data.sessions());
@@ -187,6 +184,7 @@ export default function CodeApp({
         initialMode={composerSeed.mode}
         initialText={composerSeed.text}
         locationRow={locationRow}
+        onOpenCanvas={() => openCanvasDemo()}
         onOpenMcpManage={() => { setCustomizeTabHint('MCPs'); setView('customize'); }}
         onSend={(text) => { handleSend(text); setMainChips([]); }}
       />
@@ -282,6 +280,7 @@ export default function CodeApp({
                 onSuggestion={(prompt) =>
                   setComposerSeed((s) => ({ ...s, text: prompt, nonce: s.nonce + 1 }))}
                 onReviewChanges={() => openPane('diff')}
+                onOpenCanvas={() => openCanvasDemo()}
                 splitView={splits.splitActive ? splits.renderTree() : null}
                 showRail={!chat && !splits.splitActive && !panesOpen && messages.length > 0}
                 folderName={data.folderName()}

@@ -24,7 +24,7 @@ export interface EditorLine {
 // ---- tabs ----
 
 export type PaneKind =
-  | 'editor' | 'diff' | 'terminal' | 'browser' | 'plan' | 'sidechat' | 'files' | 'canvas';
+  | 'editor' | 'diff' | 'terminal' | 'browser' | 'plan' | 'sidechat' | 'files' | 'canvas' | 'pulls';
 
 /**
  * Selection-pill shortcut labels per platform (screenshots 00_42_27:

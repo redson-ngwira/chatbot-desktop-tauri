@@ -26,6 +26,19 @@
   margin: 5px 0;
 }
 
+/* Inline links (01_17_21 Storefront overview): blue, no underline
+   until hover; canvas: links are buttons styled the same way. */
+.cm-md-link {
+  color: #2f6fed;
+  text-decoration: none;
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.cm-md-link:hover { text-decoration: underline; }
+
 .cm-md-code-inline {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12.5px;

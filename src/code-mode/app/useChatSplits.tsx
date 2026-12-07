@@ -17,6 +17,8 @@ export interface UseChatSplitsArgs {
   onBeforeSplit(): void;
   /** Ctrl/Cmd+Shift+E handler (host archives the active session). */
   onArchiveShortcut?: () => void;
+  /** /canvas sends in split panes open the Canvas pane. */
+  onOpenCanvas?: () => void;
   /** False while e.g. a rename input owns the keyboard. */
   shortcutsEnabled?: boolean;
 }
@@ -42,7 +44,7 @@ export interface ChatSplits {
  */
 export function useChatSplits({
   data, sessions, initialSessionId, onSessionCreated, onBeforeSplit,
-  onArchiveShortcut, shortcutsEnabled = true,
+  onArchiveShortcut, onOpenCanvas, shortcutsEnabled = true,
 }: UseChatSplitsArgs): ChatSplits {
   const [tree, setTree] = useState<SplitTree>(() => makeLeaf('main', initialSessionId));
   const [focusedLeafId, setFocusedLeafId] = useState('main');
@@ -143,6 +145,7 @@ export function useChatSplits({
         onFocus={() => setFocusedLeafId(node.id)}
         onSplit={(dir) => splitLeafById(node.id, dir)}
         onClose={() => closeLeafById(node.id)}
+        onOpenCanvas={onOpenCanvas}
         onSend={(text) => leafSend(node.id, text)}
       />
     );

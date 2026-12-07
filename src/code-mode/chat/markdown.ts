@@ -15,6 +15,7 @@ export interface MdInline {
   text: string;
   bold?: boolean;
   code?: boolean;
+  link?: string;
 }
 
 export function parseInline(text: string): MdInline[] {
@@ -40,9 +41,18 @@ export function parseInline(text: string): MdInline[] {
         continue;
       }
     }
+    if (text[i] === '[') {
+      const labelEnd = text.indexOf('](', i + 1);
+      const urlEnd = labelEnd > i + 1 ? text.indexOf(')', labelEnd + 2) : -1;
+      if (labelEnd > i + 1 && urlEnd > labelEnd + 2) {
+        push(text.slice(i + 1, labelEnd), { link: text.slice(labelEnd + 2, urlEnd) });
+        i = urlEnd + 1;
+        continue;
+      }
+    }
     // Plain run until the next marker.
     let j = i + 1;
-    while (j < text.length && text[j] !== '`' && !text.startsWith('**', j)) j += 1;
+    while (j < text.length && text[j] !== '`' && text[j] !== '[' && !text.startsWith('**', j)) j += 1;
     push(text.slice(i, j), {});
     i = j;
   }

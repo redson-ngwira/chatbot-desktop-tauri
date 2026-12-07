@@ -1,9 +1,7 @@
-// Shared Code UI data contract (all three UI-rebuild agents use exactly
-// this shape). The mock below mirrors the user's Cursor screenshots
-// (docs/ui-references/cursor-user/): the "General chat" session against
-// the `nsx` repo, the MT5 Forex Bot plan card, the Edited/Ran tool rows
-// and the green diff block from 23_11_56. Client-only in-memory state;
-// the coordinator wires the real bridge source in a later wave.
+// Shared Code UI data contract (all three UI-rebuild agents use exactly this shape).
+// The mock mirrors the user's Cursor screenshots (docs/ui-references/cursor-user/):
+// "General chat" vs the `nsx` repo, MT5 plan card, Edited/Ran rows, green diff (23_11_56).
+// Client-only in-memory state; the coordinator wires the real bridge source later.
 
 export interface SessionItem {
   id: string;
@@ -33,7 +31,8 @@ export type ChatMessage =
   | { kind: 'assistant'; id: string; text: string; thoughtLabel?: string; workedLabel?: string }
   | { kind: 'tool'; id: string; verb: string; target: string; stat?: string; detail?: string; diff?: DiffLine[] }
   | { kind: 'plan'; id: string; title: string; summary: string }
-  | { kind: 'files-changed'; id: string; files: ChangedFile[] };
+  | { kind: 'files-changed'; id: string; files: ChangedFile[] }
+  | { kind: 'canvas-artifact'; id: string; title: string; file: string };
 
 export interface CodeDataSource {
   sessions(): SessionItem[];
@@ -52,6 +51,7 @@ export interface CodeDataSource {
 
 const INITIAL_SESSIONS: SessionItem[] = [
   { id: 'general-chat', title: 'General chat', updatedLabel: '1m', status: 'running', pinned: true },
+  { id: 'dummy-data-canvas', title: 'Dummy data canvas', updatedLabel: '1m', status: 'running' },
   { id: 'fix-pytest-imports', title: 'Fix pytest imports', updatedLabel: '12m', status: 'done' },
   { id: 'mt5-plan-review', title: 'MT5 Forex Bot plan', updatedLabel: '1h', status: 'done', unread: true },
   { id: 'risk-tests', title: 'Review risk manager tests', updatedLabel: '2h', status: 'waiting' },
@@ -145,6 +145,14 @@ const INITIAL_MESSAGES: Record<string, ChatMessage[]> = {
         { path: 'utils.py', stat: '+9' },
       ],
     },
+  ],
+  'dummy-data-canvas': [
+    { kind: 'user', id: 'dc-1', text: '/canvas Make me a canvas that has dammy data' },
+    { kind: 'assistant', id: 'dc-2', text: "I'll create a canvas with dummy data — reading the canvas skill and SDK types first so it matches the expected format.", thoughtLabel: 'Thought 1s' },
+    { kind: 'tool', id: 'dc-3', verb: 'Exploring', target: '3 files' },
+    { kind: 'assistant', id: 'dc-4', text: '**GateGuard facts**\n\n1. **Callers:** No project source imports this file. Cursor loads `.canvas.tsx` files from the workspace `canvases/` directory as standalone IDE artifacts; nothing in the repo calls them by path/line.\n2. **Duplicate check:** Glob returned **0 files** — no existing canvas serves this purpose.\n3. **Data I/O:** None. All dummy data is embedded inline (`REVENUE_*`, `LATENCY_*`, `TRAFFIC_BY_REGION`, `ORDERS`). No reads/writes of external data files; no date fields beyond display captions like "Dec 8, 2026".\n4. **User instruction (verbatim):** `/canvas Make me a canvas that has dammy data`' },
+    { kind: 'assistant', id: 'dc-5', text: 'Created [Storefront overview](canvas://storefront) — a canvas is a live React panel you can open beside the chat.\n\nIt includes dummy stats, a revenue line chart, regional traffic pie, API latency bars, and a sample orders table. Open the link to view it.' },
+    { kind: 'canvas-artifact', id: 'dc-6', title: 'Dummy Data Demo', file: 'dummy-data-demo.canvas.tsx' },
   ],
   'fix-pytest-imports': [
     { kind: 'user', id: 'fp-1', text: 'pytest cannot import from src. Fix the path setup.' },

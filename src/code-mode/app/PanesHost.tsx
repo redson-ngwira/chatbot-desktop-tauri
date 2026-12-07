@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MousePointer2 } from 'lucide-react';
 import {
   BrowserPane, CanvasPane, DiffReviewPane, EditorPane, FilesPane, PaneTabs,
-  PlanDocPane, SideChatPane, TerminalPane,
+  PlanDocPane, PullRequestsPane, SideChatPane, TerminalPane,
 } from '../panes/index.ts';
 import { DEFAULT_TABS } from '../panes/fixtures.ts';
 import {
@@ -27,6 +27,7 @@ const INITIAL_TABS: TabState = {
 const CREATABLE_TABS: Partial<Record<PaneKind, PaneTab>> = {
   files: { id: 'tab-files', label: 'Files', kind: 'files' },
   canvas: { id: 'tab-canvas', label: 'Canvas', kind: 'canvas' },
+  pulls: { id: 'tab-pulls', label: 'Pull Requests', kind: 'pulls' },
   sidechat: SIDECHAT_TAB,
 };
 
@@ -37,6 +38,8 @@ export interface PanesHostProps {
   activateSignal?: { kind: PaneKind; nonce: number } | null;
   /** Fired when the last tab closes so the parent can show the rail again. */
   onEmpty?: () => void;
+  /** Open Canvas actions land on the created canvas, not the empty state. */
+  canvasDemo?: boolean;
 }
 
 function chipFromSelection(ref: SelectionRef): ContextChip {
@@ -54,7 +57,7 @@ function chipFromSelection(ref: SelectionRef): ContextChip {
  * tab with that selection attached as a reference chip. UI-first
  * fixture state; bridge-backed panes replace the bodies later.
  */
-export default function PanesHost({ onAddToChat, activateSignal, onEmpty }: PanesHostProps) {
+export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo }: PanesHostProps) {
   const [tabState, setTabState] = useState<TabState>(INITIAL_TABS);
   const [sideChips, setSideChips] = useState<ContextChip[]>([]);
   const seenNonce = useRef(0);
@@ -93,6 +96,20 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty }: Pane
     });
   }
 
+  /** New-tab menu: activate the kind's tab, creating it when needed. */
+  function activateOrCreate(kind: PaneKind): void {
+    setTabState((s) => {
+      const existing = s.tabs.find((t) => t.kind === kind);
+      if (existing) return { ...s, activeId: existing.id };
+      const creatable = CREATABLE_TABS[kind];
+      if (!creatable) return s;
+      const idx = s.tabs.findIndex((t) => t.id === s.activeId);
+      const tabs = [...s.tabs];
+      tabs.splice(idx < 0 ? tabs.length : idx + 1, 0, creatable);
+      return { tabs, activeId: creatable.id };
+    });
+  }
+
   function paneBody(kind: PaneKind) {
     switch (kind) {
       case 'editor':
@@ -118,7 +135,8 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty }: Pane
               })}
           />
         );
-      case 'canvas': return <CanvasPane />;
+      case 'canvas': return <CanvasPane initialStarted={canvasDemo} />;
+      case 'pulls': return <PullRequestsPane />;
       case 'sidechat':
         return (
           <SideChatPane
@@ -139,6 +157,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty }: Pane
         onSelect={(id) => setTabState((s) => ({ ...s, activeId: id }))}
         onClose={(id) => setTabState((s) => closeTab(s, id))}
         onCloseOthers={(id) => setTabState((s) => closeOtherTabs(s, id))}
+        onNewTabKind={activateOrCreate}
       />
       <div className="cm-panes-host-body">
         {active ? paneBody(active.kind) : (

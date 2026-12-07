@@ -28,7 +28,7 @@ export interface ComposerSendContext {
 
 export default function Composer({
   data, files = DEMO_FILES, models: modelsProp,
-  initialMode = 'code', initialModelId, initialText = '', chips = [], onRemoveChip, locationRow = true, onOpenMcpManage, onSend, onStop, onModeChange, onModelChange,
+  initialMode = 'code', initialModelId, initialText = '', chips = [], onRemoveChip, locationRow = true, onOpenMcpManage, onSend, onStop, onModeChange, onModelChange, onOpenCanvas,
 }: {
   data?: CodeDataSource;
   files?: MentionFile[];
@@ -45,6 +45,8 @@ export default function Composer({
   /** MCP panel Manage action (host opens Customize MCPs); absent = disabled. */
   onOpenMcpManage?: () => void;
   onSend?: (text: string, context: ComposerSendContext) => void;
+  /** Opens the Canvas pane after a `/canvas…` send (host wires pane activation). */
+  onOpenCanvas?: () => void;
   onStop?: () => void;
   onModeChange?: (mode: ComposerMode) => void;
   onModelChange?: (model: ModelOption) => void;
@@ -84,6 +86,7 @@ export default function Composer({
     const value = text.trim();
     if (!value) return;
     onSend?.(value, { mode, modelId, action, chips });
+    if (value.startsWith('/canvas')) onOpenCanvas?.();
     setSending(true);
     setText('');
     closeMenus();
