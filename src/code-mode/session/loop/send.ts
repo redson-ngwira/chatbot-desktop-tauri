@@ -3,7 +3,7 @@ import { codeBeginRun, codeEndRun, codeExecuteTool, codePrepareTool } from '../.
 import { codeProjectContext as fetchProjectContextPort } from '../../bridge/ports/proposals.ts';
 import type { CodingModel } from '../../bridge/shapes/catalog.ts';
 import type { AgentMode, BeginRunResult, Decision, Permissions } from '../../bridge/shapes/run.ts';
-import { accumulateLedger, type SessionTurn, type TaskRecord } from '../record/schema.ts';
+import { accumulateLedger, enabledInstructionCandidates, applyInstructionRefresh, type SessionTurn, type TaskRecord } from '../record/schema.ts';
 import { readinessFailureFor, type ReadinessState } from '../../store/readiness.ts';
 import type { CoalescingWriter, ScopeRef } from '../store/coalescingWriter.ts';
 import { deriveEffectiveBudgets, type EffectiveBudgets } from '../window/limits.ts';
@@ -175,7 +175,17 @@ export function createTaskRunCoordinator(deps: SendDeps): TaskRunCoordinator {
           deps.onNotice?.('Project context is unavailable for this run; continuing without it.');
         }
         if (signal.aborted) return { task, ok: false, errorMessage: 'Request cancelled.', runId: run.runId, stopReason: 'stopped' }; // abort checkpoint (1)
-        const instructions: InstructionSnapshot | null = context === null ? null : await buildInstructionSnapshot(context.sources.map((s) => ({ path: s.path, text: s.text })));
+        // P8-9: disabled instruction sources leave the refresh set entirely
+        // (snapshot, chain digest and framed text); their digest is frozen
+        // in the enable record until re-enabled, then re-digested below.
+        const enabledSources = (sources: ExtendedProjectContext['sources']): ExtendedProjectContext['sources'] =>
+          enabledInstructionCandidates(task, sources);
+        const instructions: InstructionSnapshot | null = context === null ? null : await buildInstructionSnapshot(enabledSources(context.sources).map((s) => ({ path: s.path, text: s.text })));
+        if (instructions !== null) {
+          const digests: { path: string; digest: string }[] = [];
+          for (const file of instructions.files) digests.push({ path: file.path, digest: await sha256Hex(file.bytes) });
+          task = applyInstructionRefresh(task, digests).task;
+        }
         // Skills catalogue (P8-7, F17 wiring): rendered once per send from
         // the extended project context when the host advertises the field;
         // policy/budget omission happens inside the consumer. The digest
@@ -227,11 +237,11 @@ export function createTaskRunCoordinator(deps: SendDeps): TaskRunCoordinator {
           executeToolCall: (call, opts) => runner.executeToolCall(call, opts),
           persist: async (t, tier) => { task = t; await persist(t, tier); },
           projectContextText: context === null ? null : [
-            context.sources.map((s) => s.text).join('\n\n'),
+            enabledSources(context.sources).map((s) => s.text).join('\n\n'),
             ...(skillsRender !== null && skillsRender.text !== '' ? [`[skills catalogue]\n${skillsRender.text}`] : []),
           ].filter((part) => part !== '').join('\n\n') || null,
           instructions,
-          refreshInstructions: async () => buildInstructionSnapshot((await ports.projectContext(input.root)).sources.map((s) => ({ path: s.path, text: s.text }))),
+          refreshInstructions: async () => buildInstructionSnapshot(enabledSources((await ports.projectContext(input.root)).sources).map((s) => ({ path: s.path, text: s.text }))),
           synthesize: deps.synthesiseEnabled === false ? undefined : async ({ content, signal: s }) => {
             const out = await runCodeSynthesis({ model, content, signal: s, transport: deps.transport });
             return { text: out.text, toolCallCount: out.toolCallCount };

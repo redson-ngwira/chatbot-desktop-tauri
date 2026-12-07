@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "edits": [
+    {
+      "id": "synthetic-apply-1",
+      "path": "notes/synthetic.txt",
+      "before": "alpha line\r\nbravo line\r\n",
+      "after": "alpha line\r\nBRAVO synthetic\r\n",
+      "beforeDigest": "814433f95e69cf5b7ebcebe081833b3c92a52e903f9ed018c3280f7f7cc8d833",
+      "phase": "proposed",
+      "revision": 3
+    }
+  ]
+}

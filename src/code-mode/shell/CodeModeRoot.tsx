@@ -9,7 +9,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  CodeStoreProvider, useBanners, useCodeStoreActions, useLayout,
+  CodeStoreProvider, useBanners, useCodeStoreActions, useKeymapOverrides, useLayout,
   useProfile, useReadiness, useSelection,
   type Banner, type KeymapOverrides, type LayoutPreference,
   type PreferenceAdapter, type PreferenceStorage, type SelectionState,
@@ -26,6 +26,8 @@ import { useSurfaceStack } from './SurfaceStack.tsx';
 import { ProfileSwitch } from './ProfileSwitch.tsx';
 import { StatusStack } from './StatusStack.tsx';
 import { CommandPaletteHost } from './CommandPaletteHost.tsx';
+import { CommandPalette } from './CommandPalette.tsx'; import { KeyboardCheatsheet } from './KeyboardCheatsheet.tsx';
+import { codeActionIntent } from './codeActionModel.ts';
 import { ReviewPopout } from './ReviewPopout.tsx';
 
 export const DEFAULT_FIXTURE_FOCUS_ID = 'code-composer-fixture';
@@ -69,7 +71,7 @@ export interface CodeModeRootProps {
   // Review pop-out seam (S-16, live experiment F21-T7)
   reviewPopOutAvailable?: boolean;
   onReviewPopOutRequest?: () => void;
-  onReadinessRetry?: () => void;
+  onReadinessRetry?: () => void; codeAction?: { actionId: string; sequence: number } | null; onExpandAllRequest?: () => void; onModeCycleRequest?: () => void; onModelCycleRequest?: () => void; onQuickOpenRequest?: () => void; onCodeActionUnhandled?: (actionId: string) => void; onKeymapOverridesChange?: (overrides: KeymapOverrides) => void; shortcutsOpen?: boolean; onShortcutsClose?: () => void;
 }
 
 function FixtureConversationPane(props: { focusId: string }) {
@@ -142,8 +144,8 @@ function ShellBody(props: CodeModeRootProps) {
   const selection = useSelection();
   const banners = useBanners();
   const readiness = useReadiness();
-  const profile = useProfile();
-  const [reviewOpen, setReviewOpen] = useState(false);
+  const profile = useProfile(); const keymapOverrides = useKeymapOverrides();
+  const [reviewOpen, setReviewOpen] = useState(false); const [paletteInternal, setPaletteInternal] = useState(false); const signalSeq = useRef(0);
   const wrapRef = useRef<HTMLDivElement>(null);
   const measuredWidth = useMeasuredWidth(wrapRef);
 
@@ -187,6 +189,10 @@ function ShellBody(props: CodeModeRootProps) {
     </ReviewPopout>
   );
   const panes = props.inspectorPanes ?? fixtureInspectorPanes(reviewFixture);
+  const dispatchLocal = (actionId: string): void => { const intent = codeActionIntent(actionId); if (intent.kind === 'pane-tab') { const pane = panes[intent.index]; if (pane !== undefined) { actions.setPanel(pane.id); actions.showView('inspector'); } } else if (intent.kind === 'palette') { setPaletteInternal(true); props.onCommandPaletteOpen?.(); } else if (intent.kind === 'expand-all') props.onExpandAllRequest?.(); else if (intent.kind === 'mode-cycle') props.onModeCycleRequest?.(); else if (intent.kind === 'model-cycle') props.onModelCycleRequest?.(); else if (intent.kind === 'quick-open') props.onQuickOpenRequest?.(); else if (intent.kind === 'unhandled') props.onCodeActionUnhandled?.(actionId); };
+  useEffect(() => { const s = props.codeAction; if (s !== null && s !== undefined && s.sequence !== signalSeq.current) { signalSeq.current = s.sequence; dispatchLocal(s.actionId); } }, [props.codeAction]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { props.onKeymapOverridesChange?.(keymapOverrides); }, [keymapOverrides]); // eslint-disable-line react-hooks/exhaustive-deps
+  const applyKeymapOverrides = (next: KeymapOverrides): void => { for (const id of Object.keys(keymapOverrides)) if (!(id in next)) actions.removeKeymapOverride(id); for (const [id, chord] of Object.entries(next)) if (keymapOverrides[id] !== chord) actions.setKeymapOverride(id, chord); };
 
   // S-12: checking stays plain text (never a content-implying skeleton);
   // failure is a named in-frame alert with cause code + optional retry.
@@ -204,7 +210,7 @@ function ShellBody(props: CodeModeRootProps) {
     ) : null;
 
   return (
-    <div ref={wrapRef} style={{ height: '100%', minWidth: 0 }}>
+    <div ref={wrapRef} style={{ height: '100%', minWidth: 0 }}>{props.shortcutsOpen === true ? <KeyboardCheatsheet surface="code" keymapOverrides={keymapOverrides} onClose={props.onShortcutsClose} onKeymapOverridesChange={applyKeymapOverrides} /> : null}
       <WorkspaceFrame
         layout={layout}
         theme={props.theme}
@@ -240,8 +246,8 @@ function ShellBody(props: CodeModeRootProps) {
                 props.onProfileChange?.();
                 actions.setPanel(props.defaultInspectorPanelId ?? null); // S-09 default surface
               } : undefined} />
-            <CommandPaletteHost onOpen={props.onCommandPaletteOpen}
-              open={props.paletteOpen} palette={props.commandPaletteNode} />
+            <CommandPaletteHost onOpen={() => { setPaletteInternal(true); props.onCommandPaletteOpen?.(); }}
+              open={props.paletteOpen ?? paletteInternal} palette={props.commandPaletteNode ?? <CommandPalette keymapOverrides={keymapOverrides} onExecute={(actionId) => dispatchLocal(actionId)} onClose={() => setPaletteInternal(false)} />} />
             {props.headerExtra}
           </>
         )}

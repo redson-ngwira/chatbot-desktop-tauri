@@ -238,21 +238,36 @@ mod tests {
             );
         }
         let cold = from_status(200, Some("text/html; charset=utf-8"), None, now()).unwrap();
-        assert_eq!((cold.code, cold.status), (ErrorCode::ColdStartHtml, Some(200)));
+        assert_eq!(
+            (cold.code, cold.status),
+            (ErrorCode::ColdStartHtml, Some(200))
+        );
         for (status, type_) in [(200, "application/json"), (204, ""), (302, "")] {
-            assert!(from_status(status, Some(type_), None, now()).is_none(), "{status}");
+            assert!(
+                from_status(status, Some(type_), None, now()).is_none(),
+                "{status}"
+            );
         }
         let directed = from_status(429, None, Some("7"), now()).unwrap();
         assert_eq!(directed.retry_after_ms, Some(7000));
-        assert_eq!(from_status(503, None, None, now()).unwrap().retry_after_ms, None);
+        assert_eq!(
+            from_status(503, None, None, now()).unwrap().retry_after_ms,
+            None
+        );
     }
 
     #[test]
     fn code_union_is_exactly_the_e1_set() {
         let codes: Vec<&str> = [
-            ErrorCode::Connect, ErrorCode::Timeout, ErrorCode::HttpStatus,
-            ErrorCode::StreamInterrupted, ErrorCode::Cancelled, ErrorCode::AuthDenied,
-            ErrorCode::Sandbox, ErrorCode::CapabilityDenied, ErrorCode::ColdStartHtml,
+            ErrorCode::Connect,
+            ErrorCode::Timeout,
+            ErrorCode::HttpStatus,
+            ErrorCode::StreamInterrupted,
+            ErrorCode::Cancelled,
+            ErrorCode::AuthDenied,
+            ErrorCode::Sandbox,
+            ErrorCode::CapabilityDenied,
+            ErrorCode::ColdStartHtml,
             ErrorCode::Unknown,
         ]
         .iter()
@@ -261,12 +276,24 @@ mod tests {
         assert_eq!(
             codes,
             [
-                "connect", "timeout", "http-status", "stream-interrupted", "cancelled",
-                "auth-denied", "sandbox", "capability-denied", "cold-start-html", "unknown",
+                "connect",
+                "timeout",
+                "http-status",
+                "stream-interrupted",
+                "cancelled",
+                "auth-denied",
+                "sandbox",
+                "capability-denied",
+                "cold-start-html",
+                "unknown",
             ]
         );
         // D-LOCAL codes are rejected/absent and must never reappear.
-        for local in ["local-unreachable", "local-model-missing", "local-capability-unsupported"] {
+        for local in [
+            "local-unreachable",
+            "local-model-missing",
+            "local-capability-unsupported",
+        ] {
             assert!(!codes.contains(&local), "{local}");
         }
         assert_eq!(sandbox_unavailable().code.as_str(), "sandbox");
@@ -281,15 +308,24 @@ mod tests {
         assert_eq!(parse_retry_after("soon", now()), None);
         assert_eq!(parse_retry_after("-1", now()), None);
         // 1_700_000_000 = Tue, 14 Nov 2023 22:13:20 GMT; +12s and -1s (clamped).
-        assert_eq!(parse_retry_after("Tue, 14 Nov 2023 22:13:32 GMT", now()), Some(12_000));
-        assert_eq!(parse_retry_after("Tue, 14 Nov 2023 22:13:19 GMT", now()), Some(0));
+        assert_eq!(
+            parse_retry_after("Tue, 14 Nov 2023 22:13:32 GMT", now()),
+            Some(12_000)
+        );
+        assert_eq!(
+            parse_retry_after("Tue, 14 Nov 2023 22:13:19 GMT", now()),
+            Some(0)
+        );
     }
 
     #[test]
     fn message_cap_is_2kib_and_char_boundary_safe() {
         let exact = "a".repeat(MESSAGE_CAP_BYTES);
         assert_eq!(cap_message(exact.clone()), exact);
-        assert_eq!(cap_message("a".repeat(MESSAGE_CAP_BYTES + 500)).len(), MESSAGE_CAP_BYTES);
+        assert_eq!(
+            cap_message("a".repeat(MESSAGE_CAP_BYTES + 500)).len(),
+            MESSAGE_CAP_BYTES
+        );
         let wide = cap_message("\u{20ac}".repeat(1000));
         assert!(wide.len() <= MESSAGE_CAP_BYTES && wide.len().is_multiple_of(3));
         assert!(wide.chars().all(|c| c == '\u{20ac}'));

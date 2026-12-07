@@ -7,9 +7,15 @@
 //
 // What F5 lands is the webview-side host API: the dock/pop-out toggle,
 // the window frame chrome, and focus return to the opener on close.
-// Until F21 proves the second window on a platform, `available` stays
-// false and the pane renders docked with the reason in visible text —
-// never a fake window. Closing (F21) docks back and returns focus to
+// F21 live-window experiment FINDING (recorded): the RP-U26
+// second-window host seam has NOT landed — there is no
+// `src-tauri/src/code/host/window.rs`, no bridge `ports/hostSeams.ts`
+// descriptor wrapper, and `src-tauri/capabilities/main.json` grants
+// only the "main" window (no create-webview-window permission), so a
+// labelled second window cannot honestly open today. `available`
+// therefore stays false and the pane renders docked with the reason
+// in visible text — never a fake window. Closing (once RP-U26 lands)
+// docks back and returns focus to
 // the Review tab opener via the keyboard stack's restore (S-18); the
 // fallback here is the host's own toggle, the element that opened it.
 
@@ -102,7 +108,7 @@ export function ReviewPopout(props: ReviewPopoutProps) {
         {!available ? (
           <span id={reasonId} role="status">
             {props.unavailableReason ??
-              'Pop-out needs the F21 second-window experiment; Review stays docked here.'}
+              'Pop-out stays docked — the RP-U26 second-window host seam isn’t wired in this build (no labelled-window permission), so Review renders only here.'}
           </span>
         ) : null}
       </div>

@@ -11,6 +11,17 @@ import type { TaskSummaryInput, TaskTurnFacts } from '../../store/summaries.ts';
 import type { AgentMode, ToolKind } from '../../bridge/shapes/run.ts';
 import type { Turn } from '../../bridge/shapes/session.ts';
 import type { TurnAttachment } from '../../bridge/shapes/media.ts';
+import { legacyQueuedPromptOf, queuedPromptsOf, scanQueuedList, withQueuedPrompts } from './taskRecordFields.ts';
+// S2-15 queue ops live in taskRecordFields.ts; re-exported here so
+// existing schema importers (rounds/subagents/useTaskSession) are stable.
+export {
+  queuedPromptsOf, withQueuedPrompts, mintQueuedPromptId, enqueueQueuedPrompt,
+  steerQueuedPrompt, deferAllQueuedPromptsToNextTurn, deferQueuedPromptToNextTurn,
+  clearQueuedPrompt, removeQueuedPrompt, popQueuedPrompt, editQueuedPrompt,
+  moveQueuedPrompt, reorderQueuedPrompts, promoteQueuedPrompt,
+  promoteAllQueuedPrompts, takeNextCurrentQueuedPrompt,
+} from './taskRecordFields.ts';
+export type { QueueEnqueueOptions } from './taskRecordFields.ts';
 
 /** M-28 manifest fields riding a persisted attachment ref (additive). */
 export interface AttachmentManifest {
@@ -26,8 +37,12 @@ export interface SessionTurn extends Omit<Turn, 'attachments'> {
   attachments?: SessionTurnAttachment[];
 }
 export type DeliveryPhase = 'currentTurn' | 'nextTurn';
-/** Single-slot queued follow-up (S2-2; multi-item queue is F21/S2-15). */
-export interface QueuedPrompt { text: string; deliveryPhase?: DeliveryPhase }
+/** Legacy single-slot queued follow-up (S2-2); mirror of queuedPrompts[0]. */
+export interface QueuedPrompt { text: string; deliveryPhase?: DeliveryPhase; id?: string }
+/** Stable-id ordered queue item (S2-15/C-13), persisted in the task record. */
+export interface QueuedPromptItem { id: string; text: string; deliveryPhase: DeliveryPhase }
+/** Per-source instruction enable entry (P8-9); absent entry = enabled. */
+export type InstructionEnable = { enabled: boolean; digest?: string; [key: string]: unknown };
 /**
  * The single recoverable persisted approval (HST-2): `callId` +
  * `directory` are the persisted contract; other fields are optional
@@ -62,10 +77,10 @@ export interface TaskRecord {
   id: string; title?: string; archivedAt?: number; favorite?: boolean;
   goal?: { text: string; updatedAt: number };
   projectId?: string; root?: string; mode?: AgentMode; modelId?: string;
-  turns: SessionTurn[]; queuedPrompt?: QueuedPrompt;
+  turns: SessionTurn[]; queuedPrompt?: QueuedPrompt; queuedPrompts?: QueuedPromptItem[];
   pendingApproval?: PersistedPendingApproval; checkpoint?: TaskCheckpoint;
   plan?: TaskPlan; headerSnapshot?: RunHeaderSnapshot; ledger?: TaskLedger;
-  instructionEnables?: Record<string, { enabled: boolean; digest?: string; [key: string]: unknown }>;
+  instructionEnables?: Record<string, InstructionEnable>;
   parentTaskId?: string; forkedThrough?: number;
   summaryOrigin?: { sourceTaskId: string; through: number };
   createdAtMs?: number; updatedAtMs?: number; [key: string]: unknown;
@@ -114,7 +129,12 @@ export function validateTaskRecord(raw: unknown): TaskValidation {
   raw.turns.forEach((turn, i) => { if (!validateTurn(turn, i, issues)) ok = false; });
   if (!ok) return { task: null, issues };
   const turns = (raw.turns as SessionTurn[]).map((t) => ({ ...t }));
-  return { task: { ...raw, turns } as TaskRecord, issues };
+  const base = { ...raw, turns } as TaskRecord;
+  // S2-15 load migration: legacy single slot becomes a one-item list
+  // (in-memory; envelope/rev unchanged, persisted on next save).
+  const scanned = scanQueuedList(base);
+  if (scanned.dropped > 0) issues.push(`queuedPrompts malformed entries dropped (${scanned.dropped})`);
+  return { task: withQueuedPrompts(base, queuedPromptsOf(base)), issues };
 }
 export interface EnvelopeValidation {
   envelope: HistoriesEnvelope | null;
@@ -143,17 +163,15 @@ export function deriveTaskTitle(task: { title?: string; turns: readonly { role: 
   if (first === undefined) return 'Untitled';
   return first.content.replace(/\s+/g, ' ').trim().slice(0, DERIVED_TITLE_MAX_CHARS);
 }
-/** Legacy string queuedPrompt tolerated at runtime (pre-deliveryPhase). */
+/** Legacy single-slot read (S2-2): legacy field wins, else list head. */
 export function queuedPromptOf(task: TaskRecord): QueuedPrompt | null {
-  const raw: unknown = task.queuedPrompt;
-  if (typeof raw === 'string') return raw === '' ? null : { text: raw, deliveryPhase: 'currentTurn' };
-  if (isPlainObject(raw) && typeof raw.text === 'string') {
-    return { text: raw.text, deliveryPhase: raw.deliveryPhase === 'nextTurn' ? 'nextTurn' : 'currentTurn' };
-  }
-  return null;
+  const legacy = legacyQueuedPromptOf(task);
+  if (legacy !== null) return legacy;
+  const head = queuedPromptsOf(task)[0];
+  return head === undefined ? null : { text: head.text, deliveryPhase: head.deliveryPhase };
 }
 export function pendingFactCount(task: TaskRecord): number {
-  return (task.pendingApproval !== undefined ? 1 : 0) + (queuedPromptOf(task) !== null ? 1 : 0);
+  return (task.pendingApproval !== undefined ? 1 : 0) + queuedPromptsOf(task).length;
 }
 /** Satisfies store TaskSummaryInput structurally (F-12); see header. */
 export function toTaskSummaryInput(task: TaskRecord): TaskSummaryInput {
@@ -170,17 +188,35 @@ export function toTaskSummaryInput(task: TaskRecord): TaskSummaryInput {
   if (typeof task.updatedAtMs === 'number') input.updatedAt = task.updatedAtMs;
   return input;
 }
-// Steering admission facts (S2-2): `rejected-to-end-of-turn` is
-// conversation-derived presentation (C-13), NOT session state.
-export function steerQueuedPrompt(task: TaskRecord, text: string): TaskRecord {
-  return { ...task, queuedPrompt: { text, deliveryPhase: 'currentTurn' } };
+// Instruction enables (P8-9, no new file): absent entry = enabled.
+// A disabled path is excluded from the refresh set and its digest is
+// ignored until re-enabled; re-enable then re-digests on next refresh.
+export function instructionEnablesOf(task: TaskRecord): Record<string, InstructionEnable> {
+  const out: Record<string, InstructionEnable> = {};
+  for (const [path, entry] of Object.entries(task.instructionEnables ?? {})) out[path] = { ...entry };
+  return out;
 }
-export function deferQueuedPromptToNextTurn(task: TaskRecord): TaskRecord {
-  const q = queuedPromptOf(task);
-  return q === null ? task : { ...task, queuedPrompt: { ...q, deliveryPhase: 'nextTurn' } };
+export function isInstructionEnabled(task: TaskRecord, path: string): boolean {
+  return task.instructionEnables?.[path]?.enabled !== false;
 }
-export function clearQueuedPrompt(task: TaskRecord): TaskRecord {
-  const copy = { ...task }; delete copy.queuedPrompt; return copy;
+export function withInstructionEnabled(task: TaskRecord, path: string, enabled: boolean, digest?: string): TaskRecord {
+  const entry: InstructionEnable = { ...task.instructionEnables?.[path], enabled, ...(digest !== undefined ? { digest } : {}) };
+  return { ...task, instructionEnables: { ...task.instructionEnables, [path]: entry } };
+}
+export const setInstructionEnabled = withInstructionEnabled;
+/** Refresh digests for enabled explicit entries; disabled paths skipped. */
+export function applyInstructionRefresh(task: TaskRecord, digests: readonly { path: string; digest: string }[]): { task: TaskRecord; skipped: string[]; updated: string[] } {
+  const skipped: string[] = []; const updated: string[] = []; let enables = task.instructionEnables;
+  for (const { path, digest } of digests) {
+    if (!isInstructionEnabled(task, path)) { skipped.push(path); continue; }
+    const prev = enables?.[path];
+    if (prev !== undefined && prev.digest !== digest) { enables = { ...enables, [path]: { ...prev, digest } }; updated.push(path); }
+  }
+  return { task: enables === task.instructionEnables ? task : { ...task, instructionEnables: enables }, skipped, updated };
+}
+/** P8-2 refresh set: candidates minus disabled paths, order preserved. */
+export function enabledInstructionCandidates<T extends { path: string }>(task: TaskRecord, candidates: readonly T[]): T[] {
+  return candidates.filter((candidate) => isInstructionEnabled(task, candidate.path));
 }
 /** Flag-only header comparison (S2-4): mismatch never blocks a send. */
 export function headerSnapshotMismatches(a: RunHeaderSnapshot, b: RunHeaderSnapshot): string[] {

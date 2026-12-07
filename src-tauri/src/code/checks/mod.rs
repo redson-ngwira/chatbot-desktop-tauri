@@ -11,9 +11,12 @@
 //! enforcement report is `unavailable` and no check may run (RP-I4).
 //! Linux probing is a real bwrap run (RP-I2, runner wave); macOS reports
 //! `unavailable-by-policy` until Seatbelt is verified (B-MAC); Windows
-//! stays `unavailable` pending the RP-I7 decision (B-WIN).
+//! stays `unavailable` pending the RP-I7 decision (B-WIN). The RP-U14
+//! Job Objects surface probe ([`job_objects`]) proves the windows-sys
+//! API compiles/runs there without building a runner (RP-I7 gate).
 
 pub mod denial;
+pub mod job_objects;
 pub mod output;
 pub mod programs;
 pub mod sandbox;

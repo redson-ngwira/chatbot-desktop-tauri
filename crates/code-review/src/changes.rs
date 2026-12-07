@@ -4,8 +4,13 @@
 //! double-checked CAS: revision + phase + snapshot equality are checked
 //! before persisting `Applying`/`Undoing` and again after (RP-C3); a
 //! disk mismatch persists `Conflict` and leaves the external edit
-//! untouched. Nothing here writes project files except the single
-//! checked `after`/`before` side of the addressed record.
+//! untouched. The apply CAS additionally checks the record's content
+//! digest when one is recorded (RP-J3, [`crate::digest`]) — both times,
+//! under the journal lock the caller holds through the handle. Undo
+//! guards the `after` side, which carries no digest (RP-J3 binds the
+//! baseline only), so it stays snapshot equality alone. Nothing here
+//! writes project files except the single checked `after`/`before`
+//! side of the addressed record.
 //!
 //! Net derivation (review R-01..R-03 crate half): [`net_changes`] folds
 //! all records for one path into one baseline→current pair — earliest
@@ -23,6 +28,9 @@ use std::path::Path;
 
 /// Host-facing view of one record (id/phase/revision gate every later
 /// mutation; `before`/`after` are the exact journalled texts).
+/// `before_digest` is the RP-J3 additive content digest (`None` on
+/// legacy records and creations); it is a crate-level fact only — the
+/// host wire DTO is unchanged in this slice.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordView {
     pub id: String,
@@ -32,6 +40,7 @@ pub struct RecordView {
     pub revision: u64,
     pub before: Option<String>,
     pub after: Option<String>,
+    pub before_digest: Option<String>,
 }
 
 impl From<&StagedChange> for RecordView {
@@ -44,6 +53,7 @@ impl From<&StagedChange> for RecordView {
             revision: e.revision,
             before: e.before.clone(),
             after: e.after.clone(),
+            before_digest: e.before_digest.clone(),
         }
     }
 }
@@ -203,6 +213,9 @@ fn persist_remove(
 /// persisting `Applying`; the `after` side is then written atomically
 /// (or removed for a delete) and `Applied` persisted. A write failure
 /// leaves the record `Applying` for `reconcile` to settle honestly.
+/// Both snapshot checks are the RP-J3 CAS: snapshot equality plus, on
+/// records that carry one, content-digest equality (legacy records
+/// fall back to snapshot equality alone).
 pub fn apply(
     root: &Path,
     journal: &mut JournalHandle,
@@ -213,13 +226,21 @@ pub fn apply(
     expect_phase(&edit, Phase::Proposed, "proposed")?;
     let mut backup = journal.data().clone();
     let target = resolve(root, Path::new(&edit.path))?;
-    if !matches_disk(edit.before.as_deref(), snapshot(&target)?.as_deref()) {
+    if !crate::digest::cas_matches(
+        edit.before.as_deref(),
+        edit.before_digest.as_deref(),
+        snapshot(&target)?.as_deref(),
+    ) {
         persist_conflict(journal, id, &mut backup)?;
         return Err(JournalError::Conflict { id: id.to_owned() });
     }
     persist_phase(journal, id, Phase::Applying, &mut backup)?;
     let fresh = resolve(root, Path::new(&edit.path))?;
-    if !matches_disk(edit.before.as_deref(), snapshot(&fresh)?.as_deref()) {
+    if !crate::digest::cas_matches(
+        edit.before.as_deref(),
+        edit.before_digest.as_deref(),
+        snapshot(&fresh)?.as_deref(),
+    ) {
         persist_conflict(journal, id, &mut backup)?;
         return Err(JournalError::Conflict { id: id.to_owned() });
     }

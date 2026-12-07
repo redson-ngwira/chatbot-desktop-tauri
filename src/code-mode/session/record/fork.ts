@@ -56,7 +56,7 @@ function deepCopyTurns(turns: TaskRecord['turns']): TaskRecord['turns'] {
 /** Base for a new task record: parent shape minus ephemeral run facts. */
 function lineageBase(parent: TaskRecord): TaskRecord {
   const {
-    queuedPrompt: _q, pendingApproval: _p, checkpoint: _c, plan: _pl,
+    queuedPrompt: _q, queuedPrompts: _qp, pendingApproval: _p, checkpoint: _c, plan: _pl,
     headerSnapshot: _h, ledger: _l, title: _t, archivedAt: _a,
     favorite: _f, summaryOrigin: _s, parentTaskId: _pt, forkedThrough: _ft,
     delegationDepth: _d, turns: _turns, id: _id, createdAtMs: _ca,

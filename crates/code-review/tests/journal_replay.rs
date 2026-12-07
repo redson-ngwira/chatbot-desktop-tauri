@@ -4,8 +4,10 @@
 //! is synthetic + hand-authored (stamp: RP-A12 v1, 2026-12-06, F1 owner) —
 //! invented ids/paths/text, no real paths/hosts/secrets, nothing recorded.
 //! Planted-secret proof leg is F11's (V-26 scanner); no scanner claim here.
-//! Fixtures: stage-apply-undo (CRLF, rev 3), version-mismatch (v2),
-//! applying-crashed, undoing-crashed, create-delete-kinds.
+//! Fixtures: stage-apply-undo (CRLF, rev 3, legacy no-digest),
+//! stage-apply-undo-digest (RP-J3 recorded digest), stage-apply-undo-bad-digest
+//! (well-formed wrong digest), version-mismatch (v2), applying-crashed,
+//! undoing-crashed, create-delete-kinds.
 
 use redchats_code_core::{root_digest, scope_digest};
 use redchats_code_review::{
@@ -87,6 +89,7 @@ fn change(id: &str, path: &str, before: Option<&str>, after: Option<&str>) -> St
         path: path.into(),
         before: before.map(str::to_owned),
         after: after.map(str::to_owned),
+        before_digest: None,
         phase: Phase::Proposed,
         revision: 1,
     }
@@ -337,6 +340,77 @@ fn forget_removes_settled_records_but_refuses_in_flight() {
         t.read("notes/synthetic.txt"),
         b"alpha line\r\nbravo line\r\n"
     );
+}
+
+#[test]
+fn digest_fixture_applies_and_undoes_and_legacy_fixture_has_no_digest() {
+    // RP-J3: the recorded-digest fixture replays exactly like legacy.
+    let legacy = EditJournal::parse(&fixture("stage-apply-undo.json"), "s").unwrap();
+    assert_eq!(legacy.edits[0].before_digest, None);
+    let t = Temp::new("digest-ok");
+    let before = b"alpha line\r\nbravo line\r\n";
+    t.write("notes/synthetic.txt", before);
+    let mut j = t.open_fixture("stage-apply-undo-digest.json");
+    assert_eq!(
+        j.edits()[0].before_digest.as_deref(),
+        Some("814433f95e69cf5b7ebcebe081833b3c92a52e903f9ed018c3280f7f7cc8d833")
+    );
+    apply(t.root(), &mut j, "synthetic-apply-1", 3).unwrap();
+    assert_eq!(
+        t.read("notes/synthetic.txt"),
+        b"alpha line\r\nBRAVO synthetic\r\n"
+    );
+    undo(t.root(), &mut j, "synthetic-apply-1", 3).unwrap();
+    assert_eq!(t.read("notes/synthetic.txt"), before);
+}
+
+#[test]
+fn digest_mismatch_fails_closed_and_leaves_disk_untouched() {
+    // RP-J3: well-formed but wrong digest ⇒ Conflict, external bytes kept.
+    let t = Temp::new("digest-bad");
+    t.write("notes/synthetic.txt", b"alpha line\r\nbravo line\r\n");
+    let mut j = t.open_fixture("stage-apply-undo-bad-digest.json");
+    let err = apply(t.root(), &mut j, "synthetic-apply-1", 3).unwrap_err();
+    assert!(matches!(err, JournalError::Conflict { .. }), "{err}");
+    assert_eq!(j.edits()[0].phase, Phase::Conflict);
+    assert_eq!(
+        t.read("notes/synthetic.txt"),
+        b"alpha line\r\nbravo line\r\n"
+    );
+}
+
+#[test]
+fn malformed_before_digest_is_rejected_at_parse() {
+    let text = "{\"version\":1,\"edits\":[{\"id\":\"e\",\"path\":\"p.txt\",\
+        \"before\":\"a\",\"after\":\"b\",\"beforeDigest\":\"xyz\",\
+        \"phase\":\"proposed\",\"revision\":1}]}";
+    let err = EditJournal::parse(text, "synthetic-scope").unwrap_err();
+    assert!(
+        matches!(
+            err,
+            JournalError::Invalid {
+                field: "beforeDigest"
+            }
+        ),
+        "{err}"
+    );
+}
+
+#[test]
+fn stage_document_writes_before_digest_into_the_journal_file() {
+    let t = Temp::new("digest-write");
+    t.write("a.txt", b"base\n");
+    let mut j = t.open();
+    stage_document(t.root(), &mut j, "e1", "a.txt", Some("next\n".into())).unwrap();
+    let expected = redchats_code_review::before_digest_of(Some("base\n")).unwrap();
+    assert_eq!(
+        j.edits()[0].before_digest.as_deref(),
+        Some(expected.as_str())
+    );
+    let text = fs::read_to_string(t.journal_file()).unwrap();
+    assert!(text.contains("\"beforeDigest\""), "journal file: {text}");
+    assert!(text.contains(&expected), "journal file: {text}");
+    assert_eq!(EditJournal::parse(&text, "s").unwrap().version, 1);
 }
 
 #[test]

@@ -17,10 +17,11 @@ import {
 } from './SubmitPlanner.ts';
 import { expandPastePlaceholders, activeMentionAt, insertMentionAtCaret } from './MentionToken.ts';
 import {
-  acceptHistorySearch, cancelHistorySearch, freshRecall, idleHistorySearch,
+  acceptHistorySearch, cancelHistorySearch, filterHistory, freshRecall, idleHistorySearch,
   moveHistorySelection, openHistorySearch, recallNewer, recallOlder,
   setHistoryQuery, shouldRecall, type HistorySearchState, type RecallState,
 } from './historySearch.ts';
+import { historyForScope, type HistoryScope, type PooledPromptEntry } from './historyScope.ts';
 import { filterMentionItems, type MentionItem } from './MentionPicker.tsx';
 import type { TrayAttachment } from './ComposerParts.tsx';
 
@@ -43,7 +44,7 @@ export interface ComposeInteractionDeps {
   stack: SurfaceStackApi | null;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   compositionEndedAt: RefObject<number | null>;
-  promptHistory?: readonly string[];
+  promptHistory?: readonly string[]; pooledHistory?: readonly PooledPromptEntry[]; currentTaskId?: string; historyScope?: HistoryScope; onHistoryScopeChange?(s: HistoryScope): void;
   mentionItems?: readonly MentionItem[];
   onMentionQuery?(q: string): MentionItem[] | Promise<MentionItem[]>;
   queued?: { text: string } | null;
@@ -73,6 +74,7 @@ export function useComposeInteraction(deps: ComposeInteractionDeps) {
   const [search, setSearch] = useState<HistorySearchState>(idleHistorySearch);
   const [recall, setRecall] = useState<RecallState>(
     () => freshRecall(deps.promptHistory ?? []));
+  const [historyScopeState, setHistoryScopeState] = useState<HistoryScope>(deps.historyScope ?? 'this-task'); const histFor = (scope: HistoryScope): string[] => historyForScope({ scope, thisTask: deps.promptHistory ?? [], pooled: deps.pooledHistory ?? [], currentTaskId: deps.currentTaskId });
   const [confirmBusy, setConfirmBusy] = useState<{ text: string; plan: SubmitPlan } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -80,6 +82,7 @@ export function useComposeInteraction(deps: ComposeInteractionDeps) {
     setRecall((r) => ({ ...r, history: [...(deps.promptHistory ?? [])] }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deps.promptHistory]);
+  useEffect(() => { setHistoryScopeState(deps.historyScope ?? 'this-task'); }, [deps.historyScope]);
 
   const closePicker = (): void => {
     setPicker(null);
@@ -118,7 +121,7 @@ export function useComposeInteraction(deps: ComposeInteractionDeps) {
 
   const openSearch = (): void => {
     closePicker();
-    setSearch(openHistorySearch(deps.draft, deps.caret, deps.promptHistory ?? []));
+    setSearch(openHistorySearch(deps.draft, deps.caret, histFor(historyScopeState)));
     stack?.pushSurface({ id: 'conversation-history-search', kind: 'search' });
   };
   const closeSearchRestore = (text: string, caretPos: number): void => {
@@ -137,6 +140,7 @@ export function useComposeInteraction(deps: ComposeInteractionDeps) {
     setSearch(r.state);
     closeSearchRestore(r.text, r.caret);
   };
+  const setSearchScope = (scope: HistoryScope): void => { setHistoryScopeState(scope); deps.onHistoryScopeChange?.(scope); setSearch((s) => s.open ? { ...s, history: histFor(scope), matches: filterHistory(histFor(scope), s.query), index: 0 } : s); };
 
   const execute = async (plan: SubmitPlan, rawText: string): Promise<void> => {
     if (plan.action === 'refuse' || plan.action === 'noop') {
@@ -201,6 +205,7 @@ export function useComposeInteraction(deps: ComposeInteractionDeps) {
     });
     void execute(plan, deps.draft);
   };
+  const submitText = (text: string, gesture: SubmitGesture = 'enter'): void => { void execute(planSubmit({ posture: deps.posture, busy: deps.busy, text, attachmentCount: deps.attachments.length, intakeInFlight: deps.intakeInFlight === true, approvalPending: deps.approvalPending === true, gesture }), text); };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
     if (e.defaultPrevented) return;
@@ -284,7 +289,7 @@ export function useComposeInteraction(deps: ComposeInteractionDeps) {
     onSearchQuery: (q: string): void => setSearch((s) => setHistoryQuery(s, q)),
     onSearchMove: (d: number): void => setSearch((s) => moveHistorySelection(s, d)),
     onSearchSelect: (i: number): void => setSearch((s) => ({ ...s, index: i })),
-    searchAccept, searchCancel,
+    searchAccept, searchCancel, historyScope: historyScopeState, onHistoryScopeChange: setSearchScope, submitText,
     evaluateMention, handleKeyDown, submitWith,
     confirmBusy, replaceConfirmed,
     dismissConfirm: (): void => setConfirmBusy(null),

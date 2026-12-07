@@ -11,7 +11,7 @@ import type { DescriptorSnapshot, ExtendedDelegationCapabilities, QueueKind, Sub
 import { SUBAGENT_DIAGNOSTIC_MAX_BYTES } from '../../bridge/shapes/delegation.ts';
 import type { AgentMode } from '../../bridge/shapes/run.ts';
 import { childDelegationDepth, createFork, persistedDelegationDepth } from '../record/fork.ts';
-import { clearQueuedPrompt, type SessionTurn, type TaskRecord } from '../record/schema.ts';
+import { clearQueuedPrompt, mintQueuedPromptId, withQueuedPrompts, type SessionTurn, type TaskRecord } from '../record/schema.ts';
 import { clipToCap } from '../window/prune.ts';
 import { utf8Bytes } from '../window/measure.ts';
 import type { SendResult, TaskRunCoordinator } from './send.ts';
@@ -131,7 +131,9 @@ export interface ChildMessageDelivery { task: TaskRecord; queue: QueueKind; wake
  * never wakes); TriggerTurn stages `currentTurn` and flags wake.
  */
 export function queueChildMessage(task: TaskRecord, text: string, queue: QueueKind): ChildMessageDelivery {
-  return { task: { ...task, queuedPrompt: { text, deliveryPhase: queue === 'TriggerTurn' ? 'currentTurn' : 'nextTurn' } }, queue, wake: queue === 'TriggerTurn' };
+  // One child inbox (S2-12): single canonical item, legacy mirror kept.
+  const item = { id: mintQueuedPromptId(task, []), text, deliveryPhase: queue === 'TriggerTurn' ? 'currentTurn' as const : 'nextTurn' as const };
+  return { task: withQueuedPrompts(task, [item]), queue, wake: queue === 'TriggerTurn' };
 }
 
 export interface DeliverChildMessageResult { task: TaskRecord; queue: QueueKind; triggered: boolean; sendResult?: SendResult }

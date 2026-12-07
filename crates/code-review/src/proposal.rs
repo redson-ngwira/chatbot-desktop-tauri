@@ -8,6 +8,9 @@
 //!   sides (including both `None`) have no kind and no net diff.
 //! - `matches_disk`: the proposal's `before` must equal the current disk
 //!   snapshot exactly (plaintext equality, RP-J3; CRLF preserved verbatim).
+//!   When the pending record carries a content digest, the chained
+//!   stage additionally requires digest equality ([`crate::digest`]);
+//!   legacy pending records fall back to snapshot equality alone.
 //! - chaining: a repeat stage for a path with a pending (`Proposed`)
 //!   proposal keeps the original `before` baseline, replaces `after`,
 //!   and bumps `revision` with a checked add. More than one pending
@@ -87,7 +90,12 @@ pub fn stage(
     }
     if let Some(&idx) = pending.first() {
         let baseline = edits[idx].before.clone();
-        if !matches_disk(baseline.as_deref(), disk) {
+        // RP-J3: snapshot equality plus (when recorded) digest equality.
+        if !crate::digest::cas_matches(
+            baseline.as_deref(),
+            edits[idx].before_digest.as_deref(),
+            disk,
+        ) {
             return Err(JournalError::StaleDisk {
                 path: path.to_owned(),
             });
@@ -105,6 +113,12 @@ pub fn stage(
                 })?;
         edits[idx].after = after;
         edits[idx].revision = revision;
+        // RP-J3: a legacy pending record gains its digest on this new
+        // write; an existing digest already bound the baseline above.
+        if edits[idx].before_digest.is_none() {
+            edits[idx].before_digest =
+                crate::digest::before_digest_of(edits[idx].before.as_deref());
+        }
         return Ok(StageOutcome::Chained { revision });
     }
     if edits.iter().any(|e| e.id == id) {
@@ -123,6 +137,8 @@ pub fn stage(
         path: path.to_owned(),
         before: disk.map(str::to_owned),
         after,
+        // RP-J3: new records write the baseline content digest.
+        before_digest: crate::digest::before_digest_of(disk),
         phase: Phase::Proposed,
         revision: 1,
     });
@@ -196,6 +212,7 @@ mod tests {
             path: "a.txt".into(),
             before: before.map(str::to_owned),
             after: after.map(str::to_owned),
+            before_digest: None,
             phase: Phase::Proposed,
             revision: 1,
         }
@@ -286,5 +303,36 @@ mod tests {
         .unwrap();
         assert_eq!(out, StageOutcome::Dropped);
         assert!(edits.is_empty());
+    }
+
+    #[test]
+    fn new_stage_writes_before_digest_and_chained_legacy_record_gains_it() {
+        let mut edits: Vec<StagedChange> = Vec::new();
+        stage(
+            &mut edits,
+            "e1",
+            "a.txt",
+            Some("base\n"),
+            Some("v1\n".into()),
+        )
+        .unwrap();
+        let expected = crate::digest::before_digest_of(Some("base\n"));
+        assert_eq!(edits[0].before_digest, expected);
+        // Legacy pending record (no digest): chaining fills it in.
+        let mut legacy = vec![change(Some("base\n"), Some("v1\n"))];
+        assert_eq!(legacy[0].before_digest, None);
+        stage(
+            &mut legacy,
+            "e2",
+            "a.txt",
+            Some("base\n"),
+            Some("v2\n".into()),
+        )
+        .unwrap();
+        assert_eq!(legacy[0].before_digest, expected);
+        // A creation baseline (absent file) records no digest.
+        let mut creates: Vec<StagedChange> = Vec::new();
+        stage(&mut creates, "e3", "new.txt", None, Some("x\n".into())).unwrap();
+        assert_eq!(creates[0].before_digest, None);
     }
 }

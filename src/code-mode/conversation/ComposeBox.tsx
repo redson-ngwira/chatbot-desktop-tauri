@@ -28,6 +28,11 @@ import {
 import {
   useComposeInteraction, type ComposeHandler, type ComposeSubmitPayload,
 } from './useComposeInteraction.ts';
+import { SlashMenu } from './SlashMenu.tsx'; import { DictationStrip } from './DictationStrip.tsx'; import { QueueTray } from './QueueTray.tsx';
+import { useGhostSuggestion } from './useGhostSuggestion.ts'; import { useSlashMenu } from './useSlashMenu.ts';
+import { queueItemsFromProducer, type QueuedPromptItem } from './queueModel.ts'; import type { GhostSuggestionSeam } from './ghostModel.ts';
+import type { SlashCommand, SlashCommandSeam } from './SlashMenuModel.ts'; import { appendAtCaret, type EditorSeam, type SpeechSeam } from './DictationStripModel.ts';
+import { pooledEntriesFromSeam, pooledLabelsForMatches, HISTORY_SCOPE_LABELS, type HistoryScope, type PooledPromptEntry } from './historyScope.ts';
 import './conversation.css';
 
 export type { TrayAttachment } from './ComposerParts.tsx';
@@ -60,8 +65,8 @@ export interface ComposeBoxProps {
   onRefreshModels?(): void;
   mentionItems?: readonly MentionItem[];
   onMentionQuery?(q: string): MentionItem[] | Promise<MentionItem[]>;
-  promptHistory?: readonly string[];
-  queued?: { text: string; deliveryPhase?: string } | null;
+  promptHistory?: readonly string[]; pooledHistory?: readonly PooledPromptEntry[] | { entries: readonly PooledPromptEntry[] }; currentTaskId?: string; historyScope?: HistoryScope; onHistoryScopeChange?(s: HistoryScope): void;
+  queued?: { text: string; deliveryPhase?: string } | null; queuedPrompts?: readonly QueuedPromptItem[] | null; onQueuedPromptsChange?(items: QueuedPromptItem[]): void;
   queuedGesture?: 'queue' | 'steer';
   onQueuedEditBack?(): void;
   onQueuedRemove?(): void;
@@ -70,7 +75,7 @@ export interface ComposeBoxProps {
   heroTitle?: string;
   modelControls?: ReactNode;
   contextUsage?: ReactNode;
-  onDraftChange?(draft: { text: string; attachments: TrayAttachment[] }): void;
+  onDraftChange?(draft: { text: string; attachments: TrayAttachment[] }): void; slashCommands?: SlashCommandSeam; onSlashCommand?(cmd: SlashCommand): void; ghostSuggestion?: GhostSuggestionSeam; speechSeam?: SpeechSeam | null; editorSeam?: EditorSeam | null; dictationStrip?: boolean;
   textareaId?: string;
 }
 
@@ -99,6 +104,8 @@ export function ComposeBox(props: ComposeBoxProps) {
   });
   const actionable = draft.trim() !== '' || attachments.length > 0;
   const seat = composerSeat({ busy, actionable });
+  const queueItems = props.queuedPrompts !== undefined && props.queuedPrompts !== null ? queueItemsFromProducer({ queuedPrompts: props.queuedPrompts, queuedPrompt: props.queued ?? undefined }) : null;
+  const pooledEntries = props.pooledHistory === undefined ? undefined : pooledEntriesFromSeam(props.pooledHistory);
 
   useEffect(() => {
     stack?.pushSurface({ id: 'conversation-composer', kind: 'composer' });
@@ -133,15 +140,17 @@ export function ComposeBox(props: ComposeBoxProps) {
     approvalPending: props.approvalPending === true,
     intakeInFlight: props.intakeInFlight === true,
     stack, textareaRef, compositionEndedAt,
-    promptHistory: props.promptHistory,
+    promptHistory: props.promptHistory, pooledHistory: pooledEntries, currentTaskId: props.currentTaskId, historyScope: props.historyScope, onHistoryScopeChange: props.onHistoryScopeChange,
     mentionItems: props.mentionItems,
     onMentionQuery: props.onMentionQuery,
-    queued: props.queued ?? null,
+    queued: queueItems !== null ? null : (props.queued ?? null),
     onSend: props.onSend, onQueue: props.onQueue, onSteer: props.onSteer,
     onInterruptSend: props.onInterruptSend,
     onQueuedReplace: props.onQueuedReplace,
     updateDraft, updateAttachments, focusCaret, setNotice,
   });
+  const ghost = useGhostSuggestion(props.ghostSuggestion, { draft, onAccept: (t) => { updateDraft(t); focusCaret(t.length); } });
+  const slash = useSlashMenu({ draft, caret, commands: props.slashCommands, onInsert: (text, pos) => { updateDraft(text); focusCaret(pos); }, onDispatchNoArg: (cmd) => { const text = `/${cmd.name}`; if (props.onSlashCommand) { props.onSlashCommand(cmd); updateDraft(''); } else { updateDraft(text); ix.submitText(text); } } });
 
   const stop = (): void => {
     props.onStop?.();
@@ -164,7 +173,9 @@ export function ComposeBox(props: ComposeBoxProps) {
       {posture.posture === 'retrying' && posture.retryLabel !== undefined ? (
         <p className="cm-conv-composer-retry" role="status">{posture.retryLabel}</p>
       ) : null}
-      {props.queued != null ? (
+      {queueItems !== null ? (
+        <QueueTray items={queueItems} busy={busy} onChange={props.onQueuedPromptsChange} onEditBack={(item) => { updateDraft(item.text); focusCaret(item.text.length); }} />
+      ) : props.queued != null ? (
         <PendingTray queued={props.queued} busy={busy}
           gesture={props.queuedGesture}
           onEditBack={() => {
@@ -196,7 +207,14 @@ export function ComposeBox(props: ComposeBoxProps) {
         onQueryChange={ix.onSearchQuery} onMove={ix.onSearchMove}
         onSelectIndex={ix.onSearchSelect} onAccept={ix.searchAccept}
         onCancel={ix.searchCancel} />
+      {ix.search.open && pooledEntries !== undefined ? (
+        <span className="cm-conv-history-scope" role="group" aria-label="History search scope">
+          {(['this-task', 'all-tasks'] as HistoryScope[]).map((s) => (<button key={s} type="button" className={`cm-conv-mini${ix.historyScope === s ? ' cm-conv-selected' : ''}`} aria-pressed={ix.historyScope === s} onClick={() => ix.onHistoryScopeChange(s)}>{HISTORY_SCOPE_LABELS[s]}</button>))}
+          {ix.historyScope === 'all-tasks' ? pooledLabelsForMatches(pooledEntries ?? [], ix.search.matches).map((m, i) => (<button key={`${i}-${m.text.slice(0, 24)}`} type="button" className={`cm-conv-mini${i === ix.search.index ? ' cm-conv-selected' : ''}`} aria-current={i === ix.search.index || undefined} onClick={() => ix.onSearchSelect(i)}>{m.text.slice(0, 80)}{m.label !== '' ? ` — ${m.label}` : ''}</button>)) : null}
+        </span>
+      ) : null}
       <div className="cm-conv-compose-wrap">
+        {!ix.search.open && slash.phase.phase !== 'closed' ? (<SlashMenu phase={slash.phase} selectedIndex={slash.selectedIndex} onSelect={slash.select} onHover={slash.hover} />) : null}
         {ix.picker !== null ? (
           <MentionPicker items={ix.picker.items} query={ix.pickerQuery}
             selectedIndex={ix.picker.index} onHover={ix.hoverPicker}
@@ -220,7 +238,7 @@ export function ComposeBox(props: ComposeBoxProps) {
             setCaret(e.currentTarget.selectionStart ?? caret);
             ix.evaluateMention(draft, e.currentTarget.selectionStart ?? caret);
           }}
-          onKeyDown={ix.handleKeyDown}
+          onKeyDown={(e) => { if (!ix.search.open && ghost.handleKey(e)) return; if (!ix.search.open && slash.handleKey(e)) return; ix.handleKeyDown(e); }}
           onPaste={(e) => {
             const el = textareaRef.current;
             const handled = applyPaste({
@@ -240,7 +258,9 @@ export function ComposeBox(props: ComposeBoxProps) {
             if (handled) e.preventDefault();
           }}
           onCompositionEnd={() => { compositionEndedAt.current = Date.now(); }} />
+        {!ix.search.open && ghost.visibleText !== null ? (<><span aria-hidden="true" className="cm-conv-note cm-conv-ghost" style={{ position: 'absolute', left: 9, top: 9, pointerEvents: 'none' }}>{ghost.visibleText}</span><span className="cm-conv-sr-only">Suggested next prompt — press Tab or Right to use it.</span></>) : null}
       </div>
+      {(props.dictationStrip === true || props.speechSeam !== undefined || props.editorSeam !== undefined) ? (<DictationStrip text={draft} speechSeam={props.speechSeam} editorSeam={props.editorSeam} onAppendText={(t) => { const r = appendAtCaret(draft, caret, t); updateDraft(r.text); focusCaret(r.caret); }} onReplaceText={(t) => { updateDraft(t); focusCaret(t.length); }} />) : null}
       {posture.posture === 'settling' ? (
         <p className="cm-conv-note" role="status">Settling your previous session…</p>
       ) : null}

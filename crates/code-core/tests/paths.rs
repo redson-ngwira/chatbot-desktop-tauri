@@ -2,8 +2,9 @@
 //! components, component swap, snapshot limits, atomic writes, perms.
 
 use redchats_code_core::paths::{
-    MAX_SNAPSHOT_BYTES, PathError, atomic_write, atomic_write_private, case_fold_key, resolve,
-    root_digest, scope_digest, snapshot,
+    DurabilityOutcome, MAX_SNAPSHOT_BYTES, PathError, atomic_write, atomic_write_detailed,
+    atomic_write_private, case_fold_key, fullsync_platform, resolve, root_digest, scope_digest,
+    snapshot,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -287,6 +288,22 @@ fn atomic_write_preserves_perms_and_private_forces_0600() {
         fs::metadata(&fresh_path).unwrap().permissions().mode() & 0o777,
         0o600
     );
+}
+
+#[test]
+fn atomic_write_detailed_names_the_sync_outcome() {
+    // RP-U14: Linux always reports Synced (the F_FULLFSYNC branch is
+    // cfg(macos) only; its macOS leg is RP-I13/B-MAC, unverified here).
+    let root = TempRoot::new("detailed");
+    let target = resolve(root.root(), Path::new("doc.txt")).unwrap();
+    let outcome = atomic_write_detailed(&target, "payload\n").unwrap();
+    #[cfg(target_os = "linux")]
+    assert_eq!(outcome, DurabilityOutcome::Synced);
+    #[cfg(target_os = "linux")]
+    assert_eq!(fullsync_platform(), "linux");
+    #[cfg(not(target_os = "linux"))]
+    let _ = outcome;
+    assert_eq!(snapshot(&target).unwrap().as_deref(), Some("payload\n"));
 }
 
 #[test]

@@ -13,6 +13,7 @@ pub mod execution;
 pub mod extensions;
 pub mod files;
 pub mod git;
+pub mod observability;
 pub mod projects;
 pub mod protocol;
 pub mod search;

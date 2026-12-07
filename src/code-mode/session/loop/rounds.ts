@@ -2,7 +2,7 @@
 import type { CodingModel } from '../../bridge/shapes/catalog.ts';
 import type { AgentMode } from '../../bridge/shapes/run.ts';
 import type { ToolCall } from '../../bridge/shapes/session.ts';
-import { clearQueuedPrompt, queuedPromptOf, type SessionTurn, type TaskRecord } from '../record/schema.ts';
+import { deferAllQueuedPromptsToNextTurn, queuedPromptsOf, takeNextCurrentQueuedPrompt, type SessionTurn, type TaskRecord } from '../record/schema.ts';
 import { CALL_LIMIT, LATEST_STEP_TOO_LARGE, MAX_ROUNDS, type EffectiveBudgets } from '../window/limits.ts';
 import { budgetStatus, groupTurns, turnWireBytes, windowPhaseDecision } from '../window/measure.ts';
 import { pruneTurns } from '../window/prune.ts';
@@ -74,11 +74,13 @@ export async function runRounds(taskIn: TaskRecord, deps: RoundDeps): Promise<Ro
       return finish('max-rounds');
     }
     if (pendingReplace !== null) { instructionText = pendingReplace.framedText; pendingReplace = null; }
-    // Step boundary: Steer claimed before Mailbox (G-51).
+    // Step boundary: Steer claimed before Mailbox (G-51). S2-15: one
+    // currentTurn item drains per boundary, FIFO within its class;
+    // parked nextTurn items stay for promotion/next turn.
     let genuineUserInput = false;
-    const queued = queuedPromptOf(task);
-    if (queued !== null && queued.deliveryPhase === 'currentTurn' && queued.text !== '') {
-      task = clearQueuedPrompt({ ...task, turns: [...task.turns, makeTurn({ role: 'user', content: queued.text })] });
+    const drained = takeNextCurrentQueuedPrompt(task);
+    if (drained.item !== null && drained.item.text !== '') {
+      task = { ...drained.task, turns: [...task.turns, makeTurn({ role: 'user', content: drained.item.text })] };
       overflowRetried = false; consecutiveJobWakes = 0; genuineUserInput = true;
     }
     let freshJobCount = 0;
@@ -206,9 +208,8 @@ export async function runRounds(taskIn: TaskRecord, deps: RoundDeps): Promise<Ro
     await persistCoalesced();
     if (reply.calls.length === 0) {
       // Terminal answer: pending completions flip to nextTurn (G-51), not drained.
-      const pending = queuedPromptOf(task);
-      if (pending !== null && pending.deliveryPhase === 'currentTurn') {
-        task = { ...task, queuedPrompt: { ...pending, deliveryPhase: 'nextTurn' } };
+      if (queuedPromptsOf(task).some((item) => item.deliveryPhase === 'currentTurn')) {
+        task = deferAllQueuedPromptsToNextTurn(task);
         await persistCoalesced();
       }
       if (deps.jobSource?.stillRunning() && !closeWaited) { // S2-10: exactly one bounded wait cycle

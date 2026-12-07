@@ -59,10 +59,8 @@ pub(crate) async fn stream(
                 }
             }
             Err(error) => {
-                let classified = error_classify::from_reqwest_stream(
-                    &error,
-                    cancelled.load(Ordering::Relaxed),
-                );
+                let classified =
+                    error_classify::from_reqwest_stream(&error, cancelled.load(Ordering::Relaxed));
                 let _ = channel.send(error_event(&classified, error.to_string()));
                 return;
             }

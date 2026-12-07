@@ -9,12 +9,17 @@
 //! containment — canonicalisation adds a fence, never replaces one.
 //!
 //! Honesty notes (RP-J1/J3): `scope_digest` is a *naming* digest, not
-//! content CAS; edit CAS is plaintext snapshot equality at ≤64 KiB. A
-//! residual check→rename race against external writers remains: recheck
+//! content CAS; edit CAS is plaintext snapshot equality at ≤64 KiB,
+//! plus — on records that carry one — the additive content digest
+//! checked by `redchats-code-review` (RP-J3 there). A residual
+//! check→rename race against external writers remains: recheck
 //! narrows it, rename-over-symlink replaces the link itself on unix, and
 //! no claim stronger than that is made. macOS `/tmp`→`/private/tmp`
 //! equivalence and Windows rules are implemented as pure functions here
 //! and stay implemented-unverified off their home OS (B-MAC/B-WIN).
+//! Durability (RP-U14): [`atomic_write_detailed`] names the sync
+//! outcome; on macOS it additionally attempts `F_FULLFSYNC` after
+//! `sync_all` (behind the RP-I13 macOS leg — B-MAC unverified here).
 
 use crate::excluded;
 use sha2::{Digest, Sha256};
@@ -337,26 +342,48 @@ enum WriteMode {
 /// Atomic write (temp sibling + `sync_all` + rename). Preserves an
 /// existing file's permissions; a new file gets the default umask.
 pub fn atomic_write(target: &CheckedTarget, contents: &str) -> Result<(), PathError> {
-    write_atomic(target, contents.as_bytes(), WriteMode::Preserve)
+    atomic_write_detailed(target, contents).map(|_| ())
 }
 
 /// Atomic write forcing `0o600` on unix (off-unix: mode distinction is a
 /// no-op and Windows ACL proof stays B-WIN; the write itself is atomic).
 pub fn atomic_write_private(target: &CheckedTarget, contents: &str) -> Result<(), PathError> {
-    write_atomic(target, contents.as_bytes(), WriteMode::Private)
+    write_atomic(target, contents.as_bytes(), WriteMode::Private).map(|_| ())
 }
 
-fn write_atomic(target: &CheckedTarget, bytes: &[u8], mode: WriteMode) -> Result<(), PathError> {
+// RP-U14 outcome/platform/probe live in `durability` (kept out of
+// this file's size budget); re-exported here so `paths::` stays the
+// single import home for atomic-write callers.
+use crate::durability::fullsync_after_sync;
+pub use crate::durability::{DurabilityOutcome, fullsync_platform};
+
+/// [`atomic_write`] with its named durability outcome (RP-U14).
+pub fn atomic_write_detailed(
+    target: &CheckedTarget,
+    contents: &str,
+) -> Result<DurabilityOutcome, PathError> {
+    write_atomic(target, contents.as_bytes(), WriteMode::Preserve)
+}
+
+fn write_atomic(
+    target: &CheckedTarget,
+    bytes: &[u8],
+    mode: WriteMode,
+) -> Result<DurabilityOutcome, PathError> {
     let fresh = target.recheck()?;
     let path = fresh.path().to_path_buf();
     let tmp = temp_sibling(&path);
-    let result = (|| -> Result<(), PathError> {
+    let result = (|| -> Result<DurabilityOutcome, PathError> {
         let mut file = fs::File::create(&tmp).map_err(PathError::Io)?;
         file.write_all(bytes).map_err(PathError::Io)?;
         apply_write_mode(&tmp, &path, mode)?;
         file.sync_all().map_err(PathError::Io)?;
+        // RP-U14 (macOS only): fullfsync the still-open temp fd before
+        // close+rename, so the flushed inode is the one being renamed.
+        let outcome = fullsync_after_sync(&file);
         drop(file);
-        fs::rename(&tmp, &path).map_err(PathError::Io)
+        fs::rename(&tmp, &path).map_err(PathError::Io)?;
+        Ok(outcome)
     })();
     if result.is_err() {
         let _ = fs::remove_file(&tmp);

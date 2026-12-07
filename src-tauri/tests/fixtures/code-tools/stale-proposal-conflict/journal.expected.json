@@ -6,6 +6,7 @@
       "path": "notes.txt",
       "before": "alpha synthetic\n",
       "after": "bravo synthetic\n",
+      "beforeDigest": "bbe652064d804c8e1c0e1d585422b4beb864b3d3d838d0d05d28c9ea5d57523b",
       "phase": "conflict",
       "revision": 1
     }

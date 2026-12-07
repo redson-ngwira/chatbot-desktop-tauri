@@ -31,6 +31,7 @@ pub enum Phase {
     Conflict,
 }
 /// One journalled edit (`None` side = creation/deletion).
+/// `before_digest` (RP-J3): legacy `None`; new records carry `before` SHA-256.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StagedChange {
@@ -38,6 +39,8 @@ pub struct StagedChange {
     pub path: String,
     pub before: Option<String>,
     pub after: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_digest: Option<String>,
     pub phase: Phase,
     pub revision: u64,
 }
@@ -207,6 +210,10 @@ impl EditJournal {
             return Err(JournalError::TooManyRecords {
                 count: data.edits.len(),
             });
+        }
+        // RP-J3: malformed present digest = corruption; absent = legacy.
+        for edit in &data.edits {
+            crate::digest::validate_record_digest(edit.before_digest.as_deref())?;
         }
         Ok(data)
     }
@@ -402,7 +409,12 @@ impl JournalHandle {
 
     /// Append one record and persist; rolls back on save error so memory
     /// never diverges from disk. The 121st record is refused, not evicted.
-    pub fn append(&mut self, change: StagedChange) -> Result<(), JournalError> {
+    /// RP-J3: a missing digest is filled from `before`; malformed refused.
+    pub fn append(&mut self, mut change: StagedChange) -> Result<(), JournalError> {
+        crate::digest::validate_record_digest(change.before_digest.as_deref())?;
+        if change.before_digest.is_none() {
+            change.before_digest = crate::digest::before_digest_of(change.before.as_deref());
+        }
         if change.id.is_empty() {
             return Err(JournalError::Invalid { field: "id" });
         }

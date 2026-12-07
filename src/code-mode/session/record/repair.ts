@@ -6,6 +6,7 @@
 import type { ReconcileVerdictKind } from '../../bridge/shapes/proposal.ts';
 import { PLAN_CLIP_CHARS } from '../window/limits.ts';
 import type { PersistedPendingApproval, QueuedPrompt, SessionTurn, TaskRecord } from './schema.ts';
+import { queuedPromptsOf, scanQueuedList, withQueuedPrompts } from './taskRecordFields.ts';
 
 /** Verbatim pins (D2a / protocol.rs). Fixtures pin these literals. */
 export const SETTLE_MARKER_STARTED = 'The previous run ended before this tool result was saved.';
@@ -128,22 +129,28 @@ function without<T extends object>(obj: T, key: string): T {
 }
 function repairQueue(task: TaskRecord, issues: string[]): TaskRecord {
   const raw: unknown = task.queuedPrompt;
-  if (raw === undefined) return task;
-  if (typeof raw === 'string') {
-    if (raw === '') { issues.push('queuedPrompt empty string dropped'); return without(task, 'queuedPrompt'); }
-    issues.push('queuedPrompt legacy string normalised');
-    return { ...task, queuedPrompt: { text: raw, deliveryPhase: 'currentTurn' } };
+  const rawList: unknown = task.queuedPrompts;
+  if (raw === undefined && rawList === undefined) return task;
+  // S2-15: validate the list, migrate the legacy single slot (mirror kept).
+  const scanned = scanQueuedList(task);
+  if (scanned.dropped > 0) issues.push(`queuedPrompts malformed entries dropped (${scanned.dropped})`);
+  if (Array.isArray(rawList) && rawList.some((e) => typeof e === 'object' && e !== null && !Array.isArray(e) && typeof (e as QueuedPrompt).text === 'string' && (e as QueuedPrompt).deliveryPhase !== undefined && (e as QueuedPrompt).deliveryPhase !== 'currentTurn' && (e as QueuedPrompt).deliveryPhase !== 'nextTurn')) {
+    issues.push('queuedPrompts deliveryPhase normalised to currentTurn');
   }
-  if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
-    const q = raw as QueuedPrompt;
-    if (typeof q.text !== 'string') { issues.push('queuedPrompt without text dropped'); return without(task, 'queuedPrompt'); }
-    if (q.deliveryPhase !== undefined && q.deliveryPhase !== 'currentTurn' && q.deliveryPhase !== 'nextTurn') {
-      issues.push('queuedPrompt deliveryPhase normalised to currentTurn');
-      return { ...task, queuedPrompt: { text: q.text, deliveryPhase: 'currentTurn' } };
+  if (scanned.items.length === 0) {
+    if (typeof raw === 'string') {
+      issues.push(raw === '' ? 'queuedPrompt empty string dropped' : 'queuedPrompt legacy string normalised');
+    } else if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
+      const q = raw as QueuedPrompt;
+      if (typeof q.text !== 'string') issues.push('queuedPrompt without text dropped');
+      else if (q.deliveryPhase !== undefined && q.deliveryPhase !== 'currentTurn' && q.deliveryPhase !== 'nextTurn') {
+        issues.push('queuedPrompt deliveryPhase normalised to currentTurn');
+      }
+    } else if (raw !== undefined) {
+      issues.push('queuedPrompt malformed dropped');
     }
-    return task;
   }
-  issues.push('queuedPrompt malformed dropped'); return without(task, 'queuedPrompt');
+  return withQueuedPrompts(task, queuedPromptsOf(task));
 }
 function repairPlan(task: TaskRecord, issues: string[]): TaskRecord {
   if (task.plan === undefined) return task;

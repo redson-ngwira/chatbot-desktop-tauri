@@ -1,0 +1,142 @@
+// Voice-dictation strip + external-editor button (C-32).
+// Connecting → Active with live/muted indicator without displacing
+// the buffer; recognised speech appends as ordinary editable text
+// at the caret through the caller's normal edit path; mute/stop
+// are visible controls, never hidden keys. With no RP-U22 speech
+// seam the strip shows its named no-capability state and the
+// external-editor control names its own RP-U23 state — never a
+// paid service, never fake transcription (transcripts arrive only
+// through the seam callback). Empty editor file = no change plus
+// the named notice (DictationStripModel.applyEditorRoundTrip).
+
+import { useEffect, useRef, useState } from 'react';
+import {
+  applyEditorRoundTrip, dictationStateLabel, initialDictationState,
+  reduceDictation, EDITOR_UNAVAILABLE_REASON,
+  type DictationState, type EditorSeam, type SpeechSeam,
+} from './DictationStripModel.ts';
+
+export interface DictationStripProps {
+  /** Current buffer (external-editor round-trip source). */
+  text: string;
+  /** RP-U22 speech seam; null/undefined = named unavailable state. */
+  speechSeam?: SpeechSeam | null;
+  /** RP-U23 external-editor seam; null/undefined = named unavailable. */
+  editorSeam?: EditorSeam | null;
+  /** Append recognised speech at the caret (ComposeBox edit path). */
+  onAppendText?(text: string): void;
+  /** Replace the buffer with the editor round-trip result. */
+  onReplaceText?(text: string): void;
+}
+
+export function DictationStrip(props: DictationStripProps) {
+  const seam = props.speechSeam ?? null;
+  const [state, setState] = useState<DictationState>(() => initialDictationState(seam));
+  const [notice, setNotice] = useState('');
+  const [editorBusy, setEditorBusy] = useState(false);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+
+  // Re-derive availability if the seam itself arrives/leaves.
+  useEffect(() => {
+    setState((s) => (s === 'unavailable' || initialDictationState(seam) === 'unavailable'
+      ? initialDictationState(seam) : s));
+  }, [seam]);
+
+  const listening = state === 'active' || state === 'muted' || state === 'connecting';
+
+  // Transcript subscription lives only while capturing.
+  useEffect(() => {
+    if (seam === null || (state !== 'active' && state !== 'muted')) return;
+    if (typeof seam.onTranscript !== 'function') return;
+    return seam.onTranscript((text) => {
+      if (text !== '') propsRef.current.onAppendText?.(text);
+    }) ?? undefined;
+  }, [seam, state]);
+
+  const start = async (): Promise<void> => {
+    if (seam === null) return;
+    setState((s) => reduceDictation(s, { type: 'start' }).state);
+    try {
+      await seam.start();
+      setState((s) => reduceDictation(s, { type: 'started' }).state);
+      setNotice('');
+    } catch (error) {
+      const r = reduceDictation('connecting', {
+        type: 'start-failed',
+        message: error instanceof Error ? error.message : 'capture refused',
+      });
+      setState(r.state);
+      setNotice(r.notice);
+    }
+  };
+  const stop = async (): Promise<void> => {
+    setState((s) => reduceDictation(s, { type: 'stop' }).state);
+    try { await seam?.stop(); } catch { /* already stopped */ }
+  };
+  const toggleMute = (): void => {
+    setState((s) => {
+      const next = reduceDictation(s, { type: 'toggle-mute' });
+      seam?.setMuted?.(next.state === 'muted');
+      return next.state;
+    });
+  };
+  const openEditor = async (): Promise<void> => {
+    const editor = propsRef.current.editorSeam ?? null;
+    if (editor === null || editorBusy) return;
+    setEditorBusy(true);
+    try {
+      const edited = await editor.openExternalEditor(propsRef.current.text);
+      const round = applyEditorRoundTrip(propsRef.current.text, edited);
+      if (round.changed) propsRef.current.onReplaceText?.(round.text);
+      setNotice(round.notice ?? 'Editor changes applied to the draft.');
+    } catch (error) {
+      setNotice(`External editor failed: ${error instanceof Error ? error.message : 'could not open'} — your draft is unchanged.`);
+    } finally { setEditorBusy(false); }
+  };
+
+  const speechReason = state === 'unavailable' ? dictationStateLabel(state) : null;
+  return (
+    <div className="cm-conv-dictation" data-dictation-state={state}
+      aria-label="Dictation">
+      {state === 'unavailable' ? (
+        <span className="cm-conv-note" role="status">{speechReason}</span>
+      ) : state === 'error' ? (
+        <span className="cm-conv-note" role="status">
+          {notice !== '' ? notice : dictationStateLabel(state)}
+        </span>
+      ) : (
+        <span className="cm-conv-note" role="status" aria-live="polite">
+          {dictationStateLabel(state)}
+        </span>
+      )}
+      {state === 'idle' || state === 'error' ? (
+        <button type="button" className="cm-conv-mini" onClick={() => void start()}>
+          Start dictation
+        </button>
+      ) : null}
+      {listening ? (
+        <>
+          <span aria-hidden="true">{state === 'muted' ? 'Muted' : '● Listening'}</span>
+          <button type="button" className="cm-conv-mini" onClick={toggleMute}>
+            {state === 'muted' ? 'Unmute' : 'Mute'}
+          </button>
+          <button type="button" className="cm-conv-mini" onClick={() => void stop()}>
+            Stop
+          </button>
+        </>
+      ) : null}
+      {props.editorSeam != null ? (
+        <button type="button" className="cm-conv-mini" disabled={editorBusy}
+          onClick={() => void openEditor()}>
+          {editorBusy ? 'Opening editor…' : 'Edit in external editor'}
+        </button>
+      ) : (
+        <span className="cm-conv-note" role="status">{EDITOR_UNAVAILABLE_REASON}</span>
+      )}
+      {notice !== '' && state !== 'error' ? (
+        <span className="cm-conv-note" role="status">{notice}</span>
+      ) : null}
+    </div>
+  );
+}
