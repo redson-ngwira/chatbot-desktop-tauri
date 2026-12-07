@@ -17,7 +17,7 @@ import { createBrowserHistoriesBackend, createHistoriesAdapter, type HistoriesAd
 import { createDraftAdapter, type DraftAdapter } from '../session/store/draftAdapter.ts';
 import { createAccountCatalog, type AccountCatalog, type AccountCatalogState } from '../session/catalog/accountCatalog.ts';
 import { bootstrapTaskSession, applyGoal, applyTitleArchiveFavorite } from '../session/loop/useTaskSession.ts';
-import { createTaskRunCoordinator, type TaskRunCoordinator } from '../session/loop/send.ts';
+import { createTaskRunCoordinator, type LiveToolEvent, type TaskRunCoordinator } from '../session/loop/send.ts';
 import { enqueueQueuedPrompt, popQueuedPrompt, queuedPromptsOf, steerQueuedPrompt, clearQueuedPrompt, withQueuedPrompts, type TaskRecord } from '../session/record/schema.ts';
 import { decisionRequestFromPending, type ShellSession, type TaskPatch } from './compositionModel.ts';
 
@@ -37,6 +37,7 @@ export function useShellSession(deps: UseShellSessionDeps): ShellSession {
   const tasksRef = useRef<TaskRecord[]>([]); const activeIdRef = useRef<string | null>(null); const busyRef = useRef<string | null>(null);
   const readinessRef = useRef<ReadinessState>(readiness); const waitersRef = useRef<(() => void)[]>([]);
   const coordRef = useRef<{ key: string; coord: TaskRunCoordinator } | null>(null); const depsRef = useRef(deps);
+  const liveToolListeners = useRef<Set<(e: LiveToolEvent) => void>>(new Set());
   depsRef.current = deps; readinessRef.current = readiness; tasksRef.current = tasks; activeIdRef.current = activeId; busyRef.current = busyTaskId;
 
   const infraRef = useRef<{ adapter: HistoriesAdapter; draft: DraftAdapter } | null>(null);
@@ -101,6 +102,7 @@ export function useShellSession(deps: UseShellSessionDeps): ShellSession {
         if (readinessRef.current.status !== 'pending') resolve(); else waitersRef.current.push(resolve);
       }),
       snapshotTasks: () => tasksRef.current, onNotice: pushNotice,
+      onLiveTool: (e) => { for (const cb of liveToolListeners.current) { try { cb(e); } catch { /* subscriber isolation */ } } },
       onDelta: (chunk) => { setLiveText((prev) => prev + chunk); setLastOutputAtMs(Date.now()); },
     });
     coordRef.current = { key, coord };
@@ -166,6 +168,7 @@ export function useShellSession(deps: UseShellSessionDeps): ShellSession {
     if (patch.goal !== undefined) next = applyGoal(next, patch.goal, Date.now());
     if (patch.mode !== undefined) next = { ...next, mode: patch.mode };
     if (patch.modelId !== undefined) next = { ...next, modelId: patch.modelId };
+    if (patch.permissions !== undefined) next = { ...next, permissions: patch.permissions };
     return { ...next, updatedAtMs: Date.now() };
   }), [applyToTask]);
 
@@ -197,6 +200,13 @@ export function useShellSession(deps: UseShellSessionDeps): ShellSession {
     liveText: busyTaskId === null ? '' : liveText, livePendingApproval, notices,
     createTask, sendToTask, updateTask, deleteTask, queuePrompt, popQueued, clearQueued,
     stop: useCallback(() => coordRef.current?.coord.stop(), []),
+    pendingQuestion: useCallback(() => coordRef.current?.coord.pendingQuestion() ?? null, []),
+    answerQuestion: useCallback((callId: string, answer: Parameters<TaskRunCoordinator['answerQuestion']>[1]) => coordRef.current?.coord.answerQuestion(callId, answer) ?? false, []),
+    skipQuestion: useCallback((callId: string) => coordRef.current?.coord.skipQuestion(callId) ?? false, []),
+    onLiveTool: useCallback((cb: (e: LiveToolEvent) => void) => {
+      liveToolListeners.current.add(cb);
+      return () => { liveToolListeners.current.delete(cb); };
+    }, []),
     decideApproval: useCallback((callId, outcome, reason) => coordRef.current?.coord.decideApproval(callId, outcome, reason) ?? false, []),
     dropApproval: useCallback((callId) => coordRef.current?.coord.dropApproval(callId) ?? false, []),
     queryContent: useCallback((query: string) => infraRef.current!.adapter.queryTaskContent(scopeRef.current, query), []),

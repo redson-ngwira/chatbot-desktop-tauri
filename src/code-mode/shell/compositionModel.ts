@@ -8,14 +8,14 @@
 
 import type { ApprovalWaiterOutcome } from '../bridge/approval.ts';
 import type { CodingModel } from '../bridge/shapes/catalog.ts';
-import type { AgentMode } from '../bridge/shapes/run.ts';
+import type { AgentMode, Permissions } from '../bridge/shapes/run.ts';
 import type { TrayAttachment } from '../conversation/ComposerParts.tsx';
 import type { ContextUsageInput } from '../conversation/contextUsage.ts';
 import type { DecisionRequest } from '../conversation/DecisionCard.tsx';
 import type {
   PersistedPendingApproval, SessionTurnAttachment, TaskRecord,
 } from '../session/record/schema.ts';
-import type { SendResult } from '../session/loop/send.ts';
+import type { LiveToolEvent, PendingQuestion, QuestionAnswerInput, SendResult } from '../session/loop/send.ts';
 import type { TaskDraft } from '../session/store/draftAdapter.ts';
 import type { ContentQueryResult } from '../session/store/indexedAdapter.ts';
 import type { EvidenceInput } from '../verification/EvidenceRefs.ts';
@@ -60,11 +60,8 @@ export function resolveCodeTheme(input: {
   return input.prefersDark === true ? 'dark' : 'light';
 }
 
-// --- Session facade consumed by CodeConversation / rail / inspector ----------
-
 export interface ShellSession {
   tasks: readonly TaskRecord[];
-  /** Bootstrap/record active id (store selection may override in UI). */
   activeTaskId: string | null;
   setActiveTask(taskId: string | null): void;
   accountId: string;
@@ -80,6 +77,10 @@ export interface ShellSession {
   liveText: string;
   /** Live waiter approval for the busy task, mapped for DecisionCard. */
   livePendingApproval: DecisionRequest | null;
+  pendingQuestion(): PendingQuestion | null;
+  answerQuestion(callId: string, answer: QuestionAnswerInput): boolean;
+  skipQuestion(callId: string): boolean;
+  onLiveTool(cb: (e: LiveToolEvent) => void): () => void;
   notices: readonly string[];
   createTask(): Promise<string | null>;
   sendToTask(taskId: string, text: string, opts: {
@@ -108,6 +109,7 @@ export interface TaskPatch {
   goal?: string | null;
   mode?: AgentMode;
   modelId?: string;
+  permissions?: Permissions;
 }
 
 // --- Persisted approval → DecisionCard request --------------------------------

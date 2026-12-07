@@ -5,16 +5,15 @@
 // recovered persisted), ContextUsage rides the composer footer;
 // QuestionCard + live tool rows ride the coordinator seams
 // (pendingQuestion/answerQuestion/skipQuestion/onLiveTool)
-// structurally via conversation/useLiveSeams.ts: the producer
-// landed on the coordinator; facade forwarding (useShellSession)
-// is still sibling-owned, so these stay inert until it lands.
+// structurally via conversation/useLiveSeams.ts, forwarded by
+// useShellSession's facade (F21 wiring closeout).
 // Pasted files upload through
 // bridge/ports/upload.ts (chat's /api/uploads route) so tray
 // entries carry a real uploadId instead of refusing sends.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildPromptIndex } from '../session/record/promptIndex.ts';
-import { queuedPromptOf } from '../session/record/schema.ts';
+import { permissionsOf, queuedPromptOf } from '../session/record/schema.ts';
 import type { AgentMode } from '../bridge/shapes/run.ts';
 import { Timeline } from '../conversation/Timeline.tsx';
 import { ComposeBox, type TrayAttachment } from '../conversation/ComposeBox.tsx';
@@ -237,6 +236,7 @@ export function CodeConversation(props: CodeConversationProps) {
             models={session.models} selectedModelId={modelId}
             effectiveModelId={activeTask?.headerSnapshot?.effectiveModelId ?? null}
             onSelectModel={onSelectModel} mode={mode} onSelectMode={onSelectMode} busy={busy}
+            {...(activeTask !== null ? { permissions: permissionsOf(activeTask), onPermissionsChange: (p: NonNullable<ReturnType<typeof permissionsOf>>) => { void session.updateTask(activeTask.id, { permissions: p }); } } : {})}
             approvalPending={livePending !== null} folderReady={session.root !== null}
           />
         )}
