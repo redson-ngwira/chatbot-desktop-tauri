@@ -16,6 +16,7 @@
 pub mod denial;
 pub mod output;
 pub mod programs;
+pub mod sandbox;
 pub mod seatbelt;
 pub mod snapshot;
 

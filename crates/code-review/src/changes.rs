@@ -66,9 +66,7 @@ pub fn net_changes(edits: &[StagedChange]) -> Vec<ChangeView> {
             }),
         }
     }
-    nets.into_iter()
-        .filter(|n| n.before != n.after)
-        .collect()
+    nets.into_iter().filter(|n| n.before != n.after).collect()
 }
 
 /// Net view for one path, if its folded diff is non-empty.
@@ -80,16 +78,12 @@ fn find_index(edits: &[StagedChange], id: &str) -> Result<usize, JournalError> {
     for (idx, e) in edits.iter().enumerate() {
         if e.id == id {
             if found.is_some() {
-                return Err(JournalError::AmbiguousId {
-                    id: id.to_owned(),
-                });
+                return Err(JournalError::AmbiguousId { id: id.to_owned() });
             }
             found = Some(idx);
         }
     }
-    found.ok_or_else(|| JournalError::NotFound {
-        id: id.to_owned(),
-    })
+    found.ok_or_else(|| JournalError::NotFound { id: id.to_owned() })
 }
 
 fn expect_revision(edit: &StagedChange, expected: u64) -> Result<(), JournalError> {
@@ -231,7 +225,10 @@ pub fn apply(
     }
     write_side(&fresh, &edit.after)?;
     persist_phase(journal, id, Phase::Applied, &mut backup)?;
-    Ok(StagedChange { phase: Phase::Applied, ..edit })
+    Ok(StagedChange {
+        phase: Phase::Applied,
+        ..edit
+    })
 }
 
 /// Undo one applied proposal: symmetric to [`apply`], ending by removing

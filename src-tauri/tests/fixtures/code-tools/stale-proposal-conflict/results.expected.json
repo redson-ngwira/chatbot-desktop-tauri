@@ -1,0 +1,6 @@
+[
+  {"kind": "stage", "callId": "syn-spc-stage", "tool": "stage_document", "ok": true, "outcome": "created"},
+  {"kind": "mutate", "path": "notes.txt", "ok": true},
+  {"kind": "applyExpectConflict", "ok": false, "errorContains": "conflicts with disk"},
+  {"kind": "changesExpectVerdict", "verdict": "conflict", "records": 1}
+]

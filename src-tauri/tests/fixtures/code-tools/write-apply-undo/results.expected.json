@@ -1,0 +1,5 @@
+[
+  {"kind": "stage", "callId": "syn-wau-stage", "tool": "stage_document", "ok": true, "outcome": "created"},
+  {"kind": "apply", "ok": true, "phase": "applied"},
+  {"kind": "undo", "ok": true}
+]

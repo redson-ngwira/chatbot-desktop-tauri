@@ -1,0 +1,10 @@
+{
+  "provenance": "synthetic+hand-authored",
+  "stamp": "RP-A12 v1, 2026-12-06, F1 owner",
+  "name": "write-apply-undo",
+  "steps": [
+    {"kind": "stage", "callId": "syn-wau-stage", "path": "notes.txt", "content": "bravo synthetic\n"},
+    {"kind": "apply"},
+    {"kind": "undo"}
+  ]
+}

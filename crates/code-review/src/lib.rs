@@ -29,11 +29,11 @@ pub mod journal;
 pub mod proposal;
 
 pub use changes::{
-    RecordView, apply, forget, net_change, net_changes, record_views, reconcile,
-    stage_document, undo,
+    RecordView, apply, forget, net_change, net_changes, reconcile, record_views, stage_document,
+    undo,
 };
 pub use journal::{
-    EditJournal, JournalError, JournalHandle, MAX_JOURNAL_BYTES, MAX_RECORDS, Phase,
-    StagedChange, VERSION,
+    EditJournal, JournalError, JournalHandle, MAX_JOURNAL_BYTES, MAX_RECORDS, Phase, StagedChange,
+    VERSION,
 };
 pub use proposal::{ProposalKind, StageOutcome, kind_of, matches_disk, reconcile_edits, stage};

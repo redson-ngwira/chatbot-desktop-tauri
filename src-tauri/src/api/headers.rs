@@ -41,10 +41,10 @@ pub(crate) async fn outgoing(
         reqwest::header::ACCEPT_ENCODING,
         HeaderValue::from_static("identity"),
     );
-    if let Some(cookie) = crate::cookies::header(jar, path).await {
-        if let Ok(value) = HeaderValue::from_str(&cookie) {
-            result.insert(COOKIE, value);
-        }
+    if let Some(cookie) = crate::cookies::header(jar, path).await
+        && let Ok(value) = HeaderValue::from_str(&cookie)
+    {
+        result.insert(COOKIE, value);
     }
     result
 }

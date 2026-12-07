@@ -96,20 +96,19 @@ pub fn stage(
             edits.remove(idx);
             return Ok(StageOutcome::Dropped);
         }
-        let revision = edits[idx]
-            .revision
-            .checked_add(1)
-            .ok_or_else(|| JournalError::RevisionOverflow {
-                id: edits[idx].id.clone(),
-            })?;
+        let revision =
+            edits[idx]
+                .revision
+                .checked_add(1)
+                .ok_or_else(|| JournalError::RevisionOverflow {
+                    id: edits[idx].id.clone(),
+                })?;
         edits[idx].after = after;
         edits[idx].revision = revision;
         return Ok(StageOutcome::Chained { revision });
     }
     if edits.iter().any(|e| e.id == id) {
-        return Err(JournalError::DuplicateId {
-            id: id.to_owned(),
-        });
+        return Err(JournalError::DuplicateId { id: id.to_owned() });
     }
     if after.as_deref() == disk {
         return Ok(StageOutcome::Dropped);
@@ -215,7 +214,14 @@ mod tests {
     #[test]
     fn stage_chains_onto_pending_after_with_checked_bump() {
         let mut edits = vec![change(Some("base\n"), Some("v1\n"))];
-        let out = stage(&mut edits, "e2", "a.txt", Some("base\n"), Some("v2\n".into())).unwrap();
+        let out = stage(
+            &mut edits,
+            "e2",
+            "a.txt",
+            Some("base\n"),
+            Some("v2\n".into()),
+        )
+        .unwrap();
         assert_eq!(out, StageOutcome::Chained { revision: 2 });
         assert_eq!(edits.len(), 1);
         assert_eq!(edits[0].before.as_deref(), Some("base\n"));
@@ -226,7 +232,14 @@ mod tests {
     #[test]
     fn stage_back_to_baseline_drops_the_record() {
         let mut edits = vec![change(Some("base\n"), Some("v1\n"))];
-        let out = stage(&mut edits, "e2", "a.txt", Some("base\n"), Some("base\n".into())).unwrap();
+        let out = stage(
+            &mut edits,
+            "e2",
+            "a.txt",
+            Some("base\n"),
+            Some("base\n".into()),
+        )
+        .unwrap();
         assert_eq!(out, StageOutcome::Dropped);
         assert!(edits.is_empty());
     }
@@ -235,8 +248,14 @@ mod tests {
     fn stage_refuses_diverged_disk_and_duplicate_ids_without_mutating() {
         let mut edits = vec![change(Some("base\n"), Some("v1\n"))];
         let before = edits.clone();
-        let err = stage(&mut edits, "e2", "a.txt", Some("other\n"), Some("v2\n".into()))
-            .unwrap_err();
+        let err = stage(
+            &mut edits,
+            "e2",
+            "a.txt",
+            Some("other\n"),
+            Some("v2\n".into()),
+        )
+        .unwrap_err();
         assert!(matches!(err, JournalError::StaleDisk { .. }));
         assert_eq!(edits, before);
         let mut applied = vec![change(Some("base\n"), Some("v1\n"))];
@@ -257,8 +276,14 @@ mod tests {
         let err = stage(&mut edits, "e3", "a.txt", Some("a\n"), Some("d\n".into())).unwrap_err();
         assert!(matches!(err, JournalError::AmbiguousPath { .. }));
         let mut edits = Vec::new();
-        let out = stage(&mut edits, "e9", "a.txt", Some("same\n"), Some("same\n".into()))
-            .unwrap();
+        let out = stage(
+            &mut edits,
+            "e9",
+            "a.txt",
+            Some("same\n"),
+            Some("same\n".into()),
+        )
+        .unwrap();
         assert_eq!(out, StageOutcome::Dropped);
         assert!(edits.is_empty());
     }

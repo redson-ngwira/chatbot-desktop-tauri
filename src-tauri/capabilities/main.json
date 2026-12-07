@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Main Redchats window only (RP-A11). Permissions itemised from the actual @tauri-apps/api usage in src/**: core invoke/Channel for app commands (allowed by default for registered commands; the runtime \"main\" label gate in lib.rs stays as defence-in-depth) plus the three window operations HostApp/MenuBar call. No blanket core:default. No remote capability: remote webviews get no access by default and their absence is recorded as a boundary (RP-A11).",
+  "windows": ["main"],
+  "permissions": [
+    "core:window:allow-close",
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-set-fullscreen"
+  ]
+}

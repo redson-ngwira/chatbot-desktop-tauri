@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "edits": [
+    {
+      "id": "syn-spc-stage",
+      "path": "notes.txt",
+      "before": "alpha synthetic\n",
+      "after": "bravo synthetic\n",
+      "phase": "conflict",
+      "revision": 1
+    }
+  ]
+}

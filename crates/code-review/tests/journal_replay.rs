@@ -28,14 +28,20 @@ struct Temp {
 impl Temp {
     fn new(tag: &str) -> Self {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let base = std::env::temp_dir()
-            .join(format!("redchats-code-review-{tag}-{}-{n}", std::process::id()));
+        let base = std::env::temp_dir().join(format!(
+            "redchats-code-review-{tag}-{}-{n}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&base);
         let project = base.join("project");
         let journal_dir = base.join("journal");
         fs::create_dir_all(&project).unwrap();
         fs::create_dir_all(&journal_dir).unwrap();
-        Self { base, project, journal_dir }
+        Self {
+            base,
+            project,
+            journal_dir,
+        }
     }
     fn root(&self) -> &Path {
         &self.project
@@ -53,7 +59,8 @@ impl Temp {
         JournalHandle::open(&self.journal_dir, ACCOUNT, &self.project).unwrap()
     }
     fn journal_file(&self) -> PathBuf {
-        self.journal_dir.join(format!("{}.json", scope_digest(ACCOUNT, &self.project)))
+        self.journal_dir
+            .join(format!("{}.json", scope_digest(ACCOUNT, &self.project)))
     }
     fn open_fixture(&self, name: &str) -> JournalHandle {
         fs::write(self.journal_file(), fixture(name)).unwrap();
@@ -62,19 +69,26 @@ impl Temp {
 }
 
 impl Drop for Temp {
-    fn drop(&mut self) { let _ = fs::remove_dir_all(&self.base); }
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.base);
+    }
 }
 
 fn fixture(name: &str) -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/journals").join(name);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/journals")
+        .join(name);
     fs::read_to_string(&path).unwrap_or_else(|e| panic!("fixture {name} unreadable: {e}"))
 }
 
 fn change(id: &str, path: &str, before: Option<&str>, after: Option<&str>) -> StagedChange {
     StagedChange {
-        id: id.into(), path: path.into(),
-        before: before.map(str::to_owned), after: after.map(str::to_owned),
-        phase: Phase::Proposed, revision: 1,
+        id: id.into(),
+        path: path.into(),
+        before: before.map(str::to_owned),
+        after: after.map(str::to_owned),
+        phase: Phase::Proposed,
+        revision: 1,
     }
 }
 
@@ -112,26 +126,51 @@ fn stale_revision_is_refused_without_touching_anything() {
     t.write("notes/synthetic.txt", b"alpha line\r\nbravo line\r\n");
     let mut j = t.open_fixture("stage-apply-undo.json");
     let err = apply(t.root(), &mut j, "synthetic-apply-1", 99).unwrap_err();
-    assert!(matches!(err, JournalError::StaleRevision { expected: 99, actual: 3, .. }));
+    assert!(matches!(
+        err,
+        JournalError::StaleRevision {
+            expected: 99,
+            actual: 3,
+            ..
+        }
+    ));
     assert_eq!(j.edits()[0].phase, Phase::Proposed);
-    assert_eq!(t.read("notes/synthetic.txt"), b"alpha line\r\nbravo line\r\n");
+    assert_eq!(
+        t.read("notes/synthetic.txt"),
+        b"alpha line\r\nbravo line\r\n"
+    );
 }
 #[test]
 fn version_mismatch_fixture_is_rejected_at_parse_and_open() {
     let err = EditJournal::parse(&fixture("version-mismatch.json"), "synthetic-scope").unwrap_err();
-    assert!(matches!(err, JournalError::VersionMismatch { found: 2, .. }), "{err}");
+    assert!(
+        matches!(err, JournalError::VersionMismatch { found: 2, .. }),
+        "{err}"
+    );
     let t = Temp::new("version");
     fs::write(t.journal_file(), fixture("version-mismatch.json")).unwrap();
     let err = JournalHandle::open(&t.journal_dir, ACCOUNT, &t.project).unwrap_err();
-    assert!(matches!(err, JournalError::VersionMismatch { found: 2, .. }), "{err}");
+    assert!(
+        matches!(err, JournalError::VersionMismatch { found: 2, .. }),
+        "{err}"
+    );
 }
 #[test]
 fn oversize_journal_is_rejected_loudly_never_truncated() {
     let t = Temp::new("oversize");
-    fs::File::create(t.journal_file()).unwrap().set_len(redchats_code_review::MAX_JOURNAL_BYTES as u64 + 1).unwrap();
+    fs::File::create(t.journal_file())
+        .unwrap()
+        .set_len(redchats_code_review::MAX_JOURNAL_BYTES as u64 + 1)
+        .unwrap();
     let err = JournalHandle::open(&t.journal_dir, ACCOUNT, &t.project).unwrap_err();
-    assert!(matches!(err, JournalError::Oversize { bytes, .. } if bytes > 12 * 1024 * 1024), "{err}");
-    assert_eq!(fs::metadata(t.journal_file()).unwrap().len(), 12 * 1024 * 1024 + 1);
+    assert!(
+        matches!(err, JournalError::Oversize { bytes, .. } if bytes > 12 * 1024 * 1024),
+        "{err}"
+    );
+    assert_eq!(
+        fs::metadata(t.journal_file()).unwrap().len(),
+        12 * 1024 * 1024 + 1
+    );
 }
 
 #[test]
@@ -147,12 +186,18 @@ fn over_record_journal_and_121st_stage_are_refused() {
     }
     text.push_str("]}");
     let err = EditJournal::parse(&text, "synthetic-scope").unwrap_err();
-    assert!(matches!(err, JournalError::TooManyRecords { count: 121 }), "{err}");
+    assert!(
+        matches!(err, JournalError::TooManyRecords { count: 121 }),
+        "{err}"
+    );
     let mut edits: Vec<StagedChange> = (0..120)
         .map(|i| change(&format!("e{i}"), &format!("p{i}.txt"), Some("a"), Some("b")))
         .collect();
     let err = stage(&mut edits, "e120", "p120.txt", None, Some("b".into())).unwrap_err();
-    assert!(matches!(err, JournalError::TooManyRecords { count: 121 }), "{err}");
+    assert!(
+        matches!(err, JournalError::TooManyRecords { count: 121 }),
+        "{err}"
+    );
     assert_eq!(edits.len(), 120);
 }
 
@@ -160,9 +205,14 @@ fn over_record_journal_and_121st_stage_are_refused() {
 fn lock_is_per_root_held_until_drop_and_names_are_digest_pins() {
     let t = Temp::new("lock");
     let first = t.open();
-    let err = JournalHandle::open(&t.journal_dir, "other-synthetic-account", &t.project).unwrap_err();
+    let err =
+        JournalHandle::open(&t.journal_dir, "other-synthetic-account", &t.project).unwrap_err();
     assert!(matches!(err, JournalError::Locked { .. }), "{err}");
-    assert!(t.journal_dir.join(format!("{}.lock", root_digest(&t.project))).exists());
+    assert!(
+        t.journal_dir
+            .join(format!("{}.lock", root_digest(&t.project)))
+            .exists()
+    );
     drop(first);
     let second = JournalHandle::open(&t.journal_dir, ACCOUNT, &t.project).unwrap();
     assert!(second.edits().is_empty());
@@ -223,13 +273,19 @@ fn chaining_stage_document_bumps_revision_then_empty_net_drops() {
     let t = Temp::new("chain");
     t.write("a.txt", b"base\n");
     let mut j = t.open();
-    assert_eq!(stage_document(t.root(), &mut j, "e1", "a.txt", Some("v1\n".into())).unwrap(), StageOutcome::Created);
+    assert_eq!(
+        stage_document(t.root(), &mut j, "e1", "a.txt", Some("v1\n".into())).unwrap(),
+        StageOutcome::Created
+    );
     let out = stage_document(t.root(), &mut j, "e2", "a.txt", Some("v2\n".into())).unwrap();
     assert_eq!(out, StageOutcome::Chained { revision: 2 });
     assert_eq!(j.edits().len(), 1);
     assert_eq!(j.edits()[0].before.as_deref(), Some("base\n"));
     assert_eq!(j.edits()[0].after.as_deref(), Some("v2\n"));
-    assert_eq!(stage_document(t.root(), &mut j, "e3", "a.txt", Some("base\n".into())).unwrap(), StageOutcome::Dropped);
+    assert_eq!(
+        stage_document(t.root(), &mut j, "e3", "a.txt", Some("base\n".into())).unwrap(),
+        StageOutcome::Dropped
+    );
     assert!(j.edits().is_empty());
     assert_eq!(t.read("a.txt"), b"base\n");
 }
@@ -254,7 +310,8 @@ fn net_changes_collapse_repeated_edits_per_path() {
 fn append_persists_and_save_if_changed_is_false_when_clean() {
     let t = Temp::new("append");
     let mut j = t.open();
-    j.append(change("e1", "a.txt", Some("base\n"), Some("next\n"))).unwrap();
+    j.append(change("e1", "a.txt", Some("base\n"), Some("next\n")))
+        .unwrap();
     assert!(t.journal_file().exists());
     assert!(!j.save_if_changed().unwrap());
     drop(j);
@@ -276,14 +333,18 @@ fn forget_removes_settled_records_but_refuses_in_flight() {
     let forgotten = forget(&mut j2, "synthetic-apply-1", 3).unwrap();
     assert_eq!(forgotten.id, "synthetic-apply-1");
     assert!(j2.edits().is_empty());
-    assert_eq!(t.read("notes/synthetic.txt"), b"alpha line\r\nbravo line\r\n");
+    assert_eq!(
+        t.read("notes/synthetic.txt"),
+        b"alpha line\r\nbravo line\r\n"
+    );
 }
 
 #[test]
 fn escaping_and_symlinked_paths_are_refused_by_the_fence() {
     let t = Temp::new("escape");
     let mut j = t.open();
-    let err = stage_document(t.root(), &mut j, "e1", "../escape.txt", Some("x\n".into())).unwrap_err();
+    let err =
+        stage_document(t.root(), &mut j, "e1", "../escape.txt", Some("x\n".into())).unwrap_err();
     assert!(matches!(err, JournalError::Path(_)), "{err}");
     assert!(!t.base.join("escape.txt").exists());
     #[cfg(unix)]
@@ -291,7 +352,14 @@ fn escaping_and_symlinked_paths_are_refused_by_the_fence() {
         let outside = t.base.join("outside");
         fs::create_dir_all(&outside).unwrap();
         std::os::unix::fs::symlink(&outside, t.project.join("linkdir")).unwrap();
-        let err = stage_document(t.root(), &mut j, "e2", "linkdir/evil.txt", Some("x\n".into())).unwrap_err();
+        let err = stage_document(
+            t.root(),
+            &mut j,
+            "e2",
+            "linkdir/evil.txt",
+            Some("x\n".into()),
+        )
+        .unwrap_err();
         assert!(matches!(err, JournalError::Path(_)), "{err}");
         assert!(!outside.join("evil.txt").exists());
     }

@@ -14,6 +14,9 @@ use super::state::{ActiveRequest, AppState, check_origin, check_path};
 /// Proxy one website API request to the Go service. The body is streamed back
 /// to the webview so SSE generation and downloads keep working.
 #[tauri::command]
+// Tauri command signature is fixed by the IPC contract (8 injected/passed
+// args); bundling them would break the frozen frontend call shape.
+#[allow(clippy::too_many_arguments)]
 pub async fn api_request(
     app: tauri::AppHandle,
     state: State<'_, AppState>,

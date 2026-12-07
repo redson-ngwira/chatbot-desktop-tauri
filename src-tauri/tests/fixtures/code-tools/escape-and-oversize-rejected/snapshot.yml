@@ -1,0 +1,8 @@
+# RP-M9/F0-T6 replay fixture manifest. Synthetic + hand-authored;
+# no recorded session, no live model. Automation never rewrites
+# workspace.expected/ oracles or these goldens (refresh is a
+# human-reviewed diff, never an automatic rewrite).
+provenance: synthetic+hand-authored
+stamp: "RP-A12 v1, 2026-12-06, F1 owner"
+scenario: escape-and-oversize-rejected
+platform: any (temp dirs only, no network)
