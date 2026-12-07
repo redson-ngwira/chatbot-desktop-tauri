@@ -1,0 +1,93 @@
+/* Review inspector (Folder 8): proposals, hunks, git, commit,
+   worktrees, PR handoff. Tokens from the shell theme (--cm-*);
+   standalone mounts fall back to neutral values. Proposal and git
+   sections are visually distinct panes (R-06) — never one scroll. */
+
+.cm-review-pane { display: flex; flex-direction: column; gap: 8px; padding: 10px; min-height: 0; overflow-y: auto; border: 1px solid var(--cm-border, #d7dbe0); border-radius: var(--cm-radius, 8px); background: var(--cm-raised, #fff); color: var(--cm-text, #1c1f24); margin-bottom: 8px; }
+.cm-review-pane--git { background: var(--cm-panel, #f6f7f9); border-style: dashed; }
+.cm-review-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; }
+.cm-review-head h3 { margin: 0 0 2px; font-size: var(--cm-font-size, 13px); }
+.cm-review-head h4 { margin: 4px 0; }
+.cm-review-trust { margin: 0; color: var(--cm-text-muted, #5c6470); font-size: var(--cm-font-size-sm, 12px); max-width: 62ch; }
+.cm-review-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.cm-review-spacer { flex: 1 1 auto; }
+.cm-review-btn { font: inherit; font-size: var(--cm-font-size-sm, 12px); padding: 2px 10px; border: 1px solid var(--cm-border, #d7dbe0); border-radius: var(--cm-radius-sm, 5px); background: var(--cm-raised, #fff); color: var(--cm-text, #1c1f24); cursor: pointer; flex: none; }
+.cm-review-btn:hover:not(:disabled) { background: var(--cm-accent-soft, #e3ebfb); }
+.cm-review-btn:disabled { opacity: .55; cursor: not-allowed; }
+.cm-review-btn--primary { background: var(--cm-accent, #2456c8); color: var(--cm-accent-text, #fff); border-color: var(--cm-accent, #2456c8); }
+.cm-review-btn:focus-visible, .cm-review-pane input:focus-visible { outline: 2px solid var(--cm-focus-ring, #2456c8); outline-offset: 1px; }
+.cm-review-pane input[type="text"], .cm-review-pane input[type="search"] { font: inherit; font-size: var(--cm-font-size-sm, 12px); padding: 3px 8px; border: 1px solid var(--cm-border, #d7dbe0); border-radius: var(--cm-radius-sm, 5px); background: var(--cm-raised, #fff); color: var(--cm-text, #1c1f24); min-width: 0; }
+.cm-review-note { margin: 4px 0; color: var(--cm-text-muted, #5c6470); font-size: var(--cm-font-size-sm, 12px); overflow-wrap: anywhere; }
+.cm-review-notice { margin: 0; padding: 6px 8px; border-radius: var(--cm-radius-sm, 5px); background: var(--cm-running-soft, #e3ebfb); font-size: var(--cm-font-size-sm, 12px); overflow-wrap: anywhere; }
+.cm-review-notice[role="alert"] { color: var(--cm-danger, #b3261e); background: var(--cm-danger-soft, #fbe9e7); }
+.cm-review-state { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 4px; color: var(--cm-text-muted, #5c6470); font-size: var(--cm-font-size-sm, 12px); }
+.cm-review-state p { margin: 0; overflow-wrap: anywhere; }
+.cm-review-state[role="alert"] { color: var(--cm-danger, #b3261e); }
+.cm-review-reasons { margin: 0; padding-left: 18px; color: var(--cm-text-muted, #5c6470); font-size: var(--cm-font-size-sm, 12px); }
+
+/* --- Proposal rows & groups --- */
+.cm-review-group-head { margin: 10px 0 4px; font-size: var(--cm-font-size-sm, 12px); text-transform: uppercase; letter-spacing: .04em; color: var(--cm-text-muted, #5c6470); }
+.cm-review-row { border: 1px solid var(--cm-border, #d7dbe0); border-radius: var(--cm-radius, 8px); padding: 8px; margin-bottom: 8px; background: var(--cm-raised, #fff); }
+.cm-review-row--conflict { border: 2px solid var(--cm-danger, #b3261e); background: var(--cm-danger-soft, #fbe9e7); }
+.cm-review-row--applied { background: var(--cm-panel-alt, #f0f2f5); }
+.cm-review-row--applying, .cm-review-row--undoing { opacity: .75; }
+.cm-review-row-head, .cm-review-git-row, .cm-review-wt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.cm-review-path { font-weight: 600; font-size: var(--cm-font-size-sm, 12px); overflow-wrap: anywhere; min-width: 0; flex: 1 1 160px; }
+.cm-review-badge { font-size: 11px; padding: 1px 6px; border: 1px solid var(--cm-border, #d7dbe0); border-radius: 999px; background: var(--cm-raised, #fff); color: var(--cm-text-muted, #5c6470); flex: none; }
+.cm-review-badge--phase { color: var(--cm-accent, #2456c8); font-weight: 700; }
+.cm-review-badge--staged { color: var(--cm-ok, #1e7a34); font-weight: 700; }
+.cm-review-badge--dirty { color: var(--cm-warn, #8a5a00); font-weight: 700; }
+.cm-review-badge--inexact { color: var(--cm-danger, #b3261e); border-color: var(--cm-danger, #b3261e); font-weight: 700; }
+.cm-review-rev { font-size: 11px; color: var(--cm-text-muted, #5c6470); flex: none; }
+.cm-review-conflict-note { margin: 6px 0; padding: 8px; border-radius: var(--cm-radius-sm, 5px); background: var(--cm-danger-soft, #fbe9e7); color: var(--cm-danger, #b3261e); font-size: var(--cm-font-size-sm, 12px); overflow-wrap: anywhere; }
+.cm-review-inexact-note, .cm-review-inexact-banner { margin: 6px 0; padding: 8px; border: 1px dashed var(--cm-danger, #b3261e); border-radius: var(--cm-radius-sm, 5px); color: var(--cm-danger, #b3261e); font-size: var(--cm-font-size-sm, 12px); overflow-wrap: anywhere; }
+.cm-review-outcomes { margin: 0; padding: 6px 8px 6px 24px; font-size: var(--cm-font-size-sm, 12px); background: var(--cm-panel-alt, #f0f2f5); border-radius: var(--cm-radius-sm, 5px); }
+.cm-review-stats { font-size: var(--cm-font-size-sm, 12px); color: var(--cm-text-muted, #5c6470); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; flex: none; }
+.cm-review-pin { font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--cm-text-muted, #5c6470); flex: none; }
+
+/* --- Hunks --- */
+.cm-review-hunks { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.cm-review-hunk { border: 1px solid var(--cm-border, #d7dbe0); border-radius: var(--cm-radius-sm, 5px); overflow: hidden; }
+.cm-review-hunk-head { padding: 3px 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; background: var(--cm-panel-alt, #f0f2f5); color: var(--cm-text-muted, #5c6470); }
+.cm-review-hunk-lines { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; overflow-x: auto; }
+.cm-review-line { display: flex; min-width: max-content; }
+.cm-review-line--add { background: var(--cm-ok-soft, #e6f4ea); }
+.cm-review-line--del { background: var(--cm-danger-soft, #fbe9e7); }
+.cm-review-gutter { flex: none; width: 5.5em; text-align: right; padding-right: 8px; color: var(--cm-text-muted, #5c6470); user-select: none; background: var(--cm-panel-alt, #f0f2f5); white-space: pre; }
+.cm-review-sign { flex: none; width: 1.2em; text-align: center; user-select: none; }
+.cm-review-code { white-space: pre; padding-right: 8px; }
+.cm-review-emph { background: var(--cm-warn-soft, #fdf3e0); color: inherit; font-weight: 700; }
+.cm-review-hunk-comment { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; border-top: 1px solid var(--cm-border, #d7dbe0); font-size: var(--cm-font-size-sm, 12px); }
+.cm-review-hunk-comment input { flex: 1 1 200px; }
+
+/* --- Git --- */
+.cm-review-git-row { padding: 6px 8px; border: 1px solid var(--cm-border, #d7dbe0); border-radius: var(--cm-radius-sm, 5px); margin-bottom: 6px; background: var(--cm-raised, #fff); }
+.cm-review-git-row--conflict { border-color: var(--cm-danger, #b3261e); }
+.cm-review-git-diff { margin: 6px 0 0; padding: 8px; max-height: 320px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; background: var(--cm-panel-alt, #f0f2f5); border-radius: var(--cm-radius-sm, 5px); white-space: pre; flex-basis: 100%; }
+.cm-review-diff-add { color: var(--cm-ok, #1e7a34); }
+.cm-review-diff-del { color: var(--cm-danger, #b3261e); }
+.cm-review-diff-hunk { color: var(--cm-text-muted, #5c6470); font-weight: 700; }
+
+/* --- Commit --- */
+.cm-review-commit-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cm-review-commit-form input { flex: 1 1 240px; }
+
+/* --- Worktrees & PR --- */
+.cm-review-wt-row { padding: 6px 8px; border: 1px solid var(--cm-border, #d7dbe0); border-radius: var(--cm-radius-sm, 5px); margin-bottom: 6px; }
+.cm-review-wt-row--current { border-color: var(--cm-accent, #2456c8); background: var(--cm-accent-soft, #e3ebfb); }
+.cm-review-create { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; border: 1px dashed var(--cm-border, #d7dbe0); border-radius: var(--cm-radius-sm, 5px); padding: 8px; margin: 8px 0 0; }
+.cm-review-create legend { font-weight: 600; font-size: var(--cm-font-size-sm, 12px); padding: 0 4px; }
+.cm-review-create label { display: inline-flex; gap: 4px; align-items: center; font-size: var(--cm-font-size-sm, 12px); }
+.cm-review-create .cm-review-note { flex-basis: 100%; }
+.cm-review-regime { margin-top: 8px; padding: 8px; border-top: 1px solid var(--cm-border, #d7dbe0); font-size: var(--cm-font-size-sm, 12px); }
+.cm-review-regime p { margin: 4px 0; overflow-wrap: anywhere; }
+.cm-review-pr-pins { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: var(--cm-font-size-sm, 12px); }
+.cm-review-pr-pins dt { font-weight: 600; color: var(--cm-text-muted, #5c6470); }
+.cm-review-pr-pins dd { margin: 0; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.cm-review-pr-sha-full { color: var(--cm-text-muted, #5c6470); font-size: 11px; }
+.cm-review-pr-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+@media (max-width: 560px) {
+  .cm-review-pane { padding: 8px; }
+  .cm-review-gutter { width: 4.2em; }
+}
