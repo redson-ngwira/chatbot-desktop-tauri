@@ -12,6 +12,7 @@ import {
 import { HOOK_EXECUTION_LOG_TOTAL, PLUGIN_DETAILS } from './customizeFixtures.ts';
 import McpSections from './McpSections.tsx';
 import ItemSectionBlock, { type SelectedItem } from './ItemSectionBlock.tsx';
+import PromoBanner from './PromoBanner.tsx';
 import PluginDetail from './PluginDetail.tsx';
 import './settings.css';
 
@@ -31,7 +32,12 @@ const EMPTY_ADDITIONS: Record<CustomizeTab, CustomizeItem[]> = {
  * log, and full plugin detail pages. Route-local preview state; the
  * Marketplace and row-overflow actions stay honestly disabled.
  */
-export default function CustomizePage() {
+export default function CustomizePage({
+  onOpenMarketplace,
+}: {
+  /** Opens the Marketplace browse page; without it the button stays disabled. */
+  onOpenMarketplace?: () => void;
+} = {}) {
   const [tab, setTab] = useState<CustomizeTab>('Rules');
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<CustomizeScope>('All');
@@ -98,6 +104,7 @@ export default function CustomizePage() {
           </div>
         ) : (
           <div className="cm-customize-inner">
+            <PromoBanner />
             <div className="cm-customize-head">
               <span className="cm-customize-search">
                 <Search size={14} className="cm-customize-search-icon" aria-hidden="true" />
@@ -109,9 +116,12 @@ export default function CustomizePage() {
                 />
               </span>
               <Button
-                aria-disabled="true"
-                title="Marketplace is not available in this preview"
-                onClick={(event) => event.preventDefault()}
+                aria-disabled={onOpenMarketplace ? undefined : 'true'}
+                title={onOpenMarketplace ? undefined : 'Marketplace is not available in this preview'}
+                onClick={(event) => {
+                  if (onOpenMarketplace) onOpenMarketplace();
+                  else event.preventDefault();
+                }}
               >
                 Browse Marketplace
               </Button>

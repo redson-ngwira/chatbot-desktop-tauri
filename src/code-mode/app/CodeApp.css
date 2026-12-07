@@ -150,6 +150,16 @@
   background: var(--cm-sidebar);
 }
 
+.cm-settings-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.cm-settings-wrap > .cm-settings-shell {
+  flex: 1 1 auto;
+}
+
 .cm-main {
   display: flex;
   flex-direction: column;

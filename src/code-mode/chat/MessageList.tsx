@@ -16,8 +16,8 @@ export default function MessageList({
   /** Opens the Changes review pane from a files-changed card, when wired. */
   onReviewChanges?: () => void;
 }) {
-  // Empty state welcome is owned by Composer (showWelcome), per the
-  // rebuild spec — MessageList renders nothing until first message.
+  // Empty state is owned by EmptyChat (CodeApp renders it instead of
+  // the thread) — MessageList renders nothing until first message.
   if (messages.length === 0) return <div className="cm-chat" />;
   return (
     <div className="cm-chat">

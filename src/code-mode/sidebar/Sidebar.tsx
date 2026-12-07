@@ -7,7 +7,7 @@ import { Button, Input, ScrollArea } from '../ui/index.ts';
 import { buildSidebarModel, filterSessions, userInitials } from './model.ts';
 import './sidebar.css';
 
-export type SidebarView = 'chat' | 'customize' | 'automations';
+export type SidebarView = 'chat' | 'customize' | 'automations' | 'settings' | 'marketplace';
 
 export interface SidebarProps {
   sessions: SessionItem[];
@@ -99,7 +99,7 @@ export default function Sidebar({
         <NavRow
           icon={<Blocks size={15} />}
           label="Customize"
-          active={view === 'customize'}
+          active={view === 'customize' || view === 'marketplace'}
           onClick={onOpenCustomize}
         />
       </nav>

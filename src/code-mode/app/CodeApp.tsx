@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { mockDataSource, type CodeDataSource } from './data.ts';
 import MessageList from '../chat/MessageList.tsx';
+import EmptyChat from '../chat/EmptyChat.tsx';
 import Composer from '../composer/Composer.tsx';
 import {
-  withContextChip, withoutContextChip, type ContextChip,
+  withContextChip, withoutContextChip, type ComposerMode, type ContextChip,
 } from '../composer/composerLogic.ts';
+import SettingsShell from '../settings/page/SettingsShell.tsx';
+import MarketplacePage from '../settings/marketplace/MarketplacePage.tsx';
 import PanesHost from './PanesHost.tsx';
 import Appbar from './Appbar.tsx';
 import {
@@ -54,6 +57,11 @@ export default function CodeApp({
   const [nav, setNav] = useState(() => initialHistory(data.sessions()[0]?.id ?? null));
   const [mainChips, setMainChips] = useState<ContextChip[]>([]);
   const [reviewNonce, setReviewNonce] = useState(0);
+  // Starter/Plan-chip seeding: bumped nonce remounts the composer with
+  // the seeded mode/text (empty-chat suggestions, screenshot 00_13_06).
+  const [composerSeed, setComposerSeed] = useState<{ text: string; mode: ComposerMode; nonce: number }>(
+    { text: '', mode: 'code', nonce: 0 },
+  );
 
   // Mirror the host theme: chat-ui's useTheme writes
   // documentElement[data-theme]; observe it like the previous shell did.
@@ -126,8 +134,23 @@ export default function CodeApp({
     setView('automations');
   }
 
+  function renderComposer() {
+    return (
+      <Composer
+        key={`composer-${composerSeed.nonce}`}
+        data={data}
+        chips={mainChips}
+        onRemoveChip={(id) => setMainChips((chips) => withoutContextChip(chips, id))}
+        initialMode={composerSeed.mode}
+        initialText={composerSeed.text}
+        onSend={(text) => { handleSend(text); setMainChips([]); }}
+      />
+    );
+  }
+
   return (
     <div className="code-mode-root cm-shell-root" data-theme={theme}>
+      {view !== 'settings' ? (
       <Appbar
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((open) => !open)}
@@ -143,7 +166,13 @@ export default function CodeApp({
         onSelectSession={handleSelectSession}
         onNewChat={handleNewChat}
       />
+      ) : null}
 
+      {view === 'settings' ? (
+        <div className="cm-settings-wrap">
+          <SettingsShell onBack={() => setView('chat')} />
+        </div>
+      ) : (
       <div className={`cm-layout${sidebarOpen ? '' : ' cm-layout--sidebar-closed'}`}>
         {sidebarOpen && (
           <aside className="cm-sidebar-col" aria-label="Sessions">
@@ -158,14 +187,19 @@ export default function CodeApp({
               onNewChat={handleNewChat}
               onOpenAutomations={openAutomations}
               onOpenCustomize={() => setView('customize')}
-              onOpenSettings={() => setView('customize')}
+              onOpenSettings={() => setView('settings')}
             />
           </aside>
         )}
 
         <main className="cm-main">
-          {view === 'customize' ? (
-            <CustomizePage />
+          {view === 'marketplace' ? (
+            <MarketplacePage
+              folderName={data.folderName()}
+              onManage={() => setView('customize')}
+            />
+          ) : view === 'customize' ? (
+            <CustomizePage onOpenMarketplace={() => setView('marketplace')} />
           ) : view === 'automations' ? (
             <div className="cm-automations">
               <h2 className="cm-automations-title">Automations</h2>
@@ -176,7 +210,16 @@ export default function CodeApp({
           ) : (
             <div className={`cm-content${rightPane !== undefined && rightPane !== null ? ' cm-content--with-panes' : ''}`}>
               <section className="cm-center" aria-label={activeSession?.title ?? 'Chat'}>
-                {chat ?? (
+                {chat ?? (messages.length === 0 ? (
+                  <EmptyChat
+                    onPlanNewIdea={() =>
+                      setComposerSeed((s) => ({ ...s, mode: 'plan', nonce: s.nonce + 1 }))}
+                    onSuggestion={(prompt) =>
+                      setComposerSeed((s) => ({ ...s, text: prompt, nonce: s.nonce + 1 }))}
+                  >
+                    {renderComposer()}
+                  </EmptyChat>
+                ) : (
                   <>
                     <div className="cm-thread-scroll">
                       <MessageList
@@ -185,16 +228,10 @@ export default function CodeApp({
                       />
                     </div>
                     <div className="cm-composer-zone">
-                      <Composer
-                        data={data}
-                        chips={mainChips}
-                        onRemoveChip={(id) => setMainChips((chips) => withoutContextChip(chips, id))}
-                        showWelcome={messages.length === 0}
-                        onSend={(text) => { handleSend(text); setMainChips([]); }}
-                      />
+                      {renderComposer()}
                     </div>
                   </>
-                )}
+                ))}
               </section>
               {rightPane !== undefined && rightPane !== null && (
                 <section className="cm-panes" aria-label="Pane">{rightPane}</section>
@@ -203,6 +240,7 @@ export default function CodeApp({
           )}
         </main>
       </div>
+      )}
     </div>
   );
 }

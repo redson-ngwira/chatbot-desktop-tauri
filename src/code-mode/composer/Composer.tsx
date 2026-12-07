@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, FileCode2, Folder, GitBranch, Mic, X } from 'lucide-react';
 import type { CodeDataSource } from '../app/data.ts';
-import EmptyWelcome from '../chat/EmptyWelcome.tsx';
 import AttachButton from './AttachButton.tsx';
 import MentionMenu, { DEMO_FILES, type MentionFile } from './MentionMenu.tsx';
 import ModeChipMenu from './ModeChipMenu.tsx';
@@ -27,8 +26,8 @@ export interface ComposerSendContext {
 }
 
 export default function Composer({
-  data, files = DEMO_FILES, models: modelsProp, showWelcome = false,
-  initialMode = 'code', initialModelId, chips = [], onRemoveChip, onSend, onStop, onModeChange, onModelChange,
+  data, files = DEMO_FILES, models: modelsProp,
+  initialMode = 'code', initialModelId, initialText = '', chips = [], onRemoveChip, onSend, onStop, onModeChange, onModelChange,
 }: {
   data?: CodeDataSource;
   files?: MentionFile[];
@@ -36,15 +35,16 @@ export default function Composer({
   /** Editor-selection reference chips rendered inside the card. */
   chips?: ContextChip[];
   onRemoveChip?: (id: string) => void;
-  showWelcome?: boolean;
   initialMode?: ComposerMode;
   initialModelId?: string;
+  /** Seed text applied on mount (starter suggestions remount to reseed). */
+  initialText?: string;
   onSend?: (text: string, context: ComposerSendContext) => void;
   onStop?: () => void;
   onModeChange?: (mode: ComposerMode) => void;
   onModelChange?: (model: ModelOption) => void;
 }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText);
   const [mode, setMode] = useState<ComposerMode>(initialMode);
   // Real catalog: CodeDataSource.models() ({id,label,facts}); DEMO_MODELS otherwise.
   const models: ModelOption[] = modelsProp ?? (data
@@ -161,7 +161,6 @@ export default function Composer({
 
   return (
     <div className="cm-composer" onKeyDown={handleKeyDown}>
-      {showWelcome ? <EmptyWelcome /> : null}
       {openMenu ? (
         <button type="button" className="cm-menu-backdrop" aria-label="Close menu"
           onClick={() => { closeMenus(); requestAnimationFrame(() => textareaRef.current?.focus()); }} />
@@ -202,7 +201,7 @@ export default function Composer({
               })}
             </div>
           ) : null}
-          <textarea ref={textareaRef} className="cm-composer-input" value={text}
+          <textarea ref={textareaRef} className="cm-composer-input" value={text} autoFocus
             placeholder={placeholder} aria-label="Message" rows={1}
             onChange={handleTextChange} onSelect={trackCaret} onClick={trackCaret} />
           <div className="cm-composer-bar">

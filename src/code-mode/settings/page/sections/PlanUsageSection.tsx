@@ -1,0 +1,42 @@
+import { Button } from '../../../ui/index.ts';
+import './planUsage.css';
+
+/**
+ * Plan & Usage (screenshot 00_14_42): included-usage meter beside the
+ * premium upsell card. The premium card is preview furniture only —
+ * its button is disabled rather than linking to a checkout that does
+ * not exist in this build.
+ */
+export default function PlanUsageSection() {
+  return (
+    <div className="cm-plan-cards">
+      <div className="cm-plan-card">
+        <div className="cm-plan-card-head">
+          <span>Included Usage</span>
+          <span>52%</span>
+        </div>
+        <div className="cm-plan-bar" role="progressbar" aria-valuenow={52} aria-valuemin={0} aria-valuemax={100} aria-label="Included usage 52%">
+          <div className="cm-plan-bar-fill" style={{ width: '52%' }} />
+        </div>
+        <p className="cm-plan-card-sub">Resets Jan 7, 2027</p>
+      </div>
+      <div className="cm-plan-card">
+        <div className="cm-plan-card-head">
+          <span>Premium</span>
+        </div>
+        <p className="cm-plan-card-sub" style={{ marginBottom: 12 }}>
+          More coding usage with a paid plan.
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-disabled="true"
+          title="Upgrades aren't available in this preview"
+          onClick={(event) => event.preventDefault()}
+        >
+          Upgrade to Premium
+        </Button>
+      </div>
+    </div>
+  );
+}

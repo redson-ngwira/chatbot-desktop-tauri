@@ -83,8 +83,8 @@ export default function Appbar({
       </span>
 
       <span className="cm-appbar-center">
-        {view === 'customize' ? (
-          <span className="cm-appbar-title">Customize</span>
+        {view === 'customize' || view === 'marketplace' ? (
+          <span className="cm-appbar-title">{view === 'marketplace' ? 'Marketplace' : 'Customize'}</span>
         ) : view === 'automations' ? (
           <>
             <span className="cm-session-pill">
