@@ -6,6 +6,7 @@
 //! `account` argument, journal bytes never cross the bridge beyond
 //! the RP-A2 verdict/DTO surfaces in `protocol`.
 
+pub mod actuation;
 pub mod checks;
 pub mod context;
 pub mod execution;

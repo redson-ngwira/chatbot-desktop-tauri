@@ -150,7 +150,10 @@ mod tests {
             Box::new(Fixed(Checkpoint::Block("second".to_owned()))),
         ];
         let outcome = run_checkpoints(&handlers, &ctx());
-        assert_eq!(outcome.blocked_reason.as_deref(), Some("nope: reason verbatim"));
+        assert_eq!(
+            outcome.blocked_reason.as_deref(),
+            Some("nope: reason verbatim")
+        );
         let dto = HookCheckpointResult::from(&outcome);
         assert_eq!(dto.kind, "block");
         assert_eq!(dto.reason.as_deref(), Some("nope: reason verbatim"));
@@ -186,7 +189,10 @@ mod tests {
         // the marker would appear. Nothing in this crate may.
         fs::write(
             base.join(HOOKS_JSON),
-            format!("{{\"pre_tool_use\":[{{\"command\":\"touch {}\"}}]}}", marker.display()),
+            format!(
+                "{{\"pre_tool_use\":[{{\"command\":\"touch {}\"}}]}}",
+                marker.display()
+            ),
         )
         .unwrap();
         let outcome = run_checkpoints(&[], &ctx());

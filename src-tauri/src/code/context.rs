@@ -335,10 +335,16 @@ mod tests {
         let ctx = context_at(&base).unwrap();
         let demo = ctx.skills.iter().find(|s| s.name == "demo").unwrap();
         assert_eq!(demo.description, "demo skill");
-        assert_eq!(demo.scope, super::super::extensions::skills::SkillScope::Project);
+        assert_eq!(
+            demo.scope,
+            super::super::extensions::skills::SkillScope::Project
+        );
         assert!(demo.path.ends_with(".redchats/skills/demo/SKILL.md"));
         // Listed-but-unloadable still listed, and retires loudly.
-        assert!(ctx.skills.iter().any(|s| s.name == "locked"), "locked listed");
+        assert!(
+            ctx.skills.iter().any(|s| s.name == "locked"),
+            "locked listed"
+        );
         assert!(
             ctx.retired_skills
                 .iter()
@@ -348,7 +354,9 @@ mod tests {
         );
         // Invalid skill files refuse by name into notices.
         assert!(
-            ctx.notices.iter().any(|n| n.contains("skill refused") && n.contains("broken")),
+            ctx.notices
+                .iter()
+                .any(|n| n.contains("skill refused") && n.contains("broken")),
             "refusals named: {:?}",
             ctx.notices
         );

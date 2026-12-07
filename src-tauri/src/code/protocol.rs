@@ -390,6 +390,16 @@ pub use super::execution::delegation_dto::{
     StopRequestDto, SubagentResultDto, WakeModeDto, WorktreeRunDto,
 };
 
+// --- Actuation DTOs (RP-U10..U12 + RP-H8b / B-U3; F20, additive) ---
+// Single source: definitions live under `code::actuation` (the
+// actuation surface's owner); this home only re-exports them so
+// `crate::code::protocol::*` paths are unchanged (same precedent
+// as terminal/extensions/delegation above). No new command
+// strings: actuation rides the ticket path (PLAN §1).
+#[rustfmt::skip]
+pub use super::actuation::{AgentPtyInfo, AgentPtyReadiness, AgentPtyRef, ApprovalDecision, BrowserAction, BrowserActionResult, GateEvidence, GateId, GateResult, GateVerdict, HostApprovalKey,
+    InterruptOutcome, PageMeasurement, PageWindow, ProbeLegResult, ProbeLegState, ReadinessReason, ScreenshotCostClass, ScreenshotRef, WorkspaceScope};
+
 /// Crate-enum wire string via its own serde spelling (single source).
 pub fn wire_of<T: Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {

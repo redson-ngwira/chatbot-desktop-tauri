@@ -62,7 +62,9 @@ impl AcpNegotiation {
 pub fn capability_present(caps: &Value, dotted: &str) -> bool {
     let mut cur = caps;
     for part in dotted.split('.') {
-        let Some(next) = cur.get(part) else { return false };
+        let Some(next) = cur.get(part) else {
+            return false;
+        };
         cur = next;
     }
     !matches!(cur, Value::Bool(false) | Value::Null)
@@ -236,7 +238,10 @@ mod tests {
         assert_eq!(neg.protocol_version, "1");
         assert!(neg.agent_supports("loadSession"));
         assert!(neg.agent_supports("promptCapabilities.image"));
-        assert!(!neg.agent_supports("promptCapabilities.audio"), "omitted = unsupported");
+        assert!(
+            !neg.agent_supports("promptCapabilities.audio"),
+            "omitted = unsupported"
+        );
         assert!(neg.unsupported.contains(&"mcpCapabilities.http".to_owned()));
         assert!(neg.unsupported.contains(&"auth.logout".to_owned()));
         let record = AcpThreadRecord::external(neg);
