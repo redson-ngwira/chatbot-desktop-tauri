@@ -1,0 +1,108 @@
+/*
+ * Shell design tokens (S-19): light + dark reskin the whole shell.
+ * Every token is scoped under .code-mode-root so the shell never leaks
+ * into Chat/host styles; panes mounted by later folders inherit these
+ * variables. Dark = explicit [data-theme="dark"] on the root, or the
+ * OS colour scheme when no explicit theme is set. Theme switching is
+ * host-owned state passed in by CodeModeRoot; widths keyed off tokens
+ * recompute through the solver on the next frame (no stale px caches).
+ */
+
+.code-mode-root {
+  --cm-bg: #ffffff;
+  --cm-panel: #f6f7f9;
+  --cm-panel-alt: #eef0f3;
+  --cm-raised: #ffffff;
+  --cm-border: #d7dbe0;
+  --cm-border-strong: #b9bfc7;
+  --cm-text: #1c1f24;
+  --cm-text-muted: #5c6470;
+  --cm-accent: #2456c8;
+  --cm-accent-text: #ffffff;
+  --cm-accent-soft: #e3ebfb;
+  --cm-focus-ring: #2456c8;
+  --cm-danger: #b3261e;
+  --cm-danger-soft: #fdecea;
+  --cm-warn: #8a5a00;
+  --cm-warn-soft: #fdf3e0;
+  --cm-ok: #1e7a34;
+  --cm-ok-soft: #e6f4ea;
+  --cm-running: #2456c8;
+  --cm-running-soft: #e3ebfb;
+  --cm-skeleton: #e2e5ea;
+  --cm-badge-bg: #40462f;
+  --cm-badge-attention-bg: #b3261e;
+  --cm-badge-running-bg: #2456c8;
+  --cm-badge-ready-bg: #1e7a34;
+  --cm-radius: 8px;
+  --cm-radius-sm: 5px;
+  --cm-space-1: 4px;
+  --cm-space-2: 8px;
+  --cm-space-3: 12px;
+  --cm-space-4: 16px;
+  --cm-divider-width: 8px;
+  --cm-rail-icon-width: 56px;
+  --cm-font-size: 13px;
+  --cm-font-size-sm: 12px;
+  color: var(--cm-text);
+  background: var(--cm-bg);
+  font-size: var(--cm-font-size);
+}
+
+.code-mode-root[data-theme='dark'] {
+  --cm-bg: #17191d;
+  --cm-panel: #1f2227;
+  --cm-panel-alt: #262a30;
+  --cm-raised: #23262c;
+  --cm-border: #383d45;
+  --cm-border-strong: #4c535e;
+  --cm-text: #e8eaed;
+  --cm-text-muted: #9aa3ae;
+  --cm-accent: #7aa5ff;
+  --cm-accent-text: #101623;
+  --cm-accent-soft: #26355c;
+  --cm-focus-ring: #9db9ff;
+  --cm-danger: #ff8a80;
+  --cm-danger-soft: #4a2320;
+  --cm-warn: #ffcf6b;
+  --cm-warn-soft: #453411;
+  --cm-ok: #7ddb96;
+  --cm-ok-soft: #1d3a28;
+  --cm-running: #9db9ff;
+  --cm-running-soft: #26355c;
+  --cm-skeleton: #2e333b;
+  --cm-badge-bg: #59614a;
+  --cm-badge-attention-bg: #a33a32;
+  --cm-badge-running-bg: #33548f;
+  --cm-badge-ready-bg: #26643c;
+}
+
+@media (prefers-color-scheme: dark) {
+  .code-mode-root:not([data-theme='light']):not([data-theme='dark']) {
+    --cm-bg: #17191d;
+    --cm-panel: #1f2227;
+    --cm-panel-alt: #262a30;
+    --cm-raised: #23262c;
+    --cm-border: #383d45;
+    --cm-border-strong: #4c535e;
+    --cm-text: #e8eaed;
+    --cm-text-muted: #9aa3ae;
+    --cm-accent: #7aa5ff;
+    --cm-accent-text: #101623;
+    --cm-accent-soft: #26355c;
+    --cm-focus-ring: #9db9ff;
+    --cm-danger: #ff8a80;
+    --cm-danger-soft: #4a2320;
+    --cm-warn: #ffcf6b;
+    --cm-warn-soft: #453411;
+    --cm-ok: #7ddb96;
+    --cm-ok-soft: #1d3a28;
+    --cm-running: #9db9ff;
+    --cm-running-soft: #26355c;
+    --cm-skeleton: #2e333b;
+    --cm-badge-bg: #59614a;
+    --cm-badge-attention-bg: #a33a32;
+    --cm-badge-running-bg: #33548f;
+    --cm-badge-ready-bg: #26643c;
+  }
+}
