@@ -2,8 +2,10 @@
 // Zero-dependency file-size ratchet. See docs/file-size-guidelines/map.md.
 //
 // Walks:
-//   src/code-next/**/*.{ts,tsx,css}
+//   src/code-next/**/*.{ts,tsx,css} (retired tree; walk is a no-op while absent)
+//   src/code-mode/**/*.{ts,tsx,css} (F2+ onward; extended per-folder per P6)
 //   src-tauri/src/code/**/*.rs
+//   src-tauri/src/terminal/**/*.rs, src-tauri/src/preview/**/*.rs
 //   crates/*/src/**/*.rs
 //
 // Budgets (hard, lines per file):
@@ -136,7 +138,10 @@ function classify(rel) {
 function collectFiles() {
   const files = [];
   walk(join(repoRoot, 'src/code-next'), ['.ts', '.tsx', '.css'], files);
+  walk(join(repoRoot, 'src/code-mode'), ['.ts', '.tsx', '.css'], files);
   walk(join(repoRoot, 'src-tauri/src/code'), ['.rs'], files);
+  walk(join(repoRoot, 'src-tauri/src/terminal'), ['.rs'], files);
+  walk(join(repoRoot, 'src-tauri/src/preview'), ['.rs'], files);
   const crates = [];
   walk(join(repoRoot, 'crates'), ['.rs'], crates);
   // crates/*/src/**/*.rs only
