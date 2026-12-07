@@ -139,7 +139,7 @@ export function createTaskRunCoordinator(deps: SendDeps): TaskRunCoordinator {
         return { task: original, ok: false, errorMessage: message };
       }
       const model: CodingModel = resolved.effective;
-      if (model.tools !== true) {
+      if (model.tools === false) {
         const message = 'The selected model does not support tools, so coding runs cannot start.';
         deps.onNotice?.(message);
         return { task: original, ok: false, errorMessage: message };

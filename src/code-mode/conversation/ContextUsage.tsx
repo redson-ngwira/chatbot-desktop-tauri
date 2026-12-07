@@ -32,6 +32,7 @@ export function ContextUsage(props: ContextUsageProps) {
   const segments = useMemo(
     () => donutSegments(view.rows, props.windowTokens),
     [view.rows, props.windowTokens]);
+  if (view.percentLabel === null) return null;
   const radius = 15;
   const circumference = 2 * Math.PI * radius;
   let offset = 0;

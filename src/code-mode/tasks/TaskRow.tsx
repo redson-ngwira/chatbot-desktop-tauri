@@ -6,6 +6,7 @@
 // refusals are spoken inline via the pure guards in railModel.ts.
 
 import { useState } from 'react';
+import { Archive, ArchiveRestore, Pencil, Star, Trash2 } from 'lucide-react';
 import { formatElapsedMs, type TaskStatusView } from './taskStatus.ts';
 import {
   deleteConfirmationText, normalizeRename, taskLifecycleGuard,
@@ -138,14 +139,14 @@ export function TaskRow(props: TaskRowProps) {
             ? 'Favorites are wired by the session host.'
             : entry.favorite ? 'Favorited — protected from deletion' : 'Favorite this task'}
           onClick={() => void run(() => props.onSetFavorite?.(taskId, !entry.favorite))}>
-          {entry.favorite ? '★' : '☆'}
+          <Star size={13} fill={entry.favorite ? 'currentColor' : 'none'} aria-hidden="true" />
         </button>
         {!editing ? (
           <button type="button" className="cm-tasks-icon" aria-label={`Rename ${title}`}
             disabled={busy || props.onRename === undefined}
             title={props.onRename === undefined ? 'Rename is wired by the session host.' : 'Rename'}
             onClick={() => { setDraft(title); setMessage(null); setEditing(true); }}>
-            Rename
+            <Pencil size={13} aria-hidden="true" />
           </button>
         ) : null}
         {entry.archived ? (
@@ -153,14 +154,14 @@ export function TaskRow(props: TaskRowProps) {
             disabled={busy || props.onSetArchived === undefined}
             title={props.onSetArchived === undefined ? 'Restore is wired by the session host.' : 'Restore from archive'}
             onClick={() => void run(() => props.onSetArchived?.(taskId, false))}>
-            Restore
+            <ArchiveRestore size={13} aria-hidden="true" />
           </button>
         ) : (
           <button type="button" className="cm-tasks-icon" aria-label={`Archive ${title}`}
             disabled={busy || props.onSetArchived === undefined}
             title={props.onSetArchived === undefined ? 'Archive is wired by the session host.' : 'Archive (reversible)'}
             onClick={() => { if (guardMessage('archive')) void run(() => props.onSetArchived?.(taskId, true)); }}>
-            Archive
+            <Archive size={13} aria-hidden="true" />
           </button>
         )}
         {props.onDeleteTask !== undefined ? (
@@ -168,7 +169,7 @@ export function TaskRow(props: TaskRowProps) {
             aria-label={`Delete ${title}`} disabled={busy}
             title="Delete permanently (separate from archive)"
             onClick={() => { setMessage(null); if (guardMessage('delete')) setConfirmingDelete(true); }}>
-            Delete
+            <Trash2 size={13} aria-hidden="true" />
           </button>
         ) : null}
       </div>

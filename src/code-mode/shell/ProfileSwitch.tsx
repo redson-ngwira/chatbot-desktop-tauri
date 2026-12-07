@@ -52,11 +52,12 @@ export function ProfileSwitch(props: ProfileSwitchProps) {
   const reasons = blocked
     ? [...blockers, ...(props.onProfileChange === undefined ? ['account switching is not wired here'] : [])]
     : [];
+  const displayLabel = /^[0-9a-f]{32}$/i.test(props.profileLabel) ? 'Account' : props.profileLabel;
 
   return (
     <div className="cm-profile-switch" data-profile-switch="account">
-      <span>
-        Account: <strong>{props.profileLabel}</strong>
+      <span title={displayLabel !== props.profileLabel ? props.profileLabel : undefined}>
+        <strong>{displayLabel}</strong>
       </span>
       {props.seatLabel ? <span data-profile-seat>{props.seatLabel}</span> : null}
       {props.modeFrozenLabel ? (
@@ -76,9 +77,11 @@ export function ProfileSwitch(props: ProfileSwitchProps) {
           Switch blocked: {reasons.join('; ')}.
         </p>
       ) : null}
-      <span className="cm-profile-lifetime">
-        {props.lifetimeLabel ?? 'This workspace only'}
-      </span>
+      {props.lifetimeLabel ? (
+        <span className="cm-profile-lifetime">
+          {props.lifetimeLabel}
+        </span>
+      ) : null}
     </div>
   );
 }

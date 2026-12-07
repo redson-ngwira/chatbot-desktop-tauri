@@ -13,6 +13,7 @@
 // plus the named notice (DictationStripModel.applyEditorRoundTrip).
 
 import { useEffect, useRef, useState } from 'react';
+import { Mic } from 'lucide-react';
 import {
   applyEditorRoundTrip, browserRecognitionCtor, createBrowserSpeechSeam,
   dictationStateLabel, initialDictationState,
@@ -113,6 +114,18 @@ export function DictationStrip(props: DictationStripProps) {
   };
 
   const speechReason = state === 'unavailable' ? dictationStateLabel(state) : null;
+  // No seam and no browser recognition: collapse to a single muted mic
+  // affordance instead of permanent unavailable paragraphs in the
+  // composer (reason stays available as the button title).
+  if (seam === null && props.editorSeam == null) {
+    return (
+      <button type="button" className="cm-conv-mini" disabled
+        title="Dictation isn't available here"
+        aria-label="Dictation isn't available here">
+        <Mic size={14} aria-hidden="true" />
+      </button>
+    );
+  }
   return (
     <div className="cm-conv-dictation" data-dictation-state={state}
       aria-label="Dictation">

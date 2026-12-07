@@ -12,7 +12,7 @@
 // its lifetime. Locked controls stay clickable (aria-disabled) so
 // an attempt can speak its reason.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CodingModel } from '../bridge/shapes/catalog.ts';
 import type { AgentMode, Permissions } from '../bridge/shapes/run.ts';
 import { Code } from 'lucide-react';
@@ -92,6 +92,12 @@ export function ModeModelControls(props: ModeModelControlsProps) {
   const selectedLevelUnsupported = props.selectedReasoningLevel !== undefined &&
     props.selectedReasoningLevel !== '' && levels.length > 0 &&
     !levels.includes(props.selectedReasoningLevel);
+  useEffect(() => {
+    if (notice === '') return;
+    const t = setTimeout(() => setNotice(''), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
   const pickModel = async (model: CodingModel): Promise<void> => {
     if (locked) { refuse(); return; }
     if (model.unavailableReason !== undefined) return; // disabled-with-reason row

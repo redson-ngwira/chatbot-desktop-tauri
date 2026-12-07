@@ -54,6 +54,25 @@ export function isToolCapable(model: CodingModel | undefined): boolean {
   );
 }
 
+/** Whether ANY model in the catalog carries a tools flag at all. The
+ *  live backend catalog (B-CAT still open) supplies none, so every
+ *  model reads unknown — a catalog-wide absence, not per-model data. */
+export function catalogHasToolFlags(catalog: CodingCatalog | null | undefined): boolean {
+  return catalog?.models.some((m) => m.tools !== undefined) ?? false;
+}
+
+/** Send-usable: positively tool-capable, OR tools-unknown in a catalog
+ *  that carries no flags anywhere (assumed capable, reason recorded by
+ *  callers). Explicit `false` never passes. */
+export function isUsableForSend(
+  model: CodingModel | undefined,
+  catalog: CodingCatalog | null | undefined,
+): boolean {
+  if (model === undefined || model.unavailableReason !== undefined) return false;
+  if (isToolCapable(model)) return true;
+  return capabilityState(model.tools) === 'unknown' && !catalogHasToolFlags(catalog);
+}
+
 export function findModel(
   catalog: CodingCatalog | null | undefined,
   id: string | null | undefined,
@@ -91,7 +110,7 @@ function healed(
 ): ResolveCodingModelResult {
   const fallback = (id: string | undefined, source: ResolveSource, label: string) => {
     const model = findModel(catalog, id);
-    if (isToolCapable(model)) {
+    if (isUsableForSend(model, catalog)) {
       return {
         effectiveId: model!.id,
         effective: model,
@@ -108,7 +127,7 @@ function healed(
     fallback(accountId, 'accountDefault', 'the account default') ??
     fallback(opts.locallySelectedId, 'locallySelected', 'your selected default') ??
     (() => {
-      const first = catalog.models.find((model) => isToolCapable(model));
+      const first = catalog.models.find((model) => isUsableForSend(model, catalog));
       if (first !== undefined) {
         return {
           effectiveId: first.id,
@@ -153,13 +172,15 @@ export function resolveCodingModel(
   }
   if (savedId !== null && savedId !== undefined && savedId !== '') {
     const saved = findModel(catalog, savedId);
-    if (saved !== undefined && isToolCapable(saved)) {
+    if (saved !== undefined && isUsableForSend(saved, catalog)) {
       return {
         effectiveId: saved.id,
         effective: saved,
         source: 'saved',
         savedUnavailable: false,
-        reason: 'saved task model is tool-capable',
+        reason: capabilityState(saved.tools) === 'supported'
+          ? 'saved task model is tool-capable'
+          : 'saved task model assumed tool-capable (catalog carries no tool flags)',
       };
     }
     const why =
@@ -174,7 +195,7 @@ export function resolveCodingModel(
   }
   const accountId = opts.accountDefaultId ?? catalog.defaultModelId;
   const account = findModel(catalog, accountId);
-  if (isToolCapable(account)) {
+  if (isUsableForSend(account, catalog)) {
     return {
       effectiveId: account!.id,
       effective: account,
@@ -184,7 +205,7 @@ export function resolveCodingModel(
     };
   }
   const local = findModel(catalog, opts.locallySelectedId);
-  if (isToolCapable(local)) {
+  if (isUsableForSend(local, catalog)) {
     return {
       effectiveId: local!.id,
       effective: local,
@@ -193,7 +214,7 @@ export function resolveCodingModel(
       reason: 'locally-selected default is tool-capable',
     };
   }
-  const first = catalog.models.find((model) => isToolCapable(model));
+  const first = catalog.models.find((model) => isUsableForSend(model, catalog));
   if (first !== undefined) {
     return {
       effectiveId: first.id,
