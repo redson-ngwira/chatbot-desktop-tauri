@@ -1,0 +1,216 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUp, Folder, GitBranch, Mic } from 'lucide-react';
+import type { CodeDataSource } from '../app/data.ts';
+import EmptyWelcome from '../chat/EmptyWelcome.tsx';
+import AttachButton from './AttachButton.tsx';
+import MentionMenu, { DEMO_FILES, type MentionFile } from './MentionMenu.tsx';
+import ModeChipMenu from './ModeChipMenu.tsx';
+import ModelMenu, { DEMO_MODELS } from './ModelMenu.tsx';
+import SlashMenu from './SlashMenu.tsx';
+import {
+  cycleMode, detectTrigger, insertTokenAtCaret, resolveSendButton, resolveSendKey,
+  type ComposerMode, type ModelOption, type SendAction, type TriggerKind,
+} from './composerLogic.ts';
+import {
+  safeBranchName, safeFolderName, speechRecognitionAvailable, startDictation, useRotatingTip,
+} from './composerSupport.ts';
+import './composer.css';
+
+type OpenMenu = 'mode' | 'model' | 'mention' | 'slash' | null;
+
+export interface ComposerSendContext {
+  mode: ComposerMode;
+  modelId: string;
+  action: Exclude<SendAction, 'newline' | 'none'>;
+}
+
+export default function Composer({
+  data, files = DEMO_FILES, models: modelsProp, showWelcome = false,
+  initialMode = 'code', initialModelId, onSend, onStop, onModeChange, onModelChange,
+}: {
+  data?: CodeDataSource;
+  files?: MentionFile[];
+  models?: ModelOption[];
+  showWelcome?: boolean;
+  initialMode?: ComposerMode;
+  initialModelId?: string;
+  onSend?: (text: string, context: ComposerSendContext) => void;
+  onStop?: () => void;
+  onModeChange?: (mode: ComposerMode) => void;
+  onModelChange?: (model: ModelOption) => void;
+}) {
+  const [text, setText] = useState('');
+  const [mode, setMode] = useState<ComposerMode>(initialMode);
+  // Real catalog: CodeDataSource.models() ({id,label,facts}); DEMO_MODELS otherwise.
+  const models: ModelOption[] = modelsProp ?? (data
+    ? data.models().map((m) => ({ id: m.id, name: m.label, fact: m.unavailable ?? m.facts, unavailable: m.unavailable }))
+    : DEMO_MODELS);
+  const [modelId, setModelId] = useState(
+    initialModelId ?? models.find((m) => m.id === 'auto/best-free')?.id ?? models[0]?.id ?? '');
+  const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
+  const [trigger, setTrigger] = useState<{ kind: TriggerKind; query: string } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [speechOk] = useState(speechRecognitionAvailable);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const caretRef = useRef(0);
+
+  const hasText = text.trim().length > 0;
+  const tip = useRotatingTip(!hasText && !sending);
+  const placeholder = sending ? 'Send follow-up…' : tip;
+  const sendButton = resolveSendButton({ isSending: sending, hasText });
+  const folderName = safeFolderName(data);
+  const branchName = safeBranchName(data);
+
+  const focusAt = (caret: number) => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.focus();
+    ta.setSelectionRange(caret, caret);
+    caretRef.current = caret;
+  };
+  const closeMenus = () => { setOpenMenu(null); setTrigger(null); };
+  const doSend = (action: ComposerSendContext['action']) => {
+    const value = text.trim();
+    if (!value) return;
+    onSend?.(value, { mode, modelId, action });
+    setSending(true);
+    setText('');
+    closeMenus();
+    requestAnimationFrame(() => focusAt(0));
+  };
+  const doStop = () => { setSending(false); onStop?.(); };
+  const selectToken = (token: string) => {
+    const caret = caretRef.current || textareaRef.current?.selectionStart || text.length;
+    const next = insertTokenAtCaret(text, caret, token);
+    setText(next.value);
+    closeMenus();
+    requestAnimationFrame(() => focusAt(next.caret));
+  };
+  const openMentionAtCaret = () => {
+    const caret = textareaRef.current?.selectionStart ?? text.length;
+    setText(`${text.slice(0, caret)}@${text.slice(caret)}`);
+    setTrigger({ kind: 'mention', query: '' });
+    setOpenMenu('mention');
+    requestAnimationFrame(() => focusAt(caret + 1));
+  };
+  const cycleModel = (dir: 1 | -1) => {
+    if (models.length === 0) return;
+    const i = models.findIndex((m) => m.id === modelId);
+    const next = models[(i + dir + models.length) % models.length] ?? models[0];
+    if (next) { setModelId(next.id); onModelChange?.(next); }
+  };
+  const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const value = e.target.value;
+    const caret = e.target.selectionStart ?? value.length;
+    caretRef.current = caret;
+    setText(value);
+    const detected = detectTrigger(value, caret);
+    setTrigger(detected ? { kind: detected.kind, query: detected.query } : null);
+    setOpenMenu((current) => {
+      if (detected) return detected.kind === 'mention' ? 'mention' : 'slash';
+      return current === 'mention' || current === 'slash' ? null : current;
+    });
+  };
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape' && openMenu) { e.preventDefault(); closeMenus(); return; }
+    if (e.key === 'Tab' && e.shiftKey) {
+      e.preventDefault();
+      const next = cycleMode(mode, 1);
+      setMode(next);
+      onModeChange?.(next);
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === '.') {
+      e.preventDefault(); setOpenMenu(openMenu === 'mode' ? null : 'mode'); return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === '/') { e.preventDefault(); cycleModel(1); return; }
+    if (e.target === textareaRef.current && e.key === 'Enter') {
+      const action = resolveSendKey({
+        key: e.key, isSending: sending, metaKey: e.metaKey, ctrlKey: e.ctrlKey,
+        shiftKey: e.shiftKey, hasText,
+      });
+      if (action === 'send' || action === 'force-send' || action === 'queue-or-steer') {
+        e.preventDefault();
+        doSend(action);
+      }
+    }
+  };
+
+  useEffect(() => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.style.height = 'auto';
+    ta.style.height = `${Math.min(ta.scrollHeight, 180)}px`;
+  }, [text]);
+
+  const toggleDictation = () => {
+    startDictation((spoken) => {
+      const next = insertTokenAtCaret(text, caretRef.current || text.length, spoken);
+      setText(next.value);
+      requestAnimationFrame(() => focusAt(next.caret));
+    });
+  };
+  const trackCaret = (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
+    caretRef.current = e.currentTarget.selectionStart ?? text.length;
+  };
+
+  return (
+    <div className="cm-composer" onKeyDown={handleKeyDown}>
+      {showWelcome ? <EmptyWelcome /> : null}
+      {openMenu ? (
+        <button type="button" className="cm-menu-backdrop" aria-label="Close menu"
+          onClick={() => { closeMenus(); requestAnimationFrame(() => textareaRef.current?.focus()); }} />
+      ) : null}
+      <div className="cm-composer-wrap">
+        {openMenu === 'mention' ? (
+          <MentionMenu query={trigger?.query ?? ''} files={files} onSelectToken={selectToken} />
+        ) : null}
+        {openMenu === 'slash' ? (
+          <SlashMenu query={trigger?.query ?? ''} onSelectToken={selectToken} />
+        ) : null}
+        <div className="cm-composer-card">
+          <textarea ref={textareaRef} className="cm-composer-input" value={text}
+            placeholder={placeholder} aria-label="Message" rows={1}
+            onChange={handleTextChange} onSelect={trackCaret} onClick={trackCaret} />
+          <div className="cm-composer-bar">
+            <AttachButton onClick={openMentionAtCaret} />
+            <ModeChipMenu mode={mode} open={openMenu === 'mode'}
+              onOpenChange={(open) => setOpenMenu(open ? 'mode' : null)}
+              onCodeModeChange={(next) => { setMode(next); onModeChange?.(next); }} />
+            <span className="cm-composer-spacer" />
+            <ModelMenu models={models} selectedId={modelId} open={openMenu === 'model'}
+              onOpenChange={(open) => setOpenMenu(open ? 'model' : null)}
+              onModelChange={(model) => { setModelId(model.id); onModelChange?.(model); }} />
+            <button type="button" className="cm-icon-btn" aria-label="Dictation"
+              title={speechOk ? 'Dictation' : 'Dictation unavailable in this webview'}
+              disabled={!speechOk} onClick={toggleDictation}>
+              <Mic size={15} aria-hidden />
+            </button>
+            <button type="button" className="cm-send-btn"
+              data-disabled={sendButton === 'none' || undefined}
+              aria-label={sendButton === 'stop' ? 'Stop' : sending ? 'Send follow-up' : 'Send'}
+              disabled={sendButton === 'none'}
+              onClick={() => {
+                if (sendButton === 'stop') doStop();
+                else if (sendButton === 'send') doSend(sending ? 'queue-or-steer' : 'send');
+              }}>
+              {sendButton === 'stop'
+                ? <span className="cm-send-stop" aria-hidden />
+                : <ArrowUp size={16} aria-hidden />}
+            </button>
+          </div>
+        </div>
+      </div>
+      {folderName || branchName ? (
+        <div className="cm-location-row">
+          {folderName ? (
+            <span className="cm-location-chip"><Folder size={13} aria-hidden />{folderName}</span>
+          ) : null}
+          {branchName ? (
+            <span className="cm-location-chip"><GitBranch size={13} aria-hidden />{branchName}</span>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

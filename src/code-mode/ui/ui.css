@@ -1,0 +1,298 @@
+/* Code mode UI primitives (shadcn-pattern, owned CSS, no Tailwind).
+   All colours/radii come from app/theme/tokens.css (--cm-*). */
+
+.cm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  border-radius: var(--cm-r-md);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  user-select: none;
+}
+
+.cm-btn:disabled,
+.cm-btn[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.cm-btn--default {
+  background: var(--cm-text);
+  color: var(--cm-bg);
+  border-color: var(--cm-text);
+}
+
+.cm-btn--default:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--cm-accent-hover);
+  color: var(--cm-bg);
+}
+
+.cm-btn--secondary {
+  background: var(--cm-surface-2);
+  color: var(--cm-text);
+  border-color: var(--cm-border);
+}
+
+.cm-btn--secondary:hover:not(:disabled) {
+  background: var(--cm-surface-3);
+}
+
+.cm-btn--ghost {
+  background: transparent;
+  color: var(--cm-muted);
+  border-color: transparent;
+}
+
+.cm-btn--ghost:hover:not(:disabled) {
+  background: var(--cm-surface-2);
+  color: var(--cm-text);
+}
+
+.cm-btn--outline {
+  background: var(--cm-surface);
+  color: var(--cm-text);
+  border-color: var(--cm-border-strong);
+}
+
+.cm-btn--outline:hover:not(:disabled) {
+  background: var(--cm-surface-2);
+}
+
+.cm-btn--destructive {
+  background: var(--cm-danger);
+  color: var(--cm-danger-ink);
+  border-color: var(--cm-danger);
+}
+
+.cm-btn--destructive:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.cm-btn--size-sm {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  border-radius: var(--cm-r-sm);
+}
+
+.cm-btn--size-default {
+  min-height: 32px;
+  padding: 0 14px;
+}
+
+.cm-btn--size-icon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--cm-r-sm);
+}
+
+.cm-btn--size-sm.cm-btn--size-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.cm-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  border-radius: var(--cm-r-pill);
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.cm-badge--default {
+  background: var(--cm-text);
+  color: var(--cm-bg);
+}
+
+.cm-badge--secondary {
+  background: var(--cm-surface-2);
+  color: var(--cm-muted);
+  border-color: var(--cm-border);
+}
+
+.cm-badge--outline {
+  background: transparent;
+  color: var(--cm-muted);
+  border-color: var(--cm-border-strong);
+}
+
+.cm-badge--destructive {
+  background: var(--cm-danger-bg);
+  color: var(--cm-danger);
+}
+
+.cm-card {
+  background: var(--cm-surface);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-r-lg);
+  box-shadow: var(--cm-shadow-sm);
+  color: var(--cm-text);
+}
+
+.cm-card-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px 0;
+}
+
+.cm-card-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cm-card-content {
+  padding: 12px 16px 16px;
+}
+
+.cm-input {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  color: var(--cm-text);
+  background: var(--cm-surface);
+  border: 1px solid var(--cm-border-strong);
+  border-radius: var(--cm-r-md);
+  outline: none;
+}
+
+.cm-input::placeholder {
+  color: var(--cm-faint);
+}
+
+.cm-input--default {
+  height: 32px;
+  padding: 0 10px;
+}
+
+.cm-input--sm {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+  border-radius: var(--cm-r-sm);
+}
+
+.cm-input:focus {
+  border-color: var(--cm-focus);
+}
+
+.cm-tabs-list {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  border-bottom: 1px solid var(--cm-border);
+}
+
+.cm-tabs-trigger {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--cm-muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.cm-tabs-trigger:hover {
+  color: var(--cm-text);
+}
+
+.cm-tabs-trigger[data-state='active'] {
+  color: var(--cm-text);
+  border-bottom-color: var(--cm-text);
+}
+
+.cm-tooltip {
+  position: relative;
+  display: inline-flex;
+}
+
+.cm-tooltip::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 4px 8px;
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: var(--cm-bg);
+  background: var(--cm-text);
+  border-radius: var(--cm-r-sm);
+  box-shadow: var(--cm-shadow-md);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.cm-tooltip--top::after {
+  bottom: calc(100% + 6px);
+}
+
+.cm-tooltip--bottom::after {
+  top: calc(100% + 6px);
+}
+
+.cm-tooltip:hover::after,
+.cm-tooltip:focus-within::after {
+  opacity: 1;
+}
+
+.cm-skeleton {
+  border-radius: var(--cm-r-sm);
+  background: var(--cm-surface-3);
+  animation: cm-skeleton-pulse 1.6s ease-in-out infinite;
+}
+
+.cm-separator--horizontal {
+  height: 1px;
+  width: 100%;
+  background: var(--cm-border);
+  border: 0;
+}
+
+.cm-separator--vertical {
+  width: 1px;
+  align-self: stretch;
+  background: var(--cm-border);
+  border: 0;
+}
+
+.cm-scroll-area {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.cm-scroll-area-viewport {
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cm-border-strong) transparent;
+}
+
+.cm-scroll-area-viewport::-webkit-scrollbar {
+  width: 8px;
+}
+
+.cm-scroll-area-viewport::-webkit-scrollbar-thumb {
+  background: var(--cm-border-strong);
+  border-radius: var(--cm-r-pill);
+}

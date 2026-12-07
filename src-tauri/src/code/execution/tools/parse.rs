@@ -1,6 +1,5 @@
 //! Tool catalogue argument types and parsing (`deny_unknown_fields`, RP-M6).
 
-use super::super::super::actuation::AgentPtyRef;
 use super::super::super::actuation::browser::{BrowserAction, parse_browser_action};
 use super::super::super::extensions::mcp::parse_qualified_name;
 use redchats_code_core::policy::ToolKind;
@@ -19,6 +18,13 @@ pub struct ListFilesArgs {
     #[serde(default)]
     pub path: Option<String>,
 }
+
+pub mod actuation;
+
+pub use actuation::{AgentPtyReadArgs, AgentPtySendArgs, AgentPtySessionArg, AgentPtySessionArgs};
+
+use actuation::BrowserActionArgs;
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PathArgs {
@@ -53,46 +59,6 @@ pub struct McpCallArgs {
     pub tool: String,
     pub arguments: String,
 }
-/// Agent-PTY session selector exactly as the ticket port forwards it
-/// (`bridge/ports/actuation.ts`): either the minted `AgentPtyRef`
-/// object the `agent_pty_open` result carries, or its bare id string.
-/// Dispatch resolves bare ids only to refs this process minted; the
-/// agent store re-checks the full (account, project, run,
-/// generation) binding on every call either way.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(untagged)]
-pub enum AgentPtySessionArg {
-    Ref(AgentPtyRef),
-    Id(String),
-}
-/// `browser_action` wrapper: `action` stays a raw value here so the
-/// closed-enum strict parse (`parse_browser_action`, no
-/// `evaluate`/`run_code`/hosted spelling) owns the verb refusal.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct BrowserActionArgs {
-    pub action: serde_json::Value,
-}
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AgentPtySendArgs {
-    pub session: AgentPtySessionArg,
-    pub input: String,
-}
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AgentPtyReadArgs {
-    pub session: AgentPtySessionArg,
-    #[serde(default, alias = "maxLines")]
-    pub max_lines: Option<usize>,
-    #[serde(default, alias = "promptMarker")]
-    pub prompt_marker: Option<String>,
-}
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AgentPtySessionArgs {
-    pub session: AgentPtySessionArg,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunProjectCommandArgs {
@@ -119,12 +85,18 @@ pub const ASK_QUESTION_SESSION_HANDLED: &str =
 #[allow(dead_code)]
 struct AskQuestionArgs {
     pub question: String,
-    #[serde(default)] pub options: Vec<serde_json::Value>,
-    #[serde(default, alias = "choices")] pub choices: Vec<serde_json::Value>,
-    #[serde(default, alias = "multiSelect")] pub multi_select: bool,
-    #[serde(default, alias = "timeoutMs")] pub timeout_ms: Option<i64>,
-    #[serde(default)] pub blocking: Option<bool>,
-    #[serde(default, alias = "allowOther")] pub allow_other: Option<bool>,
+    #[serde(default)]
+    pub options: Vec<serde_json::Value>,
+    #[serde(default, alias = "choices")]
+    pub choices: Vec<serde_json::Value>,
+    #[serde(default, alias = "multiSelect")]
+    pub multi_select: bool,
+    #[serde(default, alias = "timeoutMs")]
+    pub timeout_ms: Option<i64>,
+    #[serde(default)]
+    pub blocking: Option<bool>,
+    #[serde(default, alias = "allowOther")]
+    pub allow_other: Option<bool>,
 }
 
 /// A parsed, validated tool call.
@@ -242,7 +214,9 @@ pub fn parse_call(
                 return Err(format!("{name} arguments invalid: question is required"));
             }
             if args.options.is_empty() && args.choices.is_empty() {
-                return Err(format!("{name} arguments invalid: at least one option is required"));
+                return Err(format!(
+                    "{name} arguments invalid: at least one option is required"
+                ));
             }
             Err(ASK_QUESTION_SESSION_HANDLED.to_owned())
         }
@@ -392,7 +366,11 @@ mod tests {
         assert!(err.contains("session-handled tool"), "{err}");
         assert_eq!(err, ASK_QUESTION_SESSION_HANDLED);
         // `choices` alias takes the same path; malformed shapes refuse as invalid.
-        let err = parse_call("ask_question", &json!({"question": "Pick?", "choices": ["a"]})).unwrap_err();
+        let err = parse_call(
+            "ask_question",
+            &json!({"question": "Pick?", "choices": ["a"]}),
+        )
+        .unwrap_err();
         assert!(err.contains("session-handled tool"), "{err}");
         for args in [
             json!({"options": ["a"]}),

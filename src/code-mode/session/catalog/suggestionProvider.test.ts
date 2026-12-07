@@ -3,7 +3,7 @@
 // and Tab/Right accept semantics data. Local sources only — no model.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createDefaultCommandRegistry } from '../loop/commandRegistry.ts';
+import { createDefaultCommandRegistry } from '../loop/policy/commandRegistry.ts';
 import { buildPromptIndex } from '../record/promptIndex.ts';
 import type { TaskRecord } from '../record/schema.ts';
 import {

@@ -1,0 +1,118 @@
+// Pure composer logic: trigger detection, token insertion at caret,
+// model filtering, mode cycling, and the send/queue/steer key machine.
+// Cursor semantics (docs): `@` opens @-mentions, `/` opens shortcut
+// commands/skills, Shift+Tab rotates modes, Cmd/Ctrl+/ cycles models,
+// Enter sends (or queues while running), Cmd/Ctrl+Enter force-sends.
+// Kept dependency-free so `node --test` can exercise it directly.
+
+export type ComposerMode = 'code' | 'ask' | 'plan';
+
+export const MODE_ORDER: ComposerMode[] = ['code', 'ask', 'plan'];
+
+export function cycleMode(mode: ComposerMode, dir: 1 | -1 = 1): ComposerMode {
+  const i = MODE_ORDER.indexOf(mode);
+  const next = (i + dir + MODE_ORDER.length) % MODE_ORDER.length;
+  return MODE_ORDER[next] ?? 'code';
+}
+
+export interface ModelOption {
+  id: string;
+  name: string;
+  /** Muted right-hand fact/effort label, e.g. "Medium". */
+  fact?: string;
+  /** Set when the catalog marks this model unavailable (shown muted). */
+  unavailable?: string;
+}
+
+/** Case-insensitive substring filter over model name + fact. */
+export function filterModels(models: ModelOption[], query: string): ModelOption[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...models];
+  return models.filter(
+    (m) => m.name.toLowerCase().includes(q) || (m.fact ?? '').toLowerCase().includes(q),
+  );
+}
+
+export type TriggerKind = 'mention' | 'slash';
+
+/**
+ * Find an unfinished `@token` / `/token` trigger immediately before the
+ * caret. The trigger char must sit at value start or after whitespace,
+ * and no whitespace may appear between it and the caret.
+ */
+export function detectTrigger(
+  value: string,
+  caret: number,
+): { kind: TriggerKind; start: number; query: string } | null {
+  const before = value.slice(0, Math.max(0, caret));
+  for (let i = before.length - 1; i >= 0; i -= 1) {
+    const ch = before[i];
+    if (ch === '@' || ch === '/') {
+      const prev = i === 0 ? ' ' : before[i - 1];
+      if (prev === ' ' || prev === '\n' || prev === '\t') {
+        return {
+          kind: ch === '@' ? 'mention' : 'slash',
+          start: i,
+          query: before.slice(i + 1),
+        };
+      }
+      return null;
+    }
+    if (ch === ' ' || ch === '\n' || ch === '\t') return null;
+  }
+  return null;
+}
+
+/**
+ * Replace the trigger token ending at `caret` (or just insert at caret
+ * when there is none) with `token` followed by a trailing space.
+ * Returns the new value and the caret position after the inserted token.
+ */
+export function insertTokenAtCaret(
+  value: string,
+  caret: number,
+  token: string,
+): { value: string; caret: number } {
+  const trigger = detectTrigger(value, caret);
+  const start = trigger ? trigger.start : Math.max(0, Math.min(caret, value.length));
+  const insert = token.endsWith(' ') ? token : `${token} `;
+  const next = value.slice(0, start) + insert + value.slice(Math.max(0, caret));
+  return { value: next, caret: start + insert.length };
+}
+
+/**
+ * Send-key state machine, mirroring Cursor docs ("Steer a running
+ * agent" / "Queued messages", https://cursor.com/docs/agent/overview):
+ * - not running: Enter sends, Cmd/Ctrl+Enter force-sends, Shift+Enter newline
+ * - running: Enter queues (default) / steers at next tool call,
+ *   Cmd/Ctrl+Enter sends immediately (interrupt), Shift+Enter newline
+ */
+export type SendAction = 'send' | 'force-send' | 'queue-or-steer' | 'newline' | 'none';
+
+export function resolveSendKey(input: {
+  key: string;
+  isSending: boolean;
+  metaKey?: boolean;
+  ctrlKey?: boolean;
+  shiftKey?: boolean;
+  hasText: boolean;
+}): SendAction {
+  if (input.key !== 'Enter') return 'none';
+  if (input.shiftKey) return 'newline';
+  if (!input.hasText) return 'none';
+  const force = Boolean(input.metaKey || input.ctrlKey);
+  if (input.isSending) return force ? 'force-send' : 'queue-or-steer';
+  return force ? 'force-send' : 'send';
+}
+
+/** What the round send button does on click, given local run state. */
+export type SendButtonAction = 'send' | 'stop' | 'none';
+
+export function resolveSendButton(input: {
+  isSending: boolean;
+  hasText: boolean;
+}): SendButtonAction {
+  if (input.isSending && !input.hasText) return 'stop';
+  if (input.hasText) return 'send';
+  return 'none';
+}

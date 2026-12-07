@@ -79,6 +79,13 @@ pub struct RecordViewDto {
     pub revision: u64,
     pub before: Option<String>,
     pub after: Option<String>,
+    /// Additive diff counts for `before`→`after` (prefix/suffix trim +
+    /// line-multiset diff, `execution::tools::diff_counts`); `null`
+    /// only on back-decode of older payloads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub additions: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deletions: Option<u64>,
 }
 
 /// Journal reconcile verdict kind (RP-A2 payload; session S7-1).
@@ -118,6 +125,13 @@ pub struct StageResult {
     pub id: Option<String>,
     pub path: String,
     pub revision: Option<u64>,
+    /// Additive net diff counts of the staged change (same derivation
+    /// as `RecordViewDto`); always present on fresh results, `0/0`
+    /// for a dropped (empty-net) stage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub additions: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deletions: Option<u64>,
 }
 
 // --- Project context (RP-G12/G13/G14) ---

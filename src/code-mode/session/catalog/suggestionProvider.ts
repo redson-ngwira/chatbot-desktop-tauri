@@ -7,7 +7,7 @@
 // a reason, never a fabricated completion.
 import type { PromptIndex } from '../record/promptIndex.ts';
 import { queryPromptIndex } from '../record/promptIndex.ts';
-import type { CommandDefinition } from '../loop/commandRegistry.ts';
+import type { CommandDefinition } from '../loop/policy/commandRegistry.ts';
 
 export type SuggestionSource = 'prompt-index' | 'command-registry' | 'instruction-enable';
 export type SuggestionKind = 'prompt' | 'command' | 'prefix';

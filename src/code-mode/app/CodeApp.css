@@ -1,0 +1,177 @@
+/* CodeApp layout: appbar row over a sidebar | center | right-pane grid,
+   pixel-matched to the Cursor Agents Window screenshots (264px sidebar,
+   white center, hairline dividers). */
+
+.cm-shell-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cm-appbar {
+  display: grid;
+  grid-template-columns: var(--cm-sidebar-w) minmax(0, 1fr) auto;
+  align-items: center;
+  height: var(--cm-topbar-h);
+  flex-shrink: 0;
+  padding: 0 8px;
+  background: var(--cm-bg);
+  border-bottom: 1px solid var(--cm-border);
+}
+
+.cm-appbar--sidebar-closed {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.cm-appbar-left,
+.cm-appbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cm-appbar-right {
+  justify-content: flex-end;
+  padding-right: 2px;
+}
+
+.cm-appbar-center {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding-left: 6px;
+}
+
+.cm-session-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 320px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--cm-text);
+  background: var(--cm-surface-2);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-r-md);
+}
+
+.cm-session-pill svg {
+  color: var(--cm-muted);
+  flex-shrink: 0;
+}
+
+.cm-session-pill-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-appbar-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--cm-text);
+}
+
+.cm-appbar-mode {
+  font-size: 12px;
+  color: var(--cm-faint);
+}
+
+.cm-layout {
+  display: grid;
+  grid-template-columns: var(--cm-sidebar-w) minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.cm-layout--sidebar-closed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cm-sidebar-col {
+  min-height: 0;
+  border-right: 1px solid var(--cm-border);
+  background: var(--cm-sidebar);
+}
+
+.cm-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cm-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.cm-content--with-panes {
+  grid-template-columns: minmax(360px, 1.15fr) minmax(320px, 1fr);
+}
+
+.cm-center {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--cm-bg);
+}
+
+.cm-panes {
+  min-height: 0;
+  min-width: 0;
+  border-left: 1px solid var(--cm-border);
+  background: var(--cm-bg);
+  overflow: hidden;
+}
+
+/* Centre column: thread scrolls, composer pinned below (chat/** and
+   composer/** own their visuals; this file only lays them out). */
+
+.cm-thread-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.cm-composer-zone {
+  flex-shrink: 0;
+  padding: 8px 24px 14px;
+}
+
+.cm-panes-host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cm-panes-host-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cm-automations {
+  padding: 28px;
+}
+
+.cm-automations-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.cm-automations-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--cm-muted);
+}

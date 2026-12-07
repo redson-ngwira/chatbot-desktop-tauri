@@ -77,17 +77,21 @@ pub fn code_worktrees(root: String) -> Result<Vec<WorktreeInfo>, String> {
 /// bridge editor state (the host cannot see unsaved buffers).
 #[tauri::command]
 pub fn code_switch_worktree(
+    app: tauri::AppHandle,
     state: State<'_, CodeState>,
     root: String,
     target: String,
     editor_dirty: Option<bool>,
 ) -> Result<WorktreeSwitchResult, String> {
-    switch_at(
+    let result = switch_at(
         &state,
         Path::new(&root),
         &target,
         editor_dirty.unwrap_or(false),
-    )
+    )?;
+    // The switch changes the current root: re-point the watcher.
+    let _ = super::super::host::watcher::attach(&state, app, Path::new(&result.root));
+    Ok(result)
 }
 
 #[cfg(test)]

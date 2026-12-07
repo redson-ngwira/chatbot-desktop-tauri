@@ -1,25 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ChatApp, EphemeralChat, onFolderRequest, publishFolderResult } from '@workspace/chat-ui';
 import MenuBar, { type HostSurface, type NativeAction } from './MenuBar';
-import { bindingTable } from './menuItems';
-import {
-  bindingContextForTarget, decideDispatch, detectPrimary, isTextFieldTarget,
-} from '../code-mode/shell/keymap.ts';
 import { subscribeDiagnostics } from '../runtime/diagnostics.ts';
 import { request } from '../runtime/request.ts';
 import { accountIdAfterChangedEvent, accountIdAfterSessionPayload } from '../code-mode/session/catalog/accountCatalog.ts';
-import { CodeModeRoot } from '../code-mode/shell/CodeModeRoot.tsx';
+import CodeApp from '../code-mode/app/CodeApp.tsx';
 
-// 15b (K4/K5/K6): HostApp owns the Code-row partition of the one binding
-// table. MenuBar's named listener owns host-menu rows; this named listener
-// (registered on mount, removed on unmount) owns dispatch:'15b' rows and
-// fires only while the Code surface is active — the pure decision in
-// keymap.ts gates surface+context before anything executes.
-const codeBindingRows = bindingTable.filter((row) => row.dispatch === '15b');
+// UI rebuild (2026-12-07): the previous shell (CodeModeRoot + shell/keymap)
+// was retired by the coordinator. HostApp keeps the lazy mount, the
+// hidden keep-alive surface, and the account capture below; the Code-row
+// keymap dispatch that fed CodeModeRoot's codeAction prop is a remaining
+// bridge seam for the coordinator to re-wire (see the rebuild report).
 
-// F21 live mount (S-17b): CodeModeRoot's store needs an account
+// F21 live mount (S-17b): CodeApp needs an account
 // profile id. ChatApp owns account state internally and its props
 // expose no user id; src/runtime/api.ts dispatches a detail-less
 // `redchats:account-changed` event. The host-readable id source is
@@ -37,17 +32,14 @@ export default function HostApp() {
   const [temporaryChat, setTemporaryChat] = useState(0);
   const [model, setModel] = useState('');
   const [codeVisited, setCodeVisited] = useState(false);
-  const [codeAction, setCodeAction] = useState<{ actionId: string; sequence: number } | null>(null);
   const [codeOverrides, setCodeOverrides] = useState<Readonly<Record<string, string>>>({});
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [accountId, setAccountId] = useState<string | null>(null);
-  // F21 live mount (S-17b): the 'code' surface mounts CodeModeRoot
+  // F21 live mount (S-17b): the 'code' surface mounts CodeApp
   // (below) beside Chat, which stays mounted-but-hidden so drafts
-  // and scroll survive the switch (S-04 at host level). The full
-  // session conversation assembly (useTaskSession + Timeline +
-  // ComposeBox slots) has no composed owner component yet, so the
-  // root's fixture slots render — labelled as such — until that
-  // assembly lands; no fake live session is claimed.
+  // and scroll survive the switch (S-04 at host level). CodeApp
+  // renders over the shared CodeDataSource contract (mock by
+  // default) until the coordinator wires the bridge source; no
+  // fake live session is claimed.
 
   useEffect(
     () =>
@@ -82,44 +74,6 @@ export default function HostApp() {
     window.addEventListener('redchats:account-changed', onChanged);
     return () => { cancelled = true; window.removeEventListener('redchats:account-changed', onChanged); };
   }, []);
-
-  const surfaceRef = useRef(surface);
-  surfaceRef.current = surface;
-
-  // Code-row execution seam (F21 wired): handleCodeAction forwards
-  // each decided action id to CodeModeRoot as a sequenced signal;
-  // the root maps it (codeActionModel) onto its consumers — palette
-  // onExecute and pane.tab.N via the shell store panel, expand-all
-  // via the Timeline seam prop, mode/model cycle via the
-  // ModeModelControls seam props. composer.steer/history-search are
-  // already executed by the conversation textarea handler (it
-  // preventDefaults first, so the pure decision below never
-  // double-fires; the model maps them to an explicit no-op intent).
-  const handleCodeAction = useCallback((actionId: string): void => {
-    setCodeAction((prev) => ({ actionId, sequence: (prev?.sequence ?? 0) + 1 }));
-  }, []);
-
-  useEffect(() => {
-    const onCodeBindingKeyDown = (event: KeyboardEvent) => {
-      const activeSurface = surfaceRef.current;
-      if (activeSurface !== 'code') return;
-      const target = event.target instanceof Element ? event.target : null;
-      const decision = decideDispatch(event, {
-        surface: activeSurface,
-        context: bindingContextForTarget(target, activeSurface),
-        inTextField: isTextFieldTarget(target),
-      }, {
-        overrides: codeOverrides,
-        primary: detectPrimary(typeof navigator === 'undefined' ? undefined : navigator.platform),
-        rows: codeBindingRows,
-      });
-      if (decision === null) return;
-      event.preventDefault();
-      handleCodeAction(decision.actionId);
-    };
-    window.addEventListener('keydown', onCodeBindingKeyDown);
-    return () => window.removeEventListener('keydown', onCodeBindingKeyDown);
-  }, [handleCodeAction, codeOverrides]);
 
   // E3 runtime contract (Folder 14a): app-root diagnostics subscription.
   // Records are retained by the runtime ring; the E4 strip (14b) consumes
@@ -184,21 +138,7 @@ export default function HostApp() {
         )}
         {codeVisited ? (
           <div className="host-code-surface" hidden={surface !== 'code'}>
-            <CodeModeRoot
-              profile={accountId ?? CODE_PROFILE}
-              accountId={accountId ?? CODE_PROFILE}
-              codeAction={codeAction}
-              onKeymapOverridesChange={(next) =>
-                setCodeOverrides((prev) => (prev === next ? prev : next))}
-              shortcutsOpen={shortcutsOpen}
-              onShortcutsClose={() => setShortcutsOpen(false)}
-              headerExtra={(
-                <button type="button" className="cm-btn"
-                  onClick={() => setShortcutsOpen((v) => !v)}>
-                  Keyboard shortcuts
-                </button>
-              )}
-            />
+            <CodeApp accountId={accountId ?? CODE_PROFILE} />
           </div>
         ) : null}
       </main>

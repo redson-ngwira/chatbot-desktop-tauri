@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  cycleMode,
+  detectTrigger,
+  filterModels,
+  insertTokenAtCaret,
+  resolveSendButton,
+  resolveSendKey,
+} from './composerLogic.ts';
+
+describe('detectTrigger', () => {
+  it('detects an unfinished @mention at the caret', () => {
+    assert.deepEqual(detectTrigger('fix @lov', 8), { kind: 'mention', start: 4, query: 'lov' });
+  });
+  it('detects a /command at value start', () => {
+    assert.deepEqual(detectTrigger('/rev', 4), { kind: 'slash', start: 0, query: 'rev' });
+  });
+  it('does not trigger mid-word or after whitespace', () => {
+    assert.equal(detectTrigger('mail me@home', 12), null);
+    assert.equal(detectTrigger('hello world', 11), null);
+    assert.equal(detectTrigger('', 0), null);
+  });
+});
+
+describe('insertTokenAtCaret', () => {
+  it('replaces the @ trigger token and lands caret after the trailing space', () => {
+    const next = insertTokenAtCaret('fix @lov now', 8, '@love.html');
+    assert.equal(next.value, 'fix @love.html  now');
+    assert.equal(next.caret, 4 + '@love.html '.length);
+  });
+  it('inserts at caret when no trigger is active (attach button / dictation)', () => {
+    const next = insertTokenAtCaret('hello ', 6, '@racing.html');
+    assert.equal(next.value, 'hello @racing.html ');
+    assert.equal(next.caret, 6 + '@racing.html '.length);
+  });
+  it('inserts /command tokens', () => {
+    const next = insertTokenAtCaret('/rev', 4, '/review changes');
+    assert.equal(next.value, '/review changes ');
+  });
+});
+
+describe('filterModels', () => {
+  const models = [
+    { id: 'a', name: 'GPT-5.5', fact: 'Medium' },
+    { id: 'b', name: 'Claude Fable 5.2', fact: 'High' },
+    { id: 'c', name: 'auto/best-free' },
+  ];
+  it('returns all models for an empty query', () => {
+    assert.equal(filterModels(models, '').length, 3);
+  });
+  it('matches name and fact case-insensitively', () => {
+    assert.deepEqual(filterModels(models, 'claude').map((m) => m.id), ['b']);
+    assert.deepEqual(filterModels(models, 'HIGH').map((m) => m.id), ['b']);
+    assert.deepEqual(filterModels(models, 'auto').map((m) => m.id), ['c']);
+  });
+  it('returns nothing when nothing matches', () => {
+    assert.deepEqual(filterModels(models, 'zzz'), []);
+  });
+});
+
+describe('cycleMode (Shift+Tab rotation)', () => {
+  it('rotates code -> ask -> plan -> code', () => {
+    assert.equal(cycleMode('code'), 'ask');
+    assert.equal(cycleMode('ask'), 'plan');
+    assert.equal(cycleMode('plan'), 'code');
+  });
+  it('supports reverse rotation', () => {
+    assert.equal(cycleMode('code', -1), 'plan');
+  });
+});
+
+describe('resolveSendKey (queue vs steer while running)', () => {
+  it('Enter sends when idle, Cmd/Ctrl+Enter force-sends', () => {
+    assert.equal(resolveSendKey({ key: 'Enter', isSending: false, hasText: true }), 'send');
+    assert.equal(
+      resolveSendKey({ key: 'Enter', isSending: false, metaKey: true, hasText: true }),
+      'force-send',
+    );
+  });
+  it('while running Enter queues/steers and Cmd/Ctrl+Enter interrupts', () => {
+    assert.equal(resolveSendKey({ key: 'Enter', isSending: true, hasText: true }), 'queue-or-steer');
+    assert.equal(
+      resolveSendKey({ key: 'Enter', isSending: true, ctrlKey: true, hasText: true }),
+      'force-send',
+    );
+  });
+  it('Shift+Enter is a newline; empty text and other keys do nothing', () => {
+    assert.equal(
+      resolveSendKey({ key: 'Enter', isSending: false, shiftKey: true, hasText: true }),
+      'newline',
+    );
+    assert.equal(resolveSendKey({ key: 'Enter', isSending: false, hasText: false }), 'none');
+    assert.equal(resolveSendKey({ key: 'a', isSending: false, hasText: true }), 'none');
+  });
+});
+
+describe('resolveSendButton (send -> stop state machine)', () => {
+  it('empty + idle = none, text = send, sending + empty = stop', () => {
+    assert.equal(resolveSendButton({ isSending: false, hasText: false }), 'none');
+    assert.equal(resolveSendButton({ isSending: false, hasText: true }), 'send');
+    assert.equal(resolveSendButton({ isSending: true, hasText: false }), 'stop');
+    assert.equal(resolveSendButton({ isSending: true, hasText: true }), 'send');
+  });
+});

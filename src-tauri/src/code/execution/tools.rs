@@ -38,7 +38,7 @@ pub use parse::{
     EmptyArgs, ListFilesArgs, ParsedCall, PathArgs, QueryArgs, RunProjectCommandArgs,
     StageDocumentArgs, ToolArgs, parse_call,
 };
-pub use plan::{load_catalog, plan_check};
+pub use plan::{diff_counts, load_catalog, plan_check};
 pub use sandbox::{
     CheckSandbox, HostSandboxRunner, SandboxOutput, SandboxRequest, UnavailableCheckSandbox,
 };

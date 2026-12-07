@@ -1,0 +1,242 @@
+/* Composer — Cursor-exact geometry from screenshots 22_54_54 (empty,
+   model menu open), 23_04_35 ("Send follow-up"), 23_07_49 (Plan mode),
+   23_11_56 (running: stop square). Send ink inverts per scheme. */
+.cm-composer {
+  --cm-fg: #1a1a1a;
+  --cm-muted: #8a8a8a;
+  --cm-border: #e3e3e3;
+  --cm-card-bg: #fff;
+  --cm-menu-bg: #fff;
+  --cm-hover: rgba(128, 128, 128, 0.1);
+  --cm-send-bg: #111;
+  --cm-send-fg: #fff;
+  --cm-send-off-bg: #e8e8e8;
+  --cm-send-off-fg: #a3a3a3;
+  --cm-kbd-bg: rgba(128, 128, 128, 0.14);
+  color: var(--cm-fg);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  max-width: 720px;
+  margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+}
+@media (prefers-color-scheme: dark) {
+  .cm-composer {
+    --cm-fg: #ececec;
+    --cm-muted: #9a9a9a;
+    --cm-border: #333;
+    --cm-card-bg: #1c1c1c;
+    --cm-menu-bg: #222;
+    --cm-send-bg: #fff;
+    --cm-send-fg: #111;
+    --cm-send-off-bg: #2e2e2e;
+    --cm-send-off-fg: #777;
+  }
+}
+/* Host theme wins over OS scheme (CodeApp mirrors documentElement[data-theme]). */
+:root[data-theme='dark'] .code-mode-root .cm-composer {
+    --cm-fg: #ececec;
+    --cm-muted: #9a9a9a;
+    --cm-border: #333;
+    --cm-card-bg: #1c1c1c;
+    --cm-menu-bg: #222;
+    --cm-send-bg: #fff;
+    --cm-send-fg: #111;
+    --cm-send-off-bg: #2e2e2e;
+    --cm-send-off-fg: #777;
+}
+
+
+.cm-composer-wrap { position: relative; }
+.cm-composer-card {
+  background: var(--cm-card-bg);
+  border: 1px solid var(--cm-border);
+  border-radius: 20px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 6%);
+  padding: 12px 14px 10px;
+}
+.cm-composer-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.45;
+  min-height: 24px;
+  max-height: 180px;
+  padding: 0;
+}
+.cm-composer-input::placeholder { color: var(--cm-muted); }
+
+.cm-composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+}
+.cm-composer-spacer { flex: 1; }
+
+.cm-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--cm-muted);
+  cursor: pointer;
+  padding: 0;
+  flex: none;
+}
+.cm-icon-btn:hover:not(:disabled) { background: var(--cm-hover); color: var(--cm-fg); }
+.cm-icon-btn:disabled { opacity: 0.45; cursor: default; }
+
+.cm-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--cm-fg);
+  font: inherit;
+  font-size: 13px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cm-chip-btn:hover { background: var(--cm-hover); }
+.cm-chip-btn .cm-chip-fact { color: var(--cm-muted); }
+
+.cm-send-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--cm-send-bg);
+  color: var(--cm-send-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex: none;
+}
+.cm-send-btn[data-disabled='true'] {
+  background: var(--cm-send-off-bg);
+  color: var(--cm-send-off-fg);
+  cursor: default;
+}
+.cm-send-stop { width: 10px; height: 10px; border-radius: 2px; background: currentColor; }
+
+/* Location row below the card */
+.cm-location-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--cm-muted);
+}
+.cm-location-chip { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Menus anchored above the composer */
+.cm-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: default;
+}
+.cm-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  z-index: 41;
+  background: var(--cm-menu-bg);
+  border: 1px solid var(--cm-border);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 14%);
+  padding: 5px;
+  min-width: 240px;
+  max-height: 340px;
+  overflow-y: auto;
+  font-size: 13px;
+}
+.cm-menu[data-align='left'] { left: 0; }
+.cm-menu[data-align='right'] { right: 0; }
+.cm-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.cm-menu-row:hover, .cm-menu-row[data-active='true'] { background: var(--cm-hover); }
+.cm-menu-row .cm-menu-fact { margin-left: auto; color: var(--cm-muted); font-size: 12px; }
+.cm-menu-row .cm-menu-sub { color: var(--cm-muted); font-size: 12px; }
+.cm-menu-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 8px;
+  color: var(--cm-muted);
+}
+.cm-menu-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+.cm-menu-footer {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 8px 3px;
+  border-top: 1px solid var(--cm-border);
+  margin-top: 5px;
+  color: var(--cm-muted);
+  font-size: 11.5px;
+}
+.cm-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--cm-kbd-bg);
+  font-size: 11px;
+  font-family: inherit;
+}
+.cm-menu-group-label {
+  padding: 6px 8px 2px;
+  font-size: 11px;
+  color: var(--cm-muted);
+}
+.cm-file-icon-html { color: #e34c26; }
+.cm-file-icon-md { color: #2f7fd0; }
+.cm-file-icon-other { color: var(--cm-muted); }

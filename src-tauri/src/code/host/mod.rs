@@ -3,4 +3,6 @@
 //! This wave lands `lsp` (RP-U25); sibling seams (dragdrop RP-U28)
 //! declare their modules here when they land.
 
+pub mod editor;
 pub mod lsp;
+pub mod watcher;

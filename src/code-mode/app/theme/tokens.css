@@ -1,0 +1,122 @@
+/* Code mode design tokens (Cursor Agents Window study, 2026-12-07).
+   Light: warm-gray sidebar, white surfaces, hairline borders.
+   Dark: #171717 / #1e1e1e surfaces. Theme follows the host mechanism:
+   chat-ui's useTheme writes documentElement[data-theme]; CodeApp mirrors
+   that value onto .code-mode-root[data-theme] (see CodeApp.tsx). */
+
+.code-mode-root {
+  --cm-bg: #ffffff;
+  --cm-sidebar: #f5f5f4;
+  --cm-surface: #ffffff;
+  --cm-surface-2: #f0efed;
+  --cm-surface-3: #e7e5e1;
+  --cm-border: #e5e3df;
+  --cm-border-strong: #d8d5cf;
+  --cm-text: #252320;
+  --cm-muted: #6f6c66;
+  --cm-faint: #a39f98;
+  --cm-accent: #171717;
+  --cm-accent-ink: #ffffff;
+  --cm-accent-hover: #2b2b2b;
+  --cm-danger: #b42318;
+  --cm-danger-bg: #fef3f2;
+  --cm-danger-ink: #ffffff;
+  --cm-user-bubble: #f2f1ef;
+  --cm-add-bg: #e7f7ec;
+  --cm-add-ink: #12805c;
+  --cm-add-bar: #2fbf71;
+  --cm-del-bg: #fdecea;
+  --cm-del-ink: #b42318;
+  --cm-del-bar: #e5484d;
+  --cm-unread: #2f6fed;
+  --cm-avatar-bg: #f6ddc9;
+  --cm-avatar-ink: #7a4a21;
+  --cm-focus: #8a857c;
+  --cm-r-xs: 4px;
+  --cm-r-sm: 6px;
+  --cm-r-md: 8px;
+  --cm-r-lg: 12px;
+  --cm-r-xl: 16px;
+  --cm-r-pill: 999px;
+  --cm-shadow-sm: 0 1px 2px rgb(28 27 25 / 0.07), 0 1px 6px rgb(28 27 25 / 0.05);
+  --cm-shadow-md: 0 4px 16px rgb(28 27 25 / 0.10), 0 1px 4px rgb(28 27 25 / 0.06);
+  --cm-shadow-lg: 0 12px 40px rgb(28 27 25 / 0.16), 0 2px 8px rgb(28 27 25 / 0.08);
+  --cm-sidebar-w: 264px;
+  --cm-topbar-h: 44px;
+  color-scheme: light;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--cm-text);
+  background: var(--cm-bg);
+}
+
+.code-mode-root[data-theme='dark'] {
+  --cm-bg: #171717;
+  --cm-sidebar: #1e1e1e;
+  --cm-surface: #1e1e1e;
+  --cm-surface-2: #262626;
+  --cm-surface-3: #303030;
+  --cm-border: #2e2e2e;
+  --cm-border-strong: #3d3d3d;
+  --cm-text: #ededed;
+  --cm-muted: #a8a8a3;
+  --cm-faint: #7d7a74;
+  --cm-accent: #f5f5f4;
+  --cm-accent-ink: #171717;
+  --cm-accent-hover: #ffffff;
+  --cm-danger: #ff8a7a;
+  --cm-danger-bg: #3a201c;
+  --cm-danger-ink: #2b0f0b;
+  --cm-user-bubble: #2b2b2b;
+  --cm-add-bg: #123524;
+  --cm-add-ink: #75e0a7;
+  --cm-add-bar: #35b26f;
+  --cm-del-bg: #3a1e1e;
+  --cm-del-ink: #ff9d94;
+  --cm-del-bar: #d64b4b;
+  --cm-unread: #6ea8ff;
+  --cm-avatar-bg: #5a4230;
+  --cm-avatar-ink: #f6ddc9;
+  --cm-focus: #9b978e;
+  --cm-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35), 0 1px 6px rgb(0 0 0 / 0.25);
+  --cm-shadow-md: 0 4px 16px rgb(0 0 0 / 0.45), 0 1px 4px rgb(0 0 0 / 0.3);
+  --cm-shadow-lg: 0 12px 40px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4);
+  color-scheme: dark;
+}
+
+.code-mode-root *,
+.code-mode-root *::before,
+.code-mode-root *::after {
+  box-sizing: border-box;
+}
+
+.code-mode-root button:focus-visible,
+.code-mode-root input:focus-visible,
+.code-mode-root textarea:focus-visible,
+.code-mode-root a:focus-visible,
+.code-mode-root [tabindex]:focus-visible {
+  outline: 2px solid var(--cm-focus);
+  outline-offset: 2px;
+}
+
+.code-mode-root .cm-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes cm-pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@keyframes cm-skeleton-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}

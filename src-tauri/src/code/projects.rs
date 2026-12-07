@@ -6,7 +6,7 @@
 use super::protocol::ProjectInfo;
 use super::state::CodeState;
 use std::path::{Path, PathBuf};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 /// Validate a project root: exists, is a directory, canonical form.
 pub fn validate_root_dir(path: &Path) -> Result<PathBuf, String> {
@@ -57,6 +57,7 @@ pub fn reopen_at(state: &CodeState, root: &Path) -> Result<ProjectInfo, String> 
 /// F22 RP-U24 leg and does not change this pin now).
 #[tauri::command]
 pub async fn code_open_folder(
+    app: AppHandle,
     state: State<'_, CodeState>,
     account: String,
 ) -> Result<Option<ProjectInfo>, String> {
@@ -70,6 +71,9 @@ pub async fn code_open_folder(
     };
     let canonical = validate_root_dir(handle.path())?;
     state.remember_project(&canonical);
+    // Watcher lifecycle follows the current root; failure never
+    // blocks the open (explicit lists still refresh the tree).
+    let _ = super::host::watcher::attach(&state, app, &canonical);
     Ok(Some(project_info(&canonical)))
 }
 
@@ -95,12 +99,15 @@ pub fn code_projects(
 /// Revalidate and re-select a previously known root (no picker).
 #[tauri::command]
 pub fn code_reopen_project(
+    app: AppHandle,
     state: State<'_, CodeState>,
     account: String,
     root: String,
 ) -> Result<ProjectInfo, String> {
     require_account(&account)?;
-    reopen_at(&state, Path::new(&root))
+    let info = reopen_at(&state, Path::new(&root))?;
+    let _ = super::host::watcher::attach(&state, app, Path::new(&info.path));
+    Ok(info)
 }
 
 #[cfg(test)]

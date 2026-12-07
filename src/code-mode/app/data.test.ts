@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { createMockDataSource, mockDataSource } from './data.ts';
+
+describe('mock data source: sessions (screenshot fixtures)', () => {
+  it('leads with General chat, 1m, running', () => {
+    const source = createMockDataSource();
+    const sessions = source.sessions();
+    assert.equal(sessions[0].id, 'general-chat');
+    assert.equal(sessions[0].title, 'General chat');
+    assert.equal(sessions[0].updatedLabel, '1m');
+    assert.equal(sessions[0].status, 'running');
+    assert.ok(sessions.length >= 4);
+  });
+
+  it('folderName mirrors the nsx repository in the screenshots', () => {
+    assert.equal(createMockDataSource().folderName(), 'nsx');
+  });
+
+  it('sessions() returns copies, not the internal list', () => {
+    const source = createMockDataSource();
+    source.sessions().pop();
+    assert.equal(source.sessions().length, 4);
+  });
+});
+
+describe('mock data source: general-chat messages', () => {
+  it('opens with the hello exchange and Thought briefly label', () => {
+    const messages = createMockDataSource().messages('general-chat');
+    assert.deepEqual(messages[0], { kind: 'user', id: 'gc-1', text: 'hello' });
+    const reply = messages[1];
+    assert.equal(reply.kind, 'assistant');
+    if (reply.kind === 'assistant') {
+      assert.equal(reply.text, 'Hello! How can I help you today?');
+      assert.equal(reply.thoughtLabel, 'Thought briefly');
+    }
+  });
+
+  it('carries the Edited +88 tool row with a green diff sample', () => {
+    const messages = createMockDataSource().messages('general-chat');
+    const edited = messages.find((m) => m.kind === 'tool' && m.verb === 'Edited');
+    if (edited === undefined || edited.kind !== 'tool') throw new Error('Edited tool row missing');
+    assert.equal(edited.target, 'test_strategies.py');
+    assert.equal(edited.stat, '+88');
+    assert.ok(edited.diff !== undefined && edited.diff.length > 0);
+    assert.equal(edited.diff?.[0].kind, 'add');
+  });
+
+  it('carries the Ran tool row and the MT5 Forex Bot plan card', () => {
+    const messages = createMockDataSource().messages('general-chat');
+    const ran = messages.find((m) => m.kind === 'tool' && m.verb === 'Ran');
+    if (ran === undefined || ran.kind !== 'tool') throw new Error('Ran tool row missing');
+    assert.equal(ran.target, 'Create venv, install deps, run tests');
+    const plan = messages.find((m) => m.kind === 'plan');
+    assert.deepEqual(plan, {
+      kind: 'plan',
+      id: 'gc-6',
+      title: 'MT5 Forex Bot',
+      summary: 'Three switchable strategies (EMA crossover, RSI mean reversion, Bollinger breakout) behind one shared risk manager.',
+    });
+  });
+
+  it('other sessions have small fixture sets; unknown ids are empty', () => {
+    const source = createMockDataSource();
+    assert.ok(source.messages('fix-pytest-imports').length >= 2);
+    assert.deepEqual(source.messages('no-such-session'), []);
+  });
+});
+
+describe('mock data source: send / createSession / models', () => {
+  it('send appends a user message and a canned Thought briefly reply', () => {
+    const source = createMockDataSource();
+    const before = source.messages('general-chat').length;
+    source.send('general-chat', '  Run the tests again  ');
+    const after = source.messages('general-chat');
+    assert.equal(after.length, before + 2);
+    assert.deepEqual(after[before], { kind: 'user', id: after[before].id, text: 'Run the tests again' });
+    const reply = after[before + 1];
+    assert.equal(reply.kind, 'assistant');
+    if (reply.kind === 'assistant') assert.equal(reply.thoughtLabel, 'Thought briefly');
+  });
+
+  it('send ignores blank text and returns isolated message copies', () => {
+    const source = createMockDataSource();
+    source.send('general-chat', '   ');
+    assert.equal(source.messages('general-chat').length, 7);
+    source.messages('general-chat').pop();
+    assert.equal(source.messages('general-chat').length, 7);
+  });
+
+  it('createSession prepends a fresh unique session with no messages', () => {
+    const source = createMockDataSource();
+    const first = source.createSession();
+    const second = source.createSession();
+    assert.notEqual(first.id, second.id);
+    assert.equal(source.sessions()[0].id, second.id);
+    assert.deepEqual(source.messages(first.id), []);
+  });
+
+  it('models include auto/best-free and an unavailable-flagged entry', () => {
+    const models = createMockDataSource().models();
+    assert.equal(models[0].id, 'auto/best-free');
+    assert.ok(models.some((m) => m.unavailable !== undefined));
+  });
+
+  it('exported mockDataSource satisfies the same surface', () => {
+    assert.equal(mockDataSource.sessions()[0].title, 'General chat');
+    assert.equal(mockDataSource.folderName(), 'nsx');
+  });
+});

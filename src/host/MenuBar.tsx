@@ -5,7 +5,7 @@ import { canEdit, captureEditTarget, runEdit, selectModifier } from './editActio
 import { bindingTable, menus, type HostSurface, type MenuItem, type NativeAction } from './menuItems';
 import {
   bindingContextForTarget, decideDispatch, detectPrimary, isTextFieldTarget,
-} from '../code-mode/shell/keymap.ts';
+} from '../code-mode/app/keymap.ts';
 
 export type { HostSurface, NativeAction } from './menuItems';
 

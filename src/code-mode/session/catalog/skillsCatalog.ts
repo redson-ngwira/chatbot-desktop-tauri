@@ -22,7 +22,7 @@ import {
   serialiseStable,
   sha256Hex,
   truncateBytes,
-} from '../loop/guidance.ts';
+} from '../loop/policy/guidance.ts';
 
 /** Model-facing catalogue byte cap (summaries only, never bodies). */
 export const SKILLS_CATALOGUE_MAX_BYTES = 4_096;

@@ -4,6 +4,7 @@
 //! to `redchats-code-review` under the per-scope journal lock held
 //! by `CodeState`. Adapters carry no journal core logic.
 
+use super::execution::tools::diff_counts;
 use super::projects::validate_root_dir;
 use super::protocol::{
     ChangesPayload, DocumentContent, FileContent, FileEntry, FileKind, ReconcileVerdict,
@@ -34,6 +35,7 @@ fn record_dto(view: &RecordView) -> RecordViewDto {
         redchats_code_review::Phase::Undoing => "undoing",
         redchats_code_review::Phase::Conflict => "conflict",
     };
+    let (additions, deletions) = diff_counts(view.before.as_deref(), view.after.as_deref());
     RecordViewDto {
         id: view.id.clone(),
         path: view.path.clone(),
@@ -42,6 +44,8 @@ fn record_dto(view: &RecordView) -> RecordViewDto {
         revision: view.revision,
         before: view.before.clone(),
         after: view.after.clone(),
+        additions: Some(additions),
+        deletions: Some(deletions),
     }
 }
 
@@ -177,11 +181,19 @@ pub fn stage_at(
         }
         StageOutcome::Dropped => ("dropped", None),
     };
+    // Additive counts describe the journalled record's before→after;
+    // a dropped (empty-net) stage honestly counts 0/0.
+    let (additions, deletions) = match &found {
+        Some(edit) => diff_counts(edit.before.as_deref(), edit.after.as_deref()),
+        None => (0, 0),
+    };
     Ok(StageResult {
         outcome: outcome_name.to_owned(),
         id: found.map(|e| e.id.clone()),
         path: path.to_owned(),
         revision: found.map(|e| e.revision),
+        additions: Some(additions),
+        deletions: Some(deletions),
     })
 }
 

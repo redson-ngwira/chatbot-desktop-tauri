@@ -91,6 +91,9 @@ pub struct CodeState {
     /// `was_executing` witness and is refreshed from this map.
     pub(crate) executing_tickets: Mutex<HashMap<String, bool>>,
     pub(crate) executing_cv: Condvar,
+    /// Live file-watcher handle for the current root (host/watcher;
+    /// replaced on root change by the project command wrappers).
+    file_watcher: Mutex<Option<super::host::watcher::WatchHandle>>,
 }
 
 impl Default for CodeState {
@@ -125,6 +128,7 @@ impl CodeState {
             ticket_counter: AtomicU64::new(0),
             executing_tickets: Mutex::new(HashMap::new()),
             executing_cv: Condvar::new(),
+            file_watcher: Mutex::new(None),
         }
     }
 
@@ -263,6 +267,12 @@ impl CodeState {
 
     pub fn set_current_root(&self, path: &Path) {
         self.remember_project(path);
+    }
+
+    /// File-watcher slot (host/watcher `attach`): the slot mutex is
+    /// the only synchronisation; `attach` checks/replaces under it.
+    pub fn file_watcher_slot(&self) -> &Mutex<Option<super::host::watcher::WatchHandle>> {
+        &self.file_watcher
     }
 
     // --- Search generations + cancellation registry (RP-F7) ---

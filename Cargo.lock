@@ -3209,6 +3209,7 @@ dependencies = [
  "gtk",
  "httpdate",
  "libc",
+ "notify",
  "portable-pty",
  "redchats-code-core",
  "redchats-code-review",
