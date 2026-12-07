@@ -33,12 +33,15 @@ const EMPTY_ADDITIONS: Record<CustomizeTab, CustomizeItem[]> = {
  * Marketplace and row-overflow actions stay honestly disabled.
  */
 export default function CustomizePage({
+  initialTab = 'Rules',
   onOpenMarketplace,
 }: {
+  /** Tab shown on mount (host hints it, e.g. MCP panel Manage -> MCPs). */
+  initialTab?: CustomizeTab;
   /** Opens the Marketplace browse page; without it the button stays disabled. */
   onOpenMarketplace?: () => void;
 } = {}) {
-  const [tab, setTab] = useState<CustomizeTab>('Rules');
+  const [tab, setTab] = useState<CustomizeTab>(initialTab);
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<CustomizeScope>('All');
   const [scopeOpen, setScopeOpen] = useState(false);

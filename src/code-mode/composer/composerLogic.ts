@@ -5,9 +5,22 @@
 // Enter sends (or queues while running), Cmd/Ctrl+Enter force-sends.
 // Kept dependency-free so `node --test` can exercise it directly.
 
-export type ComposerMode = 'code' | 'ask' | 'plan';
+export type ComposerMode = 'code' | 'ask' | 'plan' | 'debug' | 'multitask';
 
-export const MODE_ORDER: ComposerMode[] = ['code', 'ask', 'plan'];
+export const MODE_ORDER: ComposerMode[] = ['code', 'ask', 'plan', 'debug', 'multitask'];
+
+/**
+ * Placeholder shown while a non-default mode chip is attached
+ * (screenshots 00_43_31+: "Debug issues", "Coordinate tasks",
+ * "Ask questions"). Code mode returns null -> rotating tips.
+ */
+export const MODE_PLACEHOLDERS: Record<ComposerMode, string | null> = {
+  code: null,
+  ask: 'Ask questions',
+  plan: 'Generate an implementation plan',
+  debug: 'Debug issues',
+  multitask: 'Coordinate tasks',
+};
 
 export function cycleMode(mode: ComposerMode, dir: 1 | -1 = 1): ComposerMode {
   const i = MODE_ORDER.indexOf(mode);

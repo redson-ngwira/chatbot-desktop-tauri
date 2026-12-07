@@ -8,6 +8,9 @@ import {
 } from '../composer/composerLogic.ts';
 import SettingsShell from '../settings/page/SettingsShell.tsx';
 import MarketplacePage from '../settings/marketplace/MarketplacePage.tsx';
+import OnRepoRail from '../panes/OnRepoRail.tsx';
+import type { PaneKind } from '../panes/paneModel.ts';
+import type { CustomizeTab } from '../settings/customizeData.ts';
 import PanesHost from './PanesHost.tsx';
 import Appbar from './Appbar.tsx';
 import {
@@ -56,7 +59,11 @@ export default function CodeApp({
   const [, setVersion] = useState(0);
   const [nav, setNav] = useState(() => initialHistory(data.sessions()[0]?.id ?? null));
   const [mainChips, setMainChips] = useState<ContextChip[]>([]);
-  const [reviewNonce, setReviewNonce] = useState(0);
+  // Right pane starts closed (the "On <repo>" rail shows instead, per
+  // screenshots 00_43_24+); opening a kind flips it open + activates.
+  const [panesOpen, setPanesOpen] = useState(false);
+  const [paneSignal, setPaneSignal] = useState<{ kind: PaneKind; nonce: number } | null>(null);
+  const [customizeTabHint, setCustomizeTabHint] = useState<CustomizeTab>('Rules');
   // Starter/Plan-chip seeding: bumped nonce remounts the composer with
   // the seeded mode/text (empty-chat suggestions, screenshot 00_13_06).
   const [composerSeed, setComposerSeed] = useState<{ text: string; mode: ComposerMode; nonce: number }>(
@@ -77,12 +84,18 @@ export default function CodeApp({
 
   const activeSession = sessions.find((s) => s.id === activeSessionId);
   const messages = activeSessionId !== null ? data.messages(activeSessionId) : [];
-  const rightPane = panes ?? children ?? (
+  const rightPane = panes ?? children ?? (panesOpen ? (
     <PanesHost
       onAddToChat={(chip) => setMainChips((chips) => withContextChip(chips, chip))}
-      activateSignal={{ kind: 'diff', nonce: reviewNonce }}
+      activateSignal={paneSignal}
+      onEmpty={() => setPanesOpen(false)}
     />
-  );
+  ) : null);
+
+  function openPane(kind: PaneKind): void {
+    setPanesOpen(true);
+    setPaneSignal((s) => ({ kind, nonce: (s?.nonce ?? 0) + 1 }));
+  }
 
   function refreshFromSource(): void {
     setSessions(data.sessions());
@@ -144,6 +157,7 @@ export default function CodeApp({
         initialMode={composerSeed.mode}
         initialText={composerSeed.text}
         locationRow={locationRow}
+        onOpenMcpManage={() => { setCustomizeTabHint('MCPs'); setView('customize'); }}
         onSend={(text) => { handleSend(text); setMainChips([]); }}
       />
     );
@@ -187,7 +201,7 @@ export default function CodeApp({
               onSelectSession={handleSelectSession}
               onNewChat={handleNewChat}
               onOpenAutomations={openAutomations}
-              onOpenCustomize={() => setView('customize')}
+              onOpenCustomize={() => { setCustomizeTabHint('Rules'); setView('customize'); }}
               onOpenSettings={() => setView('settings')}
             />
           </aside>
@@ -200,7 +214,10 @@ export default function CodeApp({
               onManage={() => setView('customize')}
             />
           ) : view === 'customize' ? (
-            <CustomizePage onOpenMarketplace={() => setView('marketplace')} />
+            <CustomizePage
+              initialTab={customizeTabHint}
+              onOpenMarketplace={() => setView('marketplace')}
+            />
           ) : view === 'automations' ? (
             <div className="cm-automations">
               <h2 className="cm-automations-title">Automations</h2>
@@ -225,7 +242,7 @@ export default function CodeApp({
                     <div className="cm-thread-scroll">
                       <MessageList
                         messages={messages}
-                        onReviewChanges={() => setReviewNonce((n) => n + 1)}
+                        onReviewChanges={() => openPane('diff')}
                       />
                     </div>
                     <div className="cm-composer-zone">
@@ -233,6 +250,9 @@ export default function CodeApp({
                     </div>
                   </>
                 ))}
+                {!chat && !panesOpen && messages.length > 0 ? (
+                  <OnRepoRail folderName={data.folderName()} onOpen={openPane} />
+                ) : null}
               </section>
               {rightPane !== undefined && rightPane !== null && (
                 <section className="cm-panes" aria-label="Pane">{rightPane}</section>

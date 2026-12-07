@@ -1,0 +1,49 @@
+/* Assistant markdown (screenshot 00_44_52): lead-in bold paragraphs,
+   bullet lists, inline-code chips, fenced blocks. */
+
+.cm-md-p {
+  margin: 0 0 10px;
+}
+
+.cm-md-p:last-child,
+.cm-md-list:last-child,
+.cm-md-codeblock:last-child {
+  margin-bottom: 0;
+}
+
+.cm-md-h {
+  margin: 4px 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.cm-md-list {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+
+.cm-md-list li {
+  margin: 5px 0;
+}
+
+.cm-md-code-inline {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  background: var(--cm-user-bg, #ececec);
+  border-radius: 5px;
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+
+.cm-md-codeblock {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--cm-border);
+  border-radius: 8px;
+  background: var(--cm-card-bg, #fff);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-x: auto;
+  white-space: pre;
+}

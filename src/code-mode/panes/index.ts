@@ -12,3 +12,6 @@ export { PlanDocPane } from './PlanDocPane.tsx';
 export type { PlanDocPaneProps } from './PlanDocPane.tsx';
 export { SideChatPane } from './SideChatPane.tsx';
 export type { SideChatPaneProps } from './SideChatPane.tsx';
+export { FilesPane } from './FilesPane.tsx';
+export type { FilesPaneProps } from './FilesPane.tsx';
+export { CanvasPane } from './CanvasPane.tsx';

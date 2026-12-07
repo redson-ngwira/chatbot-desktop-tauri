@@ -11,6 +11,8 @@ export interface SessionItem {
   updatedLabel: string;
   status?: 'running' | 'done' | 'waiting';
   unread?: boolean;
+  /** Pinned sessions sit in the sidebar Pinned section (00_42_27). */
+  pinned?: boolean;
 }
 
 export interface DiffLine {
@@ -43,7 +45,7 @@ export interface CodeDataSource {
 }
 
 const INITIAL_SESSIONS: SessionItem[] = [
-  { id: 'general-chat', title: 'General chat', updatedLabel: '1m', status: 'running' },
+  { id: 'general-chat', title: 'General chat', updatedLabel: '1m', status: 'running', pinned: true },
   { id: 'fix-pytest-imports', title: 'Fix pytest imports', updatedLabel: '12m', status: 'done' },
   { id: 'mt5-plan-review', title: 'MT5 Forex Bot plan', updatedLabel: '1h', status: 'done', unread: true },
   { id: 'risk-tests', title: 'Review risk manager tests', updatedLabel: '2h', status: 'waiting' },
@@ -75,7 +77,7 @@ const INITIAL_MESSAGES: Record<string, ChatMessage[]> = {
     {
       kind: 'assistant',
       id: 'gc-5',
-      text: 'MT5 points us away from Go for the trading core. I will lock a stack and multi-strategy design around that, then write the plan.',
+      text: '**Recommendation: Python + MetaTrader 5**, not Go.\n\nGo has no solid official MT5 API — you\'d end up building a bridge. Python has the official `MetaTrader5` package and is much better for multi-strategy work.\n\n**What we\'ll build**\n\n- Pluggable strategies you switch in YAML (EMA crossover, RSI mean reversion, Bollinger breakout)\n- Shared risk manager (position size, daily loss halt, max positions)\n- Dry-run on by default; demo first\n- CLI for live/paper loop + simple backtest\n\nOn Kali you\'ll need MT5 via Wine or a Windows VPS; the bot code stays the same.\n\nApprove the plan and I\'ll start scaffolding.',
       thoughtLabel: 'Thought briefly',
     },
     {

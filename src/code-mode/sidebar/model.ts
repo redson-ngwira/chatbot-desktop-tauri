@@ -32,6 +32,16 @@ export function userInitials(name: string): string {
     .join('');
 }
 
+/** Sessions shown in the Pinned section (screenshot 00_42_27). */
+export function pinnedSessions(sessions: SessionItem[]): SessionItem[] {
+  return sessions.filter((s) => s.pinned === true);
+}
+
+/** Sessions shown under their repository (pinned ones live above). */
+export function repoSessions(sessions: SessionItem[]): SessionItem[] {
+  return sessions.filter((s) => s.pinned !== true);
+}
+
 /** Case-insensitive title filter for the sidebar session rows. */
 export function filterSessions(sessions: SessionItem[], query: string): SessionItem[] {
   const needle = query.trim().toLowerCase();

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, Copy, GitFork, ThumbsDown, ThumbsUp } from 'lucide-react';
 import type { ChatMessage } from '../app/data.ts';
 import ThoughtRow from './ThoughtRow.tsx';
+import MarkdownText from './MarkdownText.tsx';
 
 type AssistantMessage = Extract<ChatMessage, { kind: 'assistant' }>;
 
@@ -51,7 +52,7 @@ export default function AssistantTurn({
   return (
     <div>
       {message.thoughtLabel ? <ThoughtRow label={message.thoughtLabel} /> : null}
-      <div className="cm-assistant-text">{message.text}</div>
+      <MarkdownText text={message.text} />
       <div className="cm-feedback">
         <button
           type="button"

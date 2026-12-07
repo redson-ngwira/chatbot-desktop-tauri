@@ -23,7 +23,22 @@ export interface EditorLine {
 
 // ---- tabs ----
 
-export type PaneKind = 'editor' | 'diff' | 'terminal' | 'browser' | 'plan' | 'sidechat';
+export type PaneKind =
+  | 'editor' | 'diff' | 'terminal' | 'browser' | 'plan' | 'sidechat' | 'files' | 'canvas';
+
+/**
+ * Selection-pill shortcut labels per platform (screenshots 00_42_27:
+ * Windows shows Ctrl+L / Ctrl+Shift+S; macOS shows ⌘L / ⌘⇧S).
+ */
+export function selectionShortcuts(platform: string): {
+  addToChat: string[];
+  addToSideChat: string[];
+} {
+  const mac = /mac|iphone|ipad/i.test(platform);
+  return mac
+    ? { addToChat: ['⌘', 'L'], addToSideChat: ['⌘', '⇧', 'S'] }
+    : { addToChat: ['Ctrl', 'L'], addToSideChat: ['Ctrl', 'Shift', 'S'] };
+}
 
 /** A selected editor range turned into a chat context reference. */
 export interface SelectionRef {

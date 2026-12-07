@@ -183,6 +183,7 @@
   flex-direction: column;
   min-height: 0;
   background: var(--cm-bg);
+  position: relative;
 }
 
 .cm-panes {

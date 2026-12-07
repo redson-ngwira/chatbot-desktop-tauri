@@ -4,7 +4,7 @@ import {
   PanelRight, Plus, Search,
 } from 'lucide-react';
 import type { EditorLine, SelectionRef, Tok } from './paneModel.ts';
-import { selectionRefFromLines } from './paneModel.ts';
+import { selectionRefFromLines, selectionShortcuts } from './paneModel.ts';
 import { EDITOR_CRUMBS, EDITOR_LINES, MARKDOWN_PROPERTIES } from './fixtures.ts';
 import './panes.css';
 
@@ -59,6 +59,9 @@ export function EditorPane({
 }: EditorPaneProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [pill, setPill] = useState<PillState | null>(null);
+  const shortcuts = selectionShortcuts(
+    typeof navigator === 'undefined' ? '' : navigator.platform || navigator.userAgent,
+  );
   const fileName = crumbs[crumbs.length - 1] ?? 'file';
 
   useEffect(() => {
@@ -105,9 +108,15 @@ export function EditorPane({
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'l' && pill) {
+    if (!(e.metaKey || e.ctrlKey) || !pill) return;
+    const key = e.key.toLowerCase();
+    if (key === 'l') {
       e.preventDefault();
       onAddToChat?.(pill.ref);
+      clearSelection();
+    } else if (e.shiftKey && key === 's') {
+      e.preventDefault();
+      onAddToSideChat?.(pill.ref);
       clearSelection();
     }
   };
@@ -212,7 +221,10 @@ export function EditorPane({
               className="rp-sel-btn"
               onClick={() => { onAddToChat(pill.ref); clearSelection(); }}
             >
-              Add to Chat <span className="rp-sel-kbd">⌘L</span>
+              Add to Chat
+              {shortcuts.addToChat.map((k) => (
+                <span key={k} className="rp-sel-kbd">{k}</span>
+              ))}
             </button>
           ) : null}
           {onAddToChat && onAddToSideChat ? <span className="rp-sel-div" aria-hidden /> : null}
@@ -223,6 +235,9 @@ export function EditorPane({
               onClick={() => { onAddToSideChat(pill.ref); clearSelection(); }}
             >
               Add to Side Chat
+              {shortcuts.addToSideChat.map((k) => (
+                <span key={k} className="rp-sel-kbd">{k}</span>
+              ))}
             </button>
           ) : null}
         </div>

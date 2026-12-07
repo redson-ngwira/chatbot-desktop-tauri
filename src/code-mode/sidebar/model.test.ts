@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { SessionItem } from '../app/data.ts';
-import { buildSidebarModel, filterSessions, userInitials } from './model.ts';
+import {
+  buildSidebarModel, filterSessions, pinnedSessions, repoSessions, userInitials,
+} from './model.ts';
 
 const SESSIONS: SessionItem[] = [
   { id: 'a', title: 'General chat', updatedLabel: '1m', status: 'running' },
@@ -56,5 +58,18 @@ describe('filterSessions', () => {
 
   it('returns nothing when nothing matches', () => {
     assert.deepEqual(filterSessions(SESSIONS, 'zzz'), []);
+  });
+});
+
+describe('pinned / repo session split', () => {
+  const mixed: SessionItem[] = [
+    { id: 'p', title: 'Pinned chat', updatedLabel: '1m', pinned: true },
+    { id: 'r', title: 'Repo chat', updatedLabel: '2m' },
+    { id: 'u', title: 'Unpinned chat', updatedLabel: '3m', pinned: false },
+  ];
+
+  it('pinned holds only pinned sessions; repo holds the rest', () => {
+    assert.deepEqual(pinnedSessions(mixed).map((s) => s.id), ['p']);
+    assert.deepEqual(repoSessions(mixed).map((s) => s.id), ['r', 'u']);
   });
 });

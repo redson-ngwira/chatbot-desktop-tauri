@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  MODE_PLACEHOLDERS,
   contextChipLabel,
   cycleMode,
   detectTrigger,
@@ -63,13 +64,21 @@ describe('filterModels', () => {
 });
 
 describe('cycleMode (Shift+Tab rotation)', () => {
-  it('rotates code -> ask -> plan -> code', () => {
+  it('rotates code -> ask -> plan -> debug -> multitask -> code', () => {
     assert.equal(cycleMode('code'), 'ask');
     assert.equal(cycleMode('ask'), 'plan');
-    assert.equal(cycleMode('plan'), 'code');
+    assert.equal(cycleMode('plan'), 'debug');
+    assert.equal(cycleMode('debug'), 'multitask');
+    assert.equal(cycleMode('multitask'), 'code');
   });
   it('supports reverse rotation', () => {
-    assert.equal(cycleMode('code', -1), 'plan');
+    assert.equal(cycleMode('code', -1), 'multitask');
+  });
+  it('carries per-mode placeholders, reserving rotating tips for code', () => {
+    assert.equal(MODE_PLACEHOLDERS.code, null);
+    assert.equal(MODE_PLACEHOLDERS.debug, 'Debug issues');
+    assert.equal(MODE_PLACEHOLDERS.multitask, 'Coordinate tasks');
+    assert.equal(MODE_PLACEHOLDERS.ask, 'Ask questions');
   });
 });
 

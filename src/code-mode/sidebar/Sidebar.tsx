@@ -4,7 +4,9 @@ import {
 } from 'lucide-react';
 import type { SessionItem } from '../app/data.ts';
 import { Button, Input, ScrollArea } from '../ui/index.ts';
-import { buildSidebarModel, filterSessions, userInitials } from './model.ts';
+import {
+  buildSidebarModel, filterSessions, pinnedSessions, repoSessions, userInitials,
+} from './model.ts';
 import './sidebar.css';
 
 export type SidebarView = 'chat' | 'customize' | 'automations' | 'settings' | 'marketplace';
@@ -75,7 +77,32 @@ export default function Sidebar({
 }: SidebarProps) {
   const [query, setQuery] = useState('');
   const model = buildSidebarModel(folderName);
-  const visibleSessions = filterSessions(sessions, query);
+  const visiblePinned = filterSessions(pinnedSessions(sessions), query);
+  const visibleSessions = filterSessions(repoSessions(sessions), query);
+
+  function renderSessionRow(session: SessionItem) {
+    const active = session.id === activeSessionId;
+    return (
+      <button
+        key={session.id}
+        type="button"
+        className={`cm-session-row${active ? ' cm-session-row--active' : ''}`}
+        aria-current={active ? 'true' : undefined}
+        aria-label={session.unread ? `${session.title} (unread)` : session.title}
+        onClick={() => onSelectSession(session.id)}
+      >
+        <SessionStatusGlyph session={session} />
+        <span className="cm-session-title">{session.title}</span>
+        {session.unread && (
+          <>
+            <span className="cm-unread-dot" aria-hidden="true" />
+            <span className="cm-sr-only">(unread)</span>
+          </>
+        )}
+        <span className="cm-session-time">{session.updatedLabel}</span>
+      </button>
+    );
+  }
 
   return (
     <div className="cm-sidebar">
@@ -147,6 +174,13 @@ export default function Sidebar({
 
       <ScrollArea className="cm-sidebar-scroll">
         <div className="cm-sidebar-repos">
+          {visiblePinned.length > 0 ? (
+            <>
+              <div className="cm-sidebar-section-head">Pinned</div>
+              {visiblePinned.map(renderSessionRow)}
+            </>
+          ) : null}
+
           {model.showRepoRow && model.folderLabel !== null && (
             <div className="cm-repo-row">
               <FolderOpen size={14} aria-hidden="true" />
@@ -154,33 +188,15 @@ export default function Sidebar({
             </div>
           )}
 
-          {visibleSessions.map((session) => {
-            const active = session.id === activeSessionId;
-            return (
-              <button
-                key={session.id}
-                type="button"
-                className={`cm-session-row${active ? ' cm-session-row--active' : ''}`}
-                aria-current={active ? 'true' : undefined}
-                aria-label={session.unread ? `${session.title} (unread)` : session.title}
-                onClick={() => onSelectSession(session.id)}
-              >
-                <SessionStatusGlyph session={session} />
-                <span className="cm-session-title">{session.title}</span>
-                {session.unread && (
-                  <>
-                    <span className="cm-unread-dot" aria-hidden="true" />
-                    <span className="cm-sr-only">(unread)</span>
-                  </>
-                )}
-                <span className="cm-session-time">{session.updatedLabel}</span>
-              </button>
-            );
-          })}
+          {visibleSessions.map(renderSessionRow)}
 
           {visibleSessions.length === 0 && (
             <p className="cm-sidebar-empty">
-              {sessions.length === 0 ? 'No sessions yet.' : 'No matching sessions.'}
+              {query.trim() !== ''
+                ? 'No matching sessions.'
+                : sessions.length === 0
+                  ? 'No sessions yet.'
+                  : 'No agents yet.'}
             </p>
           )}
 

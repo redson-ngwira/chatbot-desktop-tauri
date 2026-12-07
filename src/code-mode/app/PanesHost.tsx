@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { MousePointer2 } from 'lucide-react';
 import {
-  BrowserPane, DiffReviewPane, EditorPane, PaneTabs, PlanDocPane, SideChatPane, TerminalPane,
+  BrowserPane, CanvasPane, DiffReviewPane, EditorPane, FilesPane, PaneTabs,
+  PlanDocPane, SideChatPane, TerminalPane,
 } from '../panes/index.ts';
 import { DEFAULT_TABS } from '../panes/fixtures.ts';
 import {
@@ -22,11 +23,20 @@ const INITIAL_TABS: TabState = {
   activeId: DEFAULT_TABS[0]?.id ?? null,
 };
 
+/** Tabs created on demand when a rail/signal asks for their kind. */
+const CREATABLE_TABS: Partial<Record<PaneKind, PaneTab>> = {
+  files: { id: 'tab-files', label: 'Files', kind: 'files' },
+  canvas: { id: 'tab-canvas', label: 'Canvas', kind: 'canvas' },
+  sidechat: SIDECHAT_TAB,
+};
+
 export interface PanesHostProps {
   /** Editor selection -> main composer reference chip (owned by CodeApp). */
   onAddToChat?: (chip: ContextChip) => void;
   /** External request to activate a pane kind (e.g. chat "Review" -> Changes). */
   activateSignal?: { kind: PaneKind; nonce: number } | null;
+  /** Fired when the last tab closes so the parent can show the rail again. */
+  onEmpty?: () => void;
 }
 
 function chipFromSelection(ref: SelectionRef): ContextChip {
@@ -44,7 +54,7 @@ function chipFromSelection(ref: SelectionRef): ContextChip {
  * tab with that selection attached as a reference chip. UI-first
  * fixture state; bridge-backed panes replace the bodies later.
  */
-export default function PanesHost({ onAddToChat, activateSignal }: PanesHostProps) {
+export default function PanesHost({ onAddToChat, activateSignal, onEmpty }: PanesHostProps) {
   const [tabState, setTabState] = useState<TabState>(INITIAL_TABS);
   const [sideChips, setSideChips] = useState<ContextChip[]>([]);
   const seenNonce = useRef(0);
@@ -56,9 +66,19 @@ export default function PanesHost({ onAddToChat, activateSignal }: PanesHostProp
     seenNonce.current = activateSignal.nonce;
     setTabState((s) => {
       const tab = s.tabs.find((t) => t.kind === activateSignal.kind);
-      return tab ? { ...s, activeId: tab.id } : s;
+      if (tab) return { ...s, activeId: tab.id };
+      const creatable = CREATABLE_TABS[activateSignal.kind];
+      if (!creatable) return s;
+      const idx = s.tabs.findIndex((t) => t.id === s.activeId);
+      const tabs = [...s.tabs];
+      tabs.splice(idx < 0 ? tabs.length : idx + 1, 0, creatable);
+      return { tabs, activeId: creatable.id };
     });
   }, [activateSignal]);
+
+  useEffect(() => {
+    if (tabState.tabs.length === 0) onEmpty?.();
+  }, [tabState.tabs.length, onEmpty]);
 
   function addToSideChat(ref: SelectionRef): void {
     setSideChips((chips) => withContextChip(chips, chipFromSelection(ref)));
@@ -88,6 +108,17 @@ export default function PanesHost({ onAddToChat, activateSignal }: PanesHostProp
       case 'terminal': return <TerminalPane />;
       case 'browser': return <BrowserPane />;
       case 'plan': return <PlanDocPane />;
+      case 'files':
+        return (
+          <FilesPane
+            onOpenFile={() =>
+              setTabState((s) => {
+                const editor = s.tabs.find((t) => t.kind === 'editor');
+                return editor ? { ...s, activeId: editor.id } : s;
+              })}
+          />
+        );
+      case 'canvas': return <CanvasPane />;
       case 'sidechat':
         return (
           <SideChatPane

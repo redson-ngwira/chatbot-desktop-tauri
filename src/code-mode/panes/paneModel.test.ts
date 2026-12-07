@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   CHANGE_SCOPES, acceptAll, closeOtherTabs, closeTab, decisionFor, fileStats, hunkStats,
-  pendingHunks, rejectAll, resolvedLines, runTerminalCommand, selectionRefFromLines, withDecision,
+  pendingHunks, rejectAll, resolvedLines, runTerminalCommand, selectionRefFromLines,
+  selectionShortcuts, withDecision,
 } from './paneModel.ts';
 import type { Hunk, PaneTab, TermLine } from './paneModel.ts';
 
@@ -134,5 +135,21 @@ describe('change scopes', () => {
       ['Last Agent Turn', 'Uncommitted', 'Staged', 'Unstaged', 'Commits'],
     );
     assert.equal(CHANGE_SCOPES[0].stat, '+1552');
+  });
+});
+
+describe('selectionShortcuts (platform labels)', () => {
+  it('uses Ctrl labels off macOS', () => {
+    assert.deepEqual(selectionShortcuts('Win32'), {
+      addToChat: ['Ctrl', 'L'],
+      addToSideChat: ['Ctrl', 'Shift', 'S'],
+    });
+  });
+
+  it('uses symbol labels on macOS platforms', () => {
+    assert.deepEqual(selectionShortcuts('MacIntel'), {
+      addToChat: ['⌘', 'L'],
+      addToSideChat: ['⌘', '⇧', 'S'],
+    });
   });
 });

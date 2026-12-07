@@ -3,11 +3,12 @@ import { ArrowUp, ChevronDown, FileCode2, Mic, Monitor, X } from 'lucide-react';
 import type { CodeDataSource } from '../app/data.ts';
 import AttachButton from './AttachButton.tsx';
 import MentionMenu, { DEMO_FILES, type MentionFile } from './MentionMenu.tsx';
-import ModeChipMenu from './ModeChipMenu.tsx';
+import ModePanel, { MODE_META } from './ModePanel.tsx';
+import McpPanel from './McpPanel.tsx';
 import ModelMenu, { DEMO_MODELS } from './ModelMenu.tsx';
 import SlashMenu from './SlashMenu.tsx';
 import {
-  contextChipLabel, cycleMode, detectTrigger, insertTokenAtCaret, resolveSendButton, resolveSendKey,
+  MODE_PLACEHOLDERS, contextChipLabel, cycleMode, detectTrigger, insertTokenAtCaret, resolveSendButton, resolveSendKey,
   type ComposerMode, type ContextChip, type ModelOption, type SendAction, type TriggerKind,
 } from './composerLogic.ts';
 import {
@@ -15,7 +16,7 @@ import {
 } from './composerSupport.ts';
 import './composer.css';
 
-type OpenMenu = 'mode' | 'model' | 'mention' | 'slash' | null;
+type OpenMenu = 'mode' | 'model' | 'mention' | 'slash' | 'mcp' | null;
 
 export interface ComposerSendContext {
   mode: ComposerMode;
@@ -27,7 +28,7 @@ export interface ComposerSendContext {
 
 export default function Composer({
   data, files = DEMO_FILES, models: modelsProp,
-  initialMode = 'code', initialModelId, initialText = '', chips = [], onRemoveChip, locationRow = true, onSend, onStop, onModeChange, onModelChange,
+  initialMode = 'code', initialModelId, initialText = '', chips = [], onRemoveChip, locationRow = true, onOpenMcpManage, onSend, onStop, onModeChange, onModelChange,
 }: {
   data?: CodeDataSource;
   files?: MentionFile[];
@@ -41,6 +42,8 @@ export default function Composer({
   initialText?: string;
   /** Show the "This Computer" environment row under the card. */
   locationRow?: boolean;
+  /** MCP panel Manage action (host opens Customize MCPs); absent = disabled. */
+  onOpenMcpManage?: () => void;
   onSend?: (text: string, context: ComposerSendContext) => void;
   onStop?: () => void;
   onModeChange?: (mode: ComposerMode) => void;
@@ -63,7 +66,10 @@ export default function Composer({
 
   const hasText = text.trim().length > 0;
   const tip = useRotatingTip(!hasText && !sending);
-  const placeholder = sending ? 'Send follow-up…' : tip;
+  const placeholder = sending
+    ? 'Send follow-up…'
+    : (MODE_PLACEHOLDERS[mode] ?? tip);
+  const ModeIcon = mode !== 'code' ? MODE_META[mode].icon : null;
   const sendButton = resolveSendButton({ isSending: sending, hasText });
 
   const focusAt = (caret: number) => {
@@ -172,6 +178,31 @@ export default function Composer({
         {openMenu === 'slash' ? (
           <SlashMenu query={trigger?.query ?? ''} onSelectToken={selectToken} />
         ) : null}
+        {openMenu === 'mode' ? (
+          <ModePanel
+            mode={mode}
+            onModeChange={(m) => { setMode(m); onModeChange?.(m); }}
+            onClose={() => setOpenMenu(null)}
+            onAttach={() => { setOpenMenu(null); openMentionAtCaret(); }}
+            onOpenMcp={() => setOpenMenu('mcp')}
+          />
+        ) : null}
+        {openMenu === 'mcp' ? (
+          <McpPanel onBack={() => setOpenMenu('mode')} onManage={onOpenMcpManage} />
+        ) : null}
+        {mode !== 'code' ? (
+          <div className="cm-resume-row">
+            <button
+              type="button"
+              className="cm-resume-pill"
+              aria-disabled="true"
+              title="Resume isn't available in this preview"
+              onClick={(event) => event.preventDefault()}
+            >
+              Resume
+            </button>
+          </div>
+        ) : null}
         <div className="cm-composer-card">
           {chips.length > 0 ? (
             <div className="cm-chips" aria-label="Attached context">
@@ -201,14 +232,27 @@ export default function Composer({
               })}
             </div>
           ) : null}
-          <textarea ref={textareaRef} className="cm-composer-input" value={text} autoFocus
-            placeholder={placeholder} aria-label="Message" rows={1}
-            onChange={handleTextChange} onSelect={trackCaret} onClick={trackCaret} />
+          <div className="cm-input-row">
+            {mode !== 'code' && ModeIcon ? (
+              <span className={`cm-mode-chip cm-mode-chip--${mode}`}>
+                <ModeIcon size={13} aria-hidden />
+                {MODE_META[mode].label}
+                <button
+                  type="button"
+                  className="cm-mode-chip-remove"
+                  aria-label={`Remove ${MODE_META[mode].label} mode`}
+                  onClick={() => { setMode('code'); onModeChange?.('code'); }}
+                >
+                  <X size={12} aria-hidden />
+                </button>
+              </span>
+            ) : null}
+            <textarea ref={textareaRef} className="cm-composer-input" value={text} autoFocus
+              placeholder={placeholder} aria-label="Message" rows={1}
+              onChange={handleTextChange} onSelect={trackCaret} onClick={trackCaret} />
+          </div>
           <div className="cm-composer-bar">
-            <AttachButton onClick={openMentionAtCaret} />
-            <ModeChipMenu mode={mode} open={openMenu === 'mode'}
-              onOpenChange={(open) => setOpenMenu(open ? 'mode' : null)}
-              onCodeModeChange={(next) => { setMode(next); onModeChange?.(next); }} />
+            <AttachButton onClick={() => setOpenMenu(openMenu === 'mode' ? null : 'mode')} />
             <span className="cm-composer-spacer" />
             <ModelMenu models={models} selectedId={modelId} open={openMenu === 'model'}
               onOpenChange={(open) => setOpenMenu(open ? 'model' : null)}
