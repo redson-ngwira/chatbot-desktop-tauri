@@ -9,7 +9,7 @@ import { utf8Bytes } from '../window/measure.ts';
 import { attachmentKind, attachmentRoleError, type GateAttachment } from '../catalog/modalityGate.ts';
 import { serialiseStable } from './guidance.ts';
 
-export const ACCOUNT_TURN_PATH = '/api/code/turn';
+export const ACCOUNT_TURN_PATH = '/api/agent/turn';
 
 export class AccountTurnError extends Error {
   readonly code: 'http-status' | 'stream-interrupted' | 'overflow' | 'aborted' | 'build' | 'transport';

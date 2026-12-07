@@ -11,6 +11,7 @@ import { groupTools, type StepModel } from './steps.ts';
 import { ProseStream } from './ProseStream.tsx';
 import { ToolRow } from './ToolRow.tsx';
 import { MessageActions } from './MessageActions.tsx';
+import { ReasoningRow } from './ReasoningRow.tsx';
 
 export interface StepGroupProps {
   step: StepModel;
@@ -27,6 +28,10 @@ export interface StepGroupProps {
   onEditResend?(text: string): void;
   onFork?(): void;
   idle?: boolean;
+  /** Latest assistant step of a live turn: Think row runs (C-30). */
+  reasoningRunning?: boolean;
+  /** Display visibility toggle, independent of effort (C-30/C-50). */
+  reasoningVisible?: boolean;
 }
 
 function ExploringGroup(props: {
@@ -127,6 +132,12 @@ export function StepGroup(props: StepGroupProps) {
       ) : (
         <>
           {step.steered ? <span className="cm-conv-steer-chip">Steering</span> : null}
+          {step.reasoning !== undefined ? (
+            <ReasoningRow reasoning={step.reasoning}
+              running={props.reasoningRunning === true}
+              visible={props.reasoningVisible !== false}
+              expandAll={props.expandAll} />
+          ) : null}
           {step.text.trim() !== '' ? (
             <ProseStream text={step.text} interrupted={step.interrupted} />
           ) : null}

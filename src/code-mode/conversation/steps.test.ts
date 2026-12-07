@@ -125,6 +125,29 @@ describe('buildSteps grouping (C-01)', () => {
     assert.equal(steps[0].tools[0].state, 'pending');
   });
 
+  it('backend reasoning rides the assistant step only (C-30 mount derivation)', () => {
+    const steps = buildSteps([
+      { role: 'user', content: 'hi' },
+      { role: 'assistant', content: 'done', reasoning: 'first line\nsecond line' },
+      { role: 'assistant', content: 'no reasoning here' },
+    ]);
+    assert.equal(steps[0].reasoning, undefined);
+    assert.equal(steps[1].reasoning, 'first line\nsecond line');
+    assert.equal(steps[2].reasoning, undefined);
+    // Whitespace-only reasoning never mounts a row.
+    const blank = buildSteps([{ role: 'assistant', content: 'x', reasoning: '  \n ' }]);
+    assert.equal(blank[0].reasoning, undefined);
+  });
+
+  it('settled live call reads Done, not unknown (onLiveTool phase)', () => {
+    const steps = buildSteps([{
+      role: 'assistant', content: '',
+      calls: [{ id: 'c1', name: 'run_project_command', arguments: '{"program":"ls"}' }],
+    }], { live: [{ id: 'c1', name: 'run_project_command', arguments: '{"program":"ls"}', status: 'settled', output: 'ok' }] });
+    assert.equal(steps[0].tools[0].state, 'success');
+    assert.equal(steps[0].tools[0].stateLabel, 'Done');
+  });
+
   it('live running call enriches the committed row', () => {
     const steps = buildSteps([{
       role: 'assistant', content: '',

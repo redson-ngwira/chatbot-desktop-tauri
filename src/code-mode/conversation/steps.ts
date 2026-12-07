@@ -45,6 +45,8 @@ export interface StepModel {
   key: string; turnIndex: number;
   kind: 'user' | 'assistant' | 'orphan';
   text: string; turnId?: string;
+  /** Backend reasoning echo (C-30/B-C15); absent = no Think row. */
+  reasoning?: string;
   tools: ToolRowModel[]; failed: boolean;
   interrupted: boolean; steered: boolean;
 }
@@ -82,6 +84,7 @@ function buildToolModel(
     } else { state = 'success'; stateLabel = 'Done'; }
   } else if (live !== undefined) {
     if (live.status === undefined || live.status === 'running') { state = 'running'; stateLabel = 'Running'; }
+    else if (live.status === 'settled') { state = 'success'; stateLabel = 'Done'; }
     else if (live.status === 'pending') { state = 'pending'; stateLabel = 'Pending'; }
     else { state = 'unknown'; unknownStatus = live.status; stateLabel = `Unknown state (${live.status})`; }
   } else { state = 'pending'; stateLabel = 'Pending'; }
@@ -167,6 +170,7 @@ export function buildSteps(
       ));
       steps.push({
         key: `turn-${turnIndex}`, turnIndex, kind: 'assistant', text: turn.content,
+        ...(typeof turn.reasoning === 'string' && turn.reasoning.trim() !== '' ? { reasoning: turn.reasoning } : {}),
         ...(turn.id !== undefined ? { turnId: turn.id } : {}),
         tools, failed: turn.failed === true,
         interrupted: turn.trace?.state === 'interrupted' ||

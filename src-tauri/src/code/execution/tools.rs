@@ -17,6 +17,10 @@ pub const TOOL_NAMES: &[&str] = &[
     "project_context",
     "stage_document",
     "run_project_command",
+    // Session-handled (C-47 producer): advertised so the model may
+    // call it, but the session intercepts it before prepare/dispatch;
+    // direct bridge calls refuse named in parse (see parse.rs).
+    "ask_question",
 ];
 /// Per-stream preview bound in check results (bytes, char-safe).
 pub const CHECK_PREVIEW_BYTES: usize = 4096;

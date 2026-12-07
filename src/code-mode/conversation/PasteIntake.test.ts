@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   BUSY_FILE_PASTE_MESSAGE, LARGE_PASTE_THRESHOLD_CHARS, classifyPaste,
+  ingestPastedFiles, type UploadedPasteAttachment,
 } from './PasteIntake.ts';
 const match_ = (v: string, re: RegExp): void => assert.ok(re.test(v));
 
@@ -59,5 +60,51 @@ describe('classifyPaste (C-18/C-19)', () => {
 
   it('empty paste is a noop', () => {
     assert.deepEqual(classifyPaste({ busy: false }), { kind: 'noop' });
+  });
+});
+
+describe('ingestPastedFiles (upload seam)', () => {
+  const withBytes = {
+    name: 'shot.png', mime: 'image/png', sizeBytes: 4,
+    file: new Blob(['data'], { type: 'image/png' }),
+  };
+
+  it('uploaded file becomes a tray ref carrying the uploadId', async () => {
+    const attached: UploadedPasteAttachment[] = [];
+    const notices: string[] = [];
+    const result = await ingestPastedFiles([withBytes], {
+      upload: async () => ({ uploadId: 'up-1', name: 'shot.png', mime: 'image/png' }),
+      onAttachment: (a) => attached.push(a),
+      onNotice: (m) => notices.push(m),
+    });
+    assert.deepEqual(result, { uploaded: 1, failed: 0 });
+    assert.deepEqual(attached, [{
+      uploadId: 'up-1', label: 'shot.png', mime: 'image/png', provenance: 'pasted-file',
+    }]);
+    assert.deepEqual(notices, []);
+  });
+
+  it('metadata-only file refuses by name; a failed upload does not block the rest', async () => {
+    const attached: UploadedPasteAttachment[] = [];
+    const notices: string[] = [];
+    let calls = 0;
+    const result = await ingestPastedFiles([
+      { name: 'ghost.png', mime: 'image/png' },
+      { ...withBytes, name: 'bad.png' },
+      withBytes,
+    ], {
+      upload: async (f) => {
+        calls += 1;
+        if (f.name === 'bad.png') throw new Error('server said no');
+        return { uploadId: 'up-2', name: f.name, mime: f.mime };
+      },
+      onAttachment: (a) => attached.push(a),
+      onNotice: (m) => notices.push(m),
+    });
+    assert.equal(calls, 2);
+    assert.deepEqual(result, { uploaded: 1, failed: 2 });
+    assert.equal(attached.length, 1);
+    assert.ok(/ghost\.png.*without file data/.test(notices[0]));
+    assert.ok(/bad\.png.*server said no/.test(notices[1]));
   });
 });

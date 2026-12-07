@@ -104,6 +104,29 @@ pub struct RunProjectCommandArgs {
     pub writable: bool,
 }
 
+/// Named refusal for direct bridge calls to the session-handled
+/// `ask_question` tool (C-47): the session intercepts the call and
+/// feeds the answer back as a tool result; the host never executes it.
+pub const ASK_QUESTION_SESSION_HANDLED: &str =
+    "ask_question is a session-handled tool and is never executed by the host";
+
+/// Validated shape of an `ask_question` call (Check-classified like
+/// `run_project_command`, but refused at parse — see the arm below).
+/// Option entries stay opaque here: the session-side producer owns
+/// their normalisation (`{id,label}` / string tolerance).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct AskQuestionArgs {
+    pub question: String,
+    #[serde(default)] pub options: Vec<serde_json::Value>,
+    #[serde(default, alias = "choices")] pub choices: Vec<serde_json::Value>,
+    #[serde(default, alias = "multiSelect")] pub multi_select: bool,
+    #[serde(default, alias = "timeoutMs")] pub timeout_ms: Option<i64>,
+    #[serde(default)] pub blocking: Option<bool>,
+    #[serde(default, alias = "allowOther")] pub allow_other: Option<bool>,
+}
+
 /// A parsed, validated tool call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToolArgs {
@@ -207,6 +230,22 @@ pub fn parse_call(
             ToolKind::Check,
             ToolArgs::RunProjectCommand(serde_json::from_value(value).map_err(bad)?),
         ),
+        // ask_question is Check-classified, but session-handled: the
+        // shape is validated, then refused NAMED here so no ticket is
+        // ever minted and the host never executes it. (A ParsedCall
+        // variant would need an exhaustive-match arm in dispatch.rs,
+        // outside this seam; refusing at parse is the bridge-visible
+        // equivalent — prepare_at propagates this error verbatim.)
+        "ask_question" => {
+            let args: AskQuestionArgs = serde_json::from_value(value).map_err(bad)?;
+            if args.question.trim().is_empty() {
+                return Err(format!("{name} arguments invalid: question is required"));
+            }
+            if args.options.is_empty() && args.choices.is_empty() {
+                return Err(format!("{name} arguments invalid: at least one option is required"));
+            }
+            Err(ASK_QUESTION_SESSION_HANDLED.to_owned())
+        }
         // Actuation (F20/B-U3 ticket path): Check-kind like MCP
         // (`mcp_requirement` matrix) — ticketed, never automatic.
         // `browser_action` parse enforces only the closed enum; the
@@ -338,6 +377,33 @@ mod tests {
             }
             other => panic!("expected AgentPtySend, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn parse_refuses_ask_question_as_session_handled() {
+        // Valid shape (Check-classified catalogue entry): direct bridge
+        // calls refuse NAMED — no ticket, host never executes it.
+        let err = parse_call(
+            "ask_question",
+            &json!({"question": "Ship it?", "options": [{"id": "yes", "label": "Yes"}, "No"],
+                    "multiSelect": false, "timeoutMs": 60000}),
+        )
+        .unwrap_err();
+        assert!(err.contains("session-handled tool"), "{err}");
+        assert_eq!(err, ASK_QUESTION_SESSION_HANDLED);
+        // `choices` alias takes the same path; malformed shapes refuse as invalid.
+        let err = parse_call("ask_question", &json!({"question": "Pick?", "choices": ["a"]})).unwrap_err();
+        assert!(err.contains("session-handled tool"), "{err}");
+        for args in [
+            json!({"options": ["a"]}),
+            json!({"question": " ", "options": ["a"]}),
+            json!({"question": "Q?", "options": []}),
+            json!({"question": "Q?", "options": ["a"], "evil": 1}),
+        ] {
+            assert!(parse_call("ask_question", &args).is_err(), "{args}");
+        }
+        // Catalogue advertises the (session-handled) name.
+        assert!(super::super::TOOL_NAMES.contains(&"ask_question"));
     }
 
     #[test]

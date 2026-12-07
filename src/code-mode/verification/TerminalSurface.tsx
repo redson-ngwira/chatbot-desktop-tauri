@@ -8,6 +8,7 @@ import {
   canAddTab, inputSuspended, phaseLabel, shellProfileLabel,
 } from './TerminalLifecycle.ts';
 import { useTerminalSurface, type TerminalSurfaceProps } from './useTerminalSurface.ts';
+import './verification.css';
 
 export type { TerminalSurfaceProps };
 export { useTerminalSurface };

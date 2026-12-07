@@ -8,7 +8,7 @@
 // below satisfies that shape (state A-08). `through` = archived-turn
 // count: turns[0..through) archived, last archived is turns[through-1].
 import type { TaskSummaryInput, TaskTurnFacts } from '../../store/summaries.ts';
-import type { AgentMode, ToolKind } from '../../bridge/shapes/run.ts';
+import type { AgentMode, Permissions, ToolKind } from '../../bridge/shapes/run.ts';
 import type { Turn } from '../../bridge/shapes/session.ts';
 import type { TurnAttachment } from '../../bridge/shapes/media.ts';
 import { legacyQueuedPromptOf, queuedPromptsOf, scanQueuedList, withQueuedPrompts } from './taskRecordFields.ts';
@@ -77,6 +77,8 @@ export interface TaskRecord {
   id: string; title?: string; archivedAt?: number; favorite?: boolean;
   goal?: { text: string; updatedAt: number };
   projectId?: string; root?: string; mode?: AgentMode; modelId?: string;
+  /** Per-task permission toggles (additive); absent = host default at begin_run. */
+  permissions?: Permissions;
   turns: SessionTurn[]; queuedPrompt?: QueuedPrompt; queuedPrompts?: QueuedPromptItem[];
   pendingApproval?: PersistedPendingApproval; checkpoint?: TaskCheckpoint;
   plan?: TaskPlan; headerSnapshot?: RunHeaderSnapshot; ledger?: TaskLedger;
@@ -172,6 +174,17 @@ export function queuedPromptOf(task: TaskRecord): QueuedPrompt | null {
 }
 export function pendingFactCount(task: TaskRecord): number {
   return (task.pendingApproval !== undefined ? 1 : 0) + queuedPromptsOf(task).length;
+}
+/**
+ * Record permissions home (additive): returns a copy when both toggles
+ * are booleans, else `undefined` (absent/malformed = host default at
+ * begin_run; validation tolerates an absent field entirely).
+ */
+export function permissionsOf(task: TaskRecord): Permissions | undefined {
+  const p = task.permissions;
+  if (p === undefined || p === null || typeof p !== 'object') return undefined;
+  if (typeof p.stageEdits !== 'boolean' || typeof p.runChecks !== 'boolean') return undefined;
+  return { stageEdits: p.stageEdits, runChecks: p.runChecks };
 }
 /** Satisfies store TaskSummaryInput structurally (F-12); see header. */
 export function toTaskSummaryInput(task: TaskRecord): TaskSummaryInput {

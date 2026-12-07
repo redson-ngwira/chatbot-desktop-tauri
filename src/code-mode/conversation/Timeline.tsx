@@ -25,6 +25,7 @@ import { StepGroup, CompactionRow } from './StepGroup.tsx';
 import { ToolRow } from './ToolRow.tsx';
 import { ProseStream } from './ProseStream.tsx';
 import { DecisionCard, type DecisionRequest } from './DecisionCard.tsx';
+import { ReasoningRow } from './ReasoningRow.tsx';
 import type { ApprovalWaiterOutcome } from '../bridge/approval.ts';
 import './conversation.css';
 
@@ -33,6 +34,9 @@ export interface CompactionView { through: number; text: string; kind?: string }
 export interface TimelineProps {
   turns: readonly SessionTurn[];
   liveText?: string;
+  /** Live reasoning delta when the session stream carries one (C-30). */
+  liveReasoning?: string;
+  reasoningVisible?: boolean;
   liveTools?: readonly LiveToolCall[];
   busy?: boolean;
   root?: string;
@@ -92,7 +96,7 @@ export function Timeline(props: TimelineProps) {
       followRef.current = { ...followRef.current, expectedProgrammaticTop: top };
       el.scrollTop = top;
     }
-  }, [steps, props.liveText, props.liveTools]);
+  }, [steps, props.liveText, props.liveTools, props.liveReasoning]);
 
   const onScroll = (): void => {
     const el = scrollRef.current;
@@ -147,6 +151,8 @@ export function Timeline(props: TimelineProps) {
   const bottomRecovered = (props.recoveredApproval != null && recoveredStep < 0)
     ? props.recoveredApproval : null;
 
+  let lastAssistantIndex = -1;
+  steps.forEach((s, i) => { if (s.kind === 'assistant') lastAssistantIndex = i; });
   const stepNode = (step: (typeof steps)[number], index: number): ReactNode => {
     const decisionRequest = props.pendingApproval != null && activeStep === index
       ? props.pendingApproval
@@ -161,6 +167,8 @@ export function Timeline(props: TimelineProps) {
         onOpenFile={props.onOpenFile}
         onEditResend={props.onEditResend} onFork={props.onFork}
         idle={!props.busy}
+        reasoningRunning={props.busy === true && index === lastAssistantIndex}
+        reasoningVisible={props.reasoningVisible !== false}
         decisionForCallId={decisionRequest?.callId ?? null}
         decisionNode={decisionRequest !== null
           ? renderDecision(decisionRequest,
@@ -212,9 +220,13 @@ export function Timeline(props: TimelineProps) {
       <div ref={scrollRef} className="cm-conv-timeline" onScroll={onScroll}
         aria-label="Conversation" data-testid="conversation-scroll">
         {steps.length === 0 && (props.liveText ?? '') === '' &&
-        liveOutside.length === 0 ? (
+        (props.liveReasoning ?? '') === '' && liveOutside.length === 0 ? (
           <p className="cm-conv-empty">No messages yet.</p>
         ) : renderedSteps}
+        {props.liveReasoning !== undefined && props.liveReasoning !== '' ? (
+          <ReasoningRow reasoning={props.liveReasoning} running
+            visible={props.reasoningVisible !== false} expandAll={expandAll} />
+        ) : null}
         {liveOutside.map((live) => {
           return (
             <div key={live.id} className="cm-conv-live-tool">

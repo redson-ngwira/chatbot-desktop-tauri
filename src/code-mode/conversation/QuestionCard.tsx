@@ -17,11 +17,15 @@ export interface QuestionRequest {
   blocking: boolean;
   allowOther?: boolean;
   autoContinueSeconds?: number;
+  /** Multi-select (C-47): clicks toggle; nothing answers until Send. */
+  multiSelect?: boolean;
 }
 
 export interface QuestionCardProps {
   request: QuestionRequest;
   onAnswer(answer: string): void;
+  /** Id-shaped answer (multi-select path); falls back to onAnswer labels. */
+  onAnswerIds?(answer: { selectedOptionIds: string[]; optionIds?: string[]; text?: string }): void;
   /** Esc = skip, declared: no answer recorded, never "continue". */
   onSkip?(): void;
 }
@@ -29,6 +33,7 @@ export interface QuestionCardProps {
 export function QuestionCard(props: QuestionCardProps) {
   const { request } = props;
   const [selected, setSelected] = useState(0);
+  const [multiIds, setMultiIds] = useState<string[]>([]);
   const [other, setOther] = useState('');
   const [remaining, setRemaining] = useState(request.autoContinueSeconds);
   useEffect(() => {
@@ -44,6 +49,22 @@ export function QuestionCard(props: QuestionCardProps) {
     const choice = request.choices[selected];
     if (choice !== undefined) props.onAnswer(choice.label);
   }, [isOther, other, props, request.choices, selected]);
+  const toggleMulti = (id: string): void => {
+    setMultiIds((ids) => (ids.includes(id) ? ids.filter((s) => s !== id) : [...ids, id]));
+  };
+  const submitMulti = useCallback((): void => {
+    const text = other.trim() !== '' ? other : undefined;
+    if (props.onAnswerIds !== undefined) {
+      props.onAnswerIds({
+        selectedOptionIds: [...multiIds], optionIds: [...multiIds],
+        ...(text !== undefined ? { text } : {}),
+      });
+      return;
+    }
+    const labels = request.choices.filter((c) => multiIds.includes(c.id)).map((c) => c.label);
+    if (text !== undefined) labels.push(text);
+    if (labels.length > 0) props.onAnswer(labels.join(', '));
+  }, [multiIds, other, props, request.choices]);
   const onKeyDown = (e: React.KeyboardEvent): void => {
     if (e.defaultPrevented) return;
     const inField = (e.target as HTMLElement).tagName === 'INPUT';
@@ -60,8 +81,11 @@ export function QuestionCard(props: QuestionCardProps) {
     } else if (/^[1-9]$/.test(e.key)) {
       e.preventDefault();
       setSelected(Number(e.key) - 1); // select only, never confirm
+      const choice = request.choices[Number(e.key) - 1];
+      if (request.multiSelect === true && choice !== undefined) toggleMulti(choice.id);
     } else if (e.key === 'Enter') {
-      e.preventDefault(); submit();
+      e.preventDefault();
+      if (request.multiSelect === true) submitMulti(); else submit();
     }
   };
   return (
@@ -78,9 +102,13 @@ export function QuestionCard(props: QuestionCardProps) {
       <div className="cm-conv-decision-options" role="listbox" aria-label="Choices">
         {request.choices.map((choice, i) => (
           <button key={choice.id} type="button" role="option"
-            aria-selected={selected === i}
-            className={`cm-conv-decision-option${selected === i ? ' cm-conv-selected' : ''}`}
-            onClick={() => { setSelected(i); props.onAnswer(choice.label); }}>
+            aria-selected={request.multiSelect === true ? multiIds.includes(choice.id) : selected === i}
+            className={`cm-conv-decision-option${(request.multiSelect === true ? multiIds.includes(choice.id) : selected === i) ? ' cm-conv-selected' : ''}`}
+            onClick={() => {
+              setSelected(i);
+              if (request.multiSelect === true) toggleMulti(choice.id);
+              else props.onAnswer(choice.label);
+            }}>
             <span className="cm-conv-decision-key">{i + 1}</span>
             <span><strong>{choice.label}</strong></span>
           </button>
@@ -93,10 +121,15 @@ export function QuestionCard(props: QuestionCardProps) {
                 onFocus={() => setSelected(otherIndex)}
                 onChange={(e) => setOther(e.target.value)} />
             </label>
-            <button type="button" className="cm-conv-mini" onClick={submit}>Send answer</button>
+            <button type="button" className="cm-conv-mini" onClick={() => (request.multiSelect === true ? submitMulti() : submit())}>Send answer</button>
           </span>
         ) : null}
       </div>
+      {request.multiSelect === true && multiIds.length > 0 ? (
+        <button type="button" className="cm-conv-mini" onClick={submitMulti}>
+          Send answer ({multiIds.length} selected)
+        </button>
+      ) : null}
       <p className="cm-conv-note">↑/↓ move · digits select · Enter answers · Esc skips (no answer recorded)</p>
     </div>
   );

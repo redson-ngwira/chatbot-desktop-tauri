@@ -7,9 +7,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 const match_ = (v: string, re: RegExp): void => assert.ok(re.test(v));
 import {
-  appendAtCaret, applyEditorRoundTrip, dictationStateLabel,
+  appendAtCaret, applyEditorRoundTrip, browserRecognitionCtor,
+  createBrowserSpeechSeam, dictationStateLabel, finalTranscriptsFromEvent,
   initialDictationState, reduceDictation, EDITOR_UNAVAILABLE_REASON,
-  SPEECH_UNAVAILABLE_REASON, type SpeechSeam,
+  SPEECH_UNAVAILABLE_REASON, type RecognitionLike,
+  type SpeechSeam,
 } from './DictationStripModel.ts';
 
 const seam: SpeechSeam = {
@@ -59,6 +61,69 @@ describe('editor round-trip + caret append (C-32)', () => {
     const same = applyEditorRoundTrip('a', 'a');
     assert.equal(same.changed, false);
     match_(same.notice ?? '', /no changes/);
+  });
+
+  it('browser seam: final transcripts only, mute stops capture, unmute relaunches', async () => {
+    const instances: FakeRecognition[] = [];
+    class FakeRecognition implements RecognitionLike {
+      continuous = false; interimResults = true;
+      onresult: RecognitionLike['onresult'] = null;
+      onerror: RecognitionLike['onerror'] = null;
+      onend: RecognitionLike['onend'] = null;
+      started = 0; stopped = 0;
+      constructor() { instances.push(this); }
+      start(): void { this.started += 1; }
+      stop(): void { this.stopped += 1; }
+    }
+    const seam = createBrowserSpeechSeam(FakeRecognition);
+    assert.equal(seam.available, true);
+    const heard: string[] = [];
+    seam.onTranscript?.((t) => heard.push(t));
+    await seam.start();
+    assert.equal(instances.length, 1);
+    assert.equal(instances[0].continuous, true);
+    assert.equal(instances[0].interimResults, false);
+    instances[0].onresult?.({
+      resultIndex: 0,
+      results: [
+        { isFinal: false, length: 1, 0: { transcript: 'partial words' } },
+        { isFinal: true, length: 1, 0: { transcript: 'final words' } },
+      ],
+    });
+    assert.deepEqual(heard, ['final words']);
+    seam.setMuted?.(true);
+    assert.equal(instances[0].stopped, 1);
+    instances[0].onresult?.({
+      resultIndex: 0,
+      results: [{ isFinal: true, length: 1, 0: { transcript: 'while muted' } }],
+    });
+    assert.deepEqual(heard, ['final words']);
+    seam.setMuted?.(false);
+    assert.equal(instances.length, 2);
+    await seam.stop();
+    assert.equal(instances[1].stopped, 1);
+  });
+
+  it('feature detection: webkit alias wins when standard is absent; none = null', () => {
+    class FakeRecognition implements RecognitionLike {
+      continuous = false; interimResults = false;
+      onresult: RecognitionLike['onresult'] = null;
+      onerror: RecognitionLike['onerror'] = null;
+      onend: RecognitionLike['onend'] = null;
+      start(): void { return; }
+      stop(): void { return; }
+    }
+    assert.equal(browserRecognitionCtor({}), null);
+    assert.equal(browserRecognitionCtor({ webkitSpeechRecognition: FakeRecognition }), FakeRecognition);
+    assert.equal(browserRecognitionCtor({ SpeechRecognition: FakeRecognition }), FakeRecognition);
+    assert.equal(browserRecognitionCtor({ SpeechRecognition: 'nope' }), null);
+    assert.deepEqual(finalTranscriptsFromEvent({
+      resultIndex: 1,
+      results: [
+        { isFinal: true, length: 1, 0: { transcript: ' skipped ' } },
+        { isFinal: true, length: 1, 0: { transcript: ' kept ' } },
+      ],
+    }), ['kept']);
   });
 
   it('dictated text appends at the caret with single-space separation', () => {

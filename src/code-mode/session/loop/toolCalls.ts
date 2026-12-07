@@ -6,6 +6,9 @@ import type { PersistedPendingApproval, SessionTurn } from '../record/schema.ts'
 import { LIVE_OUTPUT_TAIL_CAP_BYTES, TOOL_ARGUMENT_CAP_BYTES } from '../window/limits.ts';
 import { utf8Bytes } from '../window/measure.ts';
 import { DOOM_LOOP_REFUSAL, DUPLICATE_ID_REFUSAL, isInstructionRefreshingTouch, serialiseStable, sha256Hex } from './guidance.ts';
+import { ASK_QUESTION_TOOL, QUESTION_INVALID_REFUSAL, QuestionWaiterRegistry, normaliseQuestionArgs, questionAnswerContent, type OnPendingQuestion, type PendingQuestion, type QuestionAnswerInput } from './questions.ts';
+export { ASK_QUESTION_TOOL, QUESTION_INVALID_REFUSAL, normaliseQuestionArgs, questionAnswerContent } from './questions.ts';
+export type { NormalisedQuestion, OnPendingQuestion, PendingQuestion, QuestionAnswer, QuestionAnswerInput, QuestionOption, QuestionResolution } from './questions.ts';
 
 export { DOOM_LOOP_REFUSAL, DUPLICATE_ID_REFUSAL };
 /** Identical prepares tolerated before refusal (Rust IDENTICAL_PREPARE_LIMIT). */
@@ -13,6 +16,16 @@ export const IDENTICAL_PREPARE_LIMIT = 3;
 export const ARGUMENT_CAP_REFUSAL = 'Tool arguments exceed the 32 KiB limit and were refused.';
 export const ARGUMENT_PARSE_REFUSAL = 'Tool arguments are not valid JSON and were refused.';
 export const TOOL_SKIPPED = 'Tool call skipped.';
+
+/** Live tool-row event (producer seam): prepared -> running -> settled. */
+export interface LiveToolEvent { callId: string; name: string; args: unknown; phase: 'prepared' | 'running' | 'settled'; output?: string }
+export type OnLiveTool = (e: LiveToolEvent) => void;
+/** Deep-cloned, 32 KiB-bounded args for live rows (existing cap). */
+export function sanitiseLiveToolArgs(args: unknown): unknown {
+  let text = ''; try { text = serialiseStable(args); } catch { text = String(args); }
+  if (utf8Bytes(text) > TOOL_ARGUMENT_CAP_BYTES) return boundLiveOutput(text).text;
+  try { return JSON.parse(text) as unknown; } catch { return text; }
+}
 
 export interface ToolPorts {
   prepare(id: string, name: string, args: unknown): Promise<PrepareResult>;
@@ -30,8 +43,7 @@ export class WaiterRegistry {
       const entry: WaiterEntry = { originTurnId, resolve, settled: false };
       const finish = (r: WaiterResolution): void => {
         if (entry.settled) return;
-        entry.settled = true;
-        this.waiters.delete(callId);
+        entry.settled = true; this.waiters.delete(callId);
         if (entry.onAbort && signal) signal.removeEventListener('abort', entry.onAbort);
         resolve(r);
       };
@@ -45,22 +57,16 @@ export class WaiterRegistry {
     });
   }
   decide(callId: string, outcome: ApprovalWaiterOutcome, reason?: string): boolean {
-    const entry = this.waiters.get(callId);
-    if (entry === undefined) return false;
-    entry.resolve({ outcome, origin: 'decision', ...(reason !== undefined ? { reason } : {}) });
-    return true;
+    const entry = this.waiters.get(callId); if (entry === undefined) return false;
+    entry.resolve({ outcome, origin: 'decision', ...(reason !== undefined ? { reason } : {}) }); return true;
   }
   resolveElsewhere(callId: string): boolean {
-    const entry = this.waiters.get(callId);
-    if (entry === undefined) return false;
-    entry.resolve({ outcome: 'resolved-elsewhere', origin: 'resolved-elsewhere' });
-    return true;
+    const entry = this.waiters.get(callId); if (entry === undefined) return false;
+    entry.resolve({ outcome: 'resolved-elsewhere', origin: 'resolved-elsewhere' }); return true;
   }
   drop(callId: string): boolean {
-    const entry = this.waiters.get(callId);
-    if (entry === undefined) return false;
-    entry.resolve({ outcome: 'skip', origin: 'dropped' });
-    return true;
+    const entry = this.waiters.get(callId); if (entry === undefined) return false;
+    entry.resolve({ outcome: 'skip', origin: 'dropped' }); return true;
   }
   /** First stop resolves every pending waiter with `skip` (HST-3). */
   stopAll(): number {
@@ -73,34 +79,29 @@ export class WaiterRegistry {
 }
 
 export interface ToolCallOutcome { content: string; failed: boolean; skipped: boolean; trace: Record<string, unknown>; instructionTouch: boolean; attachments?: SessionTurn['attachments'] }
-export interface ExecuteToolCallOptions { signal?: AbortSignal; originTurnId: string; visionCapable?: boolean; onLiveOutput?: (text: string) => void }
+export interface ExecuteToolCallOptions { signal?: AbortSignal; originTurnId: string; visionCapable?: boolean; onLiveOutput?: (text: string) => void; onLiveTool?: OnLiveTool }
 export interface ToolRunnerDeps {
   ports: ToolPorts; directory: string;
   persistPending(approval: PersistedPendingApproval): Promise<void>;
   clearPersisted(): Promise<void>;
+  onLiveTool?: OnLiveTool; onPendingQuestion?: OnPendingQuestion; now?: () => number;
+  scheduleTimeout?: (fn: () => void, ms: number) => unknown; cancelTimeout?: (handle: unknown) => void;
 }
 
 /** Keep the 32 KiB tail (G-74 live-output retention), counting omitted bytes. */
 export function boundLiveOutput(text: string): { text: string; omittedBytes: number } {
-  const total = utf8Bytes(text);
-  if (total <= LIVE_OUTPUT_TAIL_CAP_BYTES) return { text, omittedBytes: 0 };
-  let out = ''; let bytes = 0;
-  const chars = [...text];
+  const total = utf8Bytes(text); if (total <= LIVE_OUTPUT_TAIL_CAP_BYTES) return { text, omittedBytes: 0 };
+  let out = ''; let bytes = 0; const chars = [...text];
   for (let i = chars.length - 1; i >= 0; i -= 1) {
-    const w = utf8Bytes(chars[i]);
-    if (bytes + w > LIVE_OUTPUT_TAIL_CAP_BYTES) break;
+    const w = utf8Bytes(chars[i]); if (bytes + w > LIVE_OUTPUT_TAIL_CAP_BYTES) break;
     out = chars[i] + out; bytes += w;
   }
   return { text: out, omittedBytes: total - bytes };
 }
-
-function refusal(content: string, trace: Record<string, unknown>): ToolCallOutcome {
-  return { content, failed: true, skipped: false, trace, instructionTouch: false };
-}
+function refusal(content: string, trace: Record<string, unknown>): ToolCallOutcome { return { content, failed: true, skipped: false, trace, instructionTouch: false }; }
 function stringField(args: unknown, key: string): string | undefined {
   if (typeof args !== 'object' || args === null) return undefined;
-  const v = (args as Record<string, unknown>)[key];
-  return typeof v === 'string' ? v : undefined;
+  const v = (args as Record<string, unknown>)[key]; return typeof v === 'string' ? v : undefined;
 }
 function wroteFilesFrom(result: ToolResult): boolean {
   const output = result.output;
@@ -152,12 +153,25 @@ export interface ToolCallRunner {
   resolveApprovalElsewhere(callId: string): boolean;
   dropApproval(callId: string): boolean;
   stopWaiters(): number;
+  /** Pending ask_question snapshot (copy), or null when none is waiting. */
+  pendingQuestion(): PendingQuestion | null;
+  answerQuestion(callId: string, answer: QuestionAnswerInput): boolean;
+  skipQuestion(callId: string): boolean;
 }
 
 export function createToolCallRunner(deps: ToolRunnerDeps): ToolCallRunner {
   const waiters = new WaiterRegistry();
   const seenCallIds = new Set<string>();
   const identicalCounts = new Map<string, number>();
+  const now = deps.now ?? Date.now;
+  const scheduleTimeout = deps.scheduleTimeout ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
+  const cancelTimeout = deps.cancelTimeout ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
+  // Pending ask_question snapshot (coordinator state); waiters live in questions.ts.
+  let pending: PendingQuestion | null = null;
+  const copyPending = (): PendingQuestion | null => pending === null ? null : { ...pending, options: pending.options.map((o) => ({ ...o })) };
+  function setPending(next: PendingQuestion | null): void { pending = next; try { deps.onPendingQuestion?.(copyPending()); } catch { /* subscriber isolated */ } }
+  const questionWaiters = new QuestionWaiterRegistry(scheduleTimeout, cancelTimeout);
+  questionWaiters.onSettle = (callId) => { if (pending !== null && pending.callId === callId) setPending(null); };
 
   async function executeFlow(call: ToolCall, opts: ExecuteToolCallOptions, recovered: boolean): Promise<ToolCallOutcome> {
     if (utf8Bytes(call.arguments) > TOOL_ARGUMENT_CAP_BYTES) return refusal(ARGUMENT_CAP_REFUSAL, { state: 'refused', refusal: 'argument-cap' });
@@ -172,9 +186,32 @@ export function createToolCallRunner(deps: ToolRunnerDeps): ToolCallRunner {
       identicalCounts.set(key, count + 1);
       seenCallIds.add(call.id);
     }
+    // Live rows: per-call callback wins over runner-level sink; throwing subscribers never break the flow.
+    const liveSink = opts.onLiveTool ?? deps.onLiveTool; const sanitisedArgs = sanitiseLiveToolArgs(parsed);
+    const emitLive = (phase: LiveToolEvent['phase'], output?: string): void => {
+      if (liveSink === undefined) return;
+      try { liveSink({ callId: call.id, name: call.name, args: sanitisedArgs, phase, ...(output !== undefined ? { output } : {}) }); } catch { /* subscriber isolated */ }
+    };
+    // ask_question is session-handled (C-47): intercept BEFORE host prepare/dispatch (Rust refuses direct calls named).
+    if (call.name === ASK_QUESTION_TOOL) {
+      const spec = normaliseQuestionArgs(parsed);
+      if (spec === null) return refusal(QUESTION_INVALID_REFUSAL, { state: 'refused', refusal: 'question-invalid' });
+      const questionPending: PendingQuestion = { callId: call.id, question: spec.question, options: spec.options, multiSelect: spec.multiSelect, timeoutMs: spec.timeoutMs, blocking: true, allowOther: spec.allowOther, deadlineMs: spec.timeoutMs !== null ? now() + spec.timeoutMs : null };
+      emitLive('prepared'); setPending(questionPending); emitLive('running');
+      const resolution = await questionWaiters.register(call.id, opts.signal, spec.timeoutMs);
+      if (resolution.kind === 'answered') {
+        const content = questionAnswerContent(questionPending, resolution.answer);
+        if (opts.onLiveOutput) opts.onLiveOutput(content);
+        emitLive('settled', content);
+        return { content, failed: false, skipped: false, trace: { state: 'completed', tool: ASK_QUESTION_TOOL, outcome: 'answered' }, instructionTouch: false };
+      }
+      emitLive('settled', TOOL_SKIPPED);
+      return { content: TOOL_SKIPPED, failed: false, skipped: true, trace: { state: 'skipped', tool: ASK_QUESTION_TOOL, outcome: 'skip', origin: resolution.origin }, instructionTouch: false };
+    }
     let prepared: PrepareResult;
     try { prepared = await deps.ports.prepare(call.id, call.name, parsed); }
     catch (error) { return refusal(error instanceof Error ? error.message : 'Tool preparation failed.', { state: 'refused', refusal: 'prepare-failed' }); }
+    emitLive('prepared');
     const trace: Record<string, unknown> = { ticketId: prepared.ticketId, kind: prepared.kind, requirement: prepared.requirement };
     let decision: Decision | undefined; let declineReason: string | undefined;
     if (prepared.needsApproval) {
@@ -188,7 +225,9 @@ export function createToolCallRunner(deps: ToolRunnerDeps): ToolCallRunner {
       try {
         await deps.persistPending({ callId: call.id, directory: deps.directory, tool: prepared.tool, kind: prepared.kind, prompt: prompt.prompt, detail: prompt.detail });
       } catch (error) {
-        return refusal(error instanceof Error ? error.message : 'Saving the approval failed.', { ...trace, state: 'refused', refusal: 'approval-persist-failed' });
+        const content = error instanceof Error ? error.message : 'Saving the approval failed.';
+        emitLive('settled', content);
+        return refusal(content, { ...trace, state: 'refused', refusal: 'approval-persist-failed' });
       }
       const resolution = await waiters.register(call.id, opts.originTurnId, opts.signal);
       trace.approvalOrigin = resolution.origin;
@@ -197,14 +236,18 @@ export function createToolCallRunner(deps: ToolRunnerDeps): ToolCallRunner {
       else if (resolution.outcome === 'decline-with-reason') { decision = 'decline'; declineReason = resolution.reason; }
       else {
         await deps.clearPersisted().catch(() => undefined);
+        emitLive('settled', TOOL_SKIPPED);
         return { content: TOOL_SKIPPED, failed: false, skipped: true, trace: { ...trace, state: 'skipped', outcome: resolution.outcome }, instructionTouch: false };
       }
     }
+    emitLive('running');
     let result: ToolResult;
     try { result = await deps.ports.execute(prepared.ticketId, decision, declineReason); }
     catch (error) {
       await deps.clearPersisted().catch(() => undefined);
-      return refusal(error instanceof Error ? error.message : 'Tool execution failed.', { ...trace, state: 'refused', refusal: 'execute-failed' });
+      const content = error instanceof Error ? error.message : 'Tool execution failed.';
+      emitLive('settled', content);
+      return refusal(content, { ...trace, state: 'refused', refusal: 'execute-failed' });
     }
     await deps.clearPersisted().catch(() => undefined);
     const normalised = normaliseOutput(result, opts.visionCapable ?? false);
@@ -215,12 +258,17 @@ export function createToolCallRunner(deps: ToolRunnerDeps): ToolCallRunner {
       instructionTouch: isInstructionRefreshingTouch(call.name, result.ok, wroteFilesFrom(result)),
     };
     if (normalised.attachments !== undefined) outcome.attachments = normalised.attachments;
+    emitLive('settled', normalised.content);
     return outcome;
   }
 
   return {
     waiters,
-    beginRun(): void { seenCallIds.clear(); identicalCounts.clear(); },
+    beginRun(): void {
+      seenCallIds.clear(); identicalCounts.clear();
+      questionWaiters.stopAll();
+      if (pending !== null) setPending(null);
+    },
     executeToolCall(call, opts) { return executeFlow(call, opts, false); },
     async executeRecovered(call, opts) {
       // Marker cleared BEFORE the fresh ticket is consumed; re-ask still applies.
@@ -231,6 +279,9 @@ export function createToolCallRunner(deps: ToolRunnerDeps): ToolCallRunner {
     decideApproval(callId, outcome, reason) { return waiters.decide(callId, outcome, reason); },
     resolveApprovalElsewhere(callId) { return waiters.resolveElsewhere(callId); },
     dropApproval(callId) { return waiters.drop(callId); },
-    stopWaiters() { return waiters.stopAll(); },
+    stopWaiters() { return waiters.stopAll() + questionWaiters.stopAll(); },
+    pendingQuestion() { return copyPending(); },
+    answerQuestion(callId, answer) { return questionWaiters.answer(callId, answer); },
+    skipQuestion(callId) { return questionWaiters.skip(callId); },
   };
 }

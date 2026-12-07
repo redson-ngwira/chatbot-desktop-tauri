@@ -2,16 +2,20 @@
 // Connecting → Active with live/muted indicator without displacing
 // the buffer; recognised speech appends as ordinary editable text
 // at the caret through the caller's normal edit path; mute/stop
-// are visible controls, never hidden keys. With no RP-U22 speech
-// seam the strip shows its named no-capability state and the
-// external-editor control names its own RP-U23 state — never a
-// paid service, never fake transcription (transcripts arrive only
-// through the seam callback). Empty editor file = no change plus
-// the named notice (DictationStripModel.applyEditorRoundTrip).
+// are visible controls, never hidden keys. Seam resolution: an
+// explicit speechSeam prop wins; otherwise the strip feature-
+// detects window.SpeechRecognition/webkitSpeechRecognition and
+// runs a real listen session through it (final transcripts only).
+// With neither, the named no-capability state stands, and the
+// external-editor control names its RP-U23 state (no
+// code_open_external_editor port exists on disk) — never a paid
+// service, never fake transcription. Empty editor file = no change
+// plus the named notice (DictationStripModel.applyEditorRoundTrip).
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  applyEditorRoundTrip, dictationStateLabel, initialDictationState,
+  applyEditorRoundTrip, browserRecognitionCtor, createBrowserSpeechSeam,
+  dictationStateLabel, initialDictationState,
   reduceDictation, EDITOR_UNAVAILABLE_REASON,
   type DictationState, type EditorSeam, type SpeechSeam,
 } from './DictationStripModel.ts';
@@ -30,7 +34,18 @@ export interface DictationStripProps {
 }
 
 export function DictationStrip(props: DictationStripProps) {
-  const seam = props.speechSeam ?? null;
+  // Feature-detected browser seam (created lazily, once): a real
+  // recogniser only exists after Start; absent API stays null and
+  // the named unavailable state below stands.
+  const browserSeamRef = useRef<SpeechSeam | null | undefined>(undefined);
+  if (browserSeamRef.current === undefined) {
+    const ctor = typeof window === 'undefined' ? null
+      : browserRecognitionCtor(window as unknown as {
+          SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown;
+        });
+    browserSeamRef.current = ctor !== null ? createBrowserSpeechSeam(ctor) : null;
+  }
+  const seam = props.speechSeam ?? browserSeamRef.current;
   const [state, setState] = useState<DictationState>(() => initialDictationState(seam));
   const [notice, setNotice] = useState('');
   const [editorBusy, setEditorBusy] = useState(false);
@@ -54,6 +69,8 @@ export function DictationStrip(props: DictationStripProps) {
     }) ?? undefined;
   }, [seam, state]);
 
+  // Never leave a recogniser capturing after the strip unmounts.
+  useEffect(() => () => { void seam?.stop().catch(() => undefined); }, [seam]);
   const start = async (): Promise<void> => {
     if (seam === null) return;
     setState((s) => reduceDictation(s, { type: 'start' }).state);

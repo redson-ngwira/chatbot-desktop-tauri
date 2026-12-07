@@ -16,7 +16,7 @@ import {
   composerSeat, deriveComposerPosture, submitHint,
   type PostureInput,
 } from './SubmitPlanner.ts';
-import { applyPaste } from './PasteIntake.ts';
+import { applyPaste, type PasteFileLike } from './PasteIntake.ts';
 import { previewOf } from './historySearch.ts';
 import { MentionPicker, type MentionItem } from './MentionPicker.tsx';
 import { PendingTray } from './PendingTray.tsx';
@@ -60,7 +60,7 @@ export interface ComposeBoxProps {
   onRemoveAttachment?(id: string): void;
   modalityBlock?: string | null;
   intakeInFlight?: boolean;
-  onPasteFiles?(files: { name: string; mime: string; sizeBytes?: number }[]): void;
+  onPasteFiles?(files: PasteFileLike[]): void;
   onOpenFolder?(): void;
   onRefreshModels?(): void;
   mentionItems?: readonly MentionItem[];
@@ -245,7 +245,7 @@ export function ComposeBox(props: ComposeBoxProps) {
               clipboard: {
                 text: e.clipboardData?.getData('text') ?? '',
                 files: [...(e.clipboardData?.files ?? [])].map((f) => ({
-                  name: f.name, mime: f.type, sizeBytes: f.size,
+                  name: f.name, mime: f.type, sizeBytes: f.size, file: f,
                 })),
               },
               busy, draft,

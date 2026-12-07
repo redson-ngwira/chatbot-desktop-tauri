@@ -15,6 +15,9 @@ export const BUSY_FILE_PASTE_MESSAGE =
 
 export interface PasteFileLike {
   name: string; mime: string; sizeBytes?: number;
+  /** Real clipboard File bytes when the paste carried files (the
+   *  upload seam below needs them; classification never reads it). */
+  file?: Blob;
 }
 
 export type PasteAction =
@@ -115,4 +118,55 @@ export function applyPaste(input: {
     }
   };
   return handle(action);
+}
+
+// --- Upload ingestion (additive seam) ----------------------------------
+// Pasted files used to delegate into a void (no uploadId, so sends
+// refused). This leg uploads each carried File through the injected
+// port (production: bridge/ports/upload.ts against chat's own
+// /api/uploads route) and hands back a tray-ready ref carrying the
+// returned uploadId. Sequential, like chat's per-account queue;
+// one failure names itself and never blocks the rest. A file with
+// no bytes (metadata-only) refuses by name instead of faking a ref.
+
+export interface PastedUploadResult {
+  uploadId: string; name: string; mime: string;
+}
+
+export interface UploadedPasteAttachment {
+  uploadId: string; label: string; mime: string;
+  provenance: 'pasted-file';
+}
+
+export async function ingestPastedFiles(
+  files: readonly PasteFileLike[],
+  deps: {
+    upload(file: PasteFileLike & { file: Blob }): Promise<PastedUploadResult>;
+    onAttachment(attachment: UploadedPasteAttachment): void;
+    onNotice(message: string): void;
+  },
+): Promise<{ uploaded: number; failed: number }> {
+  let uploaded = 0;
+  let failed = 0;
+  for (const file of files) {
+    if (file.file === undefined) {
+      failed += 1;
+      deps.onNotice(`“${file.name}” couldn't be uploaded — it arrived without file data. Nothing was attached.`);
+      continue;
+    }
+    try {
+      const result = await deps.upload({ ...file, file: file.file });
+      deps.onAttachment({
+        uploadId: result.uploadId,
+        label: result.name !== '' ? result.name : file.name,
+        mime: result.mime !== '' ? result.mime : file.mime,
+        provenance: 'pasted-file',
+      });
+      uploaded += 1;
+    } catch (error) {
+      failed += 1;
+      deps.onNotice(`“${file.name}” upload failed: ${error instanceof Error ? error.message : 'could not upload'} — nothing was attached for it.`);
+    }
+  }
+  return { uploaded, failed };
 }

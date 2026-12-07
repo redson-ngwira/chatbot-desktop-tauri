@@ -3,7 +3,7 @@ import { codeBeginRun, codeEndRun, codeExecuteTool, codePrepareTool } from '../.
 import { codeProjectContext as fetchProjectContextPort } from '../../bridge/ports/proposals.ts';
 import type { CodingModel } from '../../bridge/shapes/catalog.ts';
 import type { AgentMode, BeginRunResult, Decision, Permissions } from '../../bridge/shapes/run.ts';
-import { accumulateLedger, enabledInstructionCandidates, applyInstructionRefresh, type SessionTurn, type TaskRecord } from '../record/schema.ts';
+import { accumulateLedger, enabledInstructionCandidates, applyInstructionRefresh, permissionsOf, type SessionTurn, type TaskRecord } from '../record/schema.ts';
 import { readinessFailureFor, type ReadinessState } from '../../store/readiness.ts';
 import type { CoalescingWriter, ScopeRef } from '../store/coalescingWriter.ts';
 import { deriveEffectiveBudgets, type EffectiveBudgets } from '../window/limits.ts';
@@ -14,7 +14,8 @@ import { canAcceptAttachments, modalityHashInput } from '../catalog/modalityGate
 import { windowFactsForModel, type AccountCatalog } from '../catalog/accountCatalog.ts';
 import { RECOVERABLE_APPROVAL_TOOLS, SETTLE_MARKER_STARTED, settleInterruptedTail } from '../record/repair.ts';
 import { runAccountTurnOnce, runCodeSynthesis, type AccountTransport } from './accountTurn.ts';
-import { createToolCallRunner, type ToolCallRunner, type ToolPorts } from './toolCalls.ts';
+import { createToolCallRunner, type LiveToolEvent, type OnLiveTool, type OnPendingQuestion, type PendingQuestion, type QuestionAnswerInput, type ToolCallRunner, type ToolPorts } from './toolCalls.ts';
+export type { LiveToolEvent, OnLiveTool, OnPendingQuestion, PendingQuestion, QuestionAnswerInput };
 import { runRounds } from './rounds.ts';
 import { wrapToolPortsWithCheckpoints, type CheckpointHook } from './checkpoints.ts';
 import { foldSkillsIntoChainDigest, renderSkillsCatalogue, skillsCatalogueDigest } from '../catalog/skillsCatalog.ts';
@@ -42,6 +43,10 @@ export interface SendDeps {
   snapshotTasks?: () => TaskRecord[];
   locallySelectedId?: string; onNotice?: (message: string) => void;
   onDelta?: (chunk: string) => void; onLiveOutput?: (callId: string, text: string) => void;
+  /** Live tool-row events (prepared -> running -> settled); absent = no-op. */
+  onLiveTool?: OnLiveTool;
+  /** Pending-question changes (`ask_question`); null = cleared. */
+  onPendingQuestion?: OnPendingQuestion;
   /** Account transport seam (default: runtime request()); tests inject scripted sources. */
   transport?: AccountTransport;
   /** Internal checkpoint hooks composed around the tool ports (P8-8); absent/empty = pass-through. */
@@ -56,6 +61,10 @@ export interface TaskRunCoordinator {
   decideApproval(callId: string, outcome: import('../../bridge/approval.ts').ApprovalWaiterOutcome, reason?: string): boolean;
   dropApproval(callId: string): boolean;
   resolveApprovalElsewhere(callId: string): boolean;
+  /** Pending ask_question snapshot (copy), or null when none waits. */
+  pendingQuestion(): PendingQuestion | null;
+  answerQuestion(callId: string, answer: QuestionAnswerInput): boolean;
+  skipQuestion(callId: string): boolean;
   readonly runner: ToolCallRunner; readonly running: boolean;
 }
 
@@ -81,6 +90,9 @@ export function createTaskRunCoordinator(deps: SendDeps): TaskRunCoordinator {
     // block short-circuits the inner execute, addContext appends quoted.
     ports: wrapToolPortsWithCheckpoints(ports.toolPorts, deps.checkpointHooks ?? []),
     directory: deps.scope.root,
+    onLiveTool: deps.onLiveTool,
+    onPendingQuestion: deps.onPendingQuestion,
+    now,
     persistPending: async (approval) => {
       if (holder.task === null) throw new Error('No active task for approval staging.');
       replaceTask({ ...holder.task, pendingApproval: approval });
@@ -110,6 +122,9 @@ export function createTaskRunCoordinator(deps: SendDeps): TaskRunCoordinator {
     decideApproval(callId, outcome, reason) { return runner.decideApproval(callId, outcome, reason); },
     dropApproval(callId) { return runner.dropApproval(callId); },
     resolveApprovalElsewhere(callId) { return runner.resolveApprovalElsewhere(callId); },
+    pendingQuestion() { return runner.pendingQuestion(); },
+    answerQuestion(callId, answer) { return runner.answerQuestion(callId, answer); },
+    skipQuestion(callId) { return runner.skipQuestion(callId); },
 
     async send(input: SendInput): Promise<SendResult> {
       const original = input.task;
@@ -162,7 +177,7 @@ export function createTaskRunCoordinator(deps: SendDeps): TaskRunCoordinator {
       try {
         let run: BeginRunResult;
         try {
-          run = await ports.beginRun({ account: input.accountId, root: input.root, mode: input.mode, permissions: input.permissions });
+          run = await ports.beginRun({ account: input.accountId, root: input.root, mode: input.mode, permissions: input.permissions ?? permissionsOf(input.task) });
         } catch (error) {
           return { task: original, ok: false, errorMessage: errorText(error) }; // G-73a: no user turn appended
         }
@@ -219,7 +234,7 @@ export function createTaskRunCoordinator(deps: SendDeps): TaskRunCoordinator {
           const { pendingApproval: _drop, ...rest } = task;
           task = rest as TaskRecord;
           if (call !== undefined && RECOVERABLE_APPROVAL_TOOLS.includes(call.name)) {
-            const outcome = await runner.executeRecovered(call, { signal, originTurnId: originId ?? task.id, visionCapable: model.inputModalities?.includes('image') ?? false });
+            const outcome = await runner.executeRecovered(call, { signal, originTurnId: originId ?? task.id, visionCapable: model.inputModalities?.includes('image') ?? false, onLiveTool: deps.onLiveTool });
             if (signal.aborted) return { task, ok: false, errorMessage: 'Request cancelled.', runId: run.runId, stopReason: 'stopped' };
             task = { ...task, turns: [...task.turns, { role: 'tool', toolId: call.id, content: outcome.content, ...(outcome.failed ? { failed: true } : {}), trace: outcome.trace, startedAtMs: now(), finishedAtMs: now() }] };
           }
@@ -246,7 +261,7 @@ export function createTaskRunCoordinator(deps: SendDeps): TaskRunCoordinator {
             const out = await runCodeSynthesis({ model, content, signal: s, transport: deps.transport });
             return { text: out.text, toolCallCount: out.toolCallCount };
           },
-          onDelta: deps.onDelta, onLiveOutput: deps.onLiveOutput, now, newId: mintId,
+          onDelta: deps.onDelta, onLiveOutput: deps.onLiveOutput, onLiveTool: deps.onLiveTool, now, newId: mintId,
         });
         task = roundsResult.task;
         task = { ...task, ledger: accumulateLedger(task.ledger, { wireBytesIn: roundsResult.ledgerDelta.wireBytesIn, wireBytesOut: roundsResult.ledgerDelta.wireBytesOut, buckets: roundsResult.ledgerDelta.buckets }) };

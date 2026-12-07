@@ -8,6 +8,8 @@ import {
   bindingContextForTarget, decideDispatch, detectPrimary, isTextFieldTarget,
 } from '../code-mode/shell/keymap.ts';
 import { subscribeDiagnostics } from '../runtime/diagnostics.ts';
+import { request } from '../runtime/request.ts';
+import { accountIdAfterChangedEvent, accountIdAfterSessionPayload } from '../code-mode/session/catalog/accountCatalog.ts';
 import { CodeModeRoot } from '../code-mode/shell/CodeModeRoot.tsx';
 
 // 15b (K4/K5/K6): HostApp owns the Code-row partition of the one binding
@@ -18,12 +20,15 @@ import { CodeModeRoot } from '../code-mode/shell/CodeModeRoot.tsx';
 const codeBindingRows = bindingTable.filter((row) => row.dispatch === '15b');
 
 // F21 live mount (S-17b): CodeModeRoot's store needs an account
-// profile id. The host shell exposes no account-id getter today
-// (ChatApp owns account state internally; src/runtime/api.ts has
-// only the account-changed event), so preferences scope under this
-// placeholder until session bootstrap exposes the account id —
-// seam-blocked, reported at the F21 gate. Deliberately NOT the
-// rejected desktop-local id (D-LOCAL=B).
+// profile id. ChatApp owns account state internally and its props
+// expose no user id; src/runtime/api.ts dispatches a detail-less
+// `redchats:account-changed` event. The host-readable id source is
+// therefore the `/api/session` payload (`user.id`, same Session
+// shape chat-ui casts in EphemeralChat): captured below on mount
+// and refreshed on account-changed (an id-bearing event detail,
+// when one arrives, wins without a refetch). Until any account
+// event/payload lands, preferences scope under this placeholder.
+// Deliberately NOT the rejected desktop-local id (D-LOCAL=B).
 const CODE_PROFILE = 'host-account';
 import './styles.css';
 
@@ -35,6 +40,7 @@ export default function HostApp() {
   const [codeAction, setCodeAction] = useState<{ actionId: string; sequence: number } | null>(null);
   const [codeOverrides, setCodeOverrides] = useState<Readonly<Record<string, string>>>({});
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [accountId, setAccountId] = useState<string | null>(null);
   // F21 live mount (S-17b): the 'code' surface mounts CodeModeRoot
   // (below) beside Chat, which stays mounted-but-hidden so drafts
   // and scroll survive the switch (S-04 at host level). The full
@@ -52,6 +58,30 @@ export default function HostApp() {
       }),
     [],
   );
+
+  // Account-id capture (host seam only; announces/logs nothing): seed
+  // from `/api/session`, then re-read on `redchats:account-changed`.
+  // An event detail carrying an id wins immediately (pure reducer);
+  // the detail-less event today falls through to the session re-read.
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = async (): Promise<void> => {
+      try {
+        const response = await request('/api/session');
+        if (cancelled || !response.ok) return;
+        const payload: unknown = await response.json().catch(() => null);
+        if (!cancelled) setAccountId((prev) => accountIdAfterSessionPayload(prev, payload));
+      } catch { /* keep current/placeholder silently */ }
+    };
+    void refresh();
+    const onChanged = (event: Event): void => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      setAccountId((prev) => accountIdAfterChangedEvent(prev, detail));
+      if (accountIdAfterChangedEvent(null, detail) === null) void refresh();
+    };
+    window.addEventListener('redchats:account-changed', onChanged);
+    return () => { cancelled = true; window.removeEventListener('redchats:account-changed', onChanged); };
+  }, []);
 
   const surfaceRef = useRef(surface);
   surfaceRef.current = surface;
@@ -155,7 +185,8 @@ export default function HostApp() {
         {codeVisited ? (
           <div className="host-code-surface" hidden={surface !== 'code'}>
             <CodeModeRoot
-              profile={CODE_PROFILE}
+              profile={accountId ?? CODE_PROFILE}
+              accountId={accountId ?? CODE_PROFILE}
               codeAction={codeAction}
               onKeymapOverridesChange={(next) =>
                 setCodeOverrides((prev) => (prev === next ? prev : next))}

@@ -11,7 +11,7 @@ import { projectWindow } from '../window/project.ts';
 import { applySynthesis, buildSynthesisEvidence, buildSynthesisRequest, isSynthesisDue, markSynthesisAttempt, validateSynthesisCandidate } from '../window/synthesize.ts';
 import { appendModeGuidance, BUDGET_EXHAUSTED, clipPlanText, decideInstructionApplication, detectPlanMarker, MAX_ROUNDS_CONTINUE, MODE_GUIDANCE_VERSION, type InstructionSnapshot } from './guidance.ts';
 import { isContextOverflowError, type AccountReply, type AccountTurnSpec } from './accountTurn.ts';
-import type { ToolCallOutcome } from './toolCalls.ts';
+import type { OnLiveTool, ToolCallOutcome } from './toolCalls.ts';
 import { executeReadSegment, planSegments } from './parallelReads.ts';
 
 export type RoundStopReason = 'done' | 'max-rounds' | 'call-limit' | 'stopped' | 'error' | 'latest-step-too-large' | 'job-wake-budget';
@@ -23,13 +23,13 @@ export const JOB_WAKE_BUDGET = 3;
 export interface RoundDeps {
   signal: AbortSignal; mode: AgentMode; model: CodingModel; budgets: EffectiveBudgets;
   transport(input: { spec: AccountTurnSpec; signal: AbortSignal; onDelta?: (chunk: string) => void }): Promise<AccountReply>;
-  executeToolCall(call: ToolCall, opts: { signal: AbortSignal; originTurnId: string; visionCapable?: boolean; onLiveOutput?: (text: string) => void }): Promise<ToolCallOutcome>;
+  executeToolCall(call: ToolCall, opts: { signal: AbortSignal; originTurnId: string; visionCapable?: boolean; onLiveOutput?: (text: string) => void; onLiveTool?: OnLiveTool }): Promise<ToolCallOutcome>;
   persist(task: TaskRecord, tier: 'strict' | 'coalesced'): Promise<void>;
   projectContextText?: string | null; instructions?: InstructionSnapshot | null;
   refreshInstructions?: () => Promise<InstructionSnapshot | null>;
   backendAcceptsInstructionReplacement?: boolean;
   synthesize?: (input: { content: string; model: CodingModel; signal: AbortSignal }) => Promise<{ text: string; toolCallCount: number }>;
-  jobSource?: JobSource; onDelta?: (chunk: string) => void; onLiveOutput?: (callId: string, text: string) => void;
+  jobSource?: JobSource; onDelta?: (chunk: string) => void; onLiveOutput?: (callId: string, text: string) => void; onLiveTool?: OnLiveTool;
   now?: () => number; newId?: () => string;
 }
 export interface RoundResult { task: TaskRecord; stopReason: RoundStopReason; errorMessage?: string; rounds: number; callsMade: number; overflowRetried: boolean; ledgerDelta: { wireBytesIn: number; wireBytesOut: number; buckets: Record<string, number> } }
@@ -231,6 +231,7 @@ export async function runRounds(taskIn: TaskRecord, deps: RoundDeps): Promise<Ro
           signal, originTurnId: replyTurn.id as string,
           visionCapable: deps.model.inputModalities?.includes('image') ?? false,
           onLiveOutput: deps.onLiveOutput ? (text) => deps.onLiveOutput?.(call.id, text) : undefined,
+          onLiveTool: deps.onLiveTool,
         }), { signal });
         for (let i = 0; i < segment.calls.length; i += 1) {
           const call = segment.calls[i];
@@ -256,6 +257,7 @@ export async function runRounds(taskIn: TaskRecord, deps: RoundDeps): Promise<Ro
           signal, originTurnId: replyTurn.id as string,
           visionCapable: deps.model.inputModalities?.includes('image') ?? false,
           onLiveOutput: deps.onLiveOutput ? (text) => deps.onLiveOutput?.(call.id, text) : undefined,
+          onLiveTool: deps.onLiveTool,
         });
         if (outcome.instructionTouch) instructionTouch = true;
         const toolTurn: SessionTurn = { role: 'tool', toolId: call.id, content: outcome.content, ...(outcome.failed ? { failed: true } : {}), trace: outcome.trace, ...(outcome.attachments !== undefined ? { attachments: outcome.attachments } : {}) };

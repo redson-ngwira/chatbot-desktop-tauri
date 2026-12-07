@@ -101,6 +101,46 @@ export function parseCodingCatalog(payload: unknown): CodingCatalog {
   return catalog;
 }
 
+/**
+ * Account identity capture (pure helpers for the host seam): the
+ * `/api/session` payload carries `user.id` (chat-ui `Session`/`User`;
+ * the REST twin surfaces the same shape, optionally under `session`).
+ */
+export function accountIdFromSessionPayload(payload: unknown): string | null {
+  if (!isRecord(payload)) return null;
+  const inner = isRecord(payload.session) ? payload.session : payload;
+  if (isRecord(inner.user) && typeof inner.user.id === 'string' && inner.user.id !== '') return inner.user.id;
+  return null;
+}
+/** Whether a session payload is authoritative about sign-in state. */
+export function sessionPayloadHasUser(payload: unknown): boolean {
+  if (!isRecord(payload)) return false;
+  const inner = isRecord(payload.session) ? payload.session : payload;
+  return 'user' in inner;
+}
+/** Id carried by a `redchats:account-changed` event detail, when present. */
+export function accountIdFromChangedEvent(detail: unknown): string | null {
+  if (typeof detail === 'string' && detail !== '') return detail;
+  if (!isRecord(detail)) return null;
+  for (const key of ['accountId', 'account_id', 'userId', 'id']) {
+    const v = detail[key];
+    if (typeof v === 'string' && v !== '') return v;
+  }
+  return accountIdFromSessionPayload(detail);
+}
+/**
+ * Reducer for the host capture state: an authoritative session payload
+ * (has a `user` key) sets or clears (sign-out); anything else keeps
+ * the current value.
+ */
+export function accountIdAfterSessionPayload(current: string | null, payload: unknown): string | null {
+  return sessionPayloadHasUser(payload) ? accountIdFromSessionPayload(payload) : current;
+}
+/** Event-detail reducer: a detail id wins; no detail keeps current. */
+export function accountIdAfterChangedEvent(current: string | null, detail: unknown): string | null {
+  return accountIdFromChangedEvent(detail) ?? current;
+}
+
 export function windowFactsForModel(model: CodingModel | undefined): WindowFacts | undefined {
   if (model === undefined) return undefined;
   const facts: WindowFacts = {};
