@@ -12,6 +12,7 @@
 // the composer.
 
 import { useState, type ReactNode } from 'react';
+import type { SourceSuggestion } from '@workspace/chat-ui';
 import {
   artifactKindLabel, fallbackCollapsedLine, isKnownArtifactKind, isVersionRegime,
   normalizeArtifactRef, versionRegimeForRef, versionRegimeWording,
@@ -37,6 +38,8 @@ export interface ArtifactCardHandlers {
   onOpenFile?(path: string): void;
   onDownloadFile?(path: string): void;
   onOpenInReview?(path: string): void;
+  /** Diff-bundle line-suggest (A-21c): {file,line,text,request} lands in the next draft. */
+  onSuggest?(suggestion: SourceSuggestion): void;
   onOpenExternal?(src: string): void;
   onApplyBundleFile?(file: BundleFileRef): Promise<unknown>;
   account?: string;
@@ -131,7 +134,8 @@ function renderBody(ref: AnyArtifactRef, handlers: ArtifactCardHandlers, surface
       return (
         <DiffBundleArtifact payload={known.payload} account={handlers.account} root={handlers.root}
           onApplyFile={handlers.onApplyBundleFile} onOpenFile={handlers.onOpenFile}
-          onDownloadFile={handlers.onDownloadFile} onOpenInReview={handlers.onOpenInReview} />
+          onDownloadFile={handlers.onDownloadFile} onOpenInReview={handlers.onOpenInReview}
+          onSuggest={handlers.onSuggest} />
       );
     case 'plan':
       return (

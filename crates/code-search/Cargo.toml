@@ -10,6 +10,20 @@ publish = false
 [dependencies]
 redchats-code-core = { path = "../code-core" }
 ignore = "0.4"
+# RP-U20 (F22, RP-K5 occasion: designed regex search mode, search folder).
+# Promoted from transitive (already in lock via other crates at 1.13.2);
+# linear-time engine, Context7 /websites/rs_regex_regex consulted for
+# RegexBuilder::size_limit / dfa_size_limit bounds.
+regex = "1.13"
+# RP-U21 (F22, RP-K5 occasion: tree-sitter + pinned grammar, structural
+# parsing only). Grammar + crate pinned together (eng-02): the F22
+# experiment chose bash invocations (see ast.rs); versions resolve in
+# Cargo.lock (tree-sitter 0.25.10 + tree-sitter-bash 0.25.1 at adoption).
+tree-sitter = "0.25"
+tree-sitter-bash = "0.25"
+# RP-U19 (F22, RP-K5 occasion: notify → index invalidation behind its
+# coalescing layer, eng-10 no re-indexing watcher). Context7 consulted.
+notify = "8"
 
 [lints]
 workspace = true

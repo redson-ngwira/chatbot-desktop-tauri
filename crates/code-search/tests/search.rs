@@ -399,7 +399,7 @@ fn entry_cap_and_timeout_are_named_limit_reasons() {
 }
 
 #[test]
-fn regex_entry_enforces_bound_and_is_unavailable_not_literal() {
+fn regex_entry_enforces_bound_and_invalid_is_named_not_literal() {
     let t = TempRoot::new("regex-entry");
     t.write("a.txt", b"a[b and needle\n");
     let limits = SearchLimits::default();
@@ -416,16 +416,19 @@ fn regex_entry_enforces_bound_and_is_unavailable_not_literal() {
         cancel: &cancel,
         generation: 3,
     };
-    assert_eq!(find(&request), Err(SearchError::RegexUnavailable));
+    assert!(matches!(
+        find(&request),
+        Err(SearchError::InvalidRegexPattern { .. })
+    ));
     let long = "a".repeat(513);
     request.query = &long;
-    assert_eq!(
+    assert!(matches!(
         find(&request),
         Err(SearchError::RegexPatternTooLong {
             chars: 513,
             max: 512
         })
-    );
+    ));
 }
 
 #[test]

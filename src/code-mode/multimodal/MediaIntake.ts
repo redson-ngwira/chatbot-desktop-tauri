@@ -148,3 +148,18 @@ export function unavailablePipelineState(kind: BlockedPipelineKind): Unavailable
     },
   };
 }
+
+// F22 halves split for budget (FolderDrop.ts / TranscriptModel.ts);
+// re-exported here so MediaIntake stays the single import home.
+export {
+  FOLDER_ENTRY_CAPS, checkFolderEntryCaps, collectDroppedEntries,
+  planFolderDrop, validateDroppedEntryPath,
+  type CollectedDroppedEntries, type DroppedEntryLike, type DroppedEntryItemLike,
+  type FolderCapsVerdict, type FolderDropBranch, type FolderDropPlan,
+  type FolderDropProbe, type FolderEntryInfo,
+} from './FolderDrop.ts';
+export {
+  admitAudio, citedFramesLabel, deriveSpeechState, planTranscriptInsert,
+  validateCitedIntervals,
+  type AudioAdmission, type CitedInterval, type SpeechState, type TranscriptInsertPlan,
+} from './TranscriptModel.ts';

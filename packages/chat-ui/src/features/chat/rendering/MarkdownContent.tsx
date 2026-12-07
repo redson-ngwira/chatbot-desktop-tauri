@@ -19,6 +19,7 @@ import { prepareMarkdown } from './prepareMarkdown';
 import { remarkCitations, validSources, safeSourceURL } from './citations';
 import { openDetail } from '../details/store';
 import SkillDraftCard from '../../skills/SkillDraftCard';
+import MermaidDiagram from './MermaidDiagram';
 const MathMarkdown = lazy(() => import('./MathMarkdown'));
 
 function CodeBlock({ children, streaming }: { children?: ReactNode; streaming: boolean }) {
@@ -36,6 +37,10 @@ function CodeBlock({ children, streaming }: { children?: ReactNode; streaming: b
           : 'File generation did not finish. Regenerate to try again.'}
       </div>
     );
+  // Completed mermaid fences only (C-36): while streaming, the fence
+  // falls through to highlighted source below.
+  if (!streaming && ['mermaid', 'mmd'].includes(language.toLowerCase()))
+    return <MermaidDiagram text={text} />;
   const frontMatter =
     canReviewSkills && !streaming && (language === 'markdown' || language === 'md')
       ? /^(?:\uFEFF)?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1]

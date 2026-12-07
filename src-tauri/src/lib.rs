@@ -227,6 +227,8 @@ pub fn run() {
         code::search::code_find_paths,
         code::search::code_search_files,
         code::search::code_project_matches,
+        // Spill pin (additive, F22/RP-U18; bridge B-U4 ports/spill.ts).
+        code::spill::code_read_spill,
         code::context::code_project_context,
         // Proposals & journal review.
         code::files::code_stage_document,

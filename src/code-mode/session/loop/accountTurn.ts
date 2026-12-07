@@ -77,6 +77,8 @@ function serialiseTurn(turn: SessionTurn, ids: BuildIds): Record<string, unknown
   const parts: Record<string, unknown>[] = []; const labels: string[] = []; let imageNo = 0;
   for (const att of atts) {
     if (attachmentKind(att) === 'image') {
+      // F22 guard (I2-2): HEIC/GIF refused at build (M-11 branch), never passed through.
+      if (['image/heic', 'image/heif', 'image/gif'].includes((att.mime ?? '').toLowerCase())) throw new AccountTurnError(`Cannot send a ${(att.mime ?? '').slice(6).toUpperCase()} image: convert it to PNG or JPEG, then attach it again.`, { code: 'build', ...ids });
       imageNo += 1; labels.push(`Image ${imageNo}:`);
       parts.push({ type: 'image', label: `Image ${imageNo}:`, mime: att.mime, uploadId: att.uploadId, detail: att.detail });
     }

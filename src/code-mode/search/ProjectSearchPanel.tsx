@@ -1,20 +1,31 @@
-// Project search panel (F9 now: SE-01..09, SE-15/16 literal core).
-// Content search only — path-list finding stays QuickOpen's separate
-// control (SE-09). Proposed badges come solely from host payload
-// flags over a real overlay (task-bound account); disk-only is
-// labelled when no task is bound (SE-01). Regex renders
-// disabled-with-reason (RP-U20/F22); Structural/Ranked are absent
-// until the backend advertises them (SE-11/17). File open is an
-// injected seam — parent composition wires the editor; no raw invoke.
+// Project search panel (F9 literal core SE-01..09/SE-15/16 + F22
+// mode activation SE-10/11/13/17). Content search only — path-list
+// finding stays QuickOpen's separate control (SE-09). Proposed
+// badges come solely from host payload flags over a real overlay
+// (task-bound account); disk-only is labelled when no task is bound
+// (SE-01). Modes are capability-gated from the backend advertisement
+// (SearchModes.ts): regex selectable now (RP-U20), structural only
+// with the pinned grammar advertised (RP-U21), Ranked + Delete-index
+// only when BM25 advertised (RP-U19); LSP actions render their named
+// unavailable state until RP-U25 is advertised + injected (SE-13).
+// File open / LSP / index-delete are injected seams; no raw invoke.
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { codeProjectMatches } from '../bridge/ports/projects.ts';
-import type { SearchMatch, SearchMode } from '../bridge/shapes/project.ts';
+import type { SearchMatch } from '../bridge/shapes/project.ts';
 import {
-  EXCLUSION_POLICY_LINE, LITERAL_SEMANTICS_LINE, RETAINED_PAGE_MAX,
-  deriveFooters, groupMatchesByFile, limitGroupedHits, modeCapability,
-  parseIncludeInput, scopeLabel, validateLiteralQuery, visibleModes,
+  EXCLUSION_POLICY_LINE, RETAINED_PAGE_MAX,
+  deriveFooters, groupMatchesByFile, limitGroupedHits,
+  parseIncludeInput, scopeLabel, visibleModes,
+  type SearchModeId,
 } from './SearchResults.ts';
+import {
+  capabilityOf, deriveModeCapabilities, semanticsLineForMode, validateModeQuery,
+} from './SearchModes.ts';
+import {
+  LSP_OPS, LSP_OP_LABELS, LSP_UNAVAILABLE_REASON, lspAvailability,
+  lspResultLine, requestLspNavigation, type LspRequestFn,
+} from './LspNavigation.ts';
 import { SearchSession, type SearchFn } from './SearchSession.ts';
 import './search.css';
 
@@ -31,6 +42,10 @@ export interface ProjectSearchPanelProps {
   onOpenPath?(path: string): void;
   /** Host-cancel seam when the bridge gains one; Stop always guards locally. */
   onCancelSearch?(): void;
+  /** RP-U25 LSP host seam (SE-13); absent = named unavailable state. */
+  lsp?: LspRequestFn;
+  /** SE-17 Delete-index action (app-data cache); shown only when BM25 advertised. */
+  onDeleteIndex?(): void | Promise<void>;
 }
 
 const RENDER_PAGE = 100;
@@ -38,7 +53,8 @@ const RENDER_PAGE = 100;
 export function ProjectSearchPanel(props: ProjectSearchPanelProps) {
   const [query, setQuery] = useState('');
   const [includeText, setIncludeText] = useState('');
-  const mode: SearchMode = 'literal';
+  const [mode, setMode] = useState<SearchModeId>('literal');
+  const [lspLine, setLspLine] = useState<string | null>(null);
   const [visibleLimit, setVisibleLimit] = useState(RENDER_PAGE);
 
   const sessionRef = useRef<SearchSession | null>(null);
@@ -67,7 +83,13 @@ export function ProjectSearchPanel(props: ProjectSearchPanelProps) {
   useEffect(() => { setVisibleLimit(RENDER_PAGE); }, [payload]);
 
   const include = useMemo(() => parseIncludeInput(includeText), [includeText]);
-  const queryError = query === '' ? null : validateLiteralQuery(query);
+  // F22: capabilities derive from the latest payload advertisement;
+  // pre-search defaults are literal + regex (RP-U20), rest absent.
+  const advertised = visiblePayload?.capabilities ?? payload?.capabilities;
+  const caps = useMemo(() => deriveModeCapabilities(advertised), [advertised]);
+  const modeCap = capabilityOf(caps, mode);
+  const queryError = query === '' ? null : validateModeQuery(mode, query);
+  const lspAvail = lspAvailability(advertised, props.lsp);
   const groups = useMemo(
     () => (visiblePayload !== null ? groupMatchesByFile(visiblePayload.matches) : []),
     [visiblePayload],
@@ -77,8 +99,8 @@ export function ProjectSearchPanel(props: ProjectSearchPanelProps) {
     () => (visiblePayload !== null ? deriveFooters(visiblePayload) : null),
     [visiblePayload],
   );
-  const regexCap = modeCapability('regex');
-  const canSubmit = root !== '' && query.trim() !== '' && queryError === null && include.error === null;
+  const canSubmit = root !== '' && query.trim() !== '' && queryError === null
+    && include.error === null && modeCap.state === 'available';
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -99,13 +121,14 @@ export function ProjectSearchPanel(props: ProjectSearchPanelProps) {
             value={query} autoFocus={root !== ''}
             onChange={(e) => setQuery(e.target.value)} />
           <span className="cm-search-seg" role="group" aria-label="Search mode">
-            {visibleModes().map((cap) => (
+            {visibleModes(caps).map((cap) => (
               <button key={cap.id} type="button"
                 className={`cm-search-btn${cap.id === mode ? ' cm-search-btn--active' : ''}`}
                 aria-pressed={cap.id === mode}
                 disabled={cap.state !== 'available'}
-                title={cap.reason ?? cap.label}>
-                {cap.label}{cap.state !== 'available' ? ' — F22' : ''}
+                title={cap.reason ?? cap.label}
+                onClick={() => { setMode(cap.id); setLspLine(null); }}>
+                {cap.label}
               </button>
             ))}
           </span>
@@ -127,13 +150,24 @@ export function ProjectSearchPanel(props: ProjectSearchPanelProps) {
         </div>
       </form>
 
-      <p className="cm-search-semantics">{LITERAL_SEMANTICS_LINE}</p>
+      <p className="cm-search-semantics">{semanticsLineForMode(mode, caps)}</p>
+      {mode === 'bm25' ? (
+        <p className="cm-search-note">
+          Index stays on this device (app-data cache, never synced). Candidates are leads — verify by exact search.{' '}
+          <button type="button" className="cm-search-btn" disabled={props.onDeleteIndex === undefined}
+            title={props.onDeleteIndex === undefined ? 'Delete-index is wired by the workspace (index seam).' : 'Delete the local search index; later queries run unranked scan-on-query.'}
+            onClick={() => { void props.onDeleteIndex?.(); }}>
+            Delete index
+          </button>
+        </p>
+      ) : null}
+      {lspLine !== null ? <p className="cm-search-note" role="status">{lspLine}</p> : null}
       <p className="cm-search-scope" title={root}>
         Scope: {root !== '' ? root : 'no project open'} · {scopeLabel(taskBound)}
         {taskBound ? '' : ' (no task bound)'}
       </p>
-      {regexCap.reason !== undefined ? (
-        <p className="cm-search-note">{regexCap.reason}</p>
+      {modeCap.state !== 'available' && modeCap.reason !== undefined ? (
+        <p className="cm-search-note">{modeCap.reason}</p>
       ) : null}
       {queryError !== null ? <p className="cm-search-alert" role="alert">{queryError}</p> : null}
       {include.error !== null ? <p className="cm-search-alert" role="alert">{include.error}</p> : null}
@@ -176,17 +210,33 @@ export function ProjectSearchPanel(props: ProjectSearchPanelProps) {
                 </span>
               </p>
               {group.matches.map((match, hitIndex) => (
-                <button key={`${match.path}:${match.line}:${match.column}:${hitIndex}`}
-                  type="button" className="cm-search-hit"
-                  disabled={props.onOpenResult === undefined}
-                  title={props.onOpenResult === undefined
-                    ? 'Open is wired by the workspace (editor seam).'
-                    : `Open ${match.path}:${match.line}`}
-                  onClick={() => props.onOpenResult?.(match)}>
-                  <span className="cm-search-loc">{match.line}:{match.column}</span>
-                  <span className="cm-search-excerpt">{match.excerpt}</span>
-                  {match.proposed ? <span className="cm-search-badge">[proposed]</span> : null}
-                </button>
+                <span key={`${match.path}:${match.line}:${match.column}:${hitIndex}`} className="cm-search-hitrow">
+                  <button type="button" className="cm-search-hit"
+                    disabled={props.onOpenResult === undefined}
+                    title={props.onOpenResult === undefined
+                      ? 'Open is wired by the workspace (editor seam).'
+                      : `Open ${match.path}:${match.line}`}
+                    onClick={() => props.onOpenResult?.(match)}>
+                    <span className="cm-search-loc">{match.line}:{match.column}</span>
+                    <span className="cm-search-excerpt">{match.excerpt}</span>
+                    {match.proposed ? <span className="cm-search-badge">[proposed]</span> : null}
+                  </button>
+                  {LSP_OPS.slice(0, 3).map((op) => (
+                    <button key={op} type="button" className="cm-search-btn"
+                      disabled={lspAvail !== 'available'}
+                      title={lspAvail === 'available'
+                        ? `${LSP_OP_LABELS[op]} at ${match.path}:${match.line}:${match.column}`
+                        : LSP_UNAVAILABLE_REASON}
+                      onClick={() => {
+                        void requestLspNavigation(
+                          { op, root, path: match.path, line: match.line, column: match.column },
+                          { advertised, request: props.lsp },
+                        ).then((r) => setLspLine(lspResultLine(r)));
+                      }}>
+                      {LSP_OP_LABELS[op]}
+                    </button>
+                  ))}
+                </span>
               ))}
             </div>
           ))}

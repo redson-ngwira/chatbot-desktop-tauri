@@ -1,22 +1,31 @@
-//! Literal content search, collection/retention split, and ranked
-//! path finding (RP-S1…S4, SE-01…09). Published semantics (SE-04):
-//! case-sensitive literal substring — regex metacharacters are
-//! ordinary characters; one hit per matching line, excerpts capped
-//! at [`MAX_EXCERPT_CHARS`] chars. Collection (overlay first, sorted
-//! disk, entry/byte/time caps) is separate from round-robin
-//! retention (SE-03) in [`crate::filter`]; `omitted_count` counts
-//! every match beyond the retained page (per-file-cap excess too),
-//! partial files are listed distinctly (SE-02), and cancellation
-//! discards everything (SE-05; generation echoed for RP-F7).
+//! Content search, collection/retention split, and ranked path
+//! finding (RP-S1…S4, SE-01…09; modes RP-U19/U20/U21 in F22).
+//! Published literal semantics (SE-04): case-sensitive literal
+//! substring — regex metacharacters are ordinary characters; one
+//! hit per matching line, excerpts capped at [`MAX_EXCERPT_CHARS`].
+//! Regex mode (SE-10/RP-U20) is explicit opt-in only, in-process
+//! linear-time (`regex` crate, pattern ≤512 chars, compiled-size
+//! and DFA-cache bounds 1 MiB each — Context7 `RegexBuilder`
+//! consulted); an invalid pattern is the named
+//! [`SearchError::InvalidRegexPattern`], never a literal fallback.
+//! Structural mode (SE-11/RP-U21) runs the one pinned bash grammar
+//! ([`crate::ast::STRUCTURAL_GRAMMAR`]); unsupported shapes are
+//! named errors. BM25 mode (`Bm25`) is served by
+//! [`crate::bm25::ranked_find`], not this stateless scan — `find`
+//! rejects it with a named error rather than faking a ranking.
+//! Collection (overlay first, sorted disk, entry/byte/time caps)
+//! is separate from round-robin retention (SE-03) in
+//! [`crate::filter`]; `omitted_count` counts every match beyond
+//! the retained page, partial files are listed distinctly
+//! (SE-02), and cancellation discards everything (SE-05).
 
+use crate::ast::StructuralTemplate;
 use crate::filter::{
-    IncludeFilter, LimitReason, OverlayEntry, WalkedFile, collect_candidates, find_rank,
-    prepare_overlay, retain_page,
+    IncludeFilter, LimitReason, collect_candidates, find_rank, prepare_overlay, retain_page,
 };
+use crate::scan::{Collector, Matcher};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -27,8 +36,14 @@ pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_SEARCH_DURATION: Duration = Duration::from_secs(10);
 pub const FIND_PATHS_DURATION: Duration = Duration::from_secs(5);
 pub const MAX_LITERAL_QUERY_CHARS: usize = 512;
-/// Regex pattern bound (SE-10); enforced at the entry point now.
+/// Regex pattern bound (SE-10/RP-U20).
 pub const MAX_REGEX_PATTERN_CHARS: usize = 512;
+/// Compiled-regex size bound (`RegexBuilder::size_limit`, RP-U20).
+pub const MAX_REGEX_COMPILED_BYTES: usize = 1024 * 1024;
+/// Lazy-DFA cache bound (`RegexBuilder::dfa_size_limit`, RP-U20).
+pub const MAX_REGEX_DFA_BYTES: usize = 1024 * 1024;
+/// Named-error reason cap (regex/structural compile failures).
+pub const MAX_PATTERN_ERROR_CHARS: usize = 256;
 pub const MAX_EXCERPT_CHARS: usize = 280;
 pub const EXCERPT_CONTEXT_CHARS: usize = 100;
 pub const MAX_MATCHES_PER_FILE: usize = 25;
@@ -62,13 +77,17 @@ impl Default for SearchLimits {
     }
 }
 
-/// Search mode. `Regex` (SE-10 entry): bound enforced now, engine
-/// adoption is RP-U20/F22 — always a named error, never literal fallback.
+/// Search mode. `Literal` is the default and stays byte-identical
+/// (SE-04/B5). `Regex` (RP-U20) and `Structural` (RP-U21) are
+/// opt-in with identical gates/caps. `Bm25` (RP-U19) is served by
+/// [`crate::bm25::ranked_find`]; [`find`] rejects it by name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SearchMode {
     #[default]
     Literal,
     Regex,
+    Structural,
+    Bm25,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,6 +108,8 @@ pub struct SearchOutcome {
     pub limited: bool,
     pub limit_reasons: Vec<LimitReason>,
     pub partial_files: Vec<String>,
+    /// Ranked-mode index freshness (`None` off the BM25 path).
+    pub index_state: Option<crate::index::IndexState>,
 }
 
 /// Disk-only ranked paths (SE-09): no `proposed` field exists.
@@ -105,13 +126,42 @@ pub struct FindPathsOutcome {
 pub enum SearchError {
     Cancelled,
     EmptyQuery,
-    QueryTooLong { chars: usize, max: usize },
-    InvalidQuery { reason: &'static str },
-    RegexPatternTooLong { chars: usize, max: usize },
-    RegexUnavailable,
-    RootUnavailable { path: String },
-    RootNotDirectory { path: String },
-    InvalidOverlayPath { path: String },
+    QueryTooLong {
+        chars: usize,
+        max: usize,
+    },
+    InvalidQuery {
+        reason: &'static str,
+    },
+    RegexPatternTooLong {
+        chars: usize,
+        max: usize,
+    },
+    /// RP-U20 named invalid-pattern state (never literal fallback).
+    InvalidRegexPattern {
+        reason: String,
+    },
+    StructuralPatternTooLong {
+        chars: usize,
+        max: usize,
+    },
+    /// RP-U21 named structural-pattern state.
+    InvalidStructuralPattern {
+        reason: String,
+    },
+    /// `find` was handed BM25 mode; the ranked entry owns it.
+    Bm25RequiresIndex,
+    /// BM25 experiment-refuted state (RP-U19 decision rule).
+    RankedUnavailable,
+    RootUnavailable {
+        path: String,
+    },
+    RootNotDirectory {
+        path: String,
+    },
+    InvalidOverlayPath {
+        path: String,
+    },
 }
 
 impl fmt::Display for SearchError {
@@ -124,7 +174,24 @@ impl fmt::Display for SearchError {
             Self::RegexPatternTooLong { chars, max } => {
                 write!(f, "pattern too long: {chars}>{max}")
             }
-            Self::RegexUnavailable => write!(f, "regex search unavailable (literal only)"),
+            Self::InvalidRegexPattern { reason } => {
+                write!(f, "invalid regex pattern: {reason}")
+            }
+            Self::StructuralPatternTooLong { chars, max } => {
+                write!(f, "structural pattern too long: {chars}>{max}")
+            }
+            Self::InvalidStructuralPattern { reason } => {
+                write!(f, "invalid structural pattern: {reason}")
+            }
+            Self::Bm25RequiresIndex => {
+                write!(f, "bm25 mode requires the local ranked index entry point")
+            }
+            Self::RankedUnavailable => {
+                write!(
+                    f,
+                    "bm25 ranking unavailable (experiment did not prove the occasion)"
+                )
+            }
             Self::RootUnavailable { path } => write!(f, "root unavailable: {path}"),
             Self::RootNotDirectory { path } => write!(f, "root is not a directory: {path}"),
             Self::InvalidOverlayPath { path } => write!(f, "invalid overlay path: {path}"),
@@ -183,6 +250,39 @@ fn validate_literal(query: &str) -> Result<(), SearchError> {
     Ok(())
 }
 
+fn bounded_reason(message: String) -> String {
+    message.chars().take(MAX_PATTERN_ERROR_CHARS).collect()
+}
+
+/// RP-U20 compile: pattern ≤512 chars, 1 MiB compiled-size and
+/// 1 MiB DFA-cache bounds, linear-time engine (no backtracking
+/// blow-up is expressible). Every failure is the named
+/// [`SearchError::InvalidRegexPattern`] (oversize compiles included).
+fn compile_regex(pattern: &str) -> Result<regex::Regex, SearchError> {
+    if pattern.is_empty() {
+        return Err(SearchError::EmptyQuery);
+    }
+    let chars = pattern.chars().count();
+    if chars > MAX_REGEX_PATTERN_CHARS {
+        return Err(SearchError::RegexPatternTooLong {
+            chars,
+            max: MAX_REGEX_PATTERN_CHARS,
+        });
+    }
+    if pattern.contains(['\n', '\r']) {
+        return Err(SearchError::InvalidQuery {
+            reason: "line breaks cannot match within a line",
+        });
+    }
+    regex::RegexBuilder::new(pattern)
+        .size_limit(MAX_REGEX_COMPILED_BYTES)
+        .dfa_size_limit(MAX_REGEX_DFA_BYTES)
+        .build()
+        .map_err(|e| SearchError::InvalidRegexPattern {
+            reason: bounded_reason(e.to_string()),
+        })
+}
+
 fn canonical_root(root: &Path) -> Result<PathBuf, SearchError> {
     let shown = root.to_string_lossy().into_owned();
     let canonical = root
@@ -196,165 +296,19 @@ fn canonical_root(root: &Path) -> Result<PathBuf, SearchError> {
     Ok(canonical)
 }
 
-fn at_last_newline(bytes: &[u8]) -> &[u8] {
-    bytes
-        .iter()
-        .rposition(|byte| *byte == b'\n')
-        .map_or(&[], |index| &bytes[..index])
-}
-
-fn make_excerpt(line: &str, match_byte: usize) -> String {
-    let match_char = line[..match_byte].chars().count();
-    let chars: Vec<char> = line.chars().collect();
-    let start = match_char.saturating_sub(EXCERPT_CONTEXT_CHARS);
-    let end = (start + MAX_EXCERPT_CHARS).min(chars.len());
-    let text: String = chars[start..end].iter().collect();
-    text.trim().to_owned()
-}
-
-struct Collector<'a> {
-    query: &'a str,
-    include: &'a IncludeFilter,
-    limits: &'a SearchLimits,
-    cancel: &'a AtomicBool,
-    deadline: Instant,
-    stored: Vec<SearchMatch>,
-    total_matches: usize,
-    total_bytes: u64,
-    partial_files: BTreeSet<String>,
-    reasons: BTreeSet<LimitReason>,
-}
-
-impl Collector<'_> {
-    fn check_timeout(&mut self) -> Result<bool, SearchError> {
-        check_cancel(self.cancel)?;
-        if Instant::now() >= self.deadline {
-            self.reasons.insert(LimitReason::Timeout);
-            return Ok(true);
-        }
-        Ok(false)
-    }
-
-    fn charge(&mut self, bytes: u64) -> bool {
-        if bytes > self.limits.max_total_bytes.saturating_sub(self.total_bytes) {
-            self.reasons.insert(LimitReason::TotalBytesCap);
-            return false;
-        }
-        self.total_bytes += bytes;
-        true
-    }
-
-    fn scan(&mut self, posix: &str, text: &str, proposed: bool) {
-        let mut stored_here = 0usize;
-        for (index, line) in text.lines().enumerate() {
-            let Some(byte_pos) = line.find(self.query) else {
-                continue;
-            };
-            self.total_matches += 1;
-            if stored_here < self.limits.max_matches_per_file {
-                stored_here += 1;
-                self.stored.push(SearchMatch {
-                    path: posix.to_owned(),
-                    line: index + 1,
-                    column: line[..byte_pos].chars().count() + 1,
-                    excerpt: make_excerpt(line, byte_pos),
-                    proposed,
-                });
-            } else {
-                self.reasons.insert(LimitReason::PerFileCap);
-            }
-        }
-    }
-
-    /// True = stop all remaining collection.
-    fn scan_overlay(&mut self, entry: &OverlayEntry) -> Result<bool, SearchError> {
-        if self.check_timeout()? {
-            return Ok(true);
-        }
-        if !self.include.matches(&entry.relative) {
-            return Ok(false);
-        }
-        if !self.charge(entry.content.len() as u64) {
-            return Ok(true);
-        }
-        let text: &str = if entry.content.len() as u64 > self.limits.max_file_bytes {
-            self.reasons.insert(LimitReason::FileBytesCap);
-            self.reasons.insert(LimitReason::PartialFiles);
-            self.partial_files.insert(entry.posix.clone());
-            std::str::from_utf8(at_last_newline(entry.content.as_bytes())).unwrap_or_default()
-        } else {
-            &entry.content
-        };
-        self.scan(&entry.posix, text, true);
-        Ok(false)
-    }
-
-    /// True = stop all remaining collection.
-    fn scan_disk(
-        &mut self,
-        file: &WalkedFile,
-        shadowed: &BTreeSet<String>,
-    ) -> Result<bool, SearchError> {
-        if shadowed.contains(&file.posix)
-            || self.check_timeout()?
-            || !self.include.matches(&file.relative)
-        {
-            return Ok(
-                self.reasons.contains(&LimitReason::Timeout) && !shadowed.contains(&file.posix)
-            );
-        }
-        let Ok(metadata) = fs::metadata(&file.absolute) else {
-            return Ok(false);
-        };
-        let take = metadata.len().min(self.limits.max_file_bytes);
-        if !self.charge(take) {
-            return Ok(true);
-        }
-        let Ok(handle) = fs::File::open(&file.absolute) else {
-            return Ok(false);
-        };
-        let mut bytes = Vec::new();
-        if handle.take(take).read_to_end(&mut bytes).is_err() {
-            return Ok(false);
-        }
-        let slice: &[u8] = if metadata.len() > take {
-            self.partial_files.insert(file.posix.clone());
-            self.reasons.insert(LimitReason::PartialFiles);
-            if metadata.len() > self.limits.max_file_bytes {
-                self.reasons.insert(LimitReason::FileBytesCap);
-            }
-            at_last_newline(&bytes)
-        } else {
-            &bytes
-        };
-        // Binary isolation: any NUL or non-UTF-8 content skips the
-        // whole source; no other file is affected.
-        if slice.contains(&0) {
-            return Ok(false);
-        }
-        let Ok(text) = std::str::from_utf8(slice) else {
-            return Ok(false);
-        };
-        self.scan(&file.posix, text, false);
-        Ok(false)
-    }
-}
-
 /// Content search over overlay-first sources (see module docs).
+/// Modes `Literal`/`Regex`/`Structural` share collection,
+/// exclusion, containment, caps, and retention exactly.
 pub fn find(request: &SearchRequest<'_>) -> Result<SearchOutcome, SearchError> {
-    match request.mode {
-        SearchMode::Regex => {
-            let chars = request.query.chars().count();
-            if chars > MAX_REGEX_PATTERN_CHARS {
-                return Err(SearchError::RegexPatternTooLong {
-                    chars,
-                    max: MAX_REGEX_PATTERN_CHARS,
-                });
-            }
-            return Err(SearchError::RegexUnavailable);
+    let matcher = match request.mode {
+        SearchMode::Literal => {
+            validate_literal(request.query)?;
+            Matcher::Literal
         }
-        SearchMode::Literal => validate_literal(request.query)?,
-    }
+        SearchMode::Regex => Matcher::Regex(compile_regex(request.query)?),
+        SearchMode::Structural => Matcher::Structural(StructuralTemplate::parse(request.query)?),
+        SearchMode::Bm25 => return Err(SearchError::Bm25RequiresIndex),
+    };
     check_cancel(request.cancel)?;
     let root = canonical_root(request.root)?;
     let deadline = Instant::now() + request.limits.timeout;
@@ -363,6 +317,7 @@ pub fn find(request: &SearchRequest<'_>) -> Result<SearchOutcome, SearchError> {
     let walk = collect_candidates(&root, request.cancel, deadline, request.limits.max_entries)?;
     let mut collector = Collector {
         query: request.query,
+        matcher,
         include: request.include,
         limits: request.limits,
         cancel: request.cancel,
@@ -398,6 +353,7 @@ pub fn find(request: &SearchRequest<'_>) -> Result<SearchOutcome, SearchError> {
         omitted_count,
         total_matches: collector.total_matches,
         partial_files: collector.partial_files.into_iter().collect(),
+        index_state: None,
     })
 }
 

@@ -5,6 +5,13 @@ import MarkdownContent from './MarkdownContent';
 import MathMarkdown from './MathMarkdown';
 import { prepareMarkdown } from './prepareMarkdown';
 import { tableCSV, tableTSV } from './tableExport';
+import {
+  IMAGE_ALLOWLIST_RULE,
+  IMAGE_PLACEHOLDER_TEXT,
+  imageAllowlistVerdict,
+  safeChatImageURL,
+} from './InlineImage';
+import { mermaidSourceWithinBounds } from './MermaidDiagram';
 
 function render(content: string, props: Partial<Parameters<typeof MarkdownContent>[0]> = {}) {
   return renderToStaticMarkup(createElement(MarkdownContent, { content, ...props }));
@@ -91,6 +98,56 @@ describe('response rendering', () => {
         citations: [{ url: 'https://example.com', startIndex: 0, endIndex: content.length }],
       }),
     ).not.toContain('citation-link');
+  });
+  it('gates markdown images with the A-21(b) allowlist verbatim (G-28)', () => {
+    const hex32 = '0123456789abcdef0123456789abcdef';
+    const upper32 = '0123456789ABCDEF0123456789ABCDEF';
+    expect(IMAGE_ALLOWLIST_RULE).toContain('/api/uploads/<32-hex>(/thumbnail)?');
+    expect(safeChatImageURL(`/api/uploads/${hex32}`)).toBe(`/api/uploads/${hex32}`);
+    expect(safeChatImageURL(`/api/uploads/${upper32}/thumbnail`)).toBe(
+      `/api/uploads/${upper32}/thumbnail`,
+    );
+    expect(safeChatImageURL('https://example.com/a.png?x=1')).toBe('https://example.com/a.png?x=1');
+    expect(safeChatImageURL('/api/uploads/abc123')).toBeUndefined();
+    expect(safeChatImageURL(`/api/uploads/${hex32}/full`)).toBeUndefined();
+    expect(safeChatImageURL('https://user:pass@example.com/a.png')).toBeUndefined();
+    expect(safeChatImageURL('https://192.168.1.5/a.png')).toBeUndefined();
+    expect(safeChatImageURL('https://[::1]/a.png')).toBeUndefined();
+    expect(safeChatImageURL('https://localhost:5174/a.png')).toBeUndefined();
+    expect(safeChatImageURL('https://printer.local/a.png')).toBeUndefined();
+    expect(safeChatImageURL('https://service.internal/a.png')).toBeUndefined();
+    expect(safeChatImageURL('https://nas.lan/a.png')).toBeUndefined();
+    expect(safeChatImageURL('https://svc.corp/a.png')).toBeUndefined();
+    expect(safeChatImageURL('https://intranet/a.png')).toBeUndefined();
+    expect(safeChatImageURL('http://example.com/a.png')).toBeUndefined();
+    expect(safeChatImageURL('//example.com/a.png')).toBeUndefined();
+    expect(safeChatImageURL('data:image/png;base64,AAAA')).toBeUndefined();
+    expect(safeChatImageURL(`https://example.com/${'a'.repeat(4100)}.png`)).toBeUndefined();
+    expect(safeChatImageURL(' https://example.com/a.png')).toBeUndefined();
+    expect(imageAllowlistVerdict('http://example.com/a.png').reason.length).toBeGreaterThan(0);
+
+    const rejected = render('![secret chart](https://192.168.0.9/chart.png)');
+    expect(rejected).toContain(IMAGE_PLACEHOLDER_TEXT);
+    expect(rejected).not.toContain('192.168.0.9');
+    const allowed = render('![chart](https://example.com/chart.png)');
+    expect(allowed).toContain('https://example.com/chart.png');
+    expect(allowed).not.toContain(IMAGE_PLACEHOLDER_TEXT);
+  });
+  it('renders mermaid only for completed, in-bounds fences (C-36)', () => {
+    const fence = '```mermaid\ngraph TD\n  A-->B\n```';
+    const streaming = render(fence, { streaming: true });
+    expect(streaming).not.toContain('Rendering diagram');
+    expect(streaming).toContain('A--&gt;B');
+    const completed = render(fence);
+    expect(completed).toContain('Rendering diagram');
+    expect(completed).toContain('A--&gt;B');
+    const huge = '```mermaid\n' + 'graph TD\nA-->B\n'.repeat(800) + '```';
+    const oversized = render(huge);
+    expect(oversized).toContain('Diagram too large to render');
+    expect(mermaidSourceWithinBounds('graph TD\nA-->B')).toBe(true);
+    expect(mermaidSourceWithinBounds('')).toBe(false);
+    expect(mermaidSourceWithinBounds('x'.repeat(10_001))).toBe(false);
+    expect(mermaidSourceWithinBounds(Array(301).fill('x').join('\n'))).toBe(false);
   });
   it('exports spreadsheet-safe clipboard cells', () => {
     expect(tableTSV([['=formula', 'a\tb\nc']])).toBe("'=formula\ta b c");

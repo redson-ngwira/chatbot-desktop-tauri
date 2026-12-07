@@ -3,7 +3,8 @@
 //! Wire names are pinned by tests below; crate enum spellings are reused
 //! via `serde_json::to_value`. Scalars are individual Tauri params (JS
 //! camelCase); nested payloads are `camelCase` DTOs. Worktree-create is
-//! absent (P14 gate open) and spill-read is absent (F22).
+//! absent (P14 gate open); spill-read (`code_read_spill`, F22/RP-U18) is
+//! present as of F22.
 
 use serde::{Deserialize, Serialize};
 
@@ -138,42 +139,12 @@ pub struct ProjectContext {
     pub notices: Vec<String>,
 }
 
-// --- Search payloads (RP-F7; `proposed`/`omittedCount` are additive) ---
+pub mod search_dto;
 
-/// One retained content-search hit (mirrors crate `SearchMatch`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SearchMatchDto {
-    pub path: String,
-    pub line: usize,
-    pub column: usize,
-    pub excerpt: String,
-    pub proposed: bool,
-}
-
-/// `code_search_files` / `code_project_matches` payload.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SearchPayload {
-    pub generation: u64,
-    pub matches: Vec<SearchMatchDto>,
-    pub omitted_count: usize,
-    pub total_matches: usize,
-    pub limited: bool,
-    pub limit_reasons: Vec<String>,
-    pub partial_files: Vec<String>,
-}
-
-/// `code_find_paths` payload (disk-only ranking; no `proposed` field).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FindPathsPayload {
-    pub generation: u64,
-    pub paths: Vec<String>,
-    pub omitted_count: usize,
-    pub limited: bool,
-    pub limit_reasons: Vec<String>,
-}
+pub use search_dto::{
+    FindPathsPayload, LspLocationDto, LspNavigationResultDto, SearchMatchDto,
+    SearchModeAdvertisement, SearchPayload, SpillLocator, SpillReadResult,
+};
 
 // --- Git / worktrees / PR ---
 

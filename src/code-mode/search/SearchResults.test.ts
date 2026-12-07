@@ -152,19 +152,18 @@ describe('query + include validation (SE-04/SE-06)', () => {
   });
 });
 
-describe('mode capabilities (SE-10/11/17 sequencing)', () => {
-  it('literal available; regex unavailable-with-reason; structural/ranked absent', () => {
+describe('mode capabilities (SE-10/11/17; F22 activation)', () => {
+  it('defaults: literal + regex available (RP-U20 landed); structural/ranked absent', () => {
     assert.deepEqual(
       SEARCH_MODE_CAPABILITIES.map((c) => [c.id, c.state]),
       [
         ['literal', 'available'],
-        ['regex', 'unavailable'],
+        ['regex', 'available'],
         ['structural', 'absent'],
         ['bm25', 'absent'],
       ],
     );
-    match(modeCapability('regex').reason ?? '', /RP-U20/);
-    match(modeCapability('regex').reason ?? '', /no silent fallback/);
+    assert.equal(modeCapability('regex').state, 'available');
   });
 
   it('the switch renders available + labelled-unavailable, never absent modes', () => {

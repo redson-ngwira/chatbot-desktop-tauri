@@ -73,6 +73,20 @@ export type LimitReason =
   | 'timeout'
   | 'partial-files';
 
+/**
+ * Backend mode advertisement (F22 additive; assumed spellings for
+ * RP-U19/U20/U21/U25 reconciliation). Absent field = no claim:
+ * `structuralGrammar` present names the one pinned grammar
+ * (RP-U21); `bm25` true only when the RP-U19 experiment passed;
+ * `lsp` true only when the RP-U25 host has a server routed.
+ */
+export interface SearchModeAdvertisement {
+  regex?: boolean;
+  structuralGrammar?: string;
+  bm25?: boolean;
+  lsp?: boolean;
+}
+
 /** `code_search_files` / `code_project_matches` payload (B-F6). */
 export interface SearchPayload {
   generation: number;
@@ -82,6 +96,10 @@ export interface SearchPayload {
   limited: boolean;
   limitReasons: LimitReason[];
   partialFiles: string[];
+  /** Backend-supplied spill file for omitted matches (SE-07; F22). */
+  spillPath?: string | null;
+  /** Additive mode advertisement (F22; absent = no claim). */
+  capabilities?: SearchModeAdvertisement;
 }
 
 /** `code_find_paths` payload (disk-only ranking; no `proposed` field). */
@@ -93,5 +111,11 @@ export interface FindPathsPayload {
   limitReasons: LimitReason[];
 }
 
-/** Search mode accepted by the host (`literal` is the default there). */
-export type SearchMode = 'literal' | 'regex';
+/**
+ * Search mode accepted by the host (`literal` is the default there).
+ * `regex` (RP-U20), `structural` (RP-U21, one pinned grammar) and
+ * `bm25` (RP-U19, experiment-gated) are F22 additive spellings —
+ * assumed for reconciliation; the panel only sends a mode the
+ * backend advertised (search/SearchModes.ts derivation).
+ */
+export type SearchMode = 'literal' | 'regex' | 'structural' | 'bm25';

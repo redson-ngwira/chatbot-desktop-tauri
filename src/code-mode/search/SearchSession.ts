@@ -9,7 +9,7 @@
 // cancels the older host flag. No raw invoke lives here.
 
 import type { SearchMode, SearchPayload } from '../bridge/shapes/project.ts';
-import { validateLiteralQuery } from './SearchResults.ts';
+import { validateModeQuery } from './SearchModes.ts';
 
 /** Bridge `code_project_matches` shape (injectable in tests). */
 export type SearchFn = (args: {
@@ -123,7 +123,9 @@ export class SearchSession {
     const scope = normScope(params.scope);
     const query = params.query;
     if (query.trim() === '') return { landed: false, reason: 'empty-query' };
-    const invalid = validateLiteralQuery(query);
+    // Per-mode validation (SE-10/11/17): invalid patterns land as a
+    // named error state for that mode — never a literal fallback.
+    const invalid = validateModeQuery(params.mode ?? 'literal', query);
     const generation = this.#state.generation + 1;
     if (invalid !== null) {
       // Lands as a named error; any in-flight older search is superseded.

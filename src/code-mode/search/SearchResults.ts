@@ -35,16 +35,14 @@ export function scopeLabel(taskBound: boolean): string {
   return taskBound ? 'disk + task proposals' : 'disk only';
 }
 
-/* --- Mode capability (SE-10/11/17 sequencing) ---
- * Ruling (spec conflict, see folder report): spec SE-10 names a
- * Literal|Regex segmented control, but PLAN F9-T4 ships F9
- * literal-only and the crate returns RegexUnavailable until
- * RP-U20/F22. So Regex is rendered disabled-with-reason at F9 —
- * present, labelled, never selectable, never a silent literal
- * fallback. Structural (SE-11) appears only when the backend
- * advertises the pinned grammar: no advertisement exists in the
- * bridge shapes, so it is absent. BM25 (SE-17) likewise absent
- * until RP-U19 proves out. Flipping a state here is the F22 change. */
+/* --- Mode capability (SE-10/11/17; F22 activation) ---
+ * Default (no backend advertisement yet): literal + regex available
+ * (RP-U20 sibling landed), structural/BM25 absent exactly as F9.
+ * Advertisement-driven derivation lives in SearchModes.ts
+ * (`deriveModeCapabilities`): structural appears only with the one
+ * pinned grammar advertised (RP-U21), BM25 only when the RP-U19
+ * experiment passed (SE-17). An explicit `regex: false` advertisement
+ * downgrades regex to unavailable-labelled — never silent fallback. */
 export type SearchModeId = 'literal' | 'regex' | 'structural' | 'bm25';
 export type ModeState = 'available' | 'unavailable' | 'absent';
 
@@ -58,10 +56,7 @@ export interface ModeCapability {
 
 export const SEARCH_MODE_CAPABILITIES: ModeCapability[] = [
   { id: 'literal', label: 'Literal', state: 'available' },
-  {
-    id: 'regex', label: 'Regex', state: 'unavailable',
-    reason: 'Regex unavailable in this build — sequenced to F22 (RP-U20). Literal search only; no silent fallback.',
-  },
+  { id: 'regex', label: 'Regex', state: 'available' },
   { id: 'structural', label: 'Structural', state: 'absent' },
   { id: 'bm25', label: 'Ranked', state: 'absent' },
 ];

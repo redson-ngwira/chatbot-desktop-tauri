@@ -236,7 +236,7 @@ pub enum LimitReason {
     PartialFiles,
 }
 
-pub(crate) struct WalkedFile {
+pub struct WalkedFile {
     pub(crate) relative: PathBuf,
     pub(crate) absolute: PathBuf,
     pub(crate) posix: String,

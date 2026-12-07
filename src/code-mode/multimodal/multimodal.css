@@ -54,3 +54,7 @@
 .cm-multi-derived-warning { margin: 0 0 4px; color: var(--cm-warn, #8a5a00); font-weight: 600; font-size: var(--cm-font-size-sm, 12px); }
 .cm-multi-derived-citation { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 6px; font-size: var(--cm-font-size-sm, 12px); }
 .cm-multi-derived-text { margin: 6px 0 0; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: var(--cm-panel, #f6f7f9); border-radius: var(--cm-radius-sm, 5px); padding: 6px 8px; }
+
+/* M-20 transcript panel (F22): seam-driven states, explicit insert. */
+.cm-multi-transcript { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.cm-multi-transcript .cm-multi-mini { margin-top: 6px; }

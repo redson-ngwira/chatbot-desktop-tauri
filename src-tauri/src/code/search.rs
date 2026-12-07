@@ -5,16 +5,19 @@
 //! reads take the journal lock per read (accepted Phase-1
 //! serialisation; parallel reads are sequenced in PLAN F19).
 
+use super::host::lsp;
 use super::projects::validate_root_dir;
-use super::protocol::{FindPathsPayload, SearchMatchDto, SearchPayload};
+use super::protocol::{FindPathsPayload, SearchMatchDto, SearchModeAdvertisement, SearchPayload};
 use super::state::CodeState;
 use redchats_code_search::{
-    FindPathsRequest, IncludeFilter, LimitReason, SearchLimits, SearchMode, SearchRequest,
+    CoalescingInvalidator, FindPathsRequest, IncludeFilter, IndexWatcher, LimitReason,
+    RankedRequest, SearchLimits, SearchMode, SearchOutcome, SearchRequest,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use tauri::State;
+use std::sync::{Arc, Mutex, OnceLock};
+use tauri::{AppHandle, Manager, State};
 
 /// Wire spelling for crate limit reasons (bridge mirrors these).
 pub fn limit_reason_wire(reason: LimitReason) -> &'static str {
@@ -41,39 +44,28 @@ fn parse_mode(mode: Option<&str>) -> Result<SearchMode, String> {
     match mode {
         None | Some("literal") => Ok(SearchMode::Literal),
         Some("regex") => Ok(SearchMode::Regex),
+        Some("structural") => Ok(SearchMode::Structural),
+        Some("bm25") => Ok(SearchMode::Bm25),
         Some(other) => Err(format!(
-            "unknown search mode {other:?} (expected literal or regex)"
+            "unknown search mode {other:?} (expected literal, regex, structural or bm25)"
         )),
     }
 }
 
-/// Content search over disk + the supplied real overlay. `proposed`
-/// hits exist only when `overlay` is non-empty by construction
-/// (crate derives the flag from overlay membership, RP-S4).
-pub fn search_at(
-    root: &Path,
-    query: &str,
-    mode: Option<&str>,
-    include: Option<&Vec<String>>,
-    overlay: &BTreeMap<PathBuf, String>,
-    cancel: &AtomicBool,
-    generation: u64,
-) -> Result<SearchPayload, String> {
-    let root = validate_root_dir(root)?;
-    let filter = include_filter(include)?;
-    let limits = SearchLimits::default();
-    let outcome = redchats_code_search::find(&SearchRequest {
-        root: &root,
-        query,
-        mode: parse_mode(mode)?,
-        overlay,
-        include: &filter,
-        limits: &limits,
-        cancel,
-        generation,
-    })
-    .map_err(|e| e.to_string())?;
-    Ok(SearchPayload {
+/// F22 mode advertisement (RP-U19/U20/U21/U25; bridge
+/// `SearchModeAdvertisement` mirror). `bm25` only when the RP-U19
+/// experiment proved ranking; `lsp` only when a server is routed.
+fn mode_advertisement() -> SearchModeAdvertisement {
+    SearchModeAdvertisement {
+        regex: Some(true),
+        structural_grammar: Some(redchats_code_search::STRUCTURAL_GRAMMAR.to_owned()),
+        bm25: Some(redchats_code_search::BM25_RANKING_AVAILABLE),
+        lsp: lsp::advertised().then_some(true),
+    }
+}
+
+fn payload_of(outcome: SearchOutcome) -> SearchPayload {
+    SearchPayload {
         generation: outcome.generation,
         matches: outcome
             .matches
@@ -95,7 +87,116 @@ pub fn search_at(
             .map(|r| limit_reason_wire(*r).to_owned())
             .collect(),
         partial_files: outcome.partial_files,
+        spill_path: None,
+        capabilities: Some(mode_advertisement()),
+    }
+}
+
+/// Content search over disk + the supplied real overlay. `proposed`
+/// hits exist only when `overlay` is non-empty by construction
+/// (crate derives the flag from overlay membership, RP-S4).
+pub fn search_at(
+    root: &Path,
+    query: &str,
+    mode: Option<&str>,
+    include: Option<&Vec<String>>,
+    overlay: &BTreeMap<PathBuf, String>,
+    cancel: &AtomicBool,
+    generation: u64,
+) -> Result<SearchPayload, String> {
+    let root = validate_root_dir(root)?;
+    let filter = include_filter(include)?;
+    let limits = SearchLimits::default();
+    let mode = parse_mode(mode)?;
+    if mode == SearchMode::Bm25 {
+        return Err("bm25 mode requires the local ranked index (ranked_search_at)".to_owned());
+    }
+    let outcome = redchats_code_search::find(&SearchRequest {
+        root: &root,
+        query,
+        mode,
+        overlay,
+        include: &filter,
+        limits: &limits,
+        cancel,
+        generation,
     })
+    .map_err(|e| e.to_string())?;
+    Ok(payload_of(outcome))
+}
+
+/// Per-root index watchers (RP-U19): `notify` feeds only the
+/// coalescing invalidator; the query-time fingerprint stays the
+/// correctness mechanism when a watcher cannot spawn.
+type WatcherEntry = (Arc<CoalescingInvalidator>, IndexWatcher);
+static INDEX_WATCHERS: OnceLock<Mutex<BTreeMap<PathBuf, WatcherEntry>>> = OnceLock::new();
+
+fn ensure_index_watcher(root: &Path) {
+    let canonical = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let registry = INDEX_WATCHERS.get_or_init(|| Mutex::new(BTreeMap::new()));
+    let mut guard = registry.lock().unwrap_or_else(|e| e.into_inner());
+    if guard.contains_key(&canonical) {
+        return;
+    }
+    let invalidator = Arc::new(CoalescingInvalidator::new());
+    if let Ok(watcher) = IndexWatcher::spawn(&canonical, Arc::clone(&invalidator)) {
+        guard.insert(canonical, (invalidator, watcher));
+    }
+}
+
+fn index_dirty(root: &Path) -> bool {
+    let canonical = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let Some(registry) = INDEX_WATCHERS.get() else {
+        return false;
+    };
+    let guard = registry.lock().unwrap_or_else(|e| e.into_inner());
+    guard
+        .get(&canonical)
+        .is_some_and(|(invalidator, _)| invalidator.take_dirty())
+}
+
+/// BM25 ranked search (RP-U19/SE-17): local index under `index_path`
+/// (app-data derived cache), candidates verified by exact re-read
+/// in the crate. A dirty watcher invalidates the cached file first
+/// (fingerprint drift rebuilds regardless).
+pub fn ranked_search_at(
+    root: &Path,
+    query: &str,
+    include: Option<&Vec<String>>,
+    overlay: &BTreeMap<PathBuf, String>,
+    cancel: &AtomicBool,
+    generation: u64,
+    index_path: &Path,
+) -> Result<SearchPayload, String> {
+    let root = validate_root_dir(root)?;
+    let filter = include_filter(include)?;
+    let limits = SearchLimits::default();
+    ensure_index_watcher(&root);
+    if index_dirty(&root) {
+        let _ = redchats_code_search::delete_index(index_path);
+    }
+    let outcome = redchats_code_search::ranked_find(&RankedRequest {
+        root: &root,
+        query,
+        overlay,
+        include: &filter,
+        limits: &limits,
+        cancel,
+        generation,
+        index_path,
+    })
+    .map_err(|e| e.to_string())?;
+    Ok(payload_of(outcome))
+}
+
+/// `<app-data>/code-search-index/<root_digest>/index.txt` (derived,
+/// deletable, never in the workspace — SE-17).
+fn search_index_path(app: &AppHandle, root: &Path) -> Result<PathBuf, String> {
+    let digest = redchats_code_core::paths::root_digest(root);
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("code-search-index").join(digest).join("index.txt"))
+        .map_err(|e| format!("app data dir unavailable: {e}"))
 }
 
 /// Ranked disk-only path finding (exact > prefix > name > path).
@@ -134,7 +235,9 @@ pub fn find_paths_at(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_search(
+    app: &AppHandle,
     state: &CodeState,
     root: &str,
     account: Option<&str>,
@@ -153,9 +256,24 @@ fn run_search(
         BTreeMap::new()
     };
     let (generation, cancel) = state.begin_search();
-    let result = search_at(
-        &root_path, query, mode, include, &overlay, &cancel, generation,
-    );
+    let result = if mode == Some("bm25") {
+        match search_index_path(app, &root_path) {
+            Ok(index_path) => ranked_search_at(
+                &root_path,
+                query,
+                include,
+                &overlay,
+                &cancel,
+                generation,
+                &index_path,
+            ),
+            Err(error) => Err(error),
+        }
+    } else {
+        search_at(
+            &root_path, query, mode, include, &overlay, &cancel, generation,
+        )
+    };
     state.finish_search(generation);
     result
 }
@@ -179,6 +297,7 @@ pub fn code_find_paths(
 /// journal state when an account scope is supplied).
 #[tauri::command]
 pub fn code_search_files(
+    app: AppHandle,
     state: State<'_, CodeState>,
     root: String,
     account: Option<String>,
@@ -187,6 +306,7 @@ pub fn code_search_files(
     include: Option<Vec<String>>,
 ) -> Result<SearchPayload, String> {
     run_search(
+        &app,
         &state,
         &root,
         account.as_deref(),
@@ -201,6 +321,7 @@ pub fn code_search_files(
 /// overlay rule — no task bound means disk-only, never pretence).
 #[tauri::command]
 pub fn code_project_matches(
+    app: AppHandle,
     state: State<'_, CodeState>,
     root: String,
     account: Option<String>,
@@ -209,6 +330,7 @@ pub fn code_project_matches(
     include: Option<Vec<String>>,
 ) -> Result<SearchPayload, String> {
     run_search(
+        &app,
         &state,
         &root,
         account.as_deref(),
@@ -220,63 +342,4 @@ pub fn code_project_matches(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::fs;
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-
-    fn temp(tag: &str) -> PathBuf {
-        static N: AtomicU64 = AtomicU64::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "redchats-code-search-{tag}-{}-{}",
-            std::process::id(),
-            N.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(dir.join("src")).unwrap();
-        dir
-    }
-
-    #[test]
-    fn overlay_off_has_zero_proposed_overlay_on_flags_only_overlay_files() {
-        let root = temp("root");
-        fs::write(root.join("src/a.txt"), "needle on disk\n").unwrap();
-        let cancel = AtomicBool::new(false);
-        let mut overlay: BTreeMap<PathBuf, String> = BTreeMap::new();
-        overlay.insert(PathBuf::from("src/b.txt"), "needle proposed\n".into());
-        let off = search_at(&root, "needle", None, None, &BTreeMap::new(), &cancel, 1).unwrap();
-        assert!(
-            off.matches.iter().all(|m| !m.proposed),
-            "overlay-off: no proposed"
-        );
-        assert_eq!(off.matches.len(), 1);
-        let on = search_at(&root, "needle", None, None, &overlay, &cancel, 2).unwrap();
-        let proposed: Vec<&str> = on
-            .matches
-            .iter()
-            .filter(|m| m.proposed)
-            .map(|m| m.path.as_str())
-            .collect();
-        assert_eq!(proposed, vec!["src/b.txt"]);
-        assert!(
-            on.matches
-                .iter()
-                .any(|m| m.path == "src/a.txt" && !m.proposed)
-        );
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn ranking_and_omitted_count_are_honest() {
-        let root = temp("rank");
-        fs::write(root.join("src/needle.rs"), "x\n").unwrap();
-        fs::write(root.join("src/a-needle-b.rs"), "x\n").unwrap();
-        let cancel = AtomicBool::new(false);
-        let found = find_paths_at(&root, "needle", None, &cancel, 7).unwrap();
-        assert_eq!(found.generation, 7);
-        assert_eq!(found.paths[0], "src/needle.rs", "exact name ranks first");
-        let cancelled = AtomicBool::new(true);
-        assert!(search_at(&root, "x", None, None, &BTreeMap::new(), &cancelled, 1).is_err());
-        let _ = fs::remove_dir_all(&root);
-    }
-}
+mod tests;

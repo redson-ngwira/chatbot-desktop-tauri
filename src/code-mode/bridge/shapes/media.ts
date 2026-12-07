@@ -81,6 +81,30 @@ export type ToolMediaPart = ToolReturnedImage | ToolTextAlternative;
  * never-silent-strip rule; session transports refuse or substitute a
  * labelled derived-text part instead of dropping media.
  */
+/**
+ * Spill locator (B-U4, F22; spec home is this file per bridge spec —
+ * there is no `shapes/spill.ts` in the manifest). Mints host-side
+ * (rust RP-U18 `saveText`); the TS side only carries it. `bytes` is
+ * the whole spilled size; `retrievalHint` is the in-band text naming
+ * how the content is retrieved again.
+ */
+export interface SpillLocator {
+  locator: string;
+  bytes: number;
+  retrievalHint: string;
+}
+
+/**
+ * `code_read_spill` result (assumed field spellings for RP-U18
+ * reconciliation: `{locator, text, bytes}` mirroring `FileContent`).
+ * Reads are exempt from re-spilling (B-U4 loop guard).
+ */
+export interface SpillReadResult {
+  locator: string;
+  text: string;
+  bytes: number;
+}
+
 export function hasPersistableRef(part: ImagePart): boolean {
   if (part.uploadId === undefined || part.uploadId === '') return false;
   if (part.url !== undefined && part.url.startsWith('blob:')) return false;
