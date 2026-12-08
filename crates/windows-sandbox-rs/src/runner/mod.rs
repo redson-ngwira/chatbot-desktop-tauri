@@ -64,6 +64,12 @@ pub enum WinError {
         os: &'static str,
         reason: &'static str,
     },
+
+    /// A confined run was attempted (Windows only) but a Win32 step
+    /// failed; nothing is guaranteed to have executed. The child, if
+    /// spawned, is terminated via job-close before this surfaces.
+    #[error("windows sandbox run failed: {detail}")]
+    RunFailed { detail: String },
 }
 
 /// A fully-resolved Windows sandbox plan: the command to run under a
@@ -74,6 +80,63 @@ pub struct WindowsPlan {
     pub command: Vec<String>,
     pub limits: JobLimits,
     pub cwd: Option<PathBuf>,
+}
+
+/// Effective Job Object active-process limit: the tighter of
+/// `max_processes` and `active_process_limit`, with `0` meaning
+/// "no limit" for that field (so a lone zero defers to the other,
+/// and both zero stays unlimited, matching Job Object semantics).
+pub fn effective_active_process_limit(limits: &JobLimits) -> u32 {
+    match (limits.max_processes, limits.active_process_limit) {
+        (0, other) | (other, 0) => other,
+        (a, b) => a.min(b),
+    }
+}
+
+/// Quote `words` into a single Windows command line
+/// (`CommandLineToArgvW`-round-trippable): args containing
+/// whitespace, a quote, or nothing at all are wrapped in quotes
+/// with backslashes escaped per the standard rules.
+pub fn quote_command_line(words: &[String]) -> String {
+    let mut out = String::new();
+    for (i, word) in words.iter().enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        let needs_quotes =
+            word.is_empty() || word.chars().any(|c| c == ' ' || c == '\t' || c == '"');
+        if !needs_quotes {
+            out.push_str(word);
+            continue;
+        }
+        out.push('"');
+        let mut backslashes = 0usize;
+        for c in word.chars() {
+            match c {
+                '\\' => backslashes += 1,
+                '"' => {
+                    for _ in 0..backslashes * 2 {
+                        out.push('\\');
+                    }
+                    backslashes = 0;
+                    out.push('\\');
+                    out.push('"');
+                }
+                _ => {
+                    for _ in 0..backslashes {
+                        out.push('\\');
+                    }
+                    backslashes = 0;
+                    out.push(c);
+                }
+            }
+        }
+        for _ in 0..backslashes * 2 {
+            out.push('\\');
+        }
+        out.push('"');
+    }
+    out
 }
 
 /// Build the Windows plan for `command_words` in `cwd` under `limits`.
@@ -142,6 +205,45 @@ mod tests {
             Err(WinError::EmptyCommand) => {}
             other => panic!("expected EmptyCommand, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn effective_limit_takes_tighter_cap_with_zero_as_unlimited() {
+        let lim = |a: u32, b: u32| JobLimits {
+            max_processes: a,
+            active_process_limit: b,
+            ..JobLimits::default()
+        };
+        assert_eq!(effective_active_process_limit(&lim(64, 64)), 64);
+        assert_eq!(effective_active_process_limit(&lim(4, 64)), 4);
+        assert_eq!(effective_active_process_limit(&lim(0, 8)), 8);
+        assert_eq!(effective_active_process_limit(&lim(8, 0)), 8);
+        assert_eq!(effective_active_process_limit(&lim(0, 0)), 0);
+    }
+
+    #[test]
+    fn quote_command_line_handles_spaces_quotes_and_backslashes() {
+        assert_eq!(
+            quote_command_line(&["echo".into(), "hello".into()]),
+            "echo hello"
+        );
+        assert_eq!(
+            quote_command_line(&["echo".into(), "two words".into()]),
+            "echo \"two words\""
+        );
+        assert_eq!(quote_command_line(&["".into()]), "\"\"");
+        assert_eq!(
+            quote_command_line(&["echo".into(), "say \"hi\"".into()]),
+            "echo \"say \\\"hi\\\"\""
+        );
+        assert_eq!(
+            quote_command_line(&["echo".into(), "trail\\".into()]),
+            "echo trail\\"
+        );
+        assert_eq!(
+            quote_command_line(&["echo".into(), "a\\b c\\".into()]),
+            "echo \"a\\b c\\\\\""
+        );
     }
 
     #[test]

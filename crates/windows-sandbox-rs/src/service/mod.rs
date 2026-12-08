@@ -1,18 +1,18 @@
-//! Fail-closed Windows execution service.
+//! Windows execution service: Job Object confinement on Windows,
+//! fail-closed everywhere else.
 //!
-//! **This service never executes anything.** Windows Job Object
-//! confinement is not yet implemented, so [`run_windows`] returns
-//! [`WinError::UnsupportedPlatform`] (reason: "Windows Job Object
-//! confinement not yet implemented") on *every* OS — including Windows —
-//! and [`supported`] is constantly `false`. Spawning the command without
-//! Job Object confinement (or any other confinement) so that a caller
-//! could mistake it for a sandboxed run would be exactly the silent
-//! downgrade this crate refuses: until the Job Object runner lands and
-//! is exercised on a Windows host (see the crate docs' verification
-//! status), every run is an honest error.
+//! On Windows ([`run_windows`]) the plan runs under a Job Object:
+//! spawned suspended, assigned to the job, then resumed
+//! ([`job`]). Assignment failure terminates the child — it is
+//! never resumed unconfined. On every other OS `run_windows`
+//! returns [`WinError::UnsupportedPlatform`] and spawns nothing:
+//! there is deliberately no unsandboxed spawn dressed up as a
+//! sandbox.
 //!
-//! The plan layer ([`crate::runner`]) is pure and usable today; only
-//! execution is stubbed, and stubbed fail-closed.
+//! [`supported`] is `true` only on Windows builds.
+
+#[cfg(windows)]
+mod job;
 
 use crate::runner::WindowsPlan;
 
@@ -20,11 +20,7 @@ use crate::runner::WindowsPlan;
 /// defined with the plan layer it is shared with (see `crate::runner`).
 pub use crate::runner::WinError;
 
-/// Captured result of a (future) confined run. Nothing produces this
-/// yet — `run_windows` always returns `Err` — but the shape is fixed now
-/// so callers do not have to change when the Job Object runner lands.
-/// `code` will be the child's exit code, or `None` if terminated by a
-/// signal.
+/// Captured result of a confined run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WinOutput {
     pub stdout: Vec<u8>,
@@ -42,44 +38,45 @@ impl WinOutput {
     }
 }
 
-/// Whether this build can execute Windows plans confined. Always
-/// `false` until Job Object confinement is implemented — on every OS,
-/// including Windows. Kept a `const fn` so callers can use it in
-/// const contexts and so the answer cannot depend on runtime probing.
+/// Whether this build can execute Windows plans confined: only on
+/// Windows targets (the Job Object runner is `cfg(windows)`).
 pub const fn supported() -> bool {
-    false
+    cfg!(windows)
 }
 
-/// Run `plan` confined under a Windows Job Object.
-///
-/// Not yet implemented — fail-closed by design: always returns
-/// [`WinError::UnsupportedPlatform`] with reason "Windows Job Object
-/// confinement not yet implemented", regardless of OS, and spawns
-/// nothing. This is deliberate (see the module docs): running the
-/// command without confinement would be an unsandboxed run wearing a
-/// sandbox plan's clothes.
-pub fn run_windows(_plan: &WindowsPlan) -> Result<WinOutput, WinError> {
-    Err(WinError::UnsupportedPlatform {
-        os: std::env::consts::OS,
-        reason: "Windows Job Object confinement not yet implemented",
-    })
+/// Run `plan` confined: Job Object on Windows, fail-closed error
+/// everywhere else. Nothing is ever spawned unconfined.
+pub fn run_windows(plan: &WindowsPlan) -> Result<WinOutput, WinError> {
+    #[cfg(windows)]
+    {
+        job::run(plan)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = plan;
+        Err(WinError::UnsupportedPlatform {
+            os: std::env::consts::OS,
+            reason: "Windows Job Object confinement is only available on Windows",
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::runner::{JobLimits, build_plan};
+    #[cfg(not(windows))]
     use std::path::Path;
 
     #[test]
-    fn supported_is_const_false() {
+    fn supported_matches_target_os() {
         const SUPPORTED: bool = supported();
-        const { assert!(!SUPPORTED) }
-        assert!(!supported());
+        assert_eq!(SUPPORTED, cfg!(windows));
     }
 
+    #[cfg(not(windows))]
     #[test]
-    fn run_windows_is_unsupported_on_this_host() {
+    fn run_windows_is_unsupported_off_windows() {
         let plan = build_plan(
             &["echo".to_owned(), "hello".to_owned()],
             Some(Path::new("/tmp/work")),
@@ -96,5 +93,19 @@ mod tests {
             }
             other => panic!("expected UnsupportedPlatform, got {other:?}"),
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn run_windows_echoes_confined() {
+        let plan = build_plan(
+            &["cmd".to_owned(), "/c".to_owned(), "echo hello-sandbox".to_owned()],
+            None,
+            &JobLimits::default(),
+        )
+        .unwrap();
+        let out = run_windows(&plan).expect("echo must run confined on Windows");
+        assert_eq!(out.code, Some(0));
+        assert!(out.stdout_lossy().contains("hello-sandbox"));
     }
 }

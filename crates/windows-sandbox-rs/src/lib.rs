@@ -1,15 +1,16 @@
-//! Windows sandbox plan layer (Job Objects planned, not yet applied).
+//! Windows sandbox: pure plan layer + Job Object runner.
 //!
-//! This crate currently provides a pure plan layer only: [`runner`]
-//! builds a [`WindowsPlan`] (command words, [`JobLimits`], optional
-//! working directory) from caller input, with no I/O. Execution is
-//! **fail-closed on every OS, including Windows**:
-//! [`service::run_windows`] always returns
-//! [`WinError::UnsupportedPlatform`] with the reason "Windows Job Object
-//! confinement not yet implemented", and [`service::supported`] is
-//! constantly `false`. Nothing in this crate executes a command, so
-//! nothing here can be mistaken for a confined run — there is
-//! deliberately no unsandboxed spawn dressed up as a sandbox.
+//! [`runner`] builds a [`WindowsPlan`] (command words,
+//! [`JobLimits`], optional working directory) from caller input,
+//! plus the pure helpers the runner needs (command-line quoting,
+//! effective limit mapping). On Windows, [`service::run_windows`]
+//! executes the plan confined in a Job Object (suspended spawn,
+//! assign, resume — assignment failure terminates the child, it
+//! is never resumed unconfined). On every other OS execution is
+//! **fail-closed**: [`service::run_windows`] returns
+//! [`WinError::UnsupportedPlatform`] and spawns nothing, and
+//! [`service::supported`] is `false`. There is deliberately no
+//! unsandboxed spawn dressed up as a sandbox.
 //!
 //! # Verification status (per-OS honesty)
 //!
@@ -20,16 +21,21 @@
 //!   The pure plan builder (`build_plan`) is implemented and exercised
 //!   by tests on this Linux host; that proves plan construction only,
 //!   not Windows execution or confinement of any kind.
-//! - **Windows: implemented-unverified (plan layer only).** The Job
-//!   Object execution path does not exist yet — `run_windows` fails
-//!   closed by design — so there is no Windows confinement claim to
-//!   verify. The crate must not be described as a working Windows
-//!   sandbox until a Job Object implementation lands *and* is exercised
-//!   on a Windows host with `cargo test -p redchats-windows-sandbox-rs`.
+//! - **Windows: implemented-unverified (runner landed).** The `cfg(windows)`
+//!   Job Object runner is implemented and compile-checked against
+//!   `x86_64-pc-windows-gnu`, but it has not yet been exercised on a
+//!   real Windows host (`cargo test -p redchats-windows-sandbox-rs`
+//!   on Windows) — confinement claims stay unverified until then.
+//!   (Wine runs, if any, are recorded in the commit that adds them;
+//!   Wine's Job Object support is not evidence of real-Windows
+//!   confinement.)
 //! - **macOS: not applicable.** No macOS execution path exists here.
 
 pub mod runner;
 pub mod service;
 
-pub use runner::{JobLimits, WinError, WindowsPlan, build_plan};
+pub use runner::{
+    JobLimits, WinError, WindowsPlan, build_plan, effective_active_process_limit,
+    quote_command_line,
+};
 pub use service::{WinOutput, run_windows, supported};

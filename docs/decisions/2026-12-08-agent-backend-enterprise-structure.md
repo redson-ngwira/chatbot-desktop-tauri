@@ -190,9 +190,15 @@ Implemented-but-unverified / remaining limitations (honest):
   navigation-triggered loopback-beacon probe fallback;
   verified live: pane renders real metrics
   "1200×800 · loaded 10ms · console errors 0").
-- **macOS/Windows**: unverified (mxc spawn path never compiled
-  on macOS; Windows sandbox fail-closed `UnsupportedPlatform`
-  until a Job Object runner exists). Releases unsigned.
+- **macOS/Windows**: Windows Job Object runner implemented
+  (`cfg(windows)`: suspended spawn → assign → resume,
+  kill-on-close, fail-closed; compile-checked against
+  `x86_64-pc-windows-gnu` and exercised under Wine — 11/11
+  tests incl. confined echo output capture, which caught a
+  real inheritable-handle bug). Wine is not evidence of
+  real-Windows confinement: **real-Windows verification
+  outstanding**. macOS mxc spawn path never compiled on
+  macOS. Releases unsigned.
 - `code_worktree_create` deliberately unregistered (P14 gate).
 - Browser pane driver is host-side future work (trait + types
   in `agent-browser`); canvas SDK is names/types in-crate
