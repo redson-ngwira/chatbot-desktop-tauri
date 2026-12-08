@@ -56,6 +56,8 @@ fn delta_tap_client_forwards_deltas_to_channel_and_caller_in_order() {
             },
         }),
         tx,
+        session_id: "new-chat-1".to_owned(),
+        message_id: "assistant-1".to_owned(),
     };
 
     let mut seen: Vec<String> = Vec::new();
@@ -83,6 +85,8 @@ fn delta_tap_client_carries_default_single_delta_for_plain_stub() {
             },
         }),
         tx,
+        session_id: "new-chat-1".to_owned(),
+        message_id: "assistant-1".to_owned(),
     };
 
     let mut seen: Vec<String> = Vec::new();
@@ -152,6 +156,141 @@ fn completed_turn_appends_user_and_assistant_and_persists() {
             .len(),
         2
     );
+
+    let _ = std::fs::remove_file(&store);
+    let _ = std::fs::remove_dir_all(&cwd);
+}
+
+#[test]
+fn reserved_assistant_id_is_the_final_assistant_message_id() {
+    let cwd = temp_dir("reserved");
+    let (state, store) = temp_state("reserved");
+    let session = sessions::create_inner(&state, Some("Chat".into())).unwrap();
+
+    // Mint the assistant id before the turn streams, as
+    // `agent_send_message` now does.
+    let reserved_id = {
+        let mut sessions = state.lock_sessions().unwrap();
+        sessions.reserve_assistant_id()
+    };
+
+    let mut stub = StreamingStub {
+        deltas: vec!["Hel".to_owned(), "lo".to_owned()],
+        reply: ModelReply {
+            text: "Hello".to_owned(),
+            tool_calls: Vec::new(),
+        },
+    };
+    let run = run_turn_inner(
+        &state,
+        &session.id,
+        "hello",
+        "stub-model",
+        cwd.to_str().unwrap(),
+        &mut stub,
+    )
+    .unwrap();
+
+    assert_eq!(run.result.status, "completed");
+    let assistant_id = run
+        .new_messages
+        .iter()
+        .find_map(|message| match message {
+            Message::Assistant { id, .. } => Some(id.clone()),
+            _ => None,
+        })
+        .expect("assistant message appended");
+    assert_eq!(assistant_id, reserved_id);
+
+    // The reservation is consumed exactly once: a follow-up turn
+    // (no fresh reservation) mints a new assistant id.
+    let mut second = StubClient {
+        reply: ModelReply {
+            text: "again".to_owned(),
+            tool_calls: Vec::new(),
+        },
+    };
+    let run = run_turn_inner(
+        &state,
+        &session.id,
+        "again",
+        "stub-model",
+        cwd.to_str().unwrap(),
+        &mut second,
+    )
+    .unwrap();
+    let second_id = run
+        .new_messages
+        .iter()
+        .find_map(|message| match message {
+            Message::Assistant { id, .. } => Some(id.clone()),
+            _ => None,
+        })
+        .expect("second assistant message appended");
+    assert_ne!(second_id, reserved_id);
+
+    let _ = std::fs::remove_file(&store);
+    let _ = std::fs::remove_dir_all(&cwd);
+}
+
+#[test]
+fn needs_approval_turn_clears_reserved_assistant_id() {
+    let cwd = temp_dir("reserved-clear");
+    let (state, store) = temp_state("reserved-clear");
+    let session = sessions::create_inner(&state, Some("Chat".into())).unwrap();
+
+    let reserved_id = {
+        let mut sessions = state.lock_sessions().unwrap();
+        sessions.reserve_assistant_id()
+    };
+
+    let mut stub = StubClient {
+        reply: ModelReply {
+            text: String::new(),
+            tool_calls: vec![ToolCallReq {
+                name: "shell".into(),
+                args_json: r#"{"command":"touch marker.txt"}"#.into(),
+            }],
+        },
+    };
+    let run = run_turn_inner(
+        &state,
+        &session.id,
+        "make a marker",
+        "stub-model",
+        cwd.to_str().unwrap(),
+        &mut stub,
+    )
+    .unwrap();
+    assert_eq!(run.result.status, "needs_approval");
+
+    // The needs-approval outcome never calls `complete_assistant`,
+    // so `run_turn_inner` must have cleared the reservation: the
+    // next completed turn gets a fresh id, not the burned reserved one.
+    let mut second = StubClient {
+        reply: ModelReply {
+            text: "done".to_owned(),
+            tool_calls: Vec::new(),
+        },
+    };
+    let run = run_turn_inner(
+        &state,
+        &session.id,
+        "ok",
+        "stub-model",
+        cwd.to_str().unwrap(),
+        &mut second,
+    )
+    .unwrap();
+    let assistant_id = run
+        .new_messages
+        .iter()
+        .find_map(|message| match message {
+            Message::Assistant { id, .. } => Some(id.clone()),
+            _ => None,
+        })
+        .expect("assistant message appended");
+    assert_ne!(assistant_id, reserved_id);
 
     let _ = std::fs::remove_file(&store);
     let _ = std::fs::remove_dir_all(&cwd);
