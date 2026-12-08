@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createDefaultDataSourceOnce, type CodeDataSource } from './tauriDataSource.ts';
-import Composer from '../composer/Composer.tsx';
-import { withContextChip, withoutContextChip, type ComposerMode, type ContextChip } from '../composer/composerLogic.ts';
+import Composer, { type ComposerSendContext } from '../composer/Composer.tsx';
+import { sendableAttachmentIds, withContextChip, withoutContextChip, type ComposerMode, type ContextChip } from '../composer/composerLogic.ts';
+import { useMentionFiles } from '../composer/useMentionFiles.ts';
 import SettingsShell from '../settings/page/SettingsShell.tsx';
 import MarketplacePage from '../settings/marketplace/MarketplacePage.tsx';
 import ChatSurface from './ChatSurface.tsx';
@@ -76,16 +77,16 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
       onAddToChat={(chip) => setMainChips((chips) => withContextChip(chips, chip))}
       activateSignal={paneSignal}
       onEmpty={() => setPanesOpen(false)}
-      canvasDemo={canvasDemo} parentLabel={activeSession?.title}
+      canvasDemo={canvasDemo} parentLabel={activeSession?.title} accountId={accountId}
     />
   ) : null);
 
   function openPane(kind: PaneKind): void {
-    setPanesOpen(true);
-    setPaneSignal((s) => ({ kind, nonce: (s?.nonce ?? 0) + 1 }));
+    setPanesOpen(true); setPaneSignal((s) => ({ kind, nonce: (s?.nonce ?? 0) + 1 }));
   }
 
   function openCanvasDemo(): void { setCanvasDemo(true); openPane('canvas'); }
+  const mentionFiles = useMentionFiles();
 
   function refreshFromSource(): void {
     setSessions(data.sessions());
@@ -154,15 +155,13 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
     setView('chat');
   }
 
-  function handleSend(text: string): void {
+  function handleSend(text: string, ctx: ComposerSendContext): void {
     if (activeSessionId === null) return;
-    data.send(activeSessionId, text);
+    data.send(activeSessionId, text, { model: ctx.modelId || undefined, mode: ctx.mode, attachmentIds: sendableAttachmentIds(ctx.attachments) });
     refreshFromSource();
   }
 
-  function openAutomations(): void {
-    setView('automations');
-  }
+  function openAutomations(): void { setView('automations'); }
 
   function mutateActive(fn: (id: string) => void): void {
     if (activeSessionId !== null) {
@@ -183,7 +182,10 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
         locationRow={locationRow}
         onOpenCanvas={() => openCanvasDemo()}
         onOpenMcpManage={() => { setCustomizeTabHint('MCPs'); setView('customize'); }}
-        onSend={(text) => { handleSend(text); setMainChips([]); }}
+        files={mentionFiles}
+        externalSending={activeSessionId !== null ? data.isSending?.(activeSessionId) : undefined}
+        onStop={() => { if (activeSessionId !== null) data.cancel?.(activeSessionId); refreshFromSource(); }}
+        onSend={(text, ctx) => { handleSend(text, ctx); setMainChips([]); }}
       />
     );
   }
@@ -278,6 +280,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
                   setComposerSeed((s) => ({ ...s, text: prompt, nonce: s.nonce + 1 }))}
                 onReviewChanges={() => openPane('diff')}
                 onOpenCanvas={() => openCanvasDemo()}
+                onBranch={forkActiveSession}
                 onOpenBrowser={() => openPane('browser')}
                 splitView={splits.splitActive ? splits.renderTree() : null}
                 showRail={!chat && !splits.splitActive && !panesOpen && messages.length > 0}

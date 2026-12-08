@@ -23,6 +23,8 @@ export interface ChatSurfaceProps {
   onOpenCanvas?: () => void;
   /** Opens the Browser pane (browser-artifact cards). */
   onOpenBrowser?: () => void;
+  /** Branches from an assistant message (host session fork). */
+  onBranch?: () => void;
   /** Split grid rendered instead of the single thread when active. */
   splitView: ReactNode | null;
   showRail: boolean;
@@ -39,7 +41,7 @@ export interface ChatSurfaceProps {
 export default function ChatSurface({
   chatOverride, messages, activeTitle,
   composerEmpty, composerThread,
-  onPlanNewIdea, onSuggestion, onReviewChanges, onOpenCanvas, onOpenBrowser,
+  onPlanNewIdea, onSuggestion, onReviewChanges, onOpenCanvas, onOpenBrowser, onBranch,
   splitView, showRail, folderName, onOpenPane,
 }: ChatSurfaceProps) {
   const threadScrollRef = useRef<HTMLDivElement | null>(null);
@@ -98,6 +100,7 @@ export default function ChatSurface({
               onReviewChanges={onReviewChanges}
               onOpenCanvas={onOpenCanvas}
               onOpenBrowser={onOpenBrowser}
+              onBranch={onBranch}
             />
           </div>
           {newMsgCount > 0 ? (

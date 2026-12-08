@@ -18,9 +18,7 @@ function makeDeferred<T>(): Deferred<T> {
   const promise = new Promise<T>((res, rej) => { resolveFn = res; rejectFn = rej; });
   return { promise, resolve: (v) => resolveFn(v), reject: (e) => rejectFn(e) };
 }
-async function flush(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await Promise.resolve();
-}
+async function flush(): Promise<void> { for (let i = 0; i < 20; i += 1) await Promise.resolve(); }
 interface FakeHost {
   calls: Call[];
   listenEvents: string[];
@@ -37,15 +35,12 @@ function countCmd(host: FakeHost, command: string): number {
 }
 function createFakeHost(): FakeHost {
   const calls: Call[] = [];
-  const listenEvents: string[] = [];
-  const controls: FakeHost['controls'] = { unlistenCalls: 0 };
+  const listenEvents: string[] = []; const controls: FakeHost['controls'] = { unlistenCalls: 0 };
   const sessionsData: SessionItem[] = [
-    { id: 's1', title: 'First', updatedLabel: '1m', status: 'running' },
-    { id: 's2', title: 'Second', updatedLabel: '2m', status: 'done' },
+    { id: 's1', title: 'First', updatedLabel: '1m', status: 'running' }, { id: 's2', title: 'Second', updatedLabel: '2m', status: 'done' },
   ];
   const messagesData: Record<string, ChatMessage[]> = {
-    s1: [{ kind: 'user', id: 'srv-1', text: 'old' }],
-    s2: [{ kind: 'assistant', id: 'srv-2', text: 'second thread' }],
+    s1: [{ kind: 'user', id: 'srv-1', text: 'old' }], s2: [{ kind: 'assistant', id: 'srv-2', text: 'second thread' }],
   };
   const modelsData = [{ id: 'm1', label: 'Model One', facts: 'Fast' }];
   let captured: ((event: { payload: unknown }) => void) | null = null;
@@ -108,14 +103,9 @@ function createFakeHost(): FakeHost {
     captured = handler;
     return () => { controls.unlistenCalls += 1; };
   };
-  return {
-    calls, listenEvents, sessionsData, messagesData, modelsData, controls, invoke, listen,
-    emit: (payload) => { captured?.({ payload }); },
-  };
+  return { calls, listenEvents, sessionsData, messagesData, modelsData, controls, invoke, listen, emit: (payload) => { captured?.({ payload }); } };
 }
-function makeSource(host: FakeHost) {
-  return createTauriDataSource({ invoke: host.invoke, listen: host.listen });
-}
+function makeSource(host: FakeHost) { return createTauriDataSource({ invoke: host.invoke, listen: host.listen }); }
 
 describe('tauri data source: lazy hydrate', () => {
   it('ready() fills sessions, models, first thread; other threads fetch lazily', async () => {
@@ -191,6 +181,17 @@ describe('tauri data source: create / send', () => {
     if (last?.kind === 'assistant') assert.equal(last.text, 'Send failed: boom');
     source.dispose();
   });
+  it('send forwards opts.model only; isSending/cancel track the turn', async () => {
+    const host = createFakeHost(); const source = makeSource(host); await source.ready();
+    source.send('s1', 'with model', { model: 'auto/best-free', mode: 'plan', attachmentIds: ['u1'] });
+    assert.equal(source.isSending('s1'), true); await flush();
+    assert.deepEqual(host.calls.find((c) => c.command === 'agent_send_message')?.args, { sessionId: 's1', text: 'with model', cwd: '', model: 'auto/best-free' });
+    assert.equal(source.isSending('s1'), false);
+    source.send('s1', 'again'); assert.equal(source.isSending('s1'), true);
+    source.cancel('s1'); assert.equal(source.isSending('s1'), false);
+    await flush(); source.dispose();
+  });
+
   it('send settle dispatches the data-changed window event', async () => {
     const host = createFakeHost();
     const source = makeSource(host);

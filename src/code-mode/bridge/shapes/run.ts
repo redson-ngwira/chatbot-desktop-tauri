@@ -244,4 +244,6 @@ export interface ExecutionCapabilities {
   checkPrograms: string[];
   writableChecks: boolean;
   tools: string[];
+  /** Additive host fact (std::env::consts::OS), when present. */
+  platform?: string;
 }

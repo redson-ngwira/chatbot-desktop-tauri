@@ -3,7 +3,7 @@ import { Columns2, Monitor, MoreHorizontal, Rows2, X } from 'lucide-react';
 import type { ChatMessage, CodeDataSource } from './data.ts';
 import MessageList from '../chat/MessageList.tsx';
 import EmptyChat from '../chat/EmptyChat.tsx';
-import Composer from '../composer/Composer.tsx';
+import Composer, { type ComposerSendContext } from '../composer/Composer.tsx';
 import type { ComposerMode } from '../composer/composerLogic.ts';
 import './AppbarMenu.css';
 import './split.css';
@@ -18,7 +18,9 @@ export interface SplitPaneProps {
   onFocus(): void;
   onSplit(dir: 'row' | 'col'): void;
   onClose(): void;
-  onSend(text: string): void;
+  onSend(text: string, ctx: ComposerSendContext): void;
+  /** Leaf session id for host sending-state (stop button). */
+  sessionId?: string | null;
   /** /canvas sends open the Canvas pane (host-wired). */
   onOpenCanvas?: () => void;
   /** Browser-artifact cards open the Browser pane (host-wired). */
@@ -40,7 +42,7 @@ function paneShortcuts(): { splitCol: string; splitRow: string; close: string } 
  */
 export default function SplitPane({
   data, title, hasSession, messages, folderName, canClose,
-  onFocus, onSplit, onClose, onSend, onOpenCanvas, onOpenBrowser,
+  onFocus, onSplit, onClose, onSend, onOpenCanvas, onOpenBrowser, sessionId,
 }: SplitPaneProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [seed, setSeed] = useState<{ text: string; mode: ComposerMode; nonce: number }>(
@@ -57,7 +59,9 @@ export default function SplitPane({
       initialText={seed.text}
       locationRow={!empty}
       onOpenCanvas={onOpenCanvas}
-      onSend={(text) => onSend(text)}
+      externalSending={sessionId ? data?.isSending?.(sessionId) : undefined}
+      onStop={() => { if (sessionId) data?.cancel?.(sessionId); }}
+      onSend={(text, ctx) => onSend(text, ctx)}
     />
   );
 

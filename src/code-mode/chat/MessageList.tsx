@@ -15,6 +15,7 @@ export default function MessageList({
   onReviewChanges,
   onOpenCanvas,
   onOpenBrowser,
+  onBranch,
 }: {
   messages: ChatMessage[];
   timeLabel?: string;
@@ -24,6 +25,8 @@ export default function MessageList({
   onOpenCanvas?: () => void;
   /** Opens the Browser pane from a browser-artifact card, when wired. */
   onOpenBrowser?: () => void;
+  /** Branches from an assistant message (host session fork), when wired. */
+  onBranch?: () => void;
 }) {
   // Empty state is owned by EmptyChat (CodeApp renders it instead of
   // the thread) — MessageList renders nothing until first message.
@@ -47,6 +50,7 @@ export default function MessageList({
                   message={message}
                   timeLabel={index === lastAssistant ? (timeLabel ?? 'Just now') : undefined}
                   onOpenCanvas={onOpenCanvas}
+                  onBranch={onBranch}
                 />
               );
             case 'canvas-artifact':

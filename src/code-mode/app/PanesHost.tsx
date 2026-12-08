@@ -42,6 +42,12 @@ export interface PanesHostProps {
   canvasDemo?: boolean;
   /** Parent chat title for the side-chat footer ("Side Chat · <parent>"). */
   parentLabel?: string;
+  /**
+   * Captured account id (HostApp -> CodeApp) threaded to DiffReviewPane
+   * so its journal read/ops scope under the run account. Null/omitted
+   * keeps the pane's 'agent-pane' fallback (tests/storybook).
+   */
+  accountId?: string | null;
   /** Side-chat tab title once known (follows the first side-chat message). */
   sideChatTitle?: string;
 }
@@ -58,10 +64,10 @@ function chipFromSelection(ref: SelectionRef): ContextChip {
 /**
  * Right-hand pane host (Cursor agents-window right column): a tab strip
  * over the active pane. "Add to Side Chat" creates/reuses the side-chat
- * tab with that selection attached as a reference chip. UI-first
- * fixture state; bridge-backed panes replace the bodies later.
+ * tab with that selection attached as a reference chip. Pane bodies
+ * are bridge-backed inside Tauri (fixture state outside it).
  */
-export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, parentLabel, sideChatTitle }: PanesHostProps) {
+export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, parentLabel, sideChatTitle, accountId }: PanesHostProps) {
   const [tabState, setTabState] = useState<TabState>(INITIAL_TABS);
   const [sideChips, setSideChips] = useState<ContextChip[]>([]);
   const [sideChatFirstText, setSideChatFirstText] = useState<string | null>(null);
@@ -123,7 +129,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
           <EditorPane
             filePath={openFilePath ?? undefined}
             diff
-            selectedNo={73}
+            selectedNo={openFilePath ? undefined : 73}
             onAddToChat={(ref) => onAddToChat?.(chipFromSelection(ref))}
             onAddToSideChat={addToSideChat}
           />
@@ -131,6 +137,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
       case 'diff':
         return (
           <DiffReviewPane
+            account={accountId ?? undefined}
             onAddToChat={(ref) => onAddToChat?.(chipFromSelection(ref))}
             onAddToSideChat={addToSideChat}
           />

@@ -74,6 +74,8 @@
   padding: 2px; border-radius: 5px;
 }
 .cm-chip-remove:hover { color: var(--cm-fg); background: var(--cm-menu-bg); }
+.cm-chip[data-status='error'] { border-color: var(--cm-danger, #c0392b); }
+.cm-chip-error { color: var(--cm-danger, #c0392b); }
 .cm-composer-input {
   display: block;
   width: 100%;

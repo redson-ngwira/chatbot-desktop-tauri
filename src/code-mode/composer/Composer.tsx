@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, AudioLines, ChevronDown, FileCode2, Mic, Monitor, X } from 'lucide-react';
+import { ArrowUp, AudioLines, ChevronDown, Mic, Monitor, X } from 'lucide-react';
 import type { CodeDataSource } from '../app/data.ts';
 import AttachButton from './AttachButton.tsx';
+import { AttachmentChips, ContextChips } from './AttachmentChips.tsx';
+import { uploadAttachment } from '../bridge/ports/upload.ts';
 import MentionMenu, { DEMO_FILES, type MentionFile } from './MentionMenu.tsx';
 import ModePanel, { MODE_META } from './ModePanel.tsx';
 import McpPanel from './McpPanel.tsx';
 import ModelMenu, { DEMO_MODELS } from './ModelMenu.tsx';
 import SlashMenu from './SlashMenu.tsx';
 import {
-  MODE_PLACEHOLDERS, contextChipLabel, cycleMode, detectTrigger, insertTokenAtCaret, resolveSendButton, resolveSendKey,
-  type ComposerMode, type ContextChip, type ModelOption, type SendAction, type TriggerKind,
+  MODE_PLACEHOLDERS, cycleMode, detectTrigger, insertTokenAtCaret, resolveSendButton, resolveSendKey,
+  updateAttachment, withAttachment, withoutAttachment,
+  type AttachmentChip, type ComposerMode, type ContextChip, type ModelOption, type SendAction, type TriggerKind,
 } from './composerLogic.ts';
 import {
   speechRecognitionAvailable, startDictation,
@@ -24,13 +27,17 @@ export interface ComposerSendContext {
   action: Exclude<SendAction, 'newline' | 'none'>;
   /** Editor-selection references attached to this send (parent-owned). */
   chips: ContextChip[];
+  /** File attachments staged for this send (done ones carry upload ids). */
+  attachments: AttachmentChip[];
 }
 
 export default function Composer({
-  data, files = DEMO_FILES, models: modelsProp,
+  data, externalSending, files = DEMO_FILES, models: modelsProp,
   initialMode = 'code', initialModelId, initialText = '', chips = [], onRemoveChip, locationRow = true, onOpenMcpManage, onSend, onStop, onModeChange, onModelChange, onOpenCanvas,
 }: {
   data?: CodeDataSource;
+  /** Host-owned streaming state; when set, drives the stop/sending UI. */
+  externalSending?: boolean;
   files?: MentionFile[];
   models?: ModelOption[];
   /** Editor-selection reference chips rendered inside the card. */
@@ -62,16 +69,20 @@ export default function Composer({
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [trigger, setTrigger] = useState<{ kind: TriggerKind; query: string } | null>(null);
   const [sending, setSending] = useState(false);
+  const isSending = externalSending ?? sending;
+  const [attachments, setAttachments] = useState<AttachmentChip[]>([]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const attachCounter = useRef(0);
   const [speechOk] = useState(speechRecognitionAvailable);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const caretRef = useRef(0);
 
   const hasText = text.trim().length > 0;
   // Screenshot placeholders: empty "Plan, Build, / for skills, @ for context"; thread "Send follow-up"; modes swap their own.
-  const placeholder = sending ? 'Send follow-up'
+  const placeholder = isSending ? 'Send follow-up'
     : (MODE_PLACEHOLDERS[mode] ?? (locationRow ? 'Send follow-up' : 'Plan, Build, / for skills, @ for context'));
   const ModeIcon = mode !== 'code' ? MODE_META[mode].icon : null;
-  const sendButton = resolveSendButton({ isSending: sending, hasText });
+  const sendButton = resolveSendButton({ isSending, hasText });
 
   const focusAt = (caret: number) => {
     const ta = textareaRef.current;
@@ -84,27 +95,32 @@ export default function Composer({
   const doSend = (action: ComposerSendContext['action']) => {
     const value = text.trim();
     if (!value) return;
-    onSend?.(value, { mode, modelId, action, chips });
+    onSend?.(value, { mode, modelId, action, chips, attachments });
     if (value.startsWith('/canvas')) onOpenCanvas?.();
     setSending(true);
+    setAttachments([]);
     setText('');
     closeMenus();
     requestAnimationFrame(() => focusAt(0));
   };
   const doStop = () => { setSending(false); onStop?.(); };
+  /** Stage picked/pasted files through the upload port, chip per file. */
+  const addFiles = (fileList: FileList | File[]) => {
+    for (const file of Array.from(fileList)) {
+      attachCounter.current += 1;
+      const id = `attach-${attachCounter.current}`;
+      setAttachments((list) => withAttachment(list, { id, name: file.name || 'file', status: 'uploading' }));
+      void uploadAttachment(file)
+        .then((u) => setAttachments((list) => updateAttachment(list, id, { status: 'done', uploadId: u.uploadId, name: u.name })))
+        .catch((err: unknown) => setAttachments((list) => updateAttachment(list, id, { status: 'error', error: err instanceof Error ? err.message : String(err) })));
+    }
+  };
   const selectToken = (token: string) => {
     const caret = caretRef.current || textareaRef.current?.selectionStart || text.length;
     const next = insertTokenAtCaret(text, caret, token);
     setText(next.value);
     closeMenus();
     requestAnimationFrame(() => focusAt(next.caret));
-  };
-  const openMentionAtCaret = () => {
-    const caret = textareaRef.current?.selectionStart ?? text.length;
-    setText(`${text.slice(0, caret)}@${text.slice(caret)}`);
-    setTrigger({ kind: 'mention', query: '' });
-    setOpenMenu('mention');
-    requestAnimationFrame(() => focusAt(caret + 1));
   };
   const cycleModel = (dir: 1 | -1) => {
     if (models.length === 0) return;
@@ -139,7 +155,7 @@ export default function Composer({
     if ((e.metaKey || e.ctrlKey) && e.key === '/') { e.preventDefault(); cycleModel(1); return; }
     if (e.target === textareaRef.current && e.key === 'Enter') {
       const action = resolveSendKey({
-        key: e.key, isSending: sending, metaKey: e.metaKey, ctrlKey: e.ctrlKey,
+        key: e.key, isSending, metaKey: e.metaKey, ctrlKey: e.ctrlKey,
         shiftKey: e.shiftKey, hasText,
       });
       if (action === 'send' || action === 'force-send' || action === 'queue-or-steer') {
@@ -155,6 +171,11 @@ export default function Composer({
     ta.style.height = 'auto';
     ta.style.height = `${Math.min(ta.scrollHeight, 180)}px`;
   }, [text]);
+
+  // Async model catalog: adopt the first model once it arrives.
+  useEffect(() => {
+    if (modelId === '' && models[0]) setModelId(models[0].id);
+  }, [modelId, models]);
 
   const toggleDictation = () => {
     startDictation((spoken) => {
@@ -185,7 +206,7 @@ export default function Composer({
             mode={mode}
             onModeChange={(m) => { setMode(m); onModeChange?.(m); }}
             onClose={() => setOpenMenu(null)}
-            onAttach={() => { setOpenMenu(null); openMentionAtCaret(); }}
+            onAttach={() => { setOpenMenu(null); fileInputRef.current?.click(); }}
             onOpenMcp={() => setOpenMenu('mcp')}
           />
         ) : null}
@@ -205,34 +226,13 @@ export default function Composer({
             </button>
           </div>
         ) : null}
+        <input ref={fileInputRef} type="file" multiple hidden aria-label="Attach files"
+          onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
         <div className="cm-composer-card">
-          {chips.length > 0 ? (
-            <div className="cm-chips" aria-label="Attached context">
-              {chips.map((chip) => {
-                const label = contextChipLabel(chip);
-                return (
-                  <span key={chip.id} className="cm-chip">
-                    <FileCode2 size={13} className="cm-chip-icon" aria-hidden />
-                    <span className="cm-chip-file">{chip.file}</span>
-                    <span className="cm-chip-lines">
-                      {chip.startLine === chip.endLine
-                        ? `L${chip.startLine}`
-                        : `L${chip.startLine}-${chip.endLine}`}
-                    </span>
-                    {onRemoveChip ? (
-                      <button
-                        type="button"
-                        className="cm-chip-remove"
-                        aria-label={`Remove ${label}`}
-                        onClick={() => onRemoveChip(chip.id)}
-                      >
-                        <X size={12} aria-hidden />
-                      </button>
-                    ) : null}
-                  </span>
-                );
-              })}
-            </div>
+          {chips.length > 0 ? <ContextChips chips={chips} onRemove={onRemoveChip} /> : null}
+          {attachments.length > 0 ? (
+            <AttachmentChips attachments={attachments}
+              onRemove={(id) => setAttachments((list) => withoutAttachment(list, id))} />
           ) : null}
           <div className="cm-input-row">
             {mode !== 'code' && ModeIcon ? (
@@ -251,7 +251,8 @@ export default function Composer({
             ) : null}
             <textarea ref={textareaRef} className="cm-composer-input" value={text} autoFocus
               placeholder={placeholder} aria-label="Message" rows={1}
-              onChange={handleTextChange} onSelect={trackCaret} onClick={trackCaret} />
+              onChange={handleTextChange} onSelect={trackCaret} onClick={trackCaret}
+              onPaste={(e) => { if (e.clipboardData.files.length > 0) { e.preventDefault(); addFiles(e.clipboardData.files); } }} />
           </div>
           <div className="cm-composer-bar">
             <AttachButton onClick={() => setOpenMenu(openMenu === 'mode' ? null : 'mode')} />
@@ -267,11 +268,11 @@ export default function Composer({
             <button type="button" className="cm-send-btn"
               data-disabled={sendButton === 'none' || undefined}
               data-voice={sendButton === 'none' || undefined}
-              aria-label={sendButton === 'stop' ? 'Stop' : sendButton === 'none' ? 'Dictation' : sending ? 'Send follow-up' : 'Send'}
+              aria-label={sendButton === 'stop' ? 'Stop' : sendButton === 'none' ? 'Dictation' : isSending ? 'Send follow-up' : 'Send'}
               disabled={sendButton === 'none' && !speechOk}
               onClick={() => {
                 if (sendButton === 'stop') doStop();
-                else if (sendButton === 'send') doSend(sending ? 'queue-or-steer' : 'send');
+                else if (sendButton === 'send') doSend(isSending ? 'queue-or-steer' : 'send');
                 else toggleDictation();
               }}>
               {sendButton === 'stop'

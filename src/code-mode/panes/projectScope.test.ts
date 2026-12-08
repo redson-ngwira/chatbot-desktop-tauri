@@ -5,14 +5,16 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   AGENT_PANE_ACCOUNT, changesToFiles, filterFileRows, loadProjectChanges,
-  loadProjectFileLines, loadProjectFiles, mapFileEntries, resetProjectRootCache,
-  resolveProjectRoot, textToEditorLines,
+  loadProjectChangesPayload, loadProjectFileLines, loadProjectFiles, mapFileEntries,
+  recordForPath, resetProjectRootCache, resolveProjectRoot, textToEditorLines,
 } from './projectScope.ts';
+import { acceptAllChanges, rejectAllChanges } from './changeActions.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
+import type { RecordView } from '../bridge/shapes/proposal.ts';
 
 interface Call { command: string; args?: Record<string, unknown> }
 
-function fakeInvoke(calls: Call[], failFirstCwd = false): BridgeInvoke {
+function fakeInvoke(calls: Call[], failFirstCwd = false, failReviewId = ''): BridgeInvoke {
   let cwdCalls = 0;
   return async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
     calls.push({ command, args });
@@ -38,9 +40,25 @@ function fakeInvoke(calls: Call[], failFirstCwd = false): BridgeInvoke {
             { path: 'src/risk.py', before: 'keep\nold\n', after: 'keep\nnew\n' },
             { path: 'gone.py', before: 'x\n', after: null },
           ],
-          records: [],
+          records: [
+            { id: 'e-new', path: 'new.py', kind: 'create', phase: 'proposed', revision: 0, before: null, after: 'a\nb\n' },
+            { id: 'e-old', path: 'src/risk.py', kind: 'edit', phase: 'applied', revision: 1, before: 'keep\n', after: 'keep\nold\n' },
+            { id: 'e-risk', path: 'src/risk.py', kind: 'edit', phase: 'proposed', revision: 2, before: 'keep\nold\n', after: 'keep\nnew\n' },
+          ],
           verdicts: [],
         } as T;
+      case 'code_review':
+      case 'code_undo':
+      case 'code_forget_edit': {
+        if (command === 'code_review' && args?.id === failReviewId) {
+          throw new Error(`review failed for ${String(args.id)}`);
+        }
+        return {
+          id: args?.id, path: 'src/risk.py', kind: 'edit',
+          phase: command === 'code_review' ? 'applied' : 'proposed',
+          revision: args?.revision, before: null, after: null,
+        } as T;
+      }
       default:
         return {} as T;
     }
@@ -167,5 +185,86 @@ describe('change mapping', () => {
     assert.equal(AGENT_PANE_ACCOUNT, 'agent-pane');
     assert.deepEqual(files.map((f) => f.path), ['new.py', 'src/risk.py', 'gone.py']);
     assert.deepEqual(files[1]?.hunks[0]?.lines.map((l) => l.kind), ['ctx', 'del', 'add']);
+  });
+
+  it('carries the matched record id/revision into each file (proposed wins)', () => {
+    const records: RecordView[] = [
+      { id: 'e-old', path: 'src/risk.py', kind: 'edit', phase: 'applied', revision: 1, before: null, after: null },
+      { id: 'e-risk', path: 'src/risk.py', kind: 'edit', phase: 'proposed', revision: 2, before: null, after: null },
+      { id: 'e-new', path: 'new.py', kind: 'create', phase: 'proposed', revision: 0, before: null, after: null },
+    ];
+    const files = changesToFiles([
+      { path: 'new.py', before: null, after: 'a\n' },
+      { path: 'src/risk.py', before: 'x\n', after: 'y\n' },
+      { path: 'gone.py', before: 'x\n', after: null },
+    ], records);
+    assert.equal(files[0]?.recordId, 'e-new');
+    assert.equal(files[0]?.revision, 0);
+    assert.equal(files[1]?.recordId, 'e-risk');
+    assert.equal(files[1]?.revision, 2);
+    assert.equal(files[2]?.recordId, undefined);
+    assert.equal(recordForPath(records, 'src/risk.py')?.id, 'e-risk');
+    assert.equal(recordForPath(records, 'nope.py'), undefined);
+  });
+
+  it('loads the full payload under an explicit (threaded) account', async () => {
+    resetProjectRootCache();
+    const calls: Call[] = [];
+    const payload = await loadProjectChangesPayload(fakeInvoke(calls), 'real-acct-42');
+    assert.deepEqual(calls[1]?.args, { account: 'real-acct-42', root: '/tmp/proj' });
+    assert.deepEqual(payload.records.map((r) => r.id), ['e-new', 'e-old', 'e-risk']);
+    assert.equal(payload.files[1]?.recordId, 'e-risk');
+    assert.equal(payload.files[1]?.revision, 2);
+  });
+});
+
+describe('accept/reject-all journal loops', () => {
+  const rec = (id: string, phase: RecordView['phase'], revision: number, path = 'src/risk.py'): RecordView => ({
+    id, path, kind: 'edit', phase, revision, before: 'b\n', after: 'a\n',
+  });
+
+  it('accept applies proposed records via code_review and skips applied', async () => {
+    resetProjectRootCache();
+    const calls: Call[] = [];
+    const outcome = await acceptAllChanges(
+      [rec('e1', 'proposed', 2), rec('e2', 'applied', 1), rec('e3', 'proposed', 0)],
+      'acct-9', fakeInvoke(calls),
+    );
+    assert.deepEqual(calls.map((c) => c.command), ['agent_current_dir', 'code_review', 'code_review']);
+    assert.deepEqual(calls[1]?.args, { account: 'acct-9', root: '/tmp/proj', id: 'e1', revision: 2 });
+    assert.deepEqual(calls[2]?.args, { account: 'acct-9', root: '/tmp/proj', id: 'e3', revision: 0 });
+    assert.deepEqual(outcome.done.map((r) => r.id), ['e1', 'e3']);
+    assert.deepEqual(outcome.failures, []);
+    assert.deepEqual(outcome.skipped.map((r) => r.id), ['e2']);
+  });
+
+  it('accept collects a per-record failure and continues the loop', async () => {
+    resetProjectRootCache();
+    const calls: Call[] = [];
+    const outcome = await acceptAllChanges(
+      [rec('e1', 'proposed', 0), rec('bad', 'proposed', 0), rec('e3', 'proposed', 0)],
+      'acct-9', fakeInvoke(calls, false, 'bad'),
+    );
+    assert.deepEqual(outcome.done.map((r) => r.id), ['e1', 'e3']);
+    assert.deepEqual(outcome.failures, [
+      { id: 'bad', path: 'src/risk.py', error: 'review failed for bad' },
+    ]);
+  });
+
+  it('reject forgets proposed/conflict, undoes applied, skips in-flight', async () => {
+    resetProjectRootCache();
+    const calls: Call[] = [];
+    const outcome = await rejectAllChanges(
+      [rec('e1', 'proposed', 2), rec('e2', 'applied', 1), rec('e3', 'conflict', 0), rec('e4', 'applying', 0)],
+      'acct-9', fakeInvoke(calls),
+    );
+    assert.deepEqual(calls.map((c) => c.command), [
+      'agent_current_dir', 'code_forget_edit', 'code_undo', 'code_forget_edit',
+    ]);
+    assert.deepEqual(calls[1]?.args, { account: 'acct-9', root: '/tmp/proj', id: 'e1', revision: 2 });
+    assert.deepEqual(calls[2]?.args, { account: 'acct-9', root: '/tmp/proj', id: 'e2', revision: 1 });
+    assert.deepEqual(calls[3]?.args, { account: 'acct-9', root: '/tmp/proj', id: 'e3', revision: 0 });
+    assert.deepEqual(outcome.done.map((r) => r.id), ['e1', 'e2', 'e3']);
+    assert.deepEqual(outcome.skipped.map((r) => r.id), ['e4']);
   });
 });

@@ -34,12 +34,15 @@ export default function AssistantTurn({
   message,
   timeLabel,
   onOpenCanvas,
+  onBranch,
   variant = 'default',
 }: {
   message: AssistantMessage;
   timeLabel?: string;
   /** Opens the Canvas pane from a `canvas:` markdown link, when wired. */
   onOpenCanvas?: () => void;
+  /** Branches the conversation (host session fork), when wired. */
+  onBranch?: () => void;
   /**
    * Side-chat feedback row (screenshot 01_17_52): "How did the agent
    * do?" precedes the vote icons and there is no fork button.
@@ -108,7 +111,13 @@ export default function AssistantTurn({
           {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
         </button>
         {variant === 'default' ? (
-          <button type="button" aria-label="Branch from here" title="Branch from here">
+          <button
+            type="button"
+            aria-label="Branch from here"
+            title={onBranch ? 'Branch from here' : 'Branching is not wired in this surface'}
+            disabled={!onBranch}
+            onClick={onBranch}
+          >
             <GitFork size={14} aria-hidden />
           </button>
         ) : null}

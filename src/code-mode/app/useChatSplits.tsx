@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CodeDataSource, SessionItem } from './data.ts';
 import SplitPane from './SplitPane.tsx';
+import type { ComposerSendContext } from '../composer/Composer.tsx';
+import { sendableAttachmentIds } from '../composer/composerLogic.ts';
 import {
   closeLeaf, findLeaf, leaves, makeLeaf, setLeafSession, splitLeaf,
   type SplitTree,
@@ -108,7 +110,7 @@ export function useChatSplits({
     }
   }
 
-  function leafSend(leafId: string, text: string): void {
+  function leafSend(leafId: string, text: string, ctx: ComposerSendContext): void {
     const leaf = findLeaf(tree, leafId);
     let sessionId = leaf?.sessionId ?? null;
     if (sessionId === null) {
@@ -118,7 +120,7 @@ export function useChatSplits({
       setFocusedLeafId(leafId);
       onSessionCreated(sessionId);
     }
-    data.send(sessionId, text);
+    data.send(sessionId, text, { model: ctx.modelId || undefined, mode: ctx.mode, attachmentIds: sendableAttachmentIds(ctx.attachments) });
   }
 
   function renderNode(node: SplitTree): ReactNode {
@@ -149,7 +151,8 @@ export function useChatSplits({
         onClose={() => closeLeafById(node.id)}
         onOpenCanvas={onOpenCanvas}
         onOpenBrowser={onOpenBrowser}
-        onSend={(text) => leafSend(node.id, text)}
+        sessionId={node.sessionId}
+        onSend={(text, ctx) => leafSend(node.id, text, ctx)}
       />
     );
   }

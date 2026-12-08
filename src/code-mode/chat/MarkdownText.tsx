@@ -1,4 +1,5 @@
-import { parseInline, parseMarkdown, type MdInline } from './markdown.ts';
+import { createElement } from 'react';
+import { parseInline, parseMarkdown, safeImageSrc, safeLinkHref, type MdInline } from './markdown.ts';
 import './markdown.css';
 
 function Inline({ text, onOpenCanvas }: { text: string; onOpenCanvas?: () => void }) {
@@ -17,6 +18,11 @@ function renderPart(part: MdInline, key: number, onOpenCanvas?: () => void) {
       </code>
     );
   }
+  if (part.image !== undefined) {
+    const src = safeImageSrc(part.image);
+    if (src === null) return <span key={key}>{part.text}</span>;
+    return <img key={key} className="cm-md-img" src={src} alt={part.text} loading="lazy" />;
+  }
   if (part.link) {
     if (part.link.startsWith('canvas:')) {
       return (
@@ -31,28 +37,33 @@ function renderPart(part: MdInline, key: number, onOpenCanvas?: () => void) {
         </button>
       );
     }
-    const isHttp = /^https?:\/\//i.test(part.link);
+    const href = safeLinkHref(part.link);
+    if (href === null) {
+      // Unsafe scheme (javascript:, data:, …): no href emitted at all.
+      return (
+        <span key={key} className="cm-md-link" title="Blocked unsafe link">
+          {part.text}
+        </span>
+      );
+    }
     return (
-      <a
-        key={key}
-        className="cm-md-link"
-        href={part.link}
-        {...(isHttp ? { target: '_blank', rel: 'noreferrer' } : {})}
-        onClick={isHttp ? undefined : (e) => e.preventDefault()}
-      >
+      <a key={key} className="cm-md-link" href={href} target="_blank" rel="noreferrer">
         {part.text}
       </a>
     );
   }
   if (part.bold) return <strong key={key}>{part.text}</strong>;
+  if (part.italic) return <em key={key}>{part.text}</em>;
+  if (part.strike) return <del key={key}>{part.text}</del>;
   return <span key={key}>{part.text}</span>;
 }
 
 /**
- * Assistant prose rendering (screenshot 00_44_52): bold lead-ins,
- * bullet lists, and inline-code chips. Paragraph text keeps the
- * 14.5px assistant measure from chat.css. `canvas:` links render as
- * buttons that open the Canvas pane (01_17_21 Storefront overview).
+ * Assistant prose rendering: headings, bold/italic/strike, lists,
+ * fenced code, blockquotes, tables, images, links. All model text
+ * reaches the DOM as React text nodes (never innerHTML), and link/
+ * image URLs are scheme-sanitised in markdown.ts helpers. `canvas:`
+ * links render as buttons that open the Canvas pane.
  */
 export default function MarkdownText({
   text,
@@ -66,10 +77,10 @@ export default function MarkdownText({
       {parseMarkdown(text).map((block, i) => {
         switch (block.type) {
           case 'h':
-            return (
-              <p key={i} className="cm-md-h">
-                <Inline text={block.text} onOpenCanvas={onOpenCanvas} />
-              </p>
+            return createElement(
+              `h${Math.min(6, Math.max(1, block.level))}`,
+              { key: i, className: 'cm-md-h' },
+              <Inline text={block.text} onOpenCanvas={onOpenCanvas} />,
             );
           case 'ul':
             return (
@@ -93,9 +104,42 @@ export default function MarkdownText({
             );
           case 'code':
             return (
-              <pre key={i} className="cm-md-codeblock">
+              <pre key={i} className="cm-md-codeblock" data-lang={block.lang}>
                 {block.text}
               </pre>
+            );
+          case 'quote':
+            return (
+              <blockquote key={i} className="cm-md-quote">
+                <Inline text={block.text} onOpenCanvas={onOpenCanvas} />
+              </blockquote>
+            );
+          case 'hr':
+            return <hr key={i} className="cm-md-hr" />;
+          case 'table':
+            return (
+              <table key={i} className="cm-md-table">
+                <thead>
+                  <tr>
+                    {block.head.map((cell, j) => (
+                      <th key={j}>
+                        <Inline text={cell} onOpenCanvas={onOpenCanvas} />
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {block.rows.map((row, r) => (
+                    <tr key={r}>
+                      {row.map((cell, j) => (
+                        <td key={j}>
+                          <Inline text={cell} onOpenCanvas={onOpenCanvas} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             );
           default:
             return (

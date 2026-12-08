@@ -101,6 +101,9 @@ export interface ChangeFile {
   path: string;
   isNew?: boolean;
   hunks: Hunk[];
+  /** Live journal record matched by path (see projectScope.ts), when known. */
+  recordId?: string;
+  revision?: number;
 }
 
 export interface PaneTab {
@@ -174,6 +177,22 @@ export function acceptAll(hunks: Hunk[], d: Decisions): Decisions {
 export function rejectAll(hunks: Hunk[], d: Decisions): Decisions {
   const next = { ...d };
   for (const h of hunks) next[h.id] = 'rejected';
+  return next;
+}
+
+/** Apply one decision to every hunk belonging to the given file paths. */
+export function withPathDecisions(
+  d: Decisions,
+  files: ChangeFile[],
+  paths: string[],
+  decision: Decision,
+): Decisions {
+  const next = { ...d };
+  const wanted = new Set(paths);
+  for (const f of files) {
+    if (!wanted.has(f.path)) continue;
+    for (const h of f.hunks) next[h.id] = decision;
+  }
   return next;
 }
 

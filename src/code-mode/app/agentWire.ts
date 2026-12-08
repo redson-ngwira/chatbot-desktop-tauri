@@ -1,0 +1,16 @@
+// Wire shape of `agent://event` payloads (extracted from
+// tauriDataSource.ts for the file-size budget). Evidence:
+// protocol.rs:13 AGENT_EVENT="agent://event"; protocol.rs:149-167
+// AgentEvent serde tag="type" rename_all kebab-case, fields camelCase.
+import type { ChatMessage } from './data.ts';
+
+export type AgentEventWire =
+  | { type: 'message'; sessionId: string; message: ChatMessage }
+  | { type: 'assistant-delta'; sessionId: string; messageId: string; text: string }
+  | { type: 'tool-update'; sessionId: string; message: ChatMessage }
+  | { type: 'turn-done'; sessionId: string; workedLabel?: string }
+  | { type: 'turn-error'; sessionId: string; message: string }
+  | { type: 'session-updated'; sessionId: string };
+
+export const AGENT_EVENT = 'agent://event';
+export const DATA_CHANGED_EVENT = 'redchats-agent-data-changed';

@@ -38,10 +38,23 @@ export type ChatMessage =
   | { kind: 'canvas-artifact'; id: string; title: string; file: string }
   | { kind: 'browser-artifact'; id: string; title: string; url: string };
 
+/** Per-send options from the composer. `model` is forwarded to the host;
+ * `mode`/`attachmentIds` ride along for sources that support them (the
+ * Tauri host's agent_send_message has no mode/attachment params today). */
+export interface SendOptions {
+  model?: string;
+  mode?: string;
+  attachmentIds?: string[];
+}
+
 export interface CodeDataSource {
   sessions(): SessionItem[];
   messages(sessionId: string): ChatMessage[];
-  send(sessionId: string, text: string): void;
+  send(sessionId: string, text: string, opts?: SendOptions): void;
+  /** True while a host turn for this session is in flight (stop-button state). */
+  isSending?(sessionId: string): boolean;
+  /** Best-effort local cancel of the sending state (host has no cancel command). */
+  cancel?(sessionId: string): void;
   createSession(): SessionItem;
   models(): { id: string; label: string; facts?: string; unavailable?: string }[];
   folderName(): string;
@@ -76,7 +89,7 @@ export function createMockDataSource(): CodeDataSource {
       return (messagesBySession.get(sessionId) ?? []).map((m) => ({ ...m }));
     },
 
-    send(sessionId: string, text: string): void {
+    send(sessionId: string, text: string, _opts?: SendOptions): void { // mock: opts accepted, reply is canned
       const trimmed = text.trim();
       if (trimmed === '') return;
       const list = messagesBySession.get(sessionId) ?? [];
@@ -91,6 +104,8 @@ export function createMockDataSource(): CodeDataSource {
       const session = sessions.find((s) => s.id === sessionId);
       if (session) session.updatedLabel = 'now';
     },
+
+    isSending(): boolean { return false; }, // mock send completes synchronously
 
     createSession(): SessionItem {
       sessionCounter += 1;

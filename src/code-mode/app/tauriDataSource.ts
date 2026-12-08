@@ -15,42 +15,24 @@
 // CodeApp's next rerender trigger (wiring ready() to rerender is CodeApp work outside
 // this slice). No reply is fabricated: failed sends append "Send failed: ...". folderName
 // is 'Workspace': no cwd/host command in this slice resolves the folder, none invented.
-import { invoke as tauriInvoke } from '@tauri-apps/api/core';
-import { listen as tauriListen } from '@tauri-apps/api/event';
-import { createMockDataSource, type ChatMessage, type CodeDataSource, type SessionItem } from './data.ts';
+import { createMockDataSource, type ChatMessage, type CodeDataSource, type SendOptions, type SessionItem } from './data.ts';
+import { defaultInvoke, defaultListen, isTauriEnvironment, type TauriInvokeFn, type TauriListenFn } from './tauriEnv.ts';
 export type { ChatMessage, CodeDataSource, SessionItem };
-/** Same invoke shape as bridge ports (ports/runs.ts BridgeInvoke). */
-export type TauriInvokeFn = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
-export type TauriListenFn = (eventName: string, handler: (event: { payload: unknown }) => void) => Promise<() => void>;
+export { isTauriEnvironment };
+export type { TauriInvokeFn, TauriListenFn };
 export interface TauriDataSourceDeps { invoke?: TauriInvokeFn; listen?: TauriListenFn; isTauri?: boolean }
 export interface TauriDataSource extends CodeDataSource {
+  isSending(sessionId: string): boolean;
+  cancel(sessionId: string): void;
   /** Resolves when initial hydrate (sessions+models+first thread) settles. */
   ready(): Promise<void>;
   dispose(): void;
 }
 export type AgentModelItem = { id: string; label: string; facts?: string; unavailable?: string };
-/** Wire shape of `agent://event` payloads (see header evidence). */
-export type AgentEventWire =
-  | { type: 'message'; sessionId: string; message: ChatMessage }
-  | { type: 'assistant-delta'; sessionId: string; messageId: string; text: string }
-  | { type: 'tool-update'; sessionId: string; message: ChatMessage }
-  | { type: 'turn-done'; sessionId: string; workedLabel?: string }
-  | { type: 'turn-error'; sessionId: string; message: string }
-  | { type: 'session-updated'; sessionId: string };
-export const AGENT_EVENT = 'agent://event';
-export const DATA_CHANGED_EVENT = 'redchats-agent-data-changed';
+import { AGENT_EVENT, DATA_CHANGED_EVENT, type AgentEventWire } from './agentWire.ts';
+export { AGENT_EVENT, DATA_CHANGED_EVENT };
+export type { AgentEventWire };
 const DEFAULT_FOLDER = 'Workspace';
-/** Tauri detection; no prior `__TAURI__` pattern in src/ (grep 2026-12-08), first home here. */
-export function isTauriEnvironment(explicit?: boolean): boolean {
-  if (explicit !== undefined) return explicit;
-  const g = globalThis as { __TAURI_INTERNALS__?: unknown; __TAURI__?: unknown };
-  return g.__TAURI_INTERNALS__ !== undefined || g.__TAURI__ !== undefined;
-}
-const defaultInvoke: TauriInvokeFn = tauriInvoke;
-const defaultListen: TauriListenFn = async (eventName, handler) => {
-  const unlisten = await tauriListen<unknown>(eventName, (event) => handler(event));
-  return unlisten;
-};
 interface AgentSendResult { status: 'completed' | 'needs_approval' | 'max_steps' | 'error' | (string & {}); text?: string }
 export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriDataSource {
   const tauriDefault = isTauriEnvironment(deps.isTauri);
@@ -65,6 +47,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
   let hydratePromise: Promise<void> | null = null; let sessionsRefreshPromise: Promise<void> | null = null;
   let unlistenFn: (() => void) | null = null; let disposed = false;
   const pendingCreates = new Map<string, Promise<string>>();
+  const inFlightSends = new Set<string>();
   let pendingCounter = 0; let messageCounter = 0;
   function nextLocalId(prefix: string): string {
     messageCounter += 1;
@@ -202,7 +185,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       if (!disposed && !isPendingId(sessionId)) void fetchMessages(sessionId);
       return (messagesBySession.get(sessionId) ?? []).map((m) => ({ ...m }));
     },
-    send(sessionId: string, text: string): void {
+    send(sessionId: string, text: string, opts?: SendOptions): void {
       const trimmed = text.trim();
       if (trimmed === '') return;
       const list = messagesBySession.get(sessionId) ?? [];
@@ -210,16 +193,33 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       messagesBySession.set(sessionId, list);
       const session = sessionsCache.find((s) => s.id === sessionId);
       if (session) session.updatedLabel = 'now';
-      // data.ts carries no model/cwd; cwd='' leaves the root to the host.
+      // opts.model reaches agent_send_message; mode/attachmentIds have no
+      // host param (turns.rs signature) and are dropped here deliberately.
+      // cwd='' leaves the workspace root to the host.
       const pending = pendingCreates.get(sessionId); pendingCreates.delete(sessionId);
-      const sendTo = (id: string): Promise<void> => call<AgentSendResult>('agent_send_message', { sessionId: id, text: trimmed, cwd: '' }).then(() => fetchMessages(id, true));
+      inFlightSends.add(sessionId);
+      const sendArgs: Record<string, unknown> = { sessionId: '', text: trimmed, cwd: '' };
+      if (opts?.model) sendArgs.model = opts.model;
+      const sendTo = (id: string): Promise<void> => {
+        inFlightSends.add(id); inFlightSends.add(sessionId);
+        return call<AgentSendResult>('agent_send_message', { ...sendArgs, sessionId: id })
+          .then(() => fetchMessages(id, true))
+          .finally(() => { inFlightSends.delete(id); inFlightSends.delete(sessionId); });
+      };
       void (pending ?? Promise.resolve(sessionId)).then(sendTo)
         .catch((err: unknown) => {
           const msg = err instanceof Error ? err.message : String(err);
           const current = messagesBySession.get(sessionId) ?? [];
           current.push({ kind: 'assistant', id: nextLocalId('assistant'), text: `Send failed: ${msg}` });
           messagesBySession.set(sessionId, current);
-        }).finally(() => notifyChanged());
+        }).finally(() => { inFlightSends.delete(sessionId); notifyChanged(); });
+    },
+    isSending(sessionId: string): boolean { return inFlightSends.has(sessionId); },
+    cancel(sessionId: string): void {
+      // No host cancel command exists (turns run to completion host-side);
+      // clears local sending state only — late deltas still upsert truthfully.
+      inFlightSends.delete(sessionId);
+      notifyChanged();
     },
     createSession(): SessionItem {
       pendingCounter += 1;
@@ -290,7 +290,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
 export function createDefaultDataSource(): TauriDataSource {
   if (isTauriEnvironment()) return createTauriDataSource({ isTauri: true });
   const mock = createMockDataSource();
-  return { ...mock, ready: async () => undefined, dispose: () => undefined };
+  return { ...mock, isSending: () => false, cancel: () => undefined, ready: async () => undefined, dispose: () => undefined };
 }
 /** Shared lazy default, created once (CodeApp default-prop singleton). */
 let sharedDefaultDataSource: TauriDataSource | null = null;

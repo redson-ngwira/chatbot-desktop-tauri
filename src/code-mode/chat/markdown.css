@@ -7,7 +7,9 @@
 
 .cm-md-p:last-child,
 .cm-md-list:last-child,
-.cm-md-codeblock:last-child {
+.cm-md-codeblock:last-child,
+.cm-md-quote:last-child,
+.cm-md-table:last-child {
   margin-bottom: 0;
 }
 
@@ -15,6 +17,41 @@
   margin: 4px 0 10px;
   font-size: 15px;
   font-weight: 600;
+}
+h1.cm-md-h { font-size: 20px; }
+h2.cm-md-h { font-size: 17px; }
+h4.cm-md-h, h5.cm-md-h, h6.cm-md-h { font-size: 13.5px; }
+
+.cm-md-quote {
+  margin: 0 0 10px;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--cm-border);
+  color: var(--cm-muted);
+}
+
+.cm-md-hr {
+  margin: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--cm-border);
+}
+
+.cm-md-table {
+  margin: 0 0 10px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.cm-md-table th,
+.cm-md-table td {
+  border: 1px solid var(--cm-border);
+  padding: 5px 9px;
+  text-align: left;
+}
+.cm-md-table th { font-weight: 600; background: var(--cm-card-bg, #fff); }
+
+.cm-md-img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 4px 0 10px;
 }
 
 .cm-md-list {
@@ -59,6 +96,16 @@
   line-height: 1.55;
   overflow-x: auto;
   white-space: pre;
+}
+.cm-md-codeblock[data-lang]::before {
+  content: attr(data-lang);
+  display: block;
+  margin-bottom: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cm-muted);
 }
 
 /* "Worked for 1m 9s" turn-duration row (screenshot 01_03_49) */

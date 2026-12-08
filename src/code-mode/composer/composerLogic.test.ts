@@ -9,7 +9,11 @@ import {
   insertTokenAtCaret,
   resolveSendButton,
   resolveSendKey,
+  sendableAttachmentIds,
+  updateAttachment,
+  withAttachment,
   withContextChip,
+  withoutAttachment,
   withoutContextChip,
 } from './composerLogic.ts';
 
@@ -134,5 +138,19 @@ describe('context chips (editor selection references)', () => {
     assert.equal(withContextChip(once, { ...chip, id: 'risk.py-141-147' }).length, 2);
     assert.deepEqual(withoutContextChip(once, chip.id), []);
     assert.equal(withoutContextChip(once, 'missing').length, 1);
+  });
+});
+
+describe('attachment chips (upload staging)', () => {
+  it('tracks uploading -> done with the upload id; only done chips are sendable', () => {
+    const staged = withAttachment([], { id: 'a1', name: 'notes.md', status: 'uploading' });
+    assert.equal(withAttachment(staged, { id: 'a1', name: 'dup', status: 'done' }).length, 1);
+    assert.deepEqual(sendableAttachmentIds(staged), []);
+    const done = updateAttachment(staged, 'a1', { status: 'done', uploadId: 'u-9' });
+    assert.deepEqual(sendableAttachmentIds(done), ['u-9']);
+    const mixed = withAttachment(done, { id: 'a2', name: 'bad.png', status: 'error', error: 'boom' });
+    assert.deepEqual(sendableAttachmentIds(mixed), ['u-9']);
+    assert.equal(updateAttachment(mixed, 'missing', { status: 'done' }).length, 2);
+    assert.deepEqual(withoutAttachment(mixed, 'a1').map((c) => c.id), ['a2']);
   });
 });

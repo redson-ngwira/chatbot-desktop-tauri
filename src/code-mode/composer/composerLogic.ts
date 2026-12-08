@@ -146,6 +146,39 @@ export function withoutContextChip(chips: ContextChip[], id: string): ContextChi
   return chips.filter((c) => c.id !== id);
 }
 
+/**
+ * A file attachment chip in the composer card. `done` carries the
+ * upload id returned by the upload port; only done chips are sendable.
+ */
+export interface AttachmentChip {
+  id: string;
+  name: string;
+  status: 'uploading' | 'done' | 'error';
+  uploadId?: string;
+  error?: string;
+}
+
+/** Append unless an attachment with this id is already present. */
+export function withAttachment(list: AttachmentChip[], chip: AttachmentChip): AttachmentChip[] {
+  return list.some((c) => c.id === chip.id) ? list : [...list, chip];
+}
+
+/** Patch one attachment (upload settle) by id; unknown ids are no-ops. */
+export function updateAttachment(
+  list: AttachmentChip[], id: string, patch: Partial<AttachmentChip>,
+): AttachmentChip[] {
+  return list.map((c) => (c.id === id ? { ...c, ...patch } : c));
+}
+
+export function withoutAttachment(list: AttachmentChip[], id: string): AttachmentChip[] {
+  return list.filter((c) => c.id !== id);
+}
+
+/** Upload ids of successfully uploaded attachments, in chip order. */
+export function sendableAttachmentIds(list: AttachmentChip[]): string[] {
+  return list.filter((c) => c.status === 'done' && c.uploadId).map((c) => c.uploadId as string);
+}
+
 /** What the round send button does on click, given local run state. */
 export type SendButtonAction = 'send' | 'stop' | 'none';
 

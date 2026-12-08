@@ -198,6 +198,7 @@
   font-size: 12.5px; color: var(--muted, #555555);
 }
 .rp-diff-bar-spacer { flex: 1; }
+.rp-diff-action-msg { color: var(--rp-del-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rp-btn {
   display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 8px;
   border: 1px solid var(--border, #e8e8e8); font-size: 12.5px; background: var(--surface, #fff); color: var(--text, #252525);

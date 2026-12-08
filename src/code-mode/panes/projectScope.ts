@@ -11,20 +11,18 @@ import { codeChanges } from '../bridge/ports/proposals.ts';
 import { agentCurrentDir } from '../bridge/ports/preview.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
 import type { FileEntry } from '../bridge/shapes/project.ts';
-import type { ChangeView } from '../bridge/shapes/proposal.ts';
+import type { ChangeView, RecordView } from '../bridge/shapes/proposal.ts';
 import type { ChangeFile, EditorLine, HunkLine } from './paneModel.ts';
 import { isTauriAvailable } from './browserPreview.ts';
+import { diffContentLines, splitContentLines } from './diffLines.ts';
 
 /**
- * Journal account used by DiffReviewPane's live `code_changes` read.
- * `changes_inner` scopes the journal by `scope_digest(account, root)`,
- * and CodeApp's real accountId is not threaded down to the panes, so
- * the pane reads the journal keyed by this constant ('agent-pane',
- * in the same style as the browser preview's 'browser-pane' owner).
- * Divergence: ticket staging ran under the run's account, so staged
- * run edits journal under that account and will NOT show up here
- * until the real accountId is threaded to the panes. The pane then
- * honestly reports no changes instead of another account's journal.
+ * Fallback journal account for DiffReviewPane's live `code_changes`
+ * read when no account is threaded (storybook/tests). The real app
+ * threads HostApp's captured accountId (CodeApp -> PanesHost -> pane),
+ * matching the run account ticket staging journals under; the journal
+ * is scoped by `scope_digest(account, root)`, so a wrong account
+ * honestly reads as no changes rather than another account's edits.
  */
 export const AGENT_PANE_ACCOUNT = 'agent-pane';
 
@@ -114,60 +112,25 @@ export function textToEditorLines(text: string): EditorLine[] {
 
 // ---- DiffReviewPane changes ----
 
-export function splitContentLines(text: string | null): string[] {
-  if (text === null || text === '') return [];
-  const raw = text.split('\n');
-  if (raw[raw.length - 1] === '') raw.pop();
-  return raw;
-}
-
-const MAX_DIFF_CELLS = 1_000_001;
-
 /**
- * Line diff (LCS) between full before/after contents. Oversized pairs
- * fall back to every before line deleted + every after line added
- * (counts stay truthful; context is not invented by a smarter merge).
+ * Journal record to attach to a net change view: among records for the
+ * path prefer a `proposed` one (the reviewable one), then the highest
+ * revision. Net views aggregate per path, so multi-record paths cannot
+ * be represented exactly here; accept/reject-all loops act on the full
+ * records list instead (see changeActions.ts).
  */
-export function diffContentLines(before: string[], after: string[]): HunkLine[] {
-  const n = before.length;
-  const m = after.length;
-  if ((n + 1) * (m + 1) > MAX_DIFF_CELLS) {
-    return [
-      ...before.map((text, i): HunkLine => ({ kind: 'del', text, oldNo: i + 1 })),
-      ...after.map((text, i): HunkLine => ({ kind: 'add', text, newNo: i + 1 })),
-    ];
+export function recordForPath(records: RecordView[], path: string): RecordView | undefined {
+  let best: RecordView | undefined;
+  for (const r of records) {
+    if (r.path !== path) continue;
+    if (!best || (r.phase === 'proposed' && best.phase !== 'proposed')
+      || (r.phase === best.phase && r.revision > best.revision)) best = r;
   }
-  const dp = new Uint32Array((n + 1) * (m + 1));
-  const at = (i: number, j: number): number => i * (m + 1) + j;
-  for (let i = n - 1; i >= 0; i -= 1) {
-    for (let j = m - 1; j >= 0; j -= 1) {
-      dp[at(i, j)] = before[i] === after[j]
-        ? dp[at(i + 1, j + 1)] + 1
-        : Math.max(dp[at(i + 1, j)], dp[at(i, j + 1)]);
-    }
-  }
-  const lines: HunkLine[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < n && j < m) {
-    if (before[i] === after[j]) {
-      lines.push({ kind: 'ctx', text: before[i] as string, oldNo: i + 1, newNo: j + 1 });
-      i += 1; j += 1;
-    } else if (dp[at(i + 1, j)] >= dp[at(i, j + 1)]) {
-      lines.push({ kind: 'del', text: before[i] as string, oldNo: i + 1 });
-      i += 1;
-    } else {
-      lines.push({ kind: 'add', text: after[j] as string, newNo: j + 1 });
-      j += 1;
-    }
-  }
-  while (i < n) { lines.push({ kind: 'del', text: before[i] as string, oldNo: i + 1 }); i += 1; }
-  while (j < m) { lines.push({ kind: 'add', text: after[j] as string, newNo: j + 1 }); j += 1; }
-  return lines;
+  return best;
 }
 
 /** One ChangeView (full before/after contents) -> one pane file section. */
-export function changeToFile(change: ChangeView): ChangeFile {
+export function changeToFile(change: ChangeView, record?: RecordView): ChangeFile {
   const before = splitContentLines(change.before);
   const after = splitContentLines(change.after);
   const lines: HunkLine[] = change.before === null
@@ -179,11 +142,12 @@ export function changeToFile(change: ChangeView): ChangeFile {
     path: change.path,
     ...(change.before === null ? { isNew: true } : {}),
     hunks: [{ id: `live:${change.path}`, header: '', lines }],
+    ...(record ? { recordId: record.id, revision: record.revision } : {}),
   };
 }
 
-export function changesToFiles(changes: ChangeView[]): ChangeFile[] {
-  return changes.map(changeToFile);
+export function changesToFiles(changes: ChangeView[], records: RecordView[] = []): ChangeFile[] {
+  return changes.map((c) => changeToFile(c, recordForPath(records, c.path)));
 }
 
 // ---- loaders (injectable invoke for tests) ----
@@ -201,12 +165,24 @@ export async function loadProjectFileLines(
   return textToEditorLines(content.text);
 }
 
+/** Live files + full journal records (records drive accept/reject-all). */
+export interface ProjectChangesPayload {
+  files: ChangeFile[];
+  records: RecordView[];
+}
+
+export async function loadProjectChangesPayload(
+  invoke?: BridgeInvoke, account: string = AGENT_PANE_ACCOUNT,
+): Promise<ProjectChangesPayload> {
+  const root = await resolveProjectRoot(invoke);
+  const payload = await codeChanges({ account, root }, invoke);
+  return { files: changesToFiles(payload.changes, payload.records), records: payload.records };
+}
+
 export async function loadProjectChanges(
   invoke?: BridgeInvoke, account: string = AGENT_PANE_ACCOUNT,
 ): Promise<ChangeFile[]> {
-  const root = await resolveProjectRoot(invoke);
-  const payload = await codeChanges({ account, root }, invoke);
-  return changesToFiles(payload.changes);
+  return (await loadProjectChangesPayload(invoke, account)).files;
 }
 
 // ---- hooks: fixture outside Tauri, live inside it ----
@@ -262,20 +238,24 @@ export function useProjectFile(path: string | null): ProjectFileState {
 export type ProjectChangesState =
   | { status: 'fixture' }
   | { status: 'loading' }
-  | { status: 'ready'; files: ChangeFile[] }
+  | { status: 'ready'; files: ChangeFile[]; records: RecordView[] }
   | { status: 'error'; error: string };
 
-export function useProjectChanges(account: string = AGENT_PANE_ACCOUNT): ProjectChangesState {
+export function useProjectChanges(
+  account: string = AGENT_PANE_ACCOUNT, reloadNonce = 0,
+): ProjectChangesState {
   const [state, setState] = useState<ProjectChangesState>(
     () => (isTauriAvailable() ? { status: 'loading' } : { status: 'fixture' }),
   );
   useEffect(() => {
     if (!isTauriAvailable()) return;
     let cancelled = false;
-    loadProjectChanges(undefined, account)
-      .then((files) => { if (!cancelled) setState({ status: 'ready', files }); })
+    loadProjectChangesPayload(undefined, account)
+      .then(({ files, records }) => {
+        if (!cancelled) setState({ status: 'ready', files, records });
+      })
       .catch((e: unknown) => { if (!cancelled) setState({ status: 'error', error: errText(e) }); });
     return () => { cancelled = true; };
-  }, [account]);
+  }, [account, reloadNonce]);
   return state;
 }

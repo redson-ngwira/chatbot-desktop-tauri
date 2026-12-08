@@ -5,6 +5,7 @@ import {
   CHANGE_SCOPES, acceptAll, closeOtherTabs, closeTab, decisionFor, fileBaseName, fileStats,
   hunkStats, pendingHunks, rejectAll, resolvedLines, runTerminalCommand,
   selectionPillPlacement, selectionRefFromLines, selectionShortcuts, withDecision,
+  withPathDecisions,
 } from './paneModel.ts';
 import type { Hunk, PaneTab, TermLine } from './paneModel.ts';
 
@@ -62,6 +63,18 @@ describe('diff decisions', () => {
   it('accept-all / reject-all mark every hunk', () => {
     assert.equal(pendingHunks(HUNKS, acceptAll(HUNKS, {})).length, 0);
     assert.equal(decisionFor(rejectAll(HUNKS, {}), 'h2'), 'rejected');
+  });
+
+  it('withPathDecisions marks only hunks of the named files', () => {
+    const files = [
+      { path: 'a.py', hunks: HUNKS },
+      { path: 'b.py', hunks: [{ id: 'h9', header: '', lines: [] }] },
+    ];
+    const d = withPathDecisions({}, files, ['a.py'], 'accepted');
+    assert.equal(decisionFor(d, 'h1'), 'accepted');
+    assert.equal(decisionFor(d, 'h2'), 'accepted');
+    assert.equal(decisionFor(d, 'h9'), 'pending');
+    assert.equal(decisionFor(withPathDecisions(d, files, ['b.py'], 'rejected'), 'h2'), 'accepted');
   });
 
   it('stats count additions and deletions per hunk and file', () => {
