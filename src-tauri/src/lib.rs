@@ -126,6 +126,23 @@ mod host_commands {
         crate::terminal::terminal_list(&state, &owner, Path::new(&project))
     }
 
+    #[tauri::command]
+    pub fn terminal_poll_output(
+        state: State<'_, crate::terminal::TerminalRegistry>,
+        owner: String,
+        project: String,
+        session_id: String,
+        max_chunks: Option<usize>,
+    ) -> Result<crate::terminal::TerminalPollDto, String> {
+        crate::terminal::terminal_poll_output(
+            &state,
+            &owner,
+            Path::new(&project),
+            &session_id,
+            max_chunks,
+        )
+    }
+
     // --- Preview registration bodies (delegate to sibling fns) ---
 
     #[tauri::command]
@@ -233,6 +250,7 @@ pub fn run() {
         host_commands::terminal_resize,
         host_commands::terminal_close,
         host_commands::terminal_list,
+        host_commands::terminal_poll_output,
         // Agent backend (rebuilt): sessions, turns, files/git/search.
         agent::sessions::agent_list_sessions,
         agent::sessions::agent_create_session,
@@ -277,6 +295,8 @@ pub fn run() {
         agent::tickets::journal_cmds::code_undo,
         agent::tickets::journal_cmds::code_forget_edit,
         agent::host::agent_current_dir,
+        agent::worktree_create::code_worktree_create,
+        agent::canvas::agent_canvas_list,
     ];
     let close_requested = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     tauri::Builder::default()

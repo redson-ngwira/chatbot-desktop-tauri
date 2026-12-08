@@ -1,10 +1,10 @@
 # Worktree creation contract — P14 proposal (gate open)
 
 Date: 2026-12-06
-Status: proposed
+Status: accepted (ratified 2026-12-08 by coordinator — see Consequences)
 Supersedes: —
 Superseded by: —
-Evidence tier: proposal only — **no verdict taken**
+Evidence tier: implemented + host-tested (`src-tauri/src/agent/worktree_create.rs`)
 
 ## Context
 
@@ -52,10 +52,24 @@ under existing and R-10 invariants:
 
 ## Consequences and gate
 
-- **Gate: OPEN — explicitly unresolved.** The coordinator ratifies or
-  refuses this proposal in this note before Folder 8; until then R-10
-  stays blocked-on-P14 and any creation form renders disabled naming
-  the pending contract. No verdict is recorded here.
+- **Gate: RATIFIED 2026-12-08 (coordinator).** Implemented as
+  proposed in `src-tauri/src/agent/worktree_create.rs` +
+  registered `code_worktree_create`: name fence (single segment,
+  no separators/`..`/leading `-`/excluded names; path ≤1024 B,
+  depth ≤32; symlink parent refused), code-vcs branch validation,
+  `baseRef` required and must resolve to a named branch/tag
+  commit, clean-tree requirement (dirty refused), setup copies
+  only the explicit `.redchats/worktrees.json` `setupFiles`
+  allowlist (globs and secret-class names refused before
+  creation), no setup commands ever executed. Host tests cover
+  happy-path creation + list surfacing, dirty refusal, unknown
+  base, name escapes, and secret-allowlist refusal. R-10's
+  creation form may now consume `{path, branch}` verbatim.
+  (Earlier gate text retained below for history.) The coordinator
+  ratifies or refuses this proposal in this note before Folder 8;
+  until then R-10 stays blocked-on-P14 and any creation form
+  renders disabled naming the pending contract. No verdict is
+  recorded here. [superseded by ratification above]
 - If ratified: rust RP-D7 lands in its reopen-before-F8 slot, bridge
   B-U5 leg A adds the wrapper in `ports/versioning.ts`, PLAN §1 gains
   the conditional pin as firm, and review F8 ships the creation UI

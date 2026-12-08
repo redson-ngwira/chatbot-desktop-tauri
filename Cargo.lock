@@ -4159,6 +4159,7 @@ dependencies = [
  "notify",
  "portable-pty",
  "redchats-agent-browser",
+ "redchats-agent-canvas",
  "redchats-agent-core",
  "redchats-code-core",
  "redchats-code-review",

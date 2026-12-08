@@ -16,6 +16,7 @@ tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 redchats-agent-browser = { path = "../crates/agent-browser" }
+redchats-agent-canvas = { path = "../crates/agent-canvas" }
 redchats-agent-core = { path = "../crates/agent-core" }
 redchats-code-core = { path = "../crates/code-core" }
 redchats-code-review = { path = "../crates/code-review" }

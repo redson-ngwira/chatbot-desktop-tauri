@@ -28,8 +28,9 @@ pub mod session;
 mod delegates;
 
 pub use delegates::{
-    TerminalCloseDto, TerminalInfoDto, TerminalResizeDto, TerminalStartDto, TerminalWriteDto,
-    terminal_close, terminal_list, terminal_resize, terminal_start, terminal_write,
+    TerminalCloseDto, TerminalInfoDto, TerminalPollDto, TerminalResizeDto, TerminalStartDto,
+    TerminalWriteDto, terminal_close, terminal_list, terminal_poll_output, terminal_resize,
+    terminal_start, terminal_write,
 };
 pub use process::{ShellKind, ShellProfile};
 pub use session::{

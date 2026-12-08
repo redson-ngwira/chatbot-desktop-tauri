@@ -174,6 +174,44 @@ pub fn terminal_list(
     Ok(registry.list(owner, project).iter().map(info_dto).collect())
 }
 
+/// `terminal_poll_output` result: drained progress chunks joined
+/// and lossy-decoded once (chunks may split UTF-8 sequences).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalPollDto {
+    pub text: String,
+    pub chunk_count: usize,
+    pub dropped_progress_chunks: u64,
+    pub transcript_omitted_bytes: u64,
+    pub reader_done: bool,
+    pub phase: &'static str,
+}
+
+/// Drain up to `max_chunks` queued output chunks (default 32,
+/// clamped 1..=256). Foreign/unknown ids are errors (scoping is
+/// re-verified host-side on every op, as for every terminal pin).
+pub fn terminal_poll_output(
+    registry: &TerminalRegistry,
+    owner: &str,
+    project: &Path,
+    session_id: &str,
+    max_chunks: Option<usize>,
+) -> Result<TerminalPollDto, String> {
+    let id = report(parse_wire(owner, project, session_id))?;
+    let cap = max_chunks.unwrap_or(32).clamp(1, 256);
+    let batch = report(registry.poll_output(owner, &id, cap))?;
+    let chunk_count = batch.chunks.len();
+    let joined: Vec<u8> = batch.chunks.into_iter().flatten().collect();
+    Ok(TerminalPollDto {
+        text: String::from_utf8_lossy(&joined).into_owned(),
+        chunk_count,
+        dropped_progress_chunks: batch.dropped_progress_chunks,
+        transcript_omitted_bytes: batch.transcript_omitted_bytes,
+        reader_done: batch.reader_done,
+        phase: phase_name(&batch.phase),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

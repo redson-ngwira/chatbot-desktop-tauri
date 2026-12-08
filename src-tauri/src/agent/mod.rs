@@ -20,7 +20,8 @@
 //! - `tickets`    run/ticket commands + approved-shell chat resume
 //! - `browser`    element pick, screenshots, annotate capture
 //! - `canvas`     canvas artifact registry + list
-//! - `host`       external editor, clipboard seams
+//! - `host`       external editor, clipboard seams, worktree seams
+//! - `worktree_create` `code_worktree_create` (P14, ratified)
 //! - `preview`    dev-server preview panes
 //!
 //! Command names keep the existing `code_*` pins the frontend bridge
@@ -45,3 +46,4 @@ pub mod terminal;
 pub mod tickets;
 pub mod tools;
 pub mod turns;
+pub mod worktree_create;
