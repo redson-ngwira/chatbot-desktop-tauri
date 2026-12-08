@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
-  Blocks, Check, CircleDashed, Clock, FolderOpen, FolderPlus, Github, Home, ListFilter, Plus, Settings, Workflow,
+  Blocks, CircleDashed, Filter, FolderOpen, FolderPlus, Github, Home, ListFilter, Settings, Sparkles, Workflow,
 } from 'lucide-react';
 import type { SessionItem } from '../app/data.ts';
 import { Button, Input, ScrollArea } from '../ui/index.ts';
@@ -49,14 +49,11 @@ function NavRow({
 }
 
 function SessionStatusGlyph({ session }: { session: SessionItem }) {
+  // Screenshot glyphs (23_04_00 / 00_13_06): a running agent carries the
+  // sparkle mark; idle sessions carry a small hollow circle. Unread is
+  // the separate orange dot rendered beside the title.
   if (session.status === 'running') {
-    return <span className="cm-session-dot cm-session-dot--running" aria-hidden="true" />;
-  }
-  if (session.status === 'waiting') {
-    return <Clock size={12} className="cm-session-glyph" aria-hidden="true" />;
-  }
-  if (session.status === 'done') {
-    return <Check size={12} className="cm-session-glyph" aria-hidden="true" />;
+    return <Sparkles size={12} className="cm-session-glyph" aria-hidden="true" />;
   }
   return <span className="cm-session-dot" aria-hidden="true" />;
 }
@@ -108,11 +105,7 @@ export default function Sidebar({
     <div className="cm-sidebar">
       <nav className="cm-sidebar-nav" aria-label="Code">
         <NavRow
-          icon={(
-            <span className="cm-plus-circle" aria-hidden="true">
-              <Plus size={12} strokeWidth={2.5} />
-            </span>
-          )}
+          icon={<Filter size={15} />}
           label="New Chat"
           active={view === 'chat' && activeSessionId === null}
           onClick={onNewChat}

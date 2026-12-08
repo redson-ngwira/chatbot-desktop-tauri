@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, X } from 'lucide-react';
+import { ArrowDown, Globe, Terminal, X } from 'lucide-react';
 import type { ChatMessage } from './data.ts';
 import MessageList from '../chat/MessageList.tsx';
 import EmptyChat from '../chat/EmptyChat.tsx';
+import PlanCard from '../chat/PlanCard.tsx';
 import OnRepoRail from '../panes/OnRepoRail.tsx';
 import type { PaneKind } from '../panes/paneModel.ts';
 
@@ -20,6 +21,8 @@ export interface ChatSurfaceProps {
   onReviewChanges(): void;
   /** Opens the Canvas pane (canvas cards/links, /canvas sends). */
   onOpenCanvas?: () => void;
+  /** Opens the Browser pane (browser-artifact cards). */
+  onOpenBrowser?: () => void;
   /** Split grid rendered instead of the single thread when active. */
   splitView: ReactNode | null;
   showRail: boolean;
@@ -36,13 +39,26 @@ export interface ChatSurfaceProps {
 export default function ChatSurface({
   chatOverride, messages, activeTitle,
   composerEmpty, composerThread,
-  onPlanNewIdea, onSuggestion, onReviewChanges, onOpenCanvas,
+  onPlanNewIdea, onSuggestion, onReviewChanges, onOpenCanvas, onOpenBrowser,
   splitView, showRail, folderName, onOpenPane,
 }: ChatSurfaceProps) {
   const threadScrollRef = useRef<HTMLDivElement | null>(null);
   const atBottomRef = useRef(true);
   const prevMsgCountRef = useRef(0);
   const [newMsgCount, setNewMsgCount] = useState(0);
+  const [atBottom, setAtBottom] = useState(true);
+  // Sticky "Review Plan" foot card (screenshot 23_07_49): the latest
+  // plan message stays pinned above the composer while scrolling.
+  const lastPlan = [...messages].reverse().find((m) => m.kind === 'plan');
+
+  const scrollToBottom = () => {
+    threadScrollRef.current?.scrollTo({
+      top: threadScrollRef.current.scrollHeight,
+      behavior: 'smooth',
+    });
+    setNewMsgCount(0);
+    setAtBottom(true);
+  };
 
   useEffect(() => {
     const prev = prevMsgCountRef.current;
@@ -68,15 +84,17 @@ export default function ChatSurface({
             ref={threadScrollRef}
             onScroll={(event) => {
               const el = event.currentTarget;
-              const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-              atBottomRef.current = atBottom;
-              if (atBottom) setNewMsgCount(0);
+              const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+              atBottomRef.current = bottom;
+              setAtBottom(bottom);
+              if (bottom) setNewMsgCount(0);
             }}
           >
             <MessageList
               messages={messages}
               onReviewChanges={onReviewChanges}
               onOpenCanvas={onOpenCanvas}
+              onOpenBrowser={onOpenBrowser}
             />
           </div>
           {newMsgCount > 0 ? (
@@ -85,13 +103,7 @@ export default function ChatSurface({
                 <button
                   type="button"
                   className="cm-newmsg-main"
-                  onClick={() => {
-                    threadScrollRef.current?.scrollTo({
-                      top: threadScrollRef.current.scrollHeight,
-                      behavior: 'smooth',
-                    });
-                    setNewMsgCount(0);
-                  }}
+                  onClick={scrollToBottom}
                 >
                   <ArrowDown size={13} aria-hidden="true" />
                   {newMsgCount} New Message{newMsgCount === 1 ? '' : 's'}
@@ -107,7 +119,48 @@ export default function ChatSurface({
               </span>
             </div>
           ) : null}
-          <div className="cm-composer-zone">{composerThread}</div>
+          {!atBottom && newMsgCount === 0 ? (
+            <div className="cm-scrolldown-row">
+              <button
+                type="button"
+                className="cm-scrolldown-btn"
+                aria-label="Scroll to bottom"
+                onClick={scrollToBottom}
+              >
+                <ArrowDown size={14} aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
+          <div className="cm-composer-zone">
+            {lastPlan && lastPlan.kind === 'plan' ? (
+              <div className="cm-plan-foot">
+                <PlanCard message={lastPlan} defaultOpen />
+              </div>
+            ) : null}
+            {messages.some((m) => m.kind === 'browser-artifact') ? (
+              <div className="cm-ctx-chips">
+                <button
+                  type="button"
+                  className="cm-ctx-chip"
+                  title="Open terminals (1)"
+                  onClick={() => onOpenPane('terminal')}
+                >
+                  <Terminal size={12} aria-hidden="true" />
+                  1 Terminal
+                </button>
+                <button
+                  type="button"
+                  className="cm-ctx-chip"
+                  onClick={() => onOpenPane('browser')}
+                >
+                  <Globe size={12} aria-hidden="true" />
+                  Browser
+                  <span className="cm-ctx-dot" aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+            {composerThread}
+          </div>
         </>
       )))}
       {showRail && !splitView ? (

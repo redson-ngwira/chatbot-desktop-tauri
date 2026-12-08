@@ -15,6 +15,8 @@ export interface SideChatPaneProps {
   onConsumeChips: () => void;
   /** Parent conversation label shown in the footer ("Side Chat · General chat"). */
   parentLabel?: string;
+  /** First user message renames the tab (screenshot 01_17_52). */
+  onFirstMessage?: (text: string) => void;
 }
 
 /**
@@ -24,12 +26,13 @@ export interface SideChatPaneProps {
  * source wires real side conversations in a later wave.
  */
 export function SideChatPane({
-  chips, onRemoveChip, onConsumeChips, parentLabel = 'General chat',
+  chips, onRemoveChip, onConsumeChips, parentLabel = 'General chat', onFirstMessage,
 }: SideChatPaneProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const counter = useRef(0);
 
   const handleSend = (text: string) => {
+    if (messages.length === 0) onFirstMessage?.(text.trim());
     counter.current += 1;
     const n = counter.current;
     setMessages((prev) => [
@@ -50,13 +53,24 @@ export function SideChatPane({
       <div className="rp-sidechat-scroll">
         <div className="cm-chat">
           <div className="cm-chat-list">
-            {messages.map((message) => (
-              message.kind === 'user'
-                ? <UserBubble key={message.id} text={message.text} />
-                : message.kind === 'assistant'
-                  ? <AssistantTurn key={message.id} message={message} />
-                  : null
-            ))}
+            {messages.map((message, idx) => {
+              if (message.kind === 'user') {
+                return <UserBubble key={message.id} text={message.text} />;
+              }
+              if (message.kind === 'assistant') {
+                const isLastAssistant =
+                  !messages.slice(idx + 1).some((m) => m.kind === 'assistant');
+                return (
+                  <AssistantTurn
+                    key={message.id}
+                    message={message}
+                    variant="sidechat"
+                    timeLabel={isLastAssistant ? 'Just now' : undefined}
+                  />
+                );
+              }
+              return null;
+            })}
           </div>
         </div>
       </div>

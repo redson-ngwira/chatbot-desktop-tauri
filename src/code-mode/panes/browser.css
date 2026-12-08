@@ -23,7 +23,7 @@
 .brw-menu-wrap { position: relative; flex-shrink: 0; }
 .brw-menu {
   position: absolute; top: calc(100% + 4px); right: 0; z-index: 30;
-  min-width: 190px; padding: 4px;
+  min-width: 212px; padding: 4px;
   background: var(--surface, #fff); border: 1px solid var(--border, #e8e8e8);
   border-radius: 10px; box-shadow: var(--shadow, 0 4px 20px rgb(0 0 0 / 12%));
 }
@@ -36,6 +36,11 @@
 .brw-menu-item:disabled { opacity: 0.5; cursor: not-allowed; }
 .brw-menu-item svg { width: 13px; height: 13px; flex-shrink: 0; color: var(--muted, #555555); }
 .brw-menu-check { margin-left: auto; color: var(--muted, #555555); }
+.brw-menu-shortcut { margin-left: auto; color: var(--faint, #8a8a8a); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.brw-icon-toggle.is-on { background: var(--brw-blue); color: #fff; }
+.brw-icon-toggle.is-on:hover:not(:disabled) { background: var(--brw-blue); color: #fff; opacity: 0.92; }
+.brw-newtab-menu { min-width: 260px; }
+.brw-newtab-search { margin: 2px 2px 6px; padding: 5px 9px; border-radius: 8px; }
 .brw-menu-divider { height: 1px; margin: 4px 6px; background: var(--border, #e8e8e8); }
 
 /* ---- header ---- */
@@ -74,8 +79,8 @@
   padding: 7px 8px; border-radius: 8px; font-size: 13px; text-align: left;
 }
 .brw-recent-row:hover { background: var(--hover, #f0f0f0); }
-.brw-recent-row svg { width: 14px; height: 14px; flex-shrink: 0; color: var(--muted, #555555); }
-.brw-recent-url { margin-left: auto; color: var(--faint, #8a8a8a); font-size: 12.5px; }
+.brw-recent-row svg { width: 14px; height: 14px; flex-shrink: 0; color: var(--text, #252525); }
+.brw-recent-url { margin-left: 14px; color: var(--faint, #8a8a8a); font-size: 12.5px; }
 
 /* ---- results (honest placeholder: live preview is not wired) ---- */
 .brw-results {
@@ -137,7 +142,10 @@
   background-repeat: no-repeat;
 }
 .brw-page { margin: 14px auto 20px; padding: 0 14px; width: 100%; box-sizing: border-box; }
-.brw-page.is-fit { max-width: 412px; }
+.brw-page.is-fit {
+  max-width: 412px; background: var(--surface, #fff);
+  box-shadow: 0 2px 18px rgb(0 0 0 / 10%);
+}
 .brw-page.is-full { max-width: 100%; }
 .brw-block {
   position: relative; margin-bottom: 12px; padding: 10px;
@@ -185,13 +193,16 @@
   font: inherit; font-size: 12.5px; color: var(--text, #252525);
 }
 .brw-prompt-input:focus-visible { outline: none; }
+.brw-prompt-tag {
+  font: 11px ui-monospace, monospace; color: var(--brw-blue);
+  border: 1px solid var(--brw-blue); border-radius: 5px; padding: 0 5px; flex-shrink: 0;
+}
 .brw-prompt-send {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
-  background: var(--brw-blue); color: #fff;
+  width: 24px; height: 24px; flex-shrink: 0; color: var(--muted, #555555);
 }
-.brw-prompt-send:hover { opacity: 0.9; }
-.brw-prompt-send svg { width: 12px; height: 12px; color: #fff; }
+.brw-prompt-send:hover { color: var(--text, #252525); }
+.brw-prompt-send svg { width: 13px; height: 13px; }
 .brw-annotations { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 4px; }
 .brw-annotation-chip {
   display: inline-flex; align-items: center; gap: 6px;
@@ -215,3 +226,60 @@
   padding: 20px 16px; text-align: center;
   font-size: 12.5px; color: var(--faint, #8a8a8a);
 }
+
+/* Annotate prompt batch row + badges + Send (screenshots 02_07+) */
+.brw-prompt-chip { flex-direction: column; align-items: stretch; }
+.brw-prompt-main { display: flex; align-items: center; gap: 7px; }
+.brw-prompt-batchrow {
+  display: flex; align-items: center; gap: 7px; margin-top: 6px;
+  font-size: 12px; color: var(--muted, #555555);
+}
+.brw-batch-toggle {
+  width: 32px; height: 18px; flex: none; padding: 2px;
+  border: 0; border-radius: 999px; background: #cfcfcf; cursor: pointer;
+}
+.brw-batch-toggle.is-on { background: var(--brw-blue); }
+.brw-batch-knob {
+  display: block; width: 14px; height: 14px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  transition: transform 120ms ease;
+}
+.brw-batch-toggle.is-on .brw-batch-knob { transform: translateX(14px); }
+.brw-prompt-add {
+  margin-left: auto; width: 24px; height: 24px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 50%; background: #171717; color: #fff; cursor: pointer;
+}
+.brw-prompt-add svg { width: 13px; height: 13px; }
+.brw-block-badge {
+  position: absolute; top: -9px; right: -6px; z-index: 6;
+  min-width: 18px; height: 18px; padding: 0 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; background: var(--brw-blue); color: #fff;
+  font-size: 11px; font-weight: 700;
+}
+.brw-send-wrap {
+  display: inline-flex; align-items: stretch; flex: none;
+  background: var(--brw-blue); border-radius: 999px; overflow: hidden;
+}
+.brw-send-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: inherit; font-size: 12.5px; font-weight: 550; color: #fff;
+  background: none; border: 0; padding: 4px 4px 4px 10px; cursor: pointer;
+}
+.brw-send-count {
+  min-width: 18px; height: 18px; padding: 0 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; background: #fff; color: var(--brw-blue);
+  font-size: 11px; font-weight: 700;
+}
+.brw-send-chev {
+  display: inline-flex; align-items: center; padding: 4px 7px;
+  color: #fff; background: none; border: 0; border-left: 1px solid rgb(255 255 255 / 35%);
+  cursor: not-allowed;
+}
+
+/* Beat the generic .rp button colour for the blue Send pill + prompt focus. */
+.brw-root .brw-send-btn { color: #fff; }
+.brw-root .brw-send-chev { color: #fff; }
+.code-mode-root .brw-prompt-input:focus-visible { outline: none; }

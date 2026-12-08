@@ -31,11 +31,14 @@ export default function CodeIntelligenceSection() {
           <Toggle label="Redchats Tab" checked={tabSuggestions} onChange={setTabSuggestions} />
         </SettingRow>
         <SettingRow>
-          <SettingText label="Partial Accepts" desc="Accept the next word of a suggestion via Ctrl+RightArrow" />
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <HelpCircle size={14} aria-hidden="true" style={{ color: 'var(--cm-faint)' }} />
-            <Toggle label="Partial Accepts" checked={partialAccepts} onChange={setPartialAccepts} />
-          </span>
+          <SettingText
+            label="Partial Accepts"
+            desc="Accept the next word of a suggestion via Ctrl+RightArrow"
+            labelSuffix={(
+              <HelpCircle size={13} aria-hidden="true" style={{ color: 'var(--cm-faint)', marginLeft: 5 }} />
+            )}
+          />
+          <Toggle label="Partial Accepts" checked={partialAccepts} onChange={setPartialAccepts} />
         </SettingRow>
         <SettingRow>
           <SettingText label="Suggestions While Commenting" desc="Allow Tab to trigger while in a comment region" />
@@ -103,7 +106,7 @@ export default function CodeIntelligenceSection() {
         </SettingRow>
         <SettingRow>
           <SettingText label="Maximum Local LSP Workspaces" desc="Maximum local workspaces that can run language servers at the same time" />
-          <span className="cm-set-input" style={{ width: 120 }}>
+          <span className="cm-set-input" style={{ width: 160 }}>
             <Input
               aria-label="Maximum Local LSP Workspaces"
               inputMode="numeric"
@@ -114,7 +117,7 @@ export default function CodeIntelligenceSection() {
         </SettingRow>
         <SettingRow>
           <SettingText label="Maximum Remote LSP Workspaces" desc="Maximum remote workspaces that can run language servers at the same time" />
-          <span className="cm-set-input" style={{ width: 120 }}>
+          <span className="cm-set-input" style={{ width: 160 }}>
             <Input
               aria-label="Maximum Remote LSP Workspaces"
               inputMode="numeric"

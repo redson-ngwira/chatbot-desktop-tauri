@@ -40,6 +40,10 @@ export interface PanesHostProps {
   onEmpty?: () => void;
   /** Open Canvas actions land on the created canvas, not the empty state. */
   canvasDemo?: boolean;
+  /** Parent chat title for the side-chat footer ("Side Chat · <parent>"). */
+  parentLabel?: string;
+  /** Side-chat tab title once known (follows the first side-chat message). */
+  sideChatTitle?: string;
 }
 
 function chipFromSelection(ref: SelectionRef): ContextChip {
@@ -57,9 +61,10 @@ function chipFromSelection(ref: SelectionRef): ContextChip {
  * tab with that selection attached as a reference chip. UI-first
  * fixture state; bridge-backed panes replace the bodies later.
  */
-export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo }: PanesHostProps) {
+export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, parentLabel, sideChatTitle }: PanesHostProps) {
   const [tabState, setTabState] = useState<TabState>(INITIAL_TABS);
   const [sideChips, setSideChips] = useState<ContextChip[]>([]);
+  const [sideChatFirstText, setSideChatFirstText] = useState<string | null>(null);
   const seenNonce = useRef(0);
 
   const active = tabState.tabs.find((t) => t.id === tabState.activeId) ?? tabState.tabs[0];
@@ -121,7 +126,13 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
             onAddToSideChat={addToSideChat}
           />
         );
-      case 'diff': return <DiffReviewPane />;
+      case 'diff':
+        return (
+          <DiffReviewPane
+            onAddToChat={(ref) => onAddToChat?.(chipFromSelection(ref))}
+            onAddToSideChat={addToSideChat}
+          />
+        );
       case 'terminal': return <TerminalPane />;
       case 'browser': return <BrowserPane />;
       case 'plan': return <PlanDocPane />;
@@ -143,6 +154,8 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
             chips={sideChips}
             onRemoveChip={(id) => setSideChips((chips) => withoutContextChip(chips, id))}
             onConsumeChips={() => setSideChips([])}
+            parentLabel={parentLabel}
+            onFirstMessage={(text) => setSideChatFirstText(text)}
           />
         );
       default: return null;
@@ -152,10 +165,17 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
   return (
     <div className="cm-panes-host">
       <PaneTabs
-        tabs={tabState.tabs}
+        tabs={tabState.tabs.map((t) =>
+          t.kind === 'sidechat'
+            ? { ...t, label: sideChatTitle ?? sideChatFirstText ?? t.label }
+            : t)}
         activeId={active?.id ?? null}
         onSelect={(id) => setTabState((s) => ({ ...s, activeId: id }))}
-        onClose={(id) => setTabState((s) => closeTab(s, id))}
+        onClose={(id) => {
+          const tab = tabState.tabs.find((t) => t.id === id);
+          if (tab?.kind === 'sidechat') setSideChatFirstText(null);
+          setTabState((s) => closeTab(s, id));
+        }}
         onCloseOthers={(id) => setTabState((s) => closeOtherTabs(s, id))}
         onNewTabKind={activateOrCreate}
       />

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { BadgeCheck, MoreHorizontal, Plus, Search } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { BadgeCheck, ChevronRight, MoreHorizontal, Plus, Search } from 'lucide-react';
 import { Button, Input } from '../../ui/index.ts';
 import PromoBanner from '../PromoBanner.tsx';
 import {
@@ -32,6 +32,7 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
   const [addedIds, setAddedIds] = useState<string[]>([]);
   const [selected, setSelected] = useState<MarketplacePlugin | null>(null);
   const [installFor, setInstallFor] = useState<MarketplacePlugin | null>(null);
+  const discoverRef = useRef<HTMLDivElement>(null);
 
   const markInstalled = (id: string) => {
     setAddedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
@@ -110,25 +111,36 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
               <>
                 <section className="cm-mp-section">
                   <h2 className="cm-mp-section-title">Discover</h2>
-                  <div className="cm-mp-discover">
-                    {DISCOVER_PLUGINS.map((plugin) => (
-                      <button
-                        key={plugin.id}
-                        type="button"
-                        className="cm-mp-discover-card"
-                        onClick={() => setSelected(plugin)}
-                      >
-                        <PluginTile plugin={plugin} />
-                        <span className="cm-mp-discover-text">
-                          <span className="cm-mp-plugin-name">{plugin.name}</span>
-                          <span className="cm-mp-plugin-desc">{plugin.description}</span>
-                          <span className="cm-mp-publisher">
-                            <BadgeCheck size={12} aria-hidden="true" />
-                            {plugin.publisher}
+                  <div className="cm-mp-discover-wrap">
+                    <div className="cm-mp-discover" ref={discoverRef}>
+                      {DISCOVER_PLUGINS.map((plugin) => (
+                        <button
+                          key={plugin.id}
+                          type="button"
+                          className="cm-mp-discover-card"
+                          onClick={() => setSelected(plugin)}
+                        >
+                          <PluginTile plugin={plugin} />
+                          <span className="cm-mp-discover-text">
+                            <span className="cm-mp-plugin-name">{plugin.name}</span>
+                            <span className="cm-mp-plugin-desc">{plugin.description}</span>
+                            <span className="cm-mp-publisher">
+                              <BadgeCheck size={12} aria-hidden="true" />
+                              {plugin.publisher}
+                            </span>
                           </span>
-                        </span>
-                      </button>
-                    ))}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="cm-mp-discover-next"
+                      aria-label="Scroll Discover"
+                      onClick={() =>
+                        discoverRef.current?.scrollBy({ left: 300, behavior: 'smooth' })}
+                    >
+                      <ChevronRight size={15} aria-hidden="true" />
+                    </button>
                   </div>
                 </section>
 

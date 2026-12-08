@@ -17,7 +17,7 @@ export const MODE_ORDER: ComposerMode[] = ['code', 'ask', 'plan', 'debug', 'mult
 export const MODE_PLACEHOLDERS: Record<ComposerMode, string | null> = {
   code: null,
   ask: 'Ask questions',
-  plan: 'Generate an implementation plan',
+  plan: 'Plan changes',
   debug: 'Debug issues',
   multitask: 'Coordinate tasks',
 };

@@ -21,6 +21,8 @@ export interface SplitPaneProps {
   onSend(text: string): void;
   /** /canvas sends open the Canvas pane (host-wired). */
   onOpenCanvas?: () => void;
+  /** Browser-artifact cards open the Browser pane (host-wired). */
+  onOpenBrowser?: () => void;
 }
 
 function paneShortcuts(): { splitCol: string; splitRow: string; close: string } {
@@ -38,7 +40,7 @@ function paneShortcuts(): { splitCol: string; splitRow: string; close: string } 
  */
 export default function SplitPane({
   data, title, hasSession, messages, folderName, canClose,
-  onFocus, onSplit, onClose, onSend, onOpenCanvas,
+  onFocus, onSplit, onClose, onSend, onOpenCanvas, onOpenBrowser,
 }: SplitPaneProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [seed, setSeed] = useState<{ text: string; mode: ComposerMode; nonce: number }>(
@@ -139,7 +141,7 @@ export default function SplitPane({
       ) : (
         <>
           <div className="cm-thread-scroll">
-            <MessageList messages={messages} />
+            <MessageList messages={messages} onOpenCanvas={onOpenCanvas} onOpenBrowser={onOpenBrowser} />
           </div>
           <div className="cm-composer-zone">{composer}</div>
         </>

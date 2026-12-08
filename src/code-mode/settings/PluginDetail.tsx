@@ -53,7 +53,7 @@ export default function PluginDetail({ name, detail, onBack }: PluginDetailProps
             <ChevronDown size={13} aria-hidden="true" />
           </Button>
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
             aria-disabled="true"
             title="Try in Chat isn't wired in this preview"
@@ -74,7 +74,7 @@ export default function PluginDetail({ name, detail, onBack }: PluginDetailProps
 
       {detail.commands.length > 0 ? (
         <>
-          <p className="cm-plugin-section-label">Commands {detail.commands.length}</p>
+          <p className="cm-plugin-section-label">Commands <span>{detail.commands.length}</span></p>
           <ul className="cm-plugin-commands">
             {detail.commands.map((command) => (
               <li key={command.name} className="cm-plugin-command">

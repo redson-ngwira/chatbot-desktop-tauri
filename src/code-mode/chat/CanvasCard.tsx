@@ -18,7 +18,8 @@ export default function CanvasCard({
   onOpenCanvas?: () => void;
 }) {
   return (
-    <div className="cm-canvas-card" aria-label={`Canvas: ${title}`}>
+    <div className="cm-canvas-wrap">
+      <div className="cm-canvas-card" aria-label={`Canvas: ${title}`}>
       <div className="cm-canvas-thumb" aria-hidden>
         <svg viewBox="0 0 64 44" width="64" height="44" role="presentation">
           <rect x="6" y="26" width="7" height="12" rx="1" fill="#7fb3d5" />
@@ -48,6 +49,8 @@ export default function CanvasCard({
       >
         Open Canvas
       </button>
+      </div>
+      <span className="cm-canvas-chip">Canvas</span>
     </div>
   );
 }

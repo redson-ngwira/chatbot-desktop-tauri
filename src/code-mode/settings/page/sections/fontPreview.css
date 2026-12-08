@@ -34,8 +34,13 @@
   font-size: 12.5px;
 }
 
-.cm-font-preview .del { background: #fdeeee; color: #b42318; padding: 3px 12px; }
-.cm-font-preview .add { background: #e7f7ec; color: #12805c; padding: 3px 12px; }
+.cm-font-preview .del { background: #fdeeee; color: #35383f; padding: 3px 12px; border-left: 3px solid #e5484d; }
+.cm-font-preview .add { background: #e7f7ec; color: #35383f; padding: 3px 12px; border-left: 3px solid #30a46c; }
+.cm-font-preview .cm-font-ln { display: inline-block; width: 22px; text-align: right; margin-right: 14px; }
+.cm-font-preview .del .cm-font-ln { color: #e5484d; }
+.cm-font-preview .add .cm-font-ln { color: #12805c; }
+.cm-font-preview .kw { color: #b42318; font-style: italic; }
+.cm-font-preview .var { color: #175cd3; }
 :root[data-theme='dark'] .cm-font-preview .del { background: #3a1e1e; color: #ff9d94; }
 :root[data-theme='dark'] .cm-font-preview .add { background: #123524; color: #75e0a7; }
 

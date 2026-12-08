@@ -20,9 +20,13 @@ export interface SessionTabsProps {
 export default function SessionTabs({
   sessions, activeSessionId, onSelect, onNew, editingId, onRenameCommit, onRenameCancel,
 }: SessionTabsProps) {
+  // Screenshots show a single raised pill for the active chat (plus
+  // "+" and occasional subagent pills); other sessions live in the
+  // sidebar, not as appbar tabs (23_04_00 / 00_42_27).
+  const visible = sessions.filter((s) => s.id === activeSessionId);
   return (
     <div className="cm-session-tabs" role="tablist" aria-label="Open chats">
-      {sessions.map((session) => {
+      {visible.map((session) => {
         const active = session.id === activeSessionId;
         if (editingId === session.id) {
           const commit = (value: string) => {
@@ -31,7 +35,6 @@ export default function SessionTabs({
           };
           return (
             <span key={session.id} className="cm-session-tab is-active" role="tab" aria-selected={active}>
-              <Monitor size={13} aria-hidden />
               <input
                 className="cm-session-tab-rename"
                 aria-label="Rename chat"
@@ -57,8 +60,8 @@ export default function SessionTabs({
             className={`cm-session-tab${active ? ' is-active' : ''}`}
             onClick={() => onSelect(session.id)}
           >
-            {active ? <Monitor size={13} aria-hidden /> : null}
             <span className="cm-session-tab-title">{session.title}</span>
+            {active ? <Monitor size={13} aria-hidden /> : null}
             {session.unread ? <span className="cm-unread-dot" aria-hidden="true" /> : null}
           </button>
         );

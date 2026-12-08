@@ -159,6 +159,8 @@
   color: var(--cm-muted);
 }
 
+.cm-customize-count { color: var(--cm-faint); }
+
 .cm-customize-card {
   border: 1px solid var(--cm-border);
   border-radius: var(--cm-r-lg);
@@ -245,7 +247,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin: 9px 12px 10px;
+  margin: 8px 2px 0;
   font: inherit;
   font-size: 12.5px;
   color: var(--cm-muted);
@@ -270,9 +272,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 34px;
-  padding-top: 16px;
-  border-top: 1px solid var(--cm-border);
+  margin-top: 30px;
 }
 
 .cm-exec-log-label {
@@ -306,9 +306,27 @@
 
 .cm-customize-prop {
   display: grid;
-  grid-template-columns: 90px minmax(0, 1fr);
+  grid-template-columns: 142px minmax(0, 1fr);
   gap: 12px;
-  align-items: baseline;
+  align-items: center;
+}
+
+.cm-customize-prop-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 10px;
+  color: var(--cm-faint);
+  vertical-align: -2px;
+}
+
+.cm-customize-addprop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--cm-muted);
 }
 
 .cm-customize-prop dt {
@@ -323,12 +341,9 @@
   overflow-wrap: anywhere;
 }
 
-.cm-customize-detail-sep {
-  margin: 18px 0;
-}
-
 .cm-customize-body {
-  font-size: 14px;
+  margin-top: 38px;
+  font-size: 15px;
   line-height: 1.55;
   color: var(--cm-text);
 }

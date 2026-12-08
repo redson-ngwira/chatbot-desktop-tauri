@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, ChevronDown, FileCode2, Mic, Monitor, X } from 'lucide-react';
+import { ArrowUp, AudioLines, ChevronDown, FileCode2, Mic, Monitor, X } from 'lucide-react';
 import type { CodeDataSource } from '../app/data.ts';
 import AttachButton from './AttachButton.tsx';
 import MentionMenu, { DEMO_FILES, type MentionFile } from './MentionMenu.tsx';
@@ -12,7 +12,7 @@ import {
   type ComposerMode, type ContextChip, type ModelOption, type SendAction, type TriggerKind,
 } from './composerLogic.ts';
 import {
-  speechRecognitionAvailable, startDictation, useRotatingTip,
+  speechRecognitionAvailable, startDictation,
 } from './composerSupport.ts';
 import './composer.css';
 
@@ -67,10 +67,9 @@ export default function Composer({
   const caretRef = useRef(0);
 
   const hasText = text.trim().length > 0;
-  const tip = useRotatingTip(!hasText && !sending);
-  const placeholder = sending
-    ? 'Send follow-up…'
-    : (MODE_PLACEHOLDERS[mode] ?? tip);
+  // Screenshot placeholders: empty "Plan, Build, / for skills, @ for context"; thread "Send follow-up"; modes swap their own.
+  const placeholder = sending ? 'Send follow-up'
+    : (MODE_PLACEHOLDERS[mode] ?? (locationRow ? 'Send follow-up' : 'Plan, Build, / for skills, @ for context'));
   const ModeIcon = mode !== 'code' ? MODE_META[mode].icon : null;
   const sendButton = resolveSendButton({ isSending: sending, hasText });
 
@@ -267,15 +266,19 @@ export default function Composer({
             </button>
             <button type="button" className="cm-send-btn"
               data-disabled={sendButton === 'none' || undefined}
-              aria-label={sendButton === 'stop' ? 'Stop' : sending ? 'Send follow-up' : 'Send'}
-              disabled={sendButton === 'none'}
+              data-voice={sendButton === 'none' || undefined}
+              aria-label={sendButton === 'stop' ? 'Stop' : sendButton === 'none' ? 'Dictation' : sending ? 'Send follow-up' : 'Send'}
+              disabled={sendButton === 'none' && !speechOk}
               onClick={() => {
                 if (sendButton === 'stop') doStop();
                 else if (sendButton === 'send') doSend(sending ? 'queue-or-steer' : 'send');
+                else toggleDictation();
               }}>
               {sendButton === 'stop'
                 ? <span className="cm-send-stop" aria-hidden />
-                : <ArrowUp size={16} aria-hidden />}
+                : sendButton === 'none'
+                  ? <AudioLines size={16} aria-hidden />
+                  : <ArrowUp size={16} aria-hidden />}
             </button>
           </div>
         </div>

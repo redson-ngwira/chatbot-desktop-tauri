@@ -52,6 +52,7 @@ export default function ModelMenu({
         aria-label={`Model: ${chipName}. Switch model`}
         onClick={() => onOpenChange(!open)}
       >
+        {chipIsAuto ? <span className="cm-chip-dot" aria-hidden="true" /> : null}
         <span>{chipName}</span>
         {chipFact ? <span className="cm-chip-fact">{chipFact}</span> : null}
         <ChevronDown size={13} aria-hidden />
@@ -94,6 +95,16 @@ export default function ModelMenu({
           {filtered.length === 0 ? (
             <div className="cm-menu-group-label">No models match “{query}”</div>
           ) : null}
+          <div className="cm-menu-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className="cm-menu-row"
+            aria-disabled="true"
+            title="More models aren't available in this preview"
+            onClick={(event) => event.preventDefault()}
+          >
+            <span className="cm-menu-sub">More Models</span>
+          </button>
         </div>
       ) : null}
     </div>

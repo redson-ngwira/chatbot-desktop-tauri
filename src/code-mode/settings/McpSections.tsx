@@ -13,8 +13,9 @@ function McpRow({ mcp }: { mcp: McpFixture }) {
       : 'cm-mcp-dot cm-mcp-dot--error';
   return (
     <div className="cm-mcp-row">
-      <span className="cm-customize-row-icon" aria-hidden="true">
+      <span className="cm-customize-row-icon cm-mcp-iconwrap" aria-hidden="true">
         <Blocks size={14} />
+        <span className={dotClass} aria-hidden="true" />
       </span>
       <span className="cm-customize-row-text">
         <span className="cm-mcp-name-line">
@@ -22,7 +23,6 @@ function McpRow({ mcp }: { mcp: McpFixture }) {
           <span className="cm-mcp-kind">{mcp.kind}</span>
         </span>
         <span className="cm-mcp-status">
-          <span className={dotClass} aria-hidden="true" />
           {mcpStatusLabel(mcp)}
         </span>
       </span>
@@ -56,7 +56,7 @@ export default function McpSections({ query }: { query: string }) {
     <>
       <section className="cm-customize-section">
         <div className="cm-customize-grouphead">
-          <span>Needs Attention {attention.length}</span>
+          <span>Needs Attention <span className="cm-customize-count">{attention.length}</span></span>
         </div>
         {attention.length > 0 ? (
           <div className="cm-customize-card">
@@ -66,7 +66,7 @@ export default function McpSections({ query }: { query: string }) {
       </section>
       <section className="cm-customize-section">
         <div className="cm-customize-grouphead">
-          <span>Connected {connected.length}</span>
+          <span>Connected <span className="cm-customize-count">{connected.length}</span></span>
         </div>
         {connected.length > 0 ? (
           <div className="cm-customize-card">

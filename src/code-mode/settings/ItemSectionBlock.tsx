@@ -35,7 +35,7 @@ export default function ItemSectionBlock({
   return (
     <section className="cm-customize-section">
       <div className="cm-customize-grouphead">
-        <span>{section.title} {headingCount}</span>
+        <span>{section.title} <span className="cm-customize-count">{headingCount}</span></span>
         {onNew ? (
           <Button variant="outline" size="sm" onClick={onNew}>
             <Plus size={13} aria-hidden="true" />
@@ -44,6 +44,7 @@ export default function ItemSectionBlock({
         ) : null}
       </div>
       {rows.length > 0 ? (
+        <>
         <div className="cm-customize-card">
           {rows.map((item, i) => {
             const active = selected?.sectionId === section.id && selected.item === item;
@@ -82,13 +83,18 @@ export default function ItemSectionBlock({
               </div>
             );
           })}
+        </div>
           {remaining > 0 && query === '' ? (
             <button type="button" className="cm-customize-showmore" onClick={onToggleExpand}>
               {expanded ? 'Show less' : `Show ${remaining} more`}
-              <ChevronDown size={13} aria-hidden="true" />
+              <ChevronDown
+                size={13}
+                aria-hidden="true"
+                style={{ transform: expanded ? 'rotate(180deg)' : undefined }}
+              />
             </button>
           ) : null}
-        </div>
+        </>
       ) : (
         <p className="cm-customize-empty">
           {query !== '' ? 'No matching items.' : ''}

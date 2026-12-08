@@ -66,7 +66,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-top: 10px;
+  margin-top: 0;
+  margin-bottom: 6px;
   font: inherit;
   font-size: 12.5px;
   color: var(--cm-muted);
@@ -83,3 +84,24 @@
   font-size: 12.5px;
   color: var(--cm-muted);
 }
+
+/* Browser-annotation user notes (screenshots 02_09_03+) */
+.cm-annot-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+}
+
+.cm-annot-list li {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.cm-annot-icon { color: #2f6fed; flex: none; margin-top: 2px; }
+
+.cm-annot-tag { color: #2f6fed; font-weight: 550; }

@@ -18,7 +18,7 @@ export default function BrowserSection() {
           <SettingText label="Browser Automation" desc="Connected to Browser Tab" />
           <SettingsSelect
             label="Browser Automation"
-            options={['Browser Tab', 'Off']}
+            options={['Off', 'Browser Tab']}
             value={automation}
             onChange={setAutomation}
           />
@@ -55,7 +55,7 @@ export default function BrowserSection() {
             label="Required Domains"
             desc="These domains must be accessible for Redchats to function. Add them to your firewall or proxy allowlist."
           />
-          <span style={{ display: 'inline-flex', gap: 14, flex: 'none' }}>
+          <span style={{ display: 'inline-flex', gap: 26, flex: 'none' }}>
             <button
               type="button"
               className="cm-set-expand-btn"

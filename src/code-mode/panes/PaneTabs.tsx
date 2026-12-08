@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeftRight, Columns2, ExternalLink, FileCode2, FileDiff, FileText, GitPullRequest,
-  Globe, ListChecks, MessageCircle, MoreHorizontal, Palette, Plus,
+  Columns2, ExternalLink, FileCode2, FileDiff, FileText, GitPullRequest,
+  Globe, ListChecks, MessageCircle, MoreHorizontal, Palette, Plus, Search,
   SquareArrowOutUpRight, Terminal, X,
 } from 'lucide-react';
 import type { PaneKind, PaneTab } from './paneModel.ts';
@@ -20,15 +20,14 @@ const KIND_ICON: Record<PaneKind, typeof FileCode2> = {
   pulls: GitPullRequest,
 };
 
-/** New-tab menu entries (Cursor new-tab menu kinds, in capture order). */
-const NEW_TAB_ITEMS: { kind: PaneKind; label: string; icon: typeof FileText }[] = [
-  { kind: 'files', label: 'Files', icon: FileText },
-  { kind: 'diff', label: 'Changes', icon: ArrowLeftRight },
-  { kind: 'terminal', label: 'Terminal', icon: Terminal },
-  { kind: 'browser', label: 'Browser', icon: Globe },
-  { kind: 'canvas', label: 'Canvas', icon: Palette },
+/** New-tab menu entries (Cursor + menu, screenshot 01_17_52, in order). */
+const NEW_TAB_ITEMS: { kind: PaneKind; label: string; icon: typeof FileText; shortcut?: string }[] = [
+  { kind: 'files', label: 'File', icon: FileText, shortcut: 'Ctrl+G' },
   { kind: 'pulls', label: 'Pull Requests', icon: GitPullRequest },
-  { kind: 'sidechat', label: 'Side Chat', icon: MessageCircle },
+  { kind: 'terminal', label: 'Terminal', icon: Terminal, shortcut: 'Ctrl+Shift+`' },
+  { kind: 'browser', label: 'Browser', icon: Globe },
+  { kind: 'canvas', label: 'Canvas', icon: Palette, shortcut: 'Ctrl+Shift+A' },
+  { kind: 'sidechat', label: 'Side Chat', icon: MessageCircle, shortcut: 'Ctrl+Shift+S' },
 ];
 
 export interface PaneTabsProps {
@@ -50,6 +49,7 @@ export function PaneTabs({
 }: PaneTabsProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [newTabOpen, setNewTabOpen] = useState(false);
+  const [newTabQuery, setNewTabQuery] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
   const newTabRef = useRef<HTMLDivElement>(null);
 
@@ -112,13 +112,21 @@ export function PaneTabs({
               title="New tab"
               aria-haspopup="menu"
               aria-expanded={newTabOpen}
-              onClick={() => setNewTabOpen((v) => !v)}
+              onClick={() => { setNewTabOpen((v) => !v); setNewTabQuery(''); }}
             >
               <Plus aria-hidden />
             </button>
             {newTabOpen && (
-              <div className="brw-menu brw-menu--left" role="menu" aria-label="New tab">
-                {NEW_TAB_ITEMS.map((item) => {
+              <div className="brw-menu brw-menu--left brw-newtab-menu" role="menu" aria-label="New tab">
+                <label className="brw-pr-search brw-newtab-search">
+                  <Search aria-hidden />
+                  <input className="brw-search-input" value={newTabQuery} autoFocus
+                    onChange={(e) => setNewTabQuery(e.target.value)}
+                    placeholder="Open any file, URL, ..." aria-label="Open any file, URL"
+                    autoComplete="off" spellCheck={false} />
+                </label>
+                {NEW_TAB_ITEMS.filter((item) =>
+                  item.label.toLowerCase().includes(newTabQuery.trim().toLowerCase())).map((item) => {
                   const ItemIcon = item.icon;
                   return (
                     <button
@@ -126,10 +134,11 @@ export function PaneTabs({
                       type="button"
                       role="menuitem"
                       className="brw-menu-item"
-                      onClick={() => { setNewTabOpen(false); onNewTabKind(item.kind); }}
+                      onClick={() => { setNewTabOpen(false); setNewTabQuery(''); onNewTabKind(item.kind); }}
                     >
                       <ItemIcon aria-hidden />
                       {item.label}
+                      {item.shortcut ? <span className="brw-menu-shortcut">{item.shortcut}</span> : null}
                     </button>
                   );
                 })}
@@ -151,12 +160,6 @@ export function PaneTabs({
       </div>
 
       <div className="rp-tabs-actions">
-        <button type="button" className="rp-icon-btn" aria-label="Split pane" title="Split pane" onClick={onSplit} disabled={!onSplit}>
-          <Columns2 aria-hidden />
-        </button>
-        <button type="button" className="rp-icon-btn" aria-label="Open in external window" title="Open externally" onClick={onExternal} disabled={!onExternal}>
-          <ExternalLink aria-hidden />
-        </button>
         <button
           type="button"
           className="rp-icon-btn"
@@ -166,6 +169,14 @@ export function PaneTabs({
         >
           <SquareArrowOutUpRight aria-hidden />
         </button>
+        <button type="button" className="rp-icon-btn" aria-label="Split pane" title="Split pane" onClick={onSplit} disabled={!onSplit}>
+          <Columns2 aria-hidden />
+        </button>
+        {onExternal ? (
+          <button type="button" className="rp-icon-btn" aria-label="Open in external window" title="Open externally" onClick={onExternal}>
+            <ExternalLink aria-hidden />
+          </button>
+        ) : null}
         <div ref={menuRef}>
           <button
             type="button"

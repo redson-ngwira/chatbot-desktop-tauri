@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
-  ArrowLeft, ArrowRight, Box, Check, ChevronDown, Eye, Globe, MoreHorizontal,
-  MousePointer2, MousePointerClick, RotateCw, Ruler, Search, Send, X,
+  ArrowLeft, ArrowRight, Box, ChevronDown, Globe, MoreHorizontal,
+  MousePointer2, MousePointerClick, PanelRight, RotateCw, Search, Smartphone, X,
 } from 'lucide-react';
 import {
-  ANNOTATE_BLOCKS, DEVICE_DIMENSIONS, DEVICE_LABEL, FIT_OPTIONS, RECENTS,
-  addAnnotation, filterRecents, searchUrlFor,
+  ANNOTATE_BLOCKS, RECENTS, addAnnotation, filterRecents, searchUrlFor,
 } from './browserModel.ts';
 import type { AnnotateBlock, BrowserAnnotation, FitMode } from './browserModel.ts';
+import { AnnotatePrompt, BlockSkeleton, DeviceBar } from './browserBlocks.tsx';
 import './panes.css';
 import './browser.css';
 
@@ -25,45 +25,26 @@ const NAV_BUTTONS = [
   { label: 'Forward', Icon: ArrowRight, title: "Forward isn't available in this preview" },
 ];
 
-const SKELETON_LINES: Record<AnnotateBlock['kind'], string[]> = {
-  search: [],
-  bar: ['brw-skel--w40', 'brw-skel--w55', 'brw-skel--w40'],
-  result: ['brw-skel--w40', 'brw-skel--w85', 'brw-skel--w100', 'brw-skel--w55'],
-  results: ['brw-skel--w55', 'brw-skel--w100', 'brw-skel--w85', 'brw-skel--w100', 'brw-skel--w70'],
-  video: ['brw-skel--w85', 'brw-skel--w70', 'brw-skel--w40'],
-};
-
-/* Grey skeleton bars per block (no faked page content). */
-function BlockSkeleton({ kind }: { kind: AnnotateBlock['kind'] }) {
-  const lines = (cls: string[]) =>
-    cls.map((c, i) => <span key={`${c}-${i}`} className={`brw-skel ${c}`} />);
-  if (kind === 'search') return <span className="brw-skel brw-skel--search brw-skel--w100" />;
-  if (kind === 'video') {
-    return (
-      <div className="brw-skel-row">
-        <span className="brw-skel brw-skel--thumb" />
-        <div className="brw-skel-grow">{lines(SKELETON_LINES.video)}</div>
-      </div>
-    );
-  }
-  if (kind === 'bar') return <div className="brw-skel-row">{lines(SKELETON_LINES.bar)}</div>;
-  return <>{lines(SKELETON_LINES[kind])}</>;
-}
-
-/** Browser pane (Cursor 01_18_16/01_18_52/01_19_02/01_19_37/01_19_46).
- *  Local preview state only: submit shows a not-wired tile; blocks are skeletons. */
+/**
+ * Browser pane (Cursor 01_18_16 landing, 01_18_41 loaded, 01_18_52 annotate,
+ * 01_19_37 device bar, 01_19_42 X-ray, 01_19_46 Rulers, 01_19_58 overflow).
+ * Local preview state only: submit shows a not-wired tile; blocks are
+ * skeletons. The DevTools Elements dock (01_19_51) is not faked — the panel
+ * button stays honestly disabled instead of showing a fake DOM tree.
+ */
 export function BrowserPane({ initialUrl }: BrowserPaneProps) {
   const [query, setQuery] = useState(initialUrl ?? '');
   const [submitted, setSubmitted] = useState<Submitted | null>(() =>
     initialUrl?.trim() ? { q: initialUrl.trim(), url: searchUrlFor(initialUrl) } : null);
   const [recents, setRecents] = useState(RECENTS);
-  const [annotate, setAnnotate] = useState(false);
+  const [annotate, setAnnotate] = useState(false); const [deviceMode, setDeviceMode] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [promptText, setPromptText] = useState('');
   const [annotations, setAnnotations] = useState<BrowserAnnotation[]>([]);
+  const [sentCounts, setSentCounts] = useState<Record<string, number>>({});
+  const [batchOn, setBatchOn] = useState(true);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const [fitMode, setFitMode] = useState<FitMode>('Fit');
-  const [xray, setXray] = useState(false);
+  const [fitMode, setFitMode] = useState<FitMode>('Fit'); const [xray, setXray] = useState(false);
   const [rulers, setRulers] = useState(false);
   const overflowRef = useRef<HTMLDivElement>(null);
   const deviceRef = useRef<HTMLDivElement>(null);
@@ -84,8 +65,7 @@ export function BrowserPane({ initialUrl }: BrowserPaneProps) {
     };
   }, [openMenu]);
 
-  const toggleMenu = (menu: Exclude<OpenMenu, null>) =>
-    setOpenMenu((cur) => (cur === menu ? null : menu));
+  const toggleMenu = (menu: Exclude<OpenMenu, null>) => setOpenMenu((cur) => (cur === menu ? null : menu));
   const submitValue = (raw: string) => {
     const q = raw.trim();
     if (!q) return;
@@ -96,12 +76,10 @@ export function BrowserPane({ initialUrl }: BrowserPaneProps) {
   };
   const onSubmit = (e: FormEvent) => { e.preventDefault(); submitValue(query); };
   const resetLanding = () => {
-    setQuery(''); setSubmitted(null); setAnnotate(false); setSelectedId(null);
-    setPromptText(''); setAnnotations([]); setOpenMenu(null);
+    setQuery(''); setSubmitted(null); setAnnotate(false); setDeviceMode(false); setSelectedId(null);
+    setPromptText(''); setAnnotations([]); setSentCounts({}); setOpenMenu(null);
   };
-  const clearLocalNotes = () => {
-    setAnnotations([]); setSelectedId(null); setPromptText(''); setOpenMenu(null);
-  };
+  const clearLocalNotes = () => { setAnnotations([]); setSelectedId(null); setPromptText(''); setOpenMenu(null); };
   const clearHistory = () => { setRecents([]); resetLanding(); };
   const copyUrl = () => {
     const text = submitted?.url || query.trim();
@@ -113,119 +91,138 @@ export function BrowserPane({ initialUrl }: BrowserPaneProps) {
     if (next !== annotations) { setAnnotations(next); setPromptText(''); setSelectedId(null); }
   };
   const selectBlock = (block: AnnotateBlock) => { setSelectedId(block.id); setPromptText(''); };
+  const badgeCount = (block: AnnotateBlock) =>
+    (sentCounts[block.label] ?? 0)
+    + annotations.filter((a) => a.label === block.label).length;
+  const sendAnnotations = () => {
+    if (annotations.length === 0) return;
+    setSentCounts((prev) => { const next = { ...prev }; for (const note of annotations) next[note.label] = (next[note.label] ?? 0) + 1; return next; });
+    setAnnotations([]); setSelectedId(null); setPromptText('');
+  };
   const visibleRecents = filterRecents(query, recents);
-  const overflowTop = [
-    { label: 'Copy URL', onClick: copyUrl, disabled: false, title: undefined },
-    { label: 'Capture Screenshot', onClick: undefined, disabled: true, title: "Screenshot capture isn't wired in this preview" },
-    { label: 'Hard Reload', onClick: resetLanding, disabled: false, title: undefined },
-  ];
-  const overflowClear = [
-    { label: 'Clear Browsing History', onClick: clearHistory },
-    { label: 'Clear Cookies', onClick: clearLocalNotes },
-    { label: 'Clear Cache', onClick: clearLocalNotes },
-  ];
-  const menuItem = (key: string, label: string, onClick?: () => void, disabled = false, title?: string) => (
+  const menuItem = (key: string, label: string, onClick?: () => void, disabled = false, title?: string, shortcut?: string) => (
     <button key={key} type="button" role="menuitem" className="brw-menu-item"
-      disabled={disabled} title={title} onClick={onClick}>{label}</button>
+      disabled={disabled} title={title} onClick={onClick}>
+      {label}{shortcut ? <span className="brw-menu-shortcut">{shortcut}</span> : null}
+    </button>
+  );
+  const deviceToggle = (
+    <button type="button" className={`rp-icon-btn brw-icon-toggle${deviceMode ? ' is-on' : ''}`}
+      aria-pressed={deviceMode} aria-label="Responsive Design Mode" title="Responsive Design Mode"
+      onClick={() => { setDeviceMode((v) => !v); setOpenMenu(null); }}>
+      <Smartphone aria-hidden />
+    </button>
+  );
+  const panelToggle = (
+    <button type="button" className="rp-icon-btn" aria-label="Toggle DevTools panel"
+      title="DevTools panel isn't available in this preview" disabled><PanelRight aria-hidden /></button>
+  );
+  const overflowMenu = (
+    <div className="brw-menu-wrap" ref={overflowRef}>
+      <button type="button" className="rp-icon-btn" aria-label="Browser options"
+        aria-haspopup="menu" aria-expanded={openMenu === 'overflow'}
+        onClick={() => toggleMenu('overflow')}>
+        <MoreHorizontal aria-hidden />
+      </button>
+      {openMenu === 'overflow' && (
+        <div className="brw-menu" role="menu" aria-label="Browser options">
+          {menuItem('Copy URL', 'Copy URL', copyUrl)}
+          <div className="brw-menu-divider" role="separator" />
+          {menuItem('Capture Screenshot', 'Capture Screenshot', undefined, true, "Screenshot capture isn't wired in this preview")}
+          {menuItem('Hard Reload', 'Hard Reload', resetLanding, false, undefined, 'Ctrl+Shift+R')}
+          <div className="brw-menu-divider" role="separator" />
+          {menuItem('Clear Browsing History', 'Clear Browsing History', clearHistory)}
+          {menuItem('Clear Cookies', 'Clear Cookies', clearLocalNotes)}
+          {menuItem('Clear Cache', 'Clear Cache', clearLocalNotes)}
+        </div>
+      )}
+    </div>
   );
 
   return (
     <div className="rp brw-root" aria-label="Browser preview">
-      <div className="rp-browser-bar brw-header">
-        {NAV_BUTTONS.map(({ label, Icon, title }) => (
-          <button key={label} type="button" className="rp-icon-btn" aria-label={label}
-            disabled title={title}><Icon aria-hidden /></button>
-        ))}
-        <button type="button" className="rp-icon-btn" aria-label="Reload" title="Reload" onClick={resetLanding}>
-          <RotateCw aria-hidden />
-        </button>
-        <form className="rp-url-pill" role="search" onSubmit={onSubmit}>
-          <input className="rp-url-input" value={query} placeholder="Search or enter URL"
-            onChange={(e) => setQuery(e.target.value)} aria-label="Search or enter URL"
-            autoComplete="off" spellCheck={false} />
-        </form>
-        <button type="button" className={`brw-annotate-btn${annotate ? ' is-active' : ''}`}
-          aria-pressed={annotate}
-          onClick={() => { setAnnotate((v) => !v); setOpenMenu(null); }}>
-          <MousePointerClick aria-hidden /> Annotate
-        </button>
-        <div className="brw-menu-wrap" ref={overflowRef}>
-          <button type="button" className="rp-icon-btn" aria-label="Browser options"
-            aria-haspopup="menu" aria-expanded={openMenu === 'overflow'}
-            onClick={() => toggleMenu('overflow')}>
-            <MoreHorizontal aria-hidden />
+      {annotate ? (
+        <div className="brw-info-bar">
+          <button type="button" className="rp-icon-btn brw-info-bar-close" aria-label="Exit Annotate"
+            title="Exit Annotate" onClick={() => { setAnnotate(false); setSelectedId(null); }}>
+            <X aria-hidden />
           </button>
-          {openMenu === 'overflow' && (
-            <div className="brw-menu" role="menu" aria-label="Browser options">
-              {overflowTop.map((i) => menuItem(i.label, i.label, i.onClick, i.disabled, i.title))}
-              <div className="brw-menu-divider" role="separator" />
-              {overflowClear.map((i) => menuItem(i.label, i.label, i.onClick))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {annotate && (
-        <>
-          <div className="brw-info-bar">
-            <button type="button" className="rp-icon-btn brw-info-bar-close" aria-label="Exit Annotate"
-              title="Exit Annotate" onClick={() => { setAnnotate(false); setSelectedId(null); }}>
-              <X aria-hidden />
-            </button>
+          {selectedId ? (
+            <span>
+              Hold <strong>Space</strong> to use page · <strong>Esc</strong> to cancel
+            </span>
+          ) : (
             <span>
               <strong>Click</strong> or <strong>drag</strong> to select · Hold{' '}
               <strong>Space</strong> to use page · ↕ to adjust
             </span>
-          </div>
-          <div className="brw-device-bar">
-            <div className="brw-menu-wrap" ref={deviceRef}>
-              <button type="button" className="brw-device-btn" aria-haspopup="menu"
-                aria-expanded={openMenu === 'device'} onClick={() => toggleMenu('device')}>
-                {DEVICE_LABEL} <ChevronDown aria-hidden />
+          )}
+          <span className="brw-device-spacer" />
+          {annotations.length > 0 ? (
+            <span className="brw-send-wrap">
+              <button type="button" className="brw-send-btn"
+                title="Send design annotations to agent" onClick={sendAnnotations}>
+                <span className="brw-send-count">{annotations.length}</span> Send
               </button>
-              {openMenu === 'device' && (
-                <div className="brw-menu brw-menu--left" role="menu" aria-label="Device">
-                  <button type="button" role="menuitem" className="brw-menu-item"
-                    onClick={() => setOpenMenu(null)}>
-                    {DEVICE_LABEL} <Check aria-hidden className="brw-menu-check" /></button>
-                </div>
-              )}
-            </div>
-            <span className="brw-device-dims">{DEVICE_DIMENSIONS}</span>
-            <span className="brw-device-sep" aria-hidden />
-            <div className="brw-menu-wrap" ref={fitRef}>
-              <button type="button" className="brw-device-btn" aria-haspopup="menu"
-                aria-expanded={openMenu === 'fit'} onClick={() => toggleMenu('fit')}>
-                {fitMode} <ChevronDown aria-hidden />
+              <button type="button" className="brw-send-chev"
+                aria-label="Send options" title="Send options aren't available in this preview" disabled>
+                <ChevronDown size={13} aria-hidden />
               </button>
-              {openMenu === 'fit' && (
-                <div className="brw-menu brw-menu--left" role="menu" aria-label="Fit">
-                  {FIT_OPTIONS.map((option) => (
-                    <button key={option} type="button" role="menuitem" className="brw-menu-item"
-                      onClick={() => { setFitMode(option); setOpenMenu(null); }}>
-                      {option}
-                      {fitMode === option && <Check aria-hidden className="brw-menu-check" />}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <span className="brw-device-spacer" />
-            <button type="button" className={`brw-pill-toggle${xray ? ' is-on' : ''}`}
-              aria-pressed={xray} onClick={() => setXray((v) => !v)}>
-              <Eye aria-hidden /> X-ray
-            </button>
-            <button type="button" className={`brw-pill-toggle${rulers ? ' is-on' : ''}`}
-              aria-pressed={rulers} onClick={() => setRulers((v) => !v)}>
-              <Ruler aria-hidden /> Rulers
-            </button>
-          </div>
-        </>
+            </span>
+          ) : null}
+          {deviceToggle}
+          {panelToggle}
+          {overflowMenu}
+        </div>
+      ) : (
+        <div className="rp-browser-bar brw-header">
+          {NAV_BUTTONS.map(({ label, Icon, title }) => (
+            <button key={label} type="button" className="rp-icon-btn" aria-label={label}
+              disabled title={title}><Icon aria-hidden /></button>
+          ))}
+          <button type="button" className="rp-icon-btn" aria-label="Reload"
+            title="Reload isn't available in this preview" disabled>
+            <RotateCw aria-hidden />
+          </button>
+          <form className="rp-url-pill" role="search" onSubmit={onSubmit}>
+            <input className="rp-url-input" value={query} placeholder="Search or enter URL"
+              onChange={(e) => setQuery(e.target.value)} aria-label="Search or enter URL"
+              autoComplete="off" spellCheck={false} />
+          </form>
+          {submitted ? (
+            <>
+              <button type="button" className={`brw-annotate-btn${annotate ? ' is-active' : ''}`}
+                aria-pressed={annotate}
+                onClick={() => { setAnnotate((v) => !v); setOpenMenu(null); }}>
+                <MousePointerClick aria-hidden /> Annotate
+              </button>
+              {deviceToggle}
+              {panelToggle}
+            </>
+          ) : null}
+          {overflowMenu}
+        </div>
+      )}
+
+      {deviceMode && (
+        <DeviceBar
+          fitMode={fitMode}
+          onFitMode={setFitMode}
+          xray={xray}
+          onXray={() => setXray((v) => !v)}
+          rulers={rulers}
+          onRulers={() => setRulers((v) => !v)}
+          openMenu={openMenu === 'device' || openMenu === 'fit' ? openMenu : null}
+          onToggleMenu={(menu) => toggleMenu(menu)}
+          onCloseMenus={() => setOpenMenu(null)}
+          deviceRef={deviceRef}
+          fitRef={fitRef}
+        />
       )}
 
       {annotate ? (
         <div className={`brw-stage${rulers ? ' is-rulers' : ''}${xray ? ' is-xray' : ''}`}>
-          <div className={`brw-page${fitMode === 'Fit' ? ' is-fit' : ' is-full'}`}>
+          <div className={`brw-page${deviceMode && fitMode === 'Fit' ? ' is-fit' : ' is-full'}`}>
             {ANNOTATE_BLOCKS.map((block) => {
               const selected = selectedId === block.id;
               return (
@@ -236,17 +233,21 @@ export function BrowserPane({ initialUrl }: BrowserPaneProps) {
                     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectBlock(block); }
                   }}>
                   <span className="brw-block-label">{block.label}</span>
+                  {badgeCount(block) > 0 ? (
+                    <span className="brw-block-badge" aria-label={`${badgeCount(block)} annotations`}>
+                      {badgeCount(block)}
+                    </span>
+                  ) : null}
                   <BlockSkeleton kind={block.kind} />
                   {selected && (
-                    <form className="brw-prompt-chip" onClick={(e) => e.stopPropagation()}
-                      onSubmit={(e) => { e.preventDefault(); submitAnnotation(block); }}>
-                      <MousePointer2 aria-hidden />
-                      <input className="brw-prompt-input" value={promptText} autoFocus
-                        onChange={(e) => setPromptText(e.target.value)}
-                        placeholder="Describe the change" aria-label="Describe the change" />
-                      <button type="submit" className="brw-prompt-send"
-                        aria-label="Add annotation" title="Add annotation"><Send aria-hidden /></button>
-                    </form>
+                    <AnnotatePrompt
+                      tag={block.label.split(' ')[0]}
+                      text={promptText}
+                      onText={setPromptText}
+                      batchOn={batchOn}
+                      onToggleBatch={() => setBatchOn((v) => !v)}
+                      onSubmit={() => submitAnnotation(block)}
+                    />
                   )}
                 </div>
               );
@@ -276,9 +277,9 @@ export function BrowserPane({ initialUrl }: BrowserPaneProps) {
                 onChange={(e) => setQuery(e.target.value)} aria-label="Search or enter URL"
                 autoComplete="off" spellCheck={false} />
             </form>
-            {visibleRecents.length > 0 && (
+            {(visibleRecents.length > 0 || query.trim() !== '') && (
               <>
-                <div className="brw-recents-label">Recents</div>
+                <div className="brw-recents-label">{query.trim() ? 'Results' : 'Recents'}</div>
                 {visibleRecents.map((recent) => (
                   <button key={recent.url} type="button" className="brw-recent-row"
                     onClick={() => { setQuery(recent.url); submitValue(recent.url); }}>

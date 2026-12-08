@@ -6,7 +6,7 @@ import type { DiffLine } from '../app/data.ts';
 // ---- shared token / line shapes (pre-tokenized fixture data) ----
 
 export type TokCls =
-  | 'kw' | 'str' | 'num' | 'fn' | 'type' | 'key' | 'val' | 'comment';
+  | 'kw' | 'str' | 'num' | 'fn' | 'type' | 'key' | 'val' | 'comment' | 'const';
 
 export interface Tok {
   text: string;
@@ -45,6 +45,30 @@ export interface SelectionRef {
   file: string;
   startLine: number;
   endLine: number;
+}
+
+/** Basename of a repo path ('config/default.yaml' -> 'default.yaml'). */
+export function fileBaseName(path: string): string {
+  return path.split('/').filter(Boolean).pop() ?? path;
+}
+
+export interface SelectionRectLike { left: number; top: number; bottom: number }
+export interface RootRectLike { width: number; height: number }
+
+/**
+ * Floating selection-pill position relative to the pane root: above the
+ * selection's first line (screenshots 23_54_22, 00_45_20), flipping below
+ * when there is no room above; left clamped inside the root.
+ */
+export function selectionPillPlacement(
+  sel: SelectionRectLike,
+  root: RootRectLike,
+): { left: number; top: number } {
+  const left = Math.min(Math.max(8, sel.left), Math.max(8, root.width - 270));
+  const above = sel.top - 42;
+  let top = above >= 8 ? above : sel.bottom + 8;
+  if (above < 8 && top > root.height - 44) top = Math.max(8, above);
+  return { left, top };
 }
 
 /** Build a selection reference from line numbers (order-normalised). */

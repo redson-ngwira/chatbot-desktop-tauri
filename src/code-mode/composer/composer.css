@@ -154,6 +154,22 @@
   color: var(--cm-send-off-fg);
   cursor: default;
 }
+/* Empty-composer voice orb (screenshots 22_54_36 / 23_04_00): black
+   circle with a waveform glyph; with text it becomes the send arrow. */
+.cm-send-btn[data-voice='true'] {
+  background: #171717;
+  color: #fff;
+  cursor: pointer;
+}
+.cm-send-btn[data-voice='true']:disabled { opacity: 0.55; cursor: default; }
+/* Blue dot before the auto model chip (screenshot 22_54_36) */
+.cm-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2f6fed;
+  flex: none;
+}
 .cm-send-stop { width: 10px; height: 10px; border-radius: 2px; background: currentColor; }
 
 /* Location row below the card */

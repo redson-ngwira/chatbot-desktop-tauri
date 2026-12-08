@@ -1,3 +1,4 @@
+import { CircleDashed } from 'lucide-react';
 import { Button } from '../../../ui/index.ts';
 import './planUsage.css';
 
@@ -13,7 +14,10 @@ export default function PlanUsageSection() {
       <div className="cm-usage-card">
         <div className="cm-usage-card-head">
           <span>Included Usage</span>
-          <span>52%</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <CircleDashed size={13} aria-hidden="true" style={{ color: 'var(--cm-faint)' }} />
+            52%
+          </span>
         </div>
         <div className="cm-usage-bar" role="progressbar" aria-valuenow={52} aria-valuemin={0} aria-valuemax={100} aria-label="Included usage 52%">
           <div className="cm-usage-bar-fill" style={{ width: '52%' }} />

@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import {
   GroupCard, SettingRow, SettingText, SettingsSelect, Toggle,
 } from '../controls.tsx';
+import './agents.css';
 
 /** Agents settings (screenshots 00_14_22+), local preview state. */
 export default function AgentsSection() {
@@ -136,7 +137,7 @@ export default function AgentsSection() {
             </span>
             <button
               type="button"
-              className="cm-set-link-btn"
+              className="cm-set-link-btn cm-agents-learnmore"
               aria-disabled="true"
               title="Run Mode documentation isn't available in this preview"
               onClick={(event) => event.preventDefault()}
@@ -169,14 +170,14 @@ export default function AgentsSection() {
           <Toggle label="External-File Protection" checked={externalProtection} onChange={setExternalProtection} />
         </SettingRow>
         <SettingRow>
-          <span className="cm-set-text">
+          <span className="cm-set-text" style={{ flex: '1 1 auto' }}>
             <button
               type="button"
-              className="cm-set-expand-btn"
+              className="cm-set-expand-head"
               aria-expanded={allowlistOpen}
               onClick={() => setAllowlistOpen((v) => !v)}
             >
-              Allowlist Options
+              <span>Allowlist Options</span>
               <ChevronDown
                 size={14}
                 aria-hidden="true"

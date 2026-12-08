@@ -79,6 +79,7 @@ describe('cycleMode (Shift+Tab rotation)', () => {
     assert.equal(MODE_PLACEHOLDERS.debug, 'Debug issues');
     assert.equal(MODE_PLACEHOLDERS.multitask, 'Coordinate tasks');
     assert.equal(MODE_PLACEHOLDERS.ask, 'Ask questions');
+    assert.equal(MODE_PLACEHOLDERS.plan, 'Plan changes');
   });
 });
 

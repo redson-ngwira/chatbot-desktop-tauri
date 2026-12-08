@@ -53,7 +53,6 @@ export default function CodeApp({
   const [, setVersion] = useState(0);
   const [nav, setNav] = useState(() => initialHistory(data.sessions()[0]?.id ?? null));
   const [mainChips, setMainChips] = useState<ContextChip[]>([]);
-  // Right pane starts closed ("On <repo>" rail shows instead, 00_43_24+).
   const [panesOpen, setPanesOpen] = useState(false);
   const [canvasDemo, setCanvasDemo] = useState(false);
   const [paneSignal, setPaneSignal] = useState<{ kind: PaneKind; nonce: number } | null>(null);
@@ -67,6 +66,7 @@ export default function CodeApp({
     onBeforeSplit: () => setPanesOpen(false),
     onArchiveShortcut: () => archiveActiveSession(),
     onOpenCanvas: () => openCanvasDemo(),
+    onOpenBrowser: () => openPane('browser'),
     shortcutsEnabled: editingId === null,
   });
   const { assignFocused, openSplit } = splits;
@@ -79,7 +79,7 @@ export default function CodeApp({
       onAddToChat={(chip) => setMainChips((chips) => withContextChip(chips, chip))}
       activateSignal={paneSignal}
       onEmpty={() => setPanesOpen(false)}
-      canvasDemo={canvasDemo}
+      canvasDemo={canvasDemo} parentLabel={activeSession?.title}
     />
   ) : null);
 
@@ -281,6 +281,7 @@ export default function CodeApp({
                   setComposerSeed((s) => ({ ...s, text: prompt, nonce: s.nonce + 1 }))}
                 onReviewChanges={() => openPane('diff')}
                 onOpenCanvas={() => openCanvasDemo()}
+                onOpenBrowser={() => openPane('browser')}
                 splitView={splits.splitActive ? splits.renderTree() : null}
                 showRail={!chat && !splits.splitActive && !panesOpen && messages.length > 0}
                 folderName={data.folderName()}

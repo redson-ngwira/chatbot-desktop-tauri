@@ -50,7 +50,7 @@
 .cvp-annotate {
   display: inline-flex; align-items: center; gap: 4px;
   font-size: 12.5px; font-weight: 500; color: var(--cvp-info);
-  padding: 4px 6px; border-radius: 6px;
+  padding: 4px 6px; border-radius: 6px; cursor: not-allowed;
 }
 .cvp-pill {
   display: inline-flex; align-items: center; gap: 5px;
@@ -82,6 +82,28 @@
   background: var(--cvp-active); color: var(--cvp-fg); border: 1px solid var(--cvp-border);
 }
 .cvp-new-btn:hover { background: var(--cvp-hover); }
+
+/* ---- canvases list view (screenshot 01_16_51) ---- */
+.cvp-list { padding: 56px 28px 24px; }
+.cvp-list-search {
+  display: flex; align-items: center; gap: 8px; max-width: 560px; margin: 0 auto;
+  padding: 7px 12px; border-radius: 999px; background: var(--cvp-hover); color: var(--cvp-muted);
+}
+.cvp-list-search svg { width: 14px; height: 14px; flex-shrink: 0; }
+.cvp-list-input {
+  flex: 1; min-width: 0; background: transparent; border: 0; outline: none;
+  font: inherit; font-size: 13px; color: var(--cvp-fg);
+}
+.cvp-list-row {
+  display: flex; align-items: center; gap: 8px; max-width: 560px; margin: 22px auto 0;
+  width: 100%; font-size: 13px; color: var(--cvp-fg); padding: 5px 8px; border-radius: 7px; text-align: left;
+}
+.cvp-list-row svg { width: 14px; height: 14px; color: var(--cvp-muted); flex-shrink: 0; }
+.cvp-list-row:hover { background: var(--cvp-hover); }
+.cvp-list-label {
+  max-width: 560px; margin: 26px auto 0; font-size: 12.5px; color: var(--cvp-muted);
+}
+.cvp-list-label + .cvp-list-row { margin-top: 10px; }
 
 /* ---- demo body ---- */
 .cvp-body { flex: 1; overflow-y: auto; min-height: 0; padding: 20px 24px 28px; }

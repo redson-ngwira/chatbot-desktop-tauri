@@ -26,10 +26,20 @@ export function Toggle({
 }
 
 /** Label + description column of a settings row. */
-export function SettingText({ label, desc }: { label: string; desc?: string }) {
+export function SettingText({
+  label, desc, labelSuffix,
+}: {
+  label: string;
+  desc?: string;
+  /** Inline adornment after the label text (e.g. the ⓘ help hint). */
+  labelSuffix?: ReactNode;
+}) {
   return (
     <span className="cm-set-text">
-      <span className="cm-set-label">{label}</span>
+      <span className="cm-set-label">
+        {label}
+        {labelSuffix}
+      </span>
       {desc ? <span className="cm-set-desc">{desc}</span> : null}
     </span>
   );
@@ -89,7 +99,7 @@ export function SettingsSelect({
               type="button"
               role="option"
               aria-selected={option === value}
-              className="cm-set-menu-item"
+              className={`cm-set-menu-item${option === value ? ' is-selected' : ''}`}
               onClick={() => { onChange(option); setOpen(false); }}
             >
               <span>{option}</span>
@@ -142,7 +152,7 @@ export function Stepper({
 /** Slider row with optional end labels and a live centre value. */
 export function SliderRow({
   label, desc, min, max, step = 1, value, onChange,
-  startLabel, centreLabel, endLabel, endValueLabel,
+  startLabel, centreLabel, endLabel, endValueLabel, swatch,
 }: {
   label: string;
   desc?: string;
@@ -154,27 +164,38 @@ export function SliderRow({
   startLabel?: string;
   centreLabel?: string;
   endLabel?: string;
+  /** Value read-out shown inline at the right of the track (Intensity %). */
   endValueLabel?: string;
+  /** Colour swatch circle shown after the track (Hue picker). */
+  swatch?: string;
 }) {
   return (
     <SettingRow>
       <SettingText label={label} desc={desc} />
       <span className="cm-set-slider-wrap">
-        <input
-          type="range"
-          className="cm-set-slider"
-          aria-label={label}
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          onChange={(event) => onChange(Number(event.target.value))}
-        />
+        <span className="cm-set-slider-top">
+          <input
+            type="range"
+            className="cm-set-slider"
+            aria-label={label}
+            min={min}
+            max={max}
+            step={step}
+            value={value}
+            onChange={(event) => onChange(Number(event.target.value))}
+          />
+          {swatch ? (
+            <span className="cm-set-hue-swatch" style={{ background: swatch }} aria-hidden="true" />
+          ) : null}
+          {endValueLabel ? (
+            <span className="cm-set-slider-value">{endValueLabel}</span>
+          ) : null}
+        </span>
         {(startLabel || centreLabel || endLabel) ? (
           <span className="cm-set-slider-labels">
             <span>{startLabel ?? ''}</span>
             <span>{centreLabel ?? ''}</span>
-            <span>{endLabel ?? endValueLabel ?? ''}</span>
+            <span>{endLabel ?? ''}</span>
           </span>
         ) : null}
       </span>

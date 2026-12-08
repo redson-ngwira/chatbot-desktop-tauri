@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Plus, Terminal } from 'lucide-react';
+import { PanelRight, Plus, Terminal } from 'lucide-react';
 import type { TermLine } from './paneModel.ts';
 import { runTerminalCommand, TERMINAL_CWD } from './paneModel.ts';
 import './panes.css';
@@ -36,7 +36,7 @@ export function TerminalPane({
   useEffect(() => {
     const el = bodyRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [lines]);
+  }, [lines, input]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,6 +75,14 @@ export function TerminalPane({
         </button>
       </div>
 
+      <div className="rp-term-subhead">
+        <span>{termTabs[activeTerm] ?? 'zsh'}</span>
+        <button type="button" className="rp-icon-btn rp-term-subhead-btn" aria-label="Split terminal"
+          title="Split terminal isn't available in this preview" disabled>
+          <PanelRight aria-hidden />
+        </button>
+      </div>
+
       <div className="rp-term-body" ref={bodyRef}>
         <PromptLine userHost={userHost} cwd={cwd} />
         {lines.map((line) =>
@@ -84,22 +92,22 @@ export function TerminalPane({
             <div key={line.id} className="rp-term-out">{line.text}</div>
           ),
         )}
+        <form className="rp-term-input-row" onSubmit={submit}>
+          <span aria-hidden className="rp-term-path">↳ $ </span>
+          {input === '' && <span className="rp-caret-block" aria-hidden />}
+          <input
+            ref={inputRef}
+            className="rp-term-input"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            aria-label="Terminal input"
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            style={input === '' ? { caretColor: 'transparent' } : undefined}
+          />
+        </form>
       </div>
-
-      <form className="rp-term-input-row" onSubmit={submit}>
-        <span aria-hidden className="rp-term-path">↳ $</span>
-        <input
-          ref={inputRef}
-          className="rp-term-input"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          aria-label="Terminal input"
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-        />
-        {input === '' && <span className="rp-caret-block" aria-hidden />}
-      </form>
     </div>
   );
 }

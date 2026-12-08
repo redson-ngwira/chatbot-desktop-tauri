@@ -30,16 +30,20 @@
 .rp-rail-item:hover { background: var(--hover, #f0f0f0); color: var(--text, #252525); }
 
 /* ---- Files pane (screenshot 00_44_21) ---- */
-.rp-files { padding: 18px 22px; }
-.rp-files-search { position: relative; max-width: 520px; }
+.rp-files-body {
+  flex: 1; overflow-y: auto; min-height: 0;
+  padding: clamp(40px, 10vh, 84px) 22px 22px;
+}
+.rp-files-search { position: relative; max-width: 520px; margin: 0 auto; }
+.rp-files-actions { max-width: 520px; margin-left: auto; margin-right: auto; }
 .rp-files-input {
   width: 100%;
   box-sizing: border-box;
   font: inherit;
   font-size: 13px;
   color: var(--text, #252525);
-  background: var(--surface, #fff);
-  border: 1px solid var(--border, #e0e0e0);
+  background: var(--code, #f5f5f5);
+  border: 1px solid transparent;
   border-radius: 999px;
   padding: 7px 12px 7px 32px;
   outline: none;
@@ -67,11 +71,11 @@
 }
 .rp-files-action svg { color: var(--muted, #595959); }
 .rp-files-label {
-  margin: 22px 0 8px;
+  max-width: 520px; margin: 22px auto 8px;
   font-size: 12.5px;
   color: var(--muted, #737373);
 }
-.rp-files-recents { list-style: none; margin: 0; padding: 0; }
+.rp-files-recents { list-style: none; max-width: 520px; margin: 0 auto; padding: 0; }
 .rp-files-recent {
   display: flex;
   align-items: center;

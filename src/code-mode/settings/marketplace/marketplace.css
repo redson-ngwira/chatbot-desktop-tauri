@@ -37,13 +37,38 @@
   font-weight: 600;
 }
 
+.cm-mp-discover-wrap { position: relative; }
+
 .cm-mp-discover {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
   gap: 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.cm-mp-discover::-webkit-scrollbar { display: none; }
+
+.cm-mp-discover-next {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--cm-border);
+  background: var(--cm-surface-3);
+  color: var(--cm-muted);
+  cursor: pointer;
 }
 
 .cm-mp-discover-card {
+  flex: 0 0 31.5%;
+  min-width: 200px;
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -96,7 +121,7 @@
   font-size: 12.5px;
   color: var(--cm-muted);
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -171,6 +196,17 @@
 
 .cm-mp-add-primary { background: #2f6fed; border-color: #2f6fed; }
 .cm-mp-add-primary:hover { background: #2b62cf; border-color: #2b62cf; }
+
+.cm-mp-detail-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--cm-border);
+  color: var(--cm-muted);
+}
+
+.cm-mp-detail-row:last-child { border-bottom: 0; }
 
 .cm-mp-added-note {
   display: flex;
@@ -261,6 +297,9 @@
 
 .cm-install-option.is-selected { background: var(--cm-surface-2); }
 
+.cm-install-option:not(.is-selected),
+.cm-install-option:not(.is-selected) .cm-install-option-sub { color: var(--cm-faint); }
+
 .cm-install-option input {
   margin-top: 2px;
   accent-color: #2f6fed;
@@ -285,6 +324,5 @@
   border-top: 1px solid var(--cm-border);
 }
 
-.cm-install-spin { animation: cm-spin 0.8s linear infinite; }
-
-@keyframes cm-spin { to { transform: rotate(360deg); } }
+.cm-install-confirm:disabled { background: #eeeeee; border-color: transparent; color: #9a9a9a; }
+:root[data-theme='dark'] .cm-install-confirm:disabled { background: #2a2a2a; color: #8a8a8a; }

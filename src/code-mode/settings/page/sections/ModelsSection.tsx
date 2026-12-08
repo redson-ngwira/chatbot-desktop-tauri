@@ -45,16 +45,16 @@ export default function ModelsSection() {
           <SettingText
             label="Explore Subagent Model"
             desc="Choose a model or use the cost- and availability-aware default"
+            labelSuffix={(
+              <HelpCircle size={13} aria-hidden="true" style={{ color: 'var(--cm-faint)', marginLeft: 5 }} />
+            )}
           />
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <HelpCircle size={14} aria-hidden="true" style={{ color: 'var(--cm-faint)' }} />
-            <SettingsSelect
-              label="Explore Subagent Model"
-              options={['Default', ...MODELS.slice(0, 4)]}
-              value={exploreModel}
-              onChange={setExploreModel}
-            />
-          </span>
+          <SettingsSelect
+            label="Explore Subagent Model"
+            options={['Default', ...MODELS.slice(0, 4)]}
+            value={exploreModel}
+            onChange={setExploreModel}
+          />
         </SettingRow>
       </GroupCard>
 

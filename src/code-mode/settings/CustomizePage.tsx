@@ -3,7 +3,7 @@ import {
   Blocks, Check, ChevronDown, FileText, Filter, Globe, List, ListFilter,
   Package, Search, Trash2, Zap,
 } from 'lucide-react';
-import { Button, Input, Separator } from '../ui/index.ts';
+import { Button, Input } from '../ui/index.ts';
 import {
   CUSTOMIZE_TABS, filterCustomizeItems, makeUntitledItem, nextUntitledName,
   sectionMatchesScope, sectionsForTab,
@@ -11,6 +11,7 @@ import {
 } from './customizeData.ts';
 import { HOOK_EXECUTION_LOG_TOTAL, PLUGIN_DETAILS } from './customizeFixtures.ts';
 import McpSections from './McpSections.tsx';
+import PropertiesRail from './PropertiesRail.tsx';
 import ItemSectionBlock, { type SelectedItem } from './ItemSectionBlock.tsx';
 import PromoBanner from './PromoBanner.tsx';
 import PluginDetail from './PluginDetail.tsx';
@@ -210,7 +211,9 @@ export default function CustomizePage({
 
             {tab === 'Hooks' ? (
               <div className="cm-exec-log">
-                <span className="cm-exec-log-label">Execution Log {execLogCount}</span>
+                <span className="cm-exec-log-label">
+                  Execution Log <span className="cm-customize-count">{execLogCount}</span>
+                </span>
                 <Button
                   variant="outline"
                   size="sm"
@@ -227,21 +230,7 @@ export default function CustomizePage({
       </div>
 
       {tab !== 'Plugins' && tab !== 'MCPs' && !pluginItem && selected ? (
-        <div className="cm-customize-detail">
-          <p className="cm-customize-detail-title">Properties</p>
-          <dl className="cm-customize-props">
-            <div className="cm-customize-prop">
-              <dt><span className="cm-customize-prop-key">name</span></dt>
-              <dd>{selected.item.name}</dd>
-            </div>
-            <div className="cm-customize-prop">
-              <dt><span className="cm-customize-prop-key">description</span></dt>
-              <dd>{selected.item.description}</dd>
-            </div>
-          </dl>
-          <Separator className="cm-customize-detail-sep" />
-          <p className="cm-customize-body">{selected.item.body}</p>
-        </div>
+        <PropertiesRail selected={selected} />
       ) : null}
     </div>
   );

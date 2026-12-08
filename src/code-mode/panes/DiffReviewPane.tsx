@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeftRight, Check, ChevronDown, ChevronRight, FileCode2, FileDiff,
-  GitBranch, History, Minus, Plus, RotateCcw, X,
+  GitBranch, History, Minus, MoreHorizontal, PanelRight, Plus, RotateCcw, X,
 } from 'lucide-react';
-import type { ChangeFile, ChangeScope, Decisions, Hunk } from './paneModel.ts';
+import type { ChangeFile, ChangeScope, Decisions, Hunk, SelectionRef } from './paneModel.ts';
 import {
-  CHANGE_SCOPES, acceptAll, decisionFor, fileStats, pendingHunks, rejectAll,
-  resolvedLines, withDecision,
+  CHANGE_SCOPES, acceptAll, decisionFor, fileBaseName, fileStats, pendingHunks, rejectAll,
+  resolvedLines, selectionRefFromLines, withDecision,
 } from './paneModel.ts';
+import { SelectionPill, useSelectionPill } from './selectionPill.tsx';
 import { CHANGES_FILES, DIFF_PATH } from './fixtures.ts';
 import './panes.css';
 
@@ -15,6 +16,16 @@ export interface DiffReviewPaneProps {
   path?: string;
   hunks?: Hunk[];
   files?: ChangeFile[];
+  /** Diff selection handed to the main chat composer (Ctrl+L). */
+  onAddToChat?: (ref: SelectionRef) => void;
+  /** Diff selection handed to a side chat (Ctrl+Shift+S). */
+  onAddToSideChat?: (ref: SelectionRef) => void;
+}
+
+function fileIconClass(path: string): string {
+  if (path.endsWith('.py')) return 'rp-file-icon rp-file-icon--py';
+  if (path.endsWith('.yaml') || path.endsWith('.yml')) return 'rp-file-icon rp-file-icon--yaml';
+  return 'rp-file-icon';
 }
 
 const SCOPE_ICON: Record<ChangeScope['id'], typeof History> = {
@@ -32,7 +43,7 @@ const SCOPE_ICON: Record<ChangeScope['id'], typeof History> = {
  * sticky action bar. ⌘/Ctrl+Enter accepts all, ⌘/Ctrl+Shift+Backspace
  * rejects all (Cursor keyboard-shortcuts docs). Local fixture state.
  */
-export function DiffReviewPane({ path, hunks, files: filesProp }: DiffReviewPaneProps) {
+export function DiffReviewPane({ path, hunks, files: filesProp, onAddToChat, onAddToSideChat }: DiffReviewPaneProps) {
   const files: ChangeFile[] = filesProp
     ?? (hunks ? [{ path: path ?? DIFF_PATH, hunks }] : CHANGES_FILES);
   const allHunks = files.flatMap((f) => f.hunks);
@@ -40,6 +51,9 @@ export function DiffReviewPane({ path, hunks, files: filesProp }: DiffReviewPane
   const [menuOpen, setMenuOpen] = useState(false);
   const [decisions, setDecisions] = useState<Decisions>({});
   const menuRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const { pill, clearSelection } = useSelectionPill(rootRef, (start, end) =>
+    selectionRefFromLines(fileBaseName(start.file ?? end.file ?? path ?? DIFF_PATH), [start.line, end.line]));
 
   const scope = CHANGE_SCOPES.find((s) => s.id === scopeId) ?? CHANGE_SCOPES[0];
   const pending = pendingHunks(allHunks, decisions);
@@ -61,7 +75,16 @@ export function DiffReviewPane({ path, hunks, files: filesProp }: DiffReviewPane
 
   const onPaneKey = (e: React.KeyboardEvent) => {
     if (!(e.metaKey || e.ctrlKey)) return;
-    if (e.key === 'Enter') {
+    const key = e.key.toLowerCase();
+    if (pill && key === 'l' && !e.shiftKey) {
+      e.preventDefault();
+      onAddToChat?.(pill.ref);
+      clearSelection();
+    } else if (pill && e.shiftKey && key === 's') {
+      e.preventDefault();
+      onAddToSideChat?.(pill.ref);
+      clearSelection();
+    } else if (e.key === 'Enter') {
       e.preventDefault();
       setDecisions((d) => acceptAll(allHunks, d));
     } else if (e.key === 'Backspace' && e.shiftKey) {
@@ -82,7 +105,7 @@ export function DiffReviewPane({ path, hunks, files: filesProp }: DiffReviewPane
   }
 
   return (
-    <div className="rp" aria-label="Diff review" tabIndex={0} onKeyDown={onPaneKey}>
+    <div className="rp" aria-label="Diff review" tabIndex={0} onKeyDown={onPaneKey} ref={rootRef}>
       <div className="rp-changes-head" ref={menuRef}>
         <button
           type="button"
@@ -95,6 +118,15 @@ export function DiffReviewPane({ path, hunks, files: filesProp }: DiffReviewPane
           <span>{scope.label}</span>
           {scope.stat ? <span className="rp-scope-stat">{scope.stat}</span> : null}
           <ChevronDown size={13} aria-hidden />
+        </button>
+        <span className="rp-crumbs-spacer" />
+        <button type="button" className="rp-icon-btn" aria-label="More changes actions"
+          title="More changes actions aren't available in this preview" disabled>
+          <MoreHorizontal aria-hidden />
+        </button>
+        <button type="button" className="rp-icon-btn" aria-label="Toggle secondary sidebar"
+          title="Secondary sidebar isn't available in this preview" disabled>
+          <PanelRight aria-hidden />
         </button>
         {menuOpen && (
           <div className="rp-scope-menu" role="menu" aria-label="Changes scope">
@@ -131,7 +163,7 @@ export function DiffReviewPane({ path, hunks, files: filesProp }: DiffReviewPane
           return (
             <section key={file.path} className="rp-change-file" aria-label={file.path}>
               <div className="rp-file-head">
-                <FileCode2 size={13} className="rp-file-icon" aria-hidden />
+                <FileCode2 size={13} className={fileIconClass(file.path)} aria-hidden />
                 <span className="rp-file-path">{file.path}</span>
                 <span className="rp-file-stats">
                   <span className="rp-stat-add">+{stats.added}</span>{' '}
@@ -187,17 +219,17 @@ export function DiffReviewPane({ path, hunks, files: filesProp }: DiffReviewPane
                     ) : null}
                     <div className="rp-hunk-body">
                       {resolvedLines(hunk, decision).map((line, i) => {
-                        const sign = line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' ';
                         const no = line.kind === 'del' ? line.oldNo : line.newNo;
                         return (
                           <div
                             key={i}
+                            data-line-no={no ?? ''}
+                            data-file={file.path}
                             className={`rp-line${!decided && line.kind === 'add' ? ' is-add' : ''}${
                               !decided && line.kind === 'del' ? ' is-del' : ''
                             }`}
                           >
                             <span className="rp-gutter">{no ?? ''}</span>
-                            <span className="rp-sign">{sign}</span>
                             <span>{line.text || ' '}</span>
                           </div>
                         );
@@ -231,6 +263,11 @@ export function DiffReviewPane({ path, hunks, files: filesProp }: DiffReviewPane
           <Check aria-hidden /> Accept all
         </button>
       </div>
+
+      {pill && (onAddToChat || onAddToSideChat) ? (
+        <SelectionPill pill={pill} onAddToChat={onAddToChat} onAddToSideChat={onAddToSideChat}
+          onPick={() => clearSelection()} />
+      ) : null}
     </div>
   );
 }

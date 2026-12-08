@@ -122,16 +122,17 @@ export default function Appbar({
 
       <span className="cm-appbar-right">
         <Tooltip label="Open in IDE (not wired in this preview)">
-          <Button
-            variant="ghost"
-            size="icon"
+          <button
+            type="button"
+            className="cm-ide-btn"
             aria-label="Open in IDE (not available in this preview)"
             aria-disabled="true"
             title="IDE handoff is not wired in this preview"
             onClick={(event) => event.preventDefault()}
           >
-            <ExternalLink size={15} />
-          </Button>
+            IDE
+            <ExternalLink size={12} />
+          </button>
         </Tooltip>
         <AppbarMenu
           session={menuSession}

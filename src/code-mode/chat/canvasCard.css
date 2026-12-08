@@ -49,3 +49,15 @@
 }
 .cm-canvas-open:hover:not(:disabled) { opacity: 0.88; }
 .cm-canvas-open:disabled { opacity: 0.55; cursor: default; }
+/* "Canvas" kind chip under the card (screenshots 01_17_36 / 01_17_52) */
+.cm-canvas-wrap { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.cm-canvas-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--cm-border, #e6e6e6);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--cm-muted, #767676);
+  background: var(--cm-card-bg, #fff);
+}

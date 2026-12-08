@@ -101,12 +101,21 @@
 /* Thought row */
 .cm-thought {
   display: flex;
-  align-items: center;
-  gap: 5px;
+  flex-direction: column;
+  gap: 4px;
   font-size: 12.5px;
   color: var(--cm-muted);
   margin-bottom: 6px;
 }
+.cm-thought-btn { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.cm-thought-body { font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cm-feedback-prompt { font-size: 12.5px; margin-right: 4px; }
+
+/* Searched-files expanded list card (screenshot 01_16_35) */
+.cm-tool-files { border: 1px solid var(--cm-border); border-radius: 10px; background: var(--cm-card-bg); padding: 6px 4px; margin: 4px 0 8px; max-width: 420px; }
+.cm-tool-files-list { list-style: none; margin: 0; padding: 0; }
+.cm-tool-files-row { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 10px; }
+.cm-tool-files-icon { color: var(--cm-muted); flex: none; }
 
 /* Tool rows */
 .cm-tool-row {
@@ -183,6 +192,9 @@
 .cm-fc-icon--yaml { color: #c0392b; }
 .cm-fc-icon--py { color: #2f6fed; }
 .cm-fc-icon--md { color: var(--cm-muted); }
+.cm-fc-icon--html { color: #2f6fed; }
+.cm-fc-icon--css { color: #d6336c; }
+.cm-fc-icon--js { color: #e8590c; }
 .cm-fc-more {
   display: inline-flex; align-items: center; gap: 5px;
   font: inherit; font-size: 12.5px; color: var(--cm-muted);
@@ -232,6 +244,15 @@
   cursor: pointer;
 }
 .cm-plan-build:disabled { opacity: 0.55; cursor: default; }
+/* Sticky plan-review foot card above the composer (23_07_49) */
+.cm-plan-foot { width: 100%; max-width: 720px; margin: 0 auto 10px; box-sizing: border-box; }
+/* Build split-button menu (23_08_06: Build Locally / Build in Parallel) */
+.cm-plan-build-wrap { position: relative; display: inline-flex; }
+.cm-plan-build-main { border-radius: 8px 0 0 8px; }
+.cm-plan-build-chev { border: 0; border-left: 1px solid rgba(255,255,255,.35); border-radius: 0 8px 8px 0; background: var(--cm-plan-build); color: #fff; display: inline-flex; align-items: center; padding: 5px 7px; cursor: pointer; }
+.cm-plan-build-menu { position: absolute; right: 0; bottom: calc(100% + 6px); min-width: 170px; border: 1px solid var(--cm-border); border-radius: 10px; background: var(--cm-card-bg); box-shadow: 0 8px 28px rgb(0 0 0 / 14%); padding: 5px; display: flex; flex-direction: column; z-index: 5; }
+.cm-plan-build-menu button { font: inherit; font-size: 12.5px; text-align: left; color: var(--cm-fg); background: none; border: 0; border-radius: 7px; padding: 6px 9px; cursor: pointer; }
+.cm-plan-build-menu button:hover { background: rgba(128,128,128,.12); }
 
 /* Empty welcome */
 .cm-welcome {
@@ -336,7 +357,7 @@
   flex: none;
 }
 .cm-starter-icon--zap { color: #1a9e54; }
-.cm-starter-label { font-size: 13.5px; font-weight: 550; flex: none; }
+.cm-starter-label { font-size: 13.5px; font-weight: 550; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cm-starter-desc {
   font-size: 12.5px;
   color: var(--cm-muted);

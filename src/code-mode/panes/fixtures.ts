@@ -181,7 +181,7 @@ export const PLAN_BLOCKS: PlanBlock[] = [
       [t('  risk_per_trade_pct'), t(': '), t('0.5', 'num')],
       [t('  max_positions'), t(': '), t('3', 'num')],
       [t('  daily_loss_limit_pct'), t(': '), t('2.0', 'num')],
-      [t('dry_run'), t(': '), t('true', 'kw')],
+      [t('dry_run'), t(': '), t('true', 'const')],
     ],
   },
   { kind: 'h2', text: 'Project layout' },

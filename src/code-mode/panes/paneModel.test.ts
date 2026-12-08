@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  CHANGE_SCOPES, acceptAll, closeOtherTabs, closeTab, decisionFor, fileStats, hunkStats,
-  pendingHunks, rejectAll, resolvedLines, runTerminalCommand, selectionRefFromLines,
-  selectionShortcuts, withDecision,
+  CHANGE_SCOPES, acceptAll, closeOtherTabs, closeTab, decisionFor, fileBaseName, fileStats,
+  hunkStats, pendingHunks, rejectAll, resolvedLines, runTerminalCommand,
+  selectionPillPlacement, selectionRefFromLines, selectionShortcuts, withDecision,
 } from './paneModel.ts';
 import type { Hunk, PaneTab, TermLine } from './paneModel.ts';
 
@@ -135,6 +135,32 @@ describe('change scopes', () => {
       ['Last Agent Turn', 'Uncommitted', 'Staged', 'Unstaged', 'Commits'],
     );
     assert.equal(CHANGE_SCOPES[0].stat, '+1552');
+  });
+});
+
+describe('selection pill placement + diff file names', () => {
+  it('floats above the selection and clamps left inside the root', () => {
+    assert.deepEqual(
+      selectionPillPlacement({ left: 40, top: 300, bottom: 390 }, { width: 800, height: 600 }),
+      { left: 40, top: 258 },
+    );
+    assert.deepEqual(
+      selectionPillPlacement({ left: 790, top: 300, bottom: 390 }, { width: 800, height: 600 }),
+      { left: 530, top: 258 },
+    );
+  });
+
+  it('flips below the selection near the top of the pane', () => {
+    assert.deepEqual(
+      selectionPillPlacement({ left: 20, top: 30, bottom: 90 }, { width: 800, height: 600 }),
+      { left: 20, top: 98 },
+    );
+  });
+
+  it('takes the basename for diff selection references', () => {
+    assert.equal(fileBaseName('config/default.yaml'), 'default.yaml');
+    assert.equal(fileBaseName('risk.py'), 'risk.py');
+    assert.equal(fileBaseName('src/strategies/__init__.py'), '__init__.py');
   });
 });
 

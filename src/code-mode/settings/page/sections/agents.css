@@ -1,0 +1,18 @@
+/* Agents: Run Mode learn-more spacing + Allowlist expander head. */
+.cm-agents-learnmore { margin-top: 7px; }
+
+.cm-set-expand-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--cm-text);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}

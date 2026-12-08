@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import {
   ArrowLeft, ArrowRight, ChevronRight, FileCode2, MoreHorizontal,
   PanelRight, Plus, Search,
 } from 'lucide-react';
 import type { EditorLine, SelectionRef, Tok } from './paneModel.ts';
-import { selectionRefFromLines, selectionShortcuts } from './paneModel.ts';
+import { selectionRefFromLines } from './paneModel.ts';
+import { SelectionPill, useSelectionPill } from './selectionPill.tsx';
 import { EDITOR_CRUMBS, EDITOR_LINES, MARKDOWN_PROPERTIES } from './fixtures.ts';
 import './panes.css';
 
@@ -28,20 +29,6 @@ function renderToks(toks: Tok[]) {
   ));
 }
 
-interface PillState {
-  ref: SelectionRef;
-  left: number;
-  top: number;
-}
-
-function lineNoOf(node: Node | null): number | null {
-  const el = node?.nodeType === 1 ? (node as Element) : node?.parentElement;
-  const lineEl = el?.closest?.('[data-line-no]');
-  if (!lineEl) return null;
-  const no = Number.parseInt(lineEl.getAttribute('data-line-no') ?? '', 10);
-  return Number.isFinite(no) ? no : null;
-}
-
 /**
  * Breadcrumb + numbered code pane; diff mode adds +/- signs and washes.
  * Selecting code lines floats the Cursor pill ("Add to Chat ⌘L" /
@@ -58,54 +45,9 @@ export function EditorPane({
   onAddToSideChat,
 }: EditorPaneProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const [pill, setPill] = useState<PillState | null>(null);
-  const shortcuts = selectionShortcuts(
-    typeof navigator === 'undefined' ? '' : navigator.platform || navigator.userAgent,
-  );
   const fileName = crumbs[crumbs.length - 1] ?? 'file';
-
-  useEffect(() => {
-    const update = () => {
-      const root = rootRef.current;
-      const sel = window.getSelection();
-      if (!root || !sel || sel.isCollapsed || sel.rangeCount === 0) {
-        setPill(null);
-        return;
-      }
-      const range = sel.getRangeAt(0);
-      if (!root.contains(range.commonAncestorContainer)) {
-        setPill(null);
-        return;
-      }
-      const from = lineNoOf(range.startContainer);
-      const to = lineNoOf(range.endContainer);
-      if (from === null || to === null) {
-        setPill(null);
-        return;
-      }
-      const ref = selectionRefFromLines(fileName, [from, to]);
-      if (!ref) {
-        setPill(null);
-        return;
-      }
-      const rootRect = root.getBoundingClientRect();
-      const rect = range.getBoundingClientRect();
-      const left = Math.min(
-        Math.max(8, rect.left - rootRect.left),
-        Math.max(8, rootRect.width - 210),
-      );
-      let top = rect.bottom - rootRect.top + 8;
-      if (top > rootRect.height - 44) top = Math.max(8, rect.top - rootRect.top - 44);
-      setPill({ ref, left, top });
-    };
-    document.addEventListener('selectionchange', update);
-    return () => document.removeEventListener('selectionchange', update);
-  }, [fileName]);
-
-  const clearSelection = () => {
-    window.getSelection()?.removeAllRanges();
-    setPill(null);
-  };
+  const { pill, clearSelection } = useSelectionPill(rootRef, (start, end) =>
+    selectionRefFromLines(fileName, [start.line, end.line]));
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!(e.metaKey || e.ctrlKey) || !pill) return;
@@ -150,6 +92,12 @@ export function EditorPane({
         ))}
         <span className="rp-crumbs-spacer" />
         <button
+          type="button" className="rp-icon-btn" aria-label="More editor actions"
+          title="More editor actions aren't available in this preview" disabled
+        >
+          <MoreHorizontal aria-hidden />
+        </button>
+        <button
           type="button" className="rp-icon-btn" aria-label="Search in file"
           title="Search in file isn't available in this preview" disabled
         >
@@ -160,12 +108,6 @@ export function EditorPane({
           title="Secondary sidebar isn't available in this preview" disabled
         >
           <PanelRight aria-hidden />
-        </button>
-        <button
-          type="button" className="rp-icon-btn" aria-label="More editor actions"
-          title="More editor actions aren't available in this preview" disabled
-        >
-          <MoreHorizontal aria-hidden />
         </button>
       </div>
 
@@ -210,37 +152,8 @@ export function EditorPane({
       )}
 
       {pill && (onAddToChat || onAddToSideChat) ? (
-        <div
-          className="rp-sel-pill"
-          style={{ left: pill.left, top: pill.top }}
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          {onAddToChat ? (
-            <button
-              type="button"
-              className="rp-sel-btn"
-              onClick={() => { onAddToChat(pill.ref); clearSelection(); }}
-            >
-              Add to Chat
-              {shortcuts.addToChat.map((k) => (
-                <span key={k} className="rp-sel-kbd">{k}</span>
-              ))}
-            </button>
-          ) : null}
-          {onAddToChat && onAddToSideChat ? <span className="rp-sel-div" aria-hidden /> : null}
-          {onAddToSideChat ? (
-            <button
-              type="button"
-              className="rp-sel-btn"
-              onClick={() => { onAddToSideChat(pill.ref); clearSelection(); }}
-            >
-              Add to Side Chat
-              {shortcuts.addToSideChat.map((k) => (
-                <span key={k} className="rp-sel-kbd">{k}</span>
-              ))}
-            </button>
-          ) : null}
-        </div>
+        <SelectionPill pill={pill} onAddToChat={onAddToChat} onAddToSideChat={onAddToSideChat}
+          onPick={() => clearSelection()} />
       ) : null}
     </div>
   );

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Info, List, Palette, PenLine } from 'lucide-react';
+import { Info, List, PenLine, PenTool, Search } from 'lucide-react';
 import {
   KPIS, LATENCY_GROUPS, LATENCY_MAX_MS, LATENCY_SLO_MS, REVENUE_DAYS, REVENUE_MAX,
   REVENUE_ONE_TIME, REVENUE_SUBSCRIPTIONS, TRAFFIC_REGIONS,
@@ -12,9 +12,10 @@ import './canvas.css';
  * Canvas pane (Cursor-style, from docs/ui-references/cursor-user/).
  *
  * Empty state offers "New Canvas", which opens a local dummy-data demo
- * dashboard (the Storefront overview canvas from the screenshots). Canvas
- * list / Annotate aren't wired in this preview, so those controls are
- * disabled with honest titles instead of pretending to work.
+ * dashboard (the Storefront overview canvas from the screenshots). The
+ * header list button toggles the Canvases list view (screenshot
+ * 01_16_51); Annotate isn't wired in this preview, so it carries an
+ * honest disabled title instead of pretending to work.
  */
 
 // Revenue chart geometry inside its 560×210 viewBox.
@@ -108,25 +109,73 @@ function LatencyChart() {
   );
 }
 
+type CanvasView = 'empty' | 'list' | 'demo';
+
 export function CanvasPane({ initialStarted = false }: { initialStarted?: boolean } = {}) {
-  const [started, setStarted] = useState(initialStarted);
+  const [view, setView] = useState<CanvasView>(initialStarted ? 'demo' : 'empty');
+  const [prevView, setPrevView] = useState<'empty' | 'demo'>('empty');
+  const [hasDemo, setHasDemo] = useState(initialStarted);
+  const [listQuery, setListQuery] = useState('');
   const [canvasPressed, setCanvasPressed] = useState(true);
 
-  if (!started) {
+  const toggleList = () => {
+    if (view === 'list') { setView(prevView); return; }
+    setPrevView(view === 'demo' ? 'demo' : 'empty');
+    setView('list');
+  };
+  const openDemo = () => { setHasDemo(true); setView('demo'); };
+
+  if (view === 'list') {
+    const q = listQuery.trim().toLowerCase();
+    const showNew = !q || 'new canvas'.includes(q);
+    const showDemo = hasDemo && (!q || 'dummy data demo'.includes(q));
     return (
       <div className="rp cvp" aria-label="Canvas">
         <div className="cvp-header">
           <span className="cvp-header-title">Canvas</span>
-          <button type="button" className="rp-icon-btn" disabled
-            aria-label="Canvas list" title="Canvas list isn't available in this preview">
+          <button type="button" className="rp-icon-btn" aria-pressed="true"
+            aria-label="Canvas list" title="Canvas list" onClick={toggleList}>
+            <List aria-hidden="true" />
+          </button>
+        </div>
+        <div className="cvp-list">
+          <label className="cvp-list-search">
+            <Search aria-hidden="true" />
+            <input className="cvp-list-input" value={listQuery} placeholder="Canvases..."
+              onChange={(e) => setListQuery(e.target.value)} aria-label="Search canvases"
+              autoComplete="off" spellCheck={false} />
+          </label>
+          {showNew ? (
+            <button type="button" className="cvp-list-row" onClick={() => setView('empty')}>
+              <PenTool aria-hidden="true" /> New Canvas
+            </button>
+          ) : null}
+          {hasDemo ? <p className="cvp-list-label">Recents</p> : null}
+          {showDemo ? (
+            <button type="button" className="cvp-list-row" onClick={() => setView('demo')}>
+              <PenTool aria-hidden="true" /> Dummy Data Demo
+            </button>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
+  if (view === 'empty') {
+    return (
+      <div className="rp cvp" aria-label="Canvas">
+        <div className="cvp-header">
+          <span className="cvp-header-title">Canvas</span>
+          <button type="button" className="rp-icon-btn"
+            aria-label="Canvas list" title="Canvas list" onClick={toggleList}>
             <List aria-hidden="true" />
           </button>
         </div>
         <div className="cvp-empty">
-          <span className="cvp-tile"><Palette aria-hidden="true" /></span>
+          <span className="cvp-tile"><PenTool aria-hidden="true" /></span>
           <span className="cvp-empty-title">Create a New Canvas</span>
           <span className="cvp-empty-sub">Build a dashboard, document, or other artifact</span>
-          <button type="button" className="cvp-new-btn" onClick={() => setStarted(true)}>
+          <button type="button" className="cvp-new-btn" onClick={openDemo}>
             New Canvas
           </button>
         </div>
@@ -139,13 +188,17 @@ export function CanvasPane({ initialStarted = false }: { initialStarted?: boolea
       <div className="cvp-header">
         <span className="cvp-header-title">Dummy Data Demo</span>
         <span className="cvp-header-actions">
-          <button type="button" className="cvp-annotate" disabled
+          <button type="button" className="cvp-annotate" aria-disabled="true"
             title="Annotate isn't available in this preview">
             <PenLine aria-hidden="true" /> Annotate
           </button>
           <button type="button" className="cvp-pill" aria-pressed={canvasPressed}
             onClick={() => setCanvasPressed((p) => !p)}>
             <PenLine aria-hidden="true" /> Canvas
+          </button>
+          <button type="button" className="rp-icon-btn"
+            aria-label="Canvas list" title="Canvas list" onClick={toggleList}>
+            <List aria-hidden="true" />
           </button>
         </span>
       </div>

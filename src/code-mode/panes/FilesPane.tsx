@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FileCode2, FilePlus2, FileSearch, FileText, Search, Settings } from 'lucide-react';
+import { ArrowLeft, ArrowRight, FileCode2, FilePlus2, FileText, Search, Settings } from 'lucide-react';
 import './panes.css';
 import './panes-extra.css';
 
@@ -47,6 +47,17 @@ export function FilesPane({ onOpenFile }: FilesPaneProps) {
 
   return (
     <div className="rp rp-files" aria-label="Files">
+      <div className="rp-crumbs" aria-label="Files navigation">
+        <button type="button" className="rp-icon-btn" aria-label="Files back"
+          title="Files history isn't available in this preview" disabled>
+          <ArrowLeft aria-hidden />
+        </button>
+        <button type="button" className="rp-icon-btn" aria-label="Files forward"
+          title="Files history isn't available in this preview" disabled>
+          <ArrowRight aria-hidden />
+        </button>
+      </div>
+      <div className="rp-files-body">
       <div className="rp-files-search">
         <Search size={14} className="rp-files-search-icon" aria-hidden="true" />
         <input
@@ -65,7 +76,7 @@ export function FilesPane({ onOpenFile }: FilesPaneProps) {
           title="File browser isn't available in this preview"
           onClick={(event) => event.preventDefault()}
         >
-          <FileSearch size={15} aria-hidden="true" />
+          <FileText size={15} aria-hidden="true" />
           Browse Files
         </button>
         <button
@@ -100,6 +111,7 @@ export function FilesPane({ onOpenFile }: FilesPaneProps) {
           <li className="rp-files-empty">No matching files.</li>
         ) : null}
       </ul>
+      </div>
     </div>
   );
 }

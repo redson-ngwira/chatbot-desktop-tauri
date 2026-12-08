@@ -91,7 +91,7 @@ export default function SettingsShell({
               <button
                 key={item.id}
                 type="button"
-                className={`cm-settings-nav-item${active ? ' is-active' : ''}`}
+                className={`cm-settings-nav-item${active ? ' is-active' : ''}${item.external ? ' is-external' : ''}`}
                 aria-current={active ? 'page' : undefined}
                 aria-disabled={item.external || undefined}
                 title={item.external ? 'Opens outside the app (not available in this preview)' : undefined}
@@ -134,6 +134,12 @@ export default function SettingsShell({
           <div className="cm-user-chip">
             <span className="cm-user-avatar" aria-hidden="true">{userInitials(userName)}</span>
             <span className="cm-user-name" title={userName}>{userName}</span>
+            <span
+              aria-hidden="true"
+              style={{ display: 'inline-flex', color: 'var(--cm-faint)' }}
+            >
+              <SettingsIcon size={15} />
+            </span>
           </div>
         </div>
       </aside>

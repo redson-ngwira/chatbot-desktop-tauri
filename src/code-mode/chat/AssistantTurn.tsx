@@ -34,11 +34,17 @@ export default function AssistantTurn({
   message,
   timeLabel,
   onOpenCanvas,
+  variant = 'default',
 }: {
   message: AssistantMessage;
   timeLabel?: string;
   /** Opens the Canvas pane from a `canvas:` markdown link, when wired. */
   onOpenCanvas?: () => void;
+  /**
+   * Side-chat feedback row (screenshot 01_17_52): "How did the agent
+   * do?" precedes the vote icons and there is no fork button.
+   */
+  variant?: 'default' | 'sidechat';
 }) {
   const [vote, setVote] = useState<'up' | 'down' | null>(null);
   const [copied, setCopied] = useState(false);
@@ -55,33 +61,6 @@ export default function AssistantTurn({
 
   return (
     <div>
-      {message.thoughtLabel ? <ThoughtRow label={message.thoughtLabel} /> : null}
-      <MarkdownText text={message.text} onOpenCanvas={onOpenCanvas} />
-      <div className="cm-feedback">
-        <button
-          type="button"
-          aria-label="Good response"
-          aria-pressed={vote === 'up'}
-          onClick={() => setVote(vote === 'up' ? null : 'up')}
-        >
-          <ThumbsUp size={14} aria-hidden />
-        </button>
-        <button
-          type="button"
-          aria-label="Bad response"
-          aria-pressed={vote === 'down'}
-          onClick={() => setVote(vote === 'down' ? null : 'down')}
-        >
-          <ThumbsDown size={14} aria-hidden />
-        </button>
-        <button type="button" aria-label={copied ? 'Copied' : 'Copy'} onClick={onCopy}>
-          {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
-        </button>
-        <button type="button" aria-label="Branch from here" title="Branch from here">
-          <GitFork size={14} aria-hidden />
-        </button>
-        {timeLabel ? <time>{timeLabel}</time> : null}
-      </div>
       {message.workedLabel ? (
         <>
           <button
@@ -101,6 +80,40 @@ export default function AssistantTurn({
           ) : null}
         </>
       ) : null}
+      {message.thoughtLabel ? (
+        <ThoughtRow label={message.thoughtLabel} body={message.thoughtBody} />
+      ) : null}
+      <MarkdownText text={message.text} onOpenCanvas={onOpenCanvas} />
+      <div className="cm-feedback">
+        {variant === 'sidechat' ? (
+          <span className="cm-feedback-prompt">How did the agent do?</span>
+        ) : null}
+        <button
+          type="button"
+          aria-label="Good response"
+          aria-pressed={vote === 'up'}
+          onClick={() => setVote(vote === 'up' ? null : 'up')}
+        >
+          <ThumbsUp size={14} aria-hidden />
+        </button>
+        <button
+          type="button"
+          aria-label="Bad response"
+          aria-pressed={vote === 'down'}
+          onClick={() => setVote(vote === 'down' ? null : 'down')}
+        >
+          <ThumbsDown size={14} aria-hidden />
+        </button>
+        <button type="button" aria-label={copied ? 'Copied' : 'Copy'} onClick={onCopy}>
+          {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+        </button>
+        {variant === 'default' ? (
+          <button type="button" aria-label="Branch from here" title="Branch from here">
+            <GitFork size={14} aria-hidden />
+          </button>
+        ) : null}
+        {timeLabel ? <time>{timeLabel}</time> : null}
+      </div>
     </div>
   );
 }

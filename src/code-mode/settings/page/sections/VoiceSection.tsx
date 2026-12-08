@@ -3,6 +3,7 @@ import { Volume2, X } from 'lucide-react';
 import {
   GroupCard, SettingRow, SettingText, SettingsSelect, Toggle,
 } from '../controls.tsx';
+import './voice.css';
 
 const CHIMES = [
   { id: 'sent', label: 'Task Sent', desc: 'Plays when a task is sent.' },
@@ -90,19 +91,18 @@ export default function VoiceSection() {
           />
         </SettingRow>
         <SettingRow>
-          <span className="cm-keyword-box">
+          <span className="cm-keyword-block">
             <SettingText
               label="Submit Keywords"
               desc="Words that send your prompt while you dictate. Voice chats ignore them."
             />
-            <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+            <span className="cm-keyword-field">
               {keywords.map((word) => (
                 <span key={word} className="cm-keyword-chip">
                   {word}
                   <button
                     type="button"
-                    className="cm-set-step-btn"
-                    style={{ width: 20, height: 20 }}
+                    className="cm-keyword-remove"
                     aria-label={`Remove keyword ${word}`}
                     onClick={() => setKeywords((prev) => prev.filter((k) => k !== word))}
                   >
@@ -110,20 +110,19 @@ export default function VoiceSection() {
                   </button>
                 </span>
               ))}
+              <input
+                className="cm-keyword-input"
+                aria-label="Add submit keyword"
+                value={keywordDraft}
+                onChange={(event) => setKeywordDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    addKeyword();
+                  }
+                }}
+              />
             </span>
-            <input
-              className="cm-keyword-input"
-              aria-label="Add submit keyword"
-              placeholder="Add keyword and press Enter"
-              value={keywordDraft}
-              onChange={(event) => setKeywordDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  addKeyword();
-                }
-              }}
-            />
           </span>
         </SettingRow>
       </GroupCard>

@@ -40,16 +40,23 @@ describe('mock data source: sessions (screenshot fixtures)', () => {
     assert.equal(messages[1].kind, 'assistant');
     if (messages[1].kind === 'assistant') assert.equal(messages[1].thoughtLabel, 'Thought 1s');
     assert.deepEqual(messages[2], { kind: 'tool', id: 'dc-3', verb: 'Exploring', target: '3 files' });
-    assert.equal(messages[3].kind, 'assistant');
-    if (messages[3].kind === 'assistant') {
-      assert.ok(messages[3].text.startsWith('**GateGuard facts**'));
-      assert.ok(messages[3].text.includes('**0 files**'));
+    assert.equal(messages[3].kind, 'tool');
+    if (messages[3].kind === 'tool') {
+      assert.equal(messages[3].verb, 'Searched files');
+      assert.equal(messages[3].target, '*.d.ts in sdk');
+      assert.equal(messages[3].files?.length, 10);
+      assert.equal(messages[3].files?.[0], 'form-primitives.d.ts');
     }
     assert.equal(messages[4].kind, 'assistant');
     if (messages[4].kind === 'assistant') {
-      assert.ok(messages[4].text.includes('[Storefront overview](canvas://storefront)'));
+      assert.ok(messages[4].text.startsWith('**GateGuard facts**'));
+      assert.ok(messages[4].text.includes('**0 files**'));
     }
-    assert.deepEqual(messages[5], {
+    assert.equal(messages[5].kind, 'assistant');
+    if (messages[5].kind === 'assistant') {
+      assert.ok(messages[5].text.includes('[Storefront overview](canvas://storefront)'));
+    }
+    assert.deepEqual(messages[6], {
       kind: 'canvas-artifact',
       id: 'dc-6',
       title: 'Dummy Data Demo',

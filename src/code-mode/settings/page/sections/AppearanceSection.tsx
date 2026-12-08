@@ -70,7 +70,7 @@ function FontSelect({
             type="button"
             role="option"
             aria-selected={value === 'System monospace'}
-            className="cm-set-menu-item"
+            className={`cm-set-menu-item${value === 'System monospace' ? ' is-selected' : ''}`}
             onClick={() => { onChange('System monospace'); setOpen(false); }}
           >
             <span>System monospace</span>
@@ -83,7 +83,7 @@ function FontSelect({
               type="button"
               role="option"
               aria-selected={font === value}
-              className="cm-set-menu-item"
+              className={`cm-set-menu-item${font === value ? ' is-selected' : ''}`}
               onClick={() => { onChange(font); setOpen(false); }}
             >
               <span style={{ fontFamily: `'${font}', monospace` }}>{font}</span>
@@ -99,7 +99,7 @@ function FontSelect({
 /** Appearance settings (screenshots 00_14_47+), local preview state. */
 export default function AppearanceSection() {
   const [theme, setTheme] = useState('System');
-  const [density, setDensity] = useState(8);
+  const [density, setDensity] = useState(0);
   const [chatWidth, setChatWidth] = useState(780);
   const [wordWrap, setWordWrap] = useState(false);
   const [themedDiff, setThemedDiff] = useState(true);
@@ -157,6 +157,7 @@ export default function AppearanceSection() {
           label="Hue"
           desc="Choose a tint color"
           min={0} max={100} value={hue} onChange={setHue}
+          swatch={`hsl(${hue} 55% 88%)`}
         />
         <SliderRow
           label="Intensity"
@@ -193,9 +194,9 @@ export default function AppearanceSection() {
           <FontSelect value={codeFont} onChange={setCodeFont} />
         </SettingRow>
         <div className="cm-font-preview" aria-hidden="true">
-          <div className="del">1&nbsp;&nbsp;return a + b;</div>
-          <div className="add">1&nbsp;&nbsp;const result = a + b;</div>
-          <div className="add">2&nbsp;&nbsp;return result;</div>
+          <div className="del"><span className="cm-font-ln">1</span><span className="kw">return</span> <span className="var">a</span> + <span className="var">b</span>;</div>
+          <div className="add"><span className="cm-font-ln">1</span><span className="kw">const</span> <span className="var">result</span> = <span className="var">a</span> + <span className="var">b</span>;</div>
+          <div className="add"><span className="cm-font-ln">2</span><span className="kw">return</span> <span className="var">result</span>;</div>
         </div>
       </GroupCard>
 

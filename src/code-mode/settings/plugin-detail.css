@@ -86,13 +86,15 @@
   color: var(--cm-muted);
 }
 
+.cm-plugin-section-label span { color: var(--cm-faint); }
+
 .cm-plugin-commands {
   list-style: none;
   margin: 0;
   padding: 0;
   border: 1px solid var(--cm-border);
   border-radius: var(--cm-r-lg);
-  background: var(--cm-surface);
+  background: var(--cm-surface-2);
 }
 
 .cm-plugin-command {

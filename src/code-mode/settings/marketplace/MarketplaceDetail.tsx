@@ -71,7 +71,7 @@ export default function MarketplaceDetail({
                 <ChevronDown size={13} aria-hidden="true" />
               </Button>
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 aria-disabled="true"
                 title="Try in Chat isn't wired in this preview"
@@ -102,7 +102,7 @@ export default function MarketplaceDetail({
 
       {detail && detail.mcps.length > 0 ? (
         <>
-          <p className="cm-plugin-section-label">MCPs {detail.mcps.length}</p>
+          <p className="cm-plugin-section-label">MCPs <span>{detail.mcps.length}</span></p>
           <ul className="cm-plugin-commands">
             {detail.mcps.map((mcp) => (
               <li key={mcp} className="cm-plugin-command">
@@ -116,13 +116,11 @@ export default function MarketplaceDetail({
 
       {detail && skills.length > 0 ? (
         <>
-          <p className="cm-plugin-section-label">Skills {detail.skillsTotal}</p>
+          <p className="cm-plugin-section-label">Skills <span>{detail.skillsTotal}</span></p>
           <div className="cm-customize-card">
             {shownSkills.map((skill) => (
-              <div key={skill.name} className="cm-customize-row">
-                <span className="cm-customize-row-icon" aria-hidden="true">
-                  <Zap size={14} />
-                </span>
+              <div key={skill.name} className="cm-mp-detail-row">
+                <Zap size={15} aria-hidden="true" />
                 <span className="cm-customize-row-text">
                   <span className="cm-customize-row-name">{skill.name}</span>
                   <span className="cm-customize-row-desc">{skill.description}</span>

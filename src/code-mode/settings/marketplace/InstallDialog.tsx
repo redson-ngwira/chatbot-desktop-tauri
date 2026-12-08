@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, Loader2, X } from 'lucide-react';
+import { BadgeCheck, X } from 'lucide-react';
 import { Button } from '../../ui/index.ts';
 import type { MarketplacePlugin } from './marketplaceData.ts';
 
@@ -115,15 +115,8 @@ export default function InstallDialog({
           >
             Cancel
           </Button>
-          <Button size="sm" disabled={phase === 'installing'} onClick={confirm}>
-            {phase === 'installing' ? (
-              <>
-                <Loader2 size={13} className="cm-install-spin" aria-hidden="true" />
-                Installing…
-              </>
-            ) : (
-              'Add Plugin'
-            )}
+          <Button size="sm" className="cm-install-confirm" disabled={phase === 'installing'} onClick={confirm}>
+            {phase === 'installing' ? 'Installing...' : 'Add Plugin'}
           </Button>
         </div>
       </div>

@@ -63,17 +63,6 @@
   white-space: nowrap;
 }
 
-.cm-plus-circle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 17px;
-  height: 17px;
-  border: 1.5px solid var(--cm-muted);
-  border-radius: var(--cm-r-pill);
-  color: var(--cm-text);
-}
-
 .cm-sidebar-repos-head {
   display: flex;
   align-items: center;
@@ -195,16 +184,13 @@
 }
 
 .cm-session-dot {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
   border-radius: var(--cm-r-pill);
-  background: var(--cm-faint);
+  border: 1.5px solid var(--cm-faint);
+  background: transparent;
   flex-shrink: 0;
-}
-
-.cm-session-dot--running {
-  background: var(--cm-add-ink);
-  animation: cm-pulse-dot 1.6s ease-in-out infinite;
 }
 
 .cm-session-glyph {

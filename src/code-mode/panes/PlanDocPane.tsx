@@ -60,7 +60,7 @@ export function PlanDocPane({
   };
 
   return (
-    <div className="rp" aria-label="Plan document">
+    <div className="rp" aria-label={`Plan document: ${title}`}>
       <div className="rp-crumbs" aria-label="Breadcrumb">
         {crumbs.map((c, i) => (
           <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
@@ -69,32 +69,40 @@ export function PlanDocPane({
           </span>
         ))}
         <span className="rp-crumbs-spacer" />
-        <button type="button" className="rp-autopill" aria-label="Build model picker">
+        <button type="button" className="rp-autopill" aria-label="Build model picker"
+          title="Model picker isn't available in this preview">
           Auto <ChevronDown aria-hidden />
         </button>
-        <button
-          type="button"
-          className="rp-btn rp-btn-orange"
-          onClick={build}
-          disabled={building}
-          aria-label="Build plan"
-        >
-          {building ? (
-            <>
-              <LoaderCircle aria-hidden className="rp-spin" /> Building…
-            </>
-          ) : (
-            'Build'
-          )}
-        </button>
-        <button type="button" className="rp-icon-btn" aria-label="Plan options">
+        <span className="rp-build-split">
+          <button
+            type="button"
+            className="rp-btn rp-btn-orange rp-build-main"
+            onClick={build}
+            disabled={building || !onBuild}
+            title={onBuild ? undefined : "Build isn't available in this preview"}
+            aria-label="Build plan"
+          >
+            {building ? (
+              <>
+                <LoaderCircle aria-hidden className="rp-spin" /> Building…
+              </>
+            ) : (
+              'Build'
+            )}
+          </button>
+          <button type="button" className="rp-btn rp-btn-orange rp-build-chev" aria-label="Build options"
+            title="Build options aren't available in this preview" disabled>
+            <ChevronDown aria-hidden />
+          </button>
+        </span>
+        <button type="button" className="rp-icon-btn" aria-label="Plan options"
+          title="Plan options aren't available in this preview" disabled>
           <MoreHorizontal aria-hidden />
         </button>
       </div>
 
       <div className="rp-plan-scroll">
         <div className="rp-plan-body">
-          <h1 className="rp-plan-title">{title}</h1>
           {blocks.map(renderBlock)}
         </div>
       </div>
