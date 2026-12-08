@@ -164,10 +164,18 @@ Implemented-but-unverified / remaining limitations (honest):
   real PTYs (portable-pty, `isatty`/`/dev/pts` tests);
   `agent-browser` ships a live Chromium CDP driver
   (hand-rolled WebSocket; screenshot/pick tested vs Chromium
-  150 — host BrowserPane still uses the preview-webview
-  sibling system, driver available for host wiring);
-  ticket catalogue covers all 15 TS `CodeToolName` tools;
+  150); ticket catalogue covers all 15 TS `CodeToolName` tools;
   always-grants persist to `grants.json` across restarts.
+- **BrowserPane + socket-live deltas** (closed 2026-12-08):
+  `agent_browser_devices/navigate/screenshot/pick` registered
+  host commands over the shared ChromiumDriver; BrowserPane
+  Capture Screenshot enabled end-to-end (live-verified:
+  1440×900 PNG rendered in pane). Assistant deltas are now
+  emitted during the turn under a pre-minted message id
+  (`reserve_assistant_id`, consumed once by
+  `complete_assistant`); env-provider streams truly live,
+  gateway turns emit their single post-reply delta during the
+  turn call rather than as post-turn replay.
 - **macOS/Windows**: unverified (mxc spawn path never compiled
   on macOS; Windows sandbox fail-closed `UnsupportedPlatform`
   until a Job Object runner exists). Releases unsigned.
