@@ -1,13 +1,14 @@
 [package]
 name = "redchats-guardian-context"
 version = "0.1.0"
-description = "Guardian approval context assembly"
+description = "Guardian approval context assembly from protocol messages"
 edition = "2024"
 rust-version = "1.92"
 license = "Apache-2.0"
 publish = false
 
 [dependencies]
+redchats-protocol = { path = "../protocol" }
 
 [lints]
 workspace = true

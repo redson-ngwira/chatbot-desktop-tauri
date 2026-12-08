@@ -1,13 +1,18 @@
 [package]
 name = "redchats-login"
 version = "0.1.0"
-description = "Login and auth flows"
+description = "Pure OAuth2 login helpers (Authorization Code + PKCE)"
 edition = "2024"
 rust-version = "1.92"
 license = "Apache-2.0"
 publish = false
 
 [dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11.2"
+thiserror = "2"
 
 [lints]
 workspace = true

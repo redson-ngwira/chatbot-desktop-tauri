@@ -1,9 +1,17 @@
-//! Filesystem access policy and helpers.
+//! Fenced filesystem access.
 //!
-//! Mirrors the reference clones crate anatomy (see
-//! docs/decisions/2026-12-08-agent-backend-enterprise-structure.md).
-//! Behaviour lands wave by wave with Tavily-researched sub-agents;
-//! empty submodules are intentional seams, not placeholders to ship.
+//! The fence itself is **not** reimplemented here: this crate wraps
+//! `redchats-code-core`'s path fence ([`fence`]) and adds size-capped
+//! text reading and parent-creating writes ([`io`]) on top of it. See
+//! the [`fence`] module docs for exactly which code-core functions are
+//! delegated to and what that implies (lexical rules on top of
+//! canonical containment).
 
 pub mod fence;
 pub mod io;
+
+pub use fence::{
+    CheckedTarget, FenceError, PathError, check_allowed, is_allowed, looks_binary,
+    read_text_allowed,
+};
+pub use io::write_text_allowed;

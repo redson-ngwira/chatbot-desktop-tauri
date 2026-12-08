@@ -8,6 +8,10 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
+redchats-execpolicy-rules = { path = "../execpolicy-rules" }
+redchats-shell-command = { path = "../shell-command" }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
 
 [lints]
 workspace = true

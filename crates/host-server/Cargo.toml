@@ -8,6 +8,17 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
+redchats-agent-core = { path = "../agent-core" }
+redchats-host-protocol = { path = "../host-protocol" }
+redchats-host-transport = { path = "../host-transport" }
+redchats-protocol = { path = "../protocol" }
+redchats-state = { path = "../state" }
+redchats-thread-store = { path = "../thread-store" }
+serde_json = "1"
+thiserror = "2"
+
+[dev-dependencies]
+redchats-host-client = { path = "../host-client" }
 
 [lints]
 workspace = true

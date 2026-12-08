@@ -3945,6 +3945,10 @@ dependencies = [
 [[package]]
 name = "redchats-acp-protocol"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "redchats-agent-browser"
@@ -4061,6 +4065,9 @@ dependencies = [
 [[package]]
 name = "redchats-bwrap"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "redchats-code-core"
@@ -4192,10 +4199,23 @@ dependencies = [
 [[package]]
 name = "redchats-exec"
 version = "0.1.0"
+dependencies = [
+ "redchats-execpolicy-rules",
+ "redchats-shell-command",
+ "serde",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-exec-server"
 version = "0.1.0"
+dependencies = [
+ "redchats-exec",
+ "redchats-execpolicy-rules",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-execpolicy"
@@ -4253,6 +4273,10 @@ dependencies = [
 [[package]]
 name = "redchats-file-system"
 version = "0.1.0"
+dependencies = [
+ "redchats-code-core",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-file-watcher"
@@ -4275,6 +4299,9 @@ dependencies = [
 [[package]]
 name = "redchats-guardian-context"
 version = "0.1.0"
+dependencies = [
+ "redchats-protocol",
+]
 
 [[package]]
 name = "redchats-history"
@@ -4297,18 +4324,43 @@ dependencies = [
 [[package]]
 name = "redchats-host-client"
 version = "0.1.0"
+dependencies = [
+ "redchats-host-protocol",
+ "redchats-host-transport",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-host-protocol"
 version = "0.1.0"
+dependencies = [
+ "redchats-protocol",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "redchats-host-server"
 version = "0.1.0"
+dependencies = [
+ "redchats-agent-core",
+ "redchats-host-client",
+ "redchats-host-protocol",
+ "redchats-host-transport",
+ "redchats-protocol",
+ "redchats-state",
+ "redchats-thread-store",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-host-transport"
 version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-http-client"
@@ -4317,6 +4369,10 @@ version = "0.1.0"
 [[package]]
 name = "redchats-keyring-store"
 version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-linux-sandbox"
@@ -4330,6 +4386,13 @@ dependencies = [
 [[package]]
 name = "redchats-login"
 version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-mcp"
@@ -4399,6 +4462,11 @@ dependencies = [
 [[package]]
 name = "redchats-mxc-sandbox"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-network-proxy"
@@ -4553,6 +4621,11 @@ dependencies = [
 [[package]]
 name = "redchats-windows-sandbox-rs"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redox_syscall"
