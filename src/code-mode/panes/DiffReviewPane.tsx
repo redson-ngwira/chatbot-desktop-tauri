@@ -10,12 +10,19 @@ import {
 } from './paneModel.ts';
 import { SelectionPill, useSelectionPill } from './selectionPill.tsx';
 import { CHANGES_FILES, DIFF_PATH } from './fixtures.ts';
+import { AGENT_PANE_ACCOUNT, useProjectChanges } from './projectScope.ts';
 import './panes.css';
 
 export interface DiffReviewPaneProps {
   path?: string;
   hunks?: Hunk[];
   files?: ChangeFile[];
+  /**
+   * Journal account for the live `code_changes` read. Defaults to
+   * AGENT_PANE_ACCOUNT ('agent-pane'); see projectScope.ts for the
+   * divergence from run-account ticket staging.
+   */
+  account?: string;
   /** Diff selection handed to the main chat composer (Ctrl+L). */
   onAddToChat?: (ref: SelectionRef) => void;
   /** Diff selection handed to a side chat (Ctrl+Shift+S). */
@@ -41,11 +48,16 @@ const SCOPE_ICON: Record<ChangeScope['id'], typeof History> = {
  * ("Last Agent Turn +1552" / Uncommitted / Staged / Unstaged / Commits)
  * over stacked per-file diff sections with per-hunk accept/reject and a
  * sticky action bar. ⌘/Ctrl+Enter accepts all, ⌘/Ctrl+Shift+Backspace
- * rejects all (Cursor keyboard-shortcuts docs). Local fixture state.
+ * rejects all (Cursor keyboard-shortcuts docs). Inside Tauri the
+ * sections come from `code_changes` under the pane account (see
+ * projectScope.ts); explicit props or non-Tauri keep fixture state.
  */
-export function DiffReviewPane({ path, hunks, files: filesProp, onAddToChat, onAddToSideChat }: DiffReviewPaneProps) {
+export function DiffReviewPane({ path, hunks, files: filesProp, account = AGENT_PANE_ACCOUNT, onAddToChat, onAddToSideChat }: DiffReviewPaneProps) {
+  const changesState = useProjectChanges(account);
   const files: ChangeFile[] = filesProp
-    ?? (hunks ? [{ path: path ?? DIFF_PATH, hunks }] : CHANGES_FILES);
+    ?? (hunks ? [{ path: path ?? DIFF_PATH, hunks }]
+      : changesState.status === 'ready' ? changesState.files : CHANGES_FILES);
+  const isLive = !filesProp && !hunks && changesState.status === 'ready';
   const allHunks = files.flatMap((f) => f.hunks);
   const [scopeId, setScopeId] = useState<ChangeScope['id']>('turn');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -93,6 +105,17 @@ export function DiffReviewPane({ path, hunks, files: filesProp, onAddToChat, onA
     }
   };
 
+  if (!filesProp && !hunks && (changesState.status === 'loading' || changesState.status === 'error')) {
+    return (
+      <div className="rp" aria-label="Diff review">
+        <div className="rp-empty">
+          <FileDiff aria-hidden />
+          <span>{changesState.status === 'loading' ? 'Loading changes…' : changesState.error}</span>
+        </div>
+      </div>
+    );
+  }
+
   if (files.length === 0) {
     return (
       <div className="rp" aria-label="Diff review">
@@ -116,7 +139,7 @@ export function DiffReviewPane({ path, hunks, files: filesProp, onAddToChat, onA
         >
           <ArrowLeftRight size={13} aria-hidden />
           <span>{scope.label}</span>
-          {scope.stat ? <span className="rp-scope-stat">{scope.stat}</span> : null}
+          {scope.stat && !isLive ? <span className="rp-scope-stat">{scope.stat}</span> : null}
           <ChevronDown size={13} aria-hidden />
         </button>
         <span className="rp-crumbs-spacer" />
@@ -144,7 +167,7 @@ export function DiffReviewPane({ path, hunks, files: filesProp, onAddToChat, onA
                 >
                   <Icon size={13} aria-hidden />
                   <span>{s.label}</span>
-                  {s.stat ? <span className="rp-scope-stat">{s.stat}</span> : null}
+                  {s.stat && !isLive ? <span className="rp-scope-stat">{s.stat}</span> : null}
                   {selected
                     ? <Check size={13} className="rp-scope-check" aria-hidden />
                     : s.id === 'commits'

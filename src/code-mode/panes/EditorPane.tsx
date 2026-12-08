@@ -7,11 +7,19 @@ import type { EditorLine, SelectionRef, Tok } from './paneModel.ts';
 import { selectionRefFromLines } from './paneModel.ts';
 import { SelectionPill, useSelectionPill } from './selectionPill.tsx';
 import { EDITOR_CRUMBS, EDITOR_LINES, MARKDOWN_PROPERTIES } from './fixtures.ts';
+import { useProjectFile } from './projectScope.ts';
 import './panes.css';
 
 export interface EditorPaneProps {
   crumbs?: string[];
   lines?: EditorLine[];
+  /**
+   * Project-relative file selection (e.g. from FilesPane). Inside
+   * Tauri it is read live via `code_read_file`; an explicit `lines`
+   * prop always wins, and with no selection (or outside Tauri) the
+   * fixture lines render unchanged.
+   */
+  filePath?: string;
   /** Show +/- gutter signs (diff mode). */
   diff?: boolean;
   selectedNo?: number;
@@ -34,10 +42,14 @@ function renderToks(toks: Tok[]) {
  * Selecting code lines floats the Cursor pill ("Add to Chat ⌘L" /
  * "Add to Side Chat", screenshot 23_54_22); ⌘L adds the range to the
  * main composer as a reference chip through the callbacks above.
+ * With a file selection (`filePath`, else crumbs joined as a path)
+ * inside Tauri, the selected file's real lines render here; explicit
+ * `lines`, no selection, and non-Tauri all keep the fixture lines.
  */
 export function EditorPane({
-  crumbs = EDITOR_CRUMBS,
-  lines = EDITOR_LINES,
+  crumbs: crumbsProp,
+  lines: linesProp,
+  filePath,
   diff = false,
   selectedNo,
   properties,
@@ -45,6 +57,22 @@ export function EditorPane({
   onAddToSideChat,
 }: EditorPaneProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const selectionPath = filePath || (crumbsProp ? crumbsProp.join('/') : undefined) || undefined;
+  const liveFile = useProjectFile(linesProp ? null : selectionPath ?? null);
+  const crumbs = crumbsProp
+    ?? (filePath && liveFile.status !== 'fixture' ? filePath.split('/') : EDITOR_CRUMBS);
+  const liveLines = liveFile.status === 'ready' && liveFile.path === selectionPath
+    ? liveFile.lines
+    : undefined;
+  const lines = linesProp ?? liveLines ?? EDITOR_LINES;
+  const liveMismatch = selectionPath !== undefined
+    && liveFile.status !== 'fixture' && liveFile.path !== selectionPath;
+  const showLiveStatus = !linesProp && (liveMismatch
+    || ((liveFile.status === 'loading' || liveFile.status === 'error')
+      && liveFile.path === selectionPath));
+  const liveStatusText = liveFile.status === 'error' && liveFile.path === selectionPath
+    ? liveFile.error
+    : 'Loading file…';
   const fileName = crumbs[crumbs.length - 1] ?? 'file';
   const { pill, clearSelection } = useSelectionPill(rootRef, (start, end) =>
     selectionRefFromLines(fileName, [start.line, end.line]));
@@ -126,7 +154,12 @@ export function EditorPane({
         </div>
       )}
 
-      {lines.length === 0 ? (
+      {showLiveStatus ? (
+        <div className="rp-empty">
+          <FileCode2 aria-hidden />
+          <span>{liveStatusText}</span>
+        </div>
+      ) : lines.length === 0 ? (
         <div className="rp-empty">
           <FileCode2 aria-hidden />
           <span>No file open</span>

@@ -1,17 +1,29 @@
 import { useState } from 'react';
-import { Search } from 'lucide-react';
+import { ExternalLink, Search } from 'lucide-react';
+import {
+  filterPrRows, prContextRows, prDisabledText, usePullRequestHost,
+} from './prHost.ts';
 import './panes.css';
 import './browser.css';
 
 /**
  * Pull Requests pane (Cursor screenshot 01_18_01 empty state, docs:
  * "See all of an agent's pull requests in one tab" opened from the new-tab
- * menu). Empty fixture only: no agent PRs are loaded in this preview, so
- * the body is the capture's centred empty line, swapped for a search
- * variant while the query is non-empty.
+ * menu).
+ *
+ * In Tauri the pane loads the real PR context for this checkout
+ * (branch / head / upstream / remote via `code_pull_request_context`,
+ * prHost.ts) and offers the opener (`code_open_pull_request` returns
+ * only the URL; the host never spawns a browser, so the pane opens
+ * it with `window.open`). Outside Tauri it keeps the capture's
+ * centred fixture empty line, swapped for a search variant while
+ * the query is non-empty.
  */
 export function PullRequestsPane() {
   const [query, setQuery] = useState('');
+  const { live, loading, error, context, opening, openError, openPr } = usePullRequestHost();
+  const rows = context ? filterPrRows(prContextRows(context), query) : [];
+  const disabledText = context ? prDisabledText(context) : null;
 
   return (
     <div className="rp brw-root" aria-label="Pull requests">
@@ -29,11 +41,47 @@ export function PullRequestsPane() {
           />
         </label>
       </div>
-      <p className="brw-pr-empty">
-        {query.trim()
-          ? 'No pull requests match your search.'
-          : 'No pull requests by this agent yet.'}
-      </p>
+      {live ? (
+        loading ? (
+          <p className="brw-pr-empty">Loading pull request context…</p>
+        ) : error ? (
+          <p className="brw-pr-empty" role="alert">{error}</p>
+        ) : context ? (
+          <div className="rp-props" aria-label="Pull request context">
+            <div className="rp-props-title">Pull request context</div>
+            {rows.map((row) => (
+              <div className="rp-prop-row" key={row.label}>
+                <span className="rp-prop-key">{row.label}</span>
+                <span>{row.value}</span>
+              </div>
+            ))}
+            {query.trim() && rows.length === 0 ? (
+              <p className="brw-pr-empty">No pull requests match your search.</p>
+            ) : null}
+            <button
+              type="button"
+              className="rp-btn rp-btn-primary"
+              style={{ marginTop: 10 }}
+              disabled={!context.canOpen || opening}
+              title={disabledText ?? 'Open a pull request on GitHub'}
+              onClick={openPr}
+            >
+              <ExternalLink aria-hidden /> {opening ? 'Opening…' : 'Open pull request'}
+            </button>
+            {disabledText ? <p className="brw-pr-empty">{disabledText}</p> : null}
+            {openError ? <p className="brw-pr-empty" role="alert">{openError}</p> : null}
+            {!query.trim() ? (
+              <p className="brw-pr-empty">No pull requests by this agent yet.</p>
+            ) : null}
+          </div>
+        ) : null
+      ) : (
+        <p className="brw-pr-empty">
+          {query.trim()
+            ? 'No pull requests match your search.'
+            : 'No pull requests by this agent yet.'}
+        </p>
+      )}
     </div>
   );
 }

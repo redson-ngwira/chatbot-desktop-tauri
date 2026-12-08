@@ -119,8 +119,8 @@ export interface WorktreeSwitchResult {
 }
 
 /**
- * P14-conditional create args (B-U5 leg A). The host command is
- * unregistered until practices P14 ratifies; see `ports/versioning.ts`.
+ * P14 create args (B-U5 leg A; ratified 2026-12-08, host command
+ * registered — see `ports/versioning.ts`).
  */
 export interface WorktreeCreateRequest {
   root: string;
@@ -129,7 +129,7 @@ export interface WorktreeCreateRequest {
   baseRef: string;
 }
 
-/** P14-conditional create result. */
+/** P14 create result. */
 export interface WorktreeCreateResult {
   path: string;
   branch: string;

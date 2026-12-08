@@ -6,7 +6,7 @@ import {
 } from '../panes/index.ts';
 import { DEFAULT_TABS } from '../panes/fixtures.ts';
 import {
-  closeOtherTabs, closeTab,
+  closeOtherTabs, closeTab, fileBaseName,
   type PaneKind, type PaneTab, type SelectionRef, type TabState,
 } from '../panes/paneModel.ts';
 import {
@@ -65,6 +65,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
   const [tabState, setTabState] = useState<TabState>(INITIAL_TABS);
   const [sideChips, setSideChips] = useState<ContextChip[]>([]);
   const [sideChatFirstText, setSideChatFirstText] = useState<string | null>(null);
+  const [openFilePath, setOpenFilePath] = useState<string | null>(null);
   const seenNonce = useRef(0);
 
   const active = tabState.tabs.find((t) => t.id === tabState.activeId) ?? tabState.tabs[0];
@@ -120,6 +121,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
       case 'editor':
         return (
           <EditorPane
+            filePath={openFilePath ?? undefined}
             diff
             selectedNo={73}
             onAddToChat={(ref) => onAddToChat?.(chipFromSelection(ref))}
@@ -139,11 +141,18 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
       case 'files':
         return (
           <FilesPane
-            onOpenFile={() =>
+            onOpenFile={(path) => {
+              setOpenFilePath(path);
               setTabState((s) => {
                 const editor = s.tabs.find((t) => t.kind === 'editor');
-                return editor ? { ...s, activeId: editor.id } : s;
-              })}
+                if (!editor) return s;
+                return {
+                  ...s,
+                  tabs: s.tabs.map((t) => (t.id === editor.id ? { ...t, label: fileBaseName(path) } : t)),
+                  activeId: editor.id,
+                };
+              });
+            }}
           />
         );
       case 'canvas': return <CanvasPane initialStarted={canvasDemo} />;

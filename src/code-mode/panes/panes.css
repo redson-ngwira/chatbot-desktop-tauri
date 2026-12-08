@@ -233,6 +233,8 @@
 .rp-term-user { color: var(--rp-term-user); font-weight: 700; }
 .rp-term-path { color: var(--rp-term-path); }
 .rp-term-out { white-space: pre-wrap; word-break: break-all; }
+.rp-term-status { color: var(--muted, #555555); white-space: pre-wrap; word-break: break-all; }
+.rp-term-status.is-error { color: var(--rp-del-ink); }
 .rp-term-input-row {
   display: flex; align-items: center; padding: 1px 0 0;
   font: inherit;

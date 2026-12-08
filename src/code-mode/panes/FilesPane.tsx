@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, FileCode2, FilePlus2, FileText, Search, Settings } from 'lucide-react';
+import { filterFileRows, useProjectFiles, type ProjectFileRow } from './projectScope.ts';
 import './panes.css';
 import './panes-extra.css';
 
@@ -18,6 +19,14 @@ const RECENTS: RecentFile[] = [
   { name: 'README.md', kind: 'md' },
 ];
 
+/** Fixture rows in the live row shape (outside Tauri only). */
+const FIXTURE_ROWS: ProjectFileRow[] = RECENTS.map((f) => ({
+  path: f.folder ? `${f.folder}/${f.name}` : f.name,
+  name: f.name,
+  ...(f.folder ? { folder: f.folder } : {}),
+  kind: f.kind,
+}));
+
 function FileGlyph({ kind }: { kind: RecentFile['kind'] }) {
   if (kind === 'py') return <FileCode2 size={14} className="rp-file-glyph--py" aria-hidden />;
   if (kind === 'ini') return <Settings size={14} className="rp-file-glyph--ini" aria-hidden />;
@@ -25,24 +34,22 @@ function FileGlyph({ kind }: { kind: RecentFile['kind'] }) {
 }
 
 export interface FilesPaneProps {
-  /** Opening a recent file activates the editor tab (preview wiring). */
-  onOpenFile?: (name: string) => void;
+  /** Opening a file activates the editor tab; receives its project path. */
+  onOpenFile?: (path: string) => void;
 }
 
 /**
  * Files pane (screenshot 00_44_21): "Files, Folders…" search over the
- * recents list, with Browse Files / New File actions. Browsing the
- * real tree is not wired in this preview (honestly disabled); recents
- * open the editor tab.
+ * recents list, with Browse Files / New File actions. Inside Tauri the
+ * list is the real project tree (`code_list_files` under the cached
+ * cwd scope); outside Tauri the fixture recents render unchanged.
+ * Browse Files / New File stay honestly disabled in both modes.
  */
 export function FilesPane({ onOpenFile }: FilesPaneProps) {
   const [query, setQuery] = useState('');
-  const needle = query.trim().toLowerCase();
-  const shown = RECENTS.filter(
-    (f) =>
-      needle === ''
-      || f.name.toLowerCase().includes(needle)
-      || (f.folder ?? '').toLowerCase().includes(needle),
+  const filesState = useProjectFiles();
+  const shown = filterFileRows(
+    filesState.status === 'ready' ? filesState.rows : FIXTURE_ROWS, query,
   );
 
   return (
@@ -90,14 +97,18 @@ export function FilesPane({ onOpenFile }: FilesPaneProps) {
           New File
         </button>
       </div>
-      <p className="rp-files-label">Recents</p>
+      <p className="rp-files-label">{filesState.status === 'fixture' ? 'Recents' : 'Files'}</p>
       <ul className="rp-files-recents">
-        {shown.map((file) => (
-          <li key={file.name}>
+        {filesState.status === 'loading' ? (
+          <li className="rp-files-empty">Loading files…</li>
+        ) : filesState.status === 'error' ? (
+          <li className="rp-files-empty">{filesState.error}</li>
+        ) : shown.map((file) => (
+          <li key={file.path}>
             <button
               type="button"
               className="rp-files-recent"
-              onClick={() => onOpenFile?.(file.name)}
+              onClick={() => onOpenFile?.(file.path)}
             >
               <FileGlyph kind={file.kind} />
               <span className="rp-files-recent-name">{file.name}</span>
@@ -107,8 +118,10 @@ export function FilesPane({ onOpenFile }: FilesPaneProps) {
             </button>
           </li>
         ))}
-        {shown.length === 0 ? (
-          <li className="rp-files-empty">No matching files.</li>
+        {filesState.status !== 'loading' && filesState.status !== 'error' && shown.length === 0 ? (
+          <li className="rp-files-empty">
+            {filesState.status === 'ready' && query.trim() === '' ? 'No files found.' : 'No matching files.'}
+          </li>
         ) : null}
       </ul>
       </div>

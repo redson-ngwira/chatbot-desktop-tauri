@@ -96,6 +96,26 @@ export function terminalClose(
   });
 }
 
+/** `terminal_poll_output` result: drained chunks joined + lossy-decoded. */
+export interface TerminalPoll {
+  text: string;
+  chunkCount: number;
+  droppedProgressChunks: number;
+  transcriptOmittedBytes: number;
+  readerDone: boolean;
+  phase: 'alive' | 'draining' | 'exited' | 'closed';
+}
+
+export function terminalPollOutput(
+  args: { owner: string; project: string; sessionId: string; maxChunks?: number },
+  invoke: BridgeInvoke = defaultInvoke,
+): Promise<TerminalPoll> {
+  return invoke('terminal_poll_output', {
+    owner: args.owner, project: args.project, sessionId: args.sessionId,
+    maxChunks: args.maxChunks,
+  });
+}
+
 export function terminalList(
   args: { owner: string; project: string },
   invoke: BridgeInvoke = defaultInvoke,

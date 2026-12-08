@@ -1,11 +1,8 @@
 // Versioning wrappers (B-F1: 6 firm commands) plus the B-U5 leg A
-// worktree-create wrapper. NOTE (B-U5 leg A): `codeWorktreeCreate`
-// wraps a command that is NOT registered yet — it exists only if
-// practices P14 ratifies worktree creation (rust RP-D7, before F8).
-// Until that recorded ratification lands, this wrapper must not be
-// called anywhere; it is present so the ratified surface is a
-// one-line registration, not new bridge design. If P14 refuses,
-// the wrapper and its command string are removed together.
+// worktree-create wrapper. P14 was RATIFIED 2026-12-08 (see
+// docs/decisions/2026-12-06-worktree-creation-contract.md) and
+// `code_worktree_create` is registered host-side against that
+// contract verbatim.
 
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import type {
@@ -72,10 +69,7 @@ export function codeSwitchWorktree(
   });
 }
 
-/**
- * B-U5 leg A (P14-conditional): UNREGISTERED until P14 ratifies.
- * Do not call yet — see file header.
- */
+/** B-U5 leg A (P14, ratified 2026-12-08): registered host-side. */
 export function codeWorktreeCreate(
   args: WorktreeCreateRequest,
   invoke: BridgeInvoke = defaultInvoke,
