@@ -6,3 +6,5 @@
 //! empty submodules are intentional seams, not placeholders to ship.
 
 pub mod transcripts;
+
+pub use transcripts::{Transcript, TranscriptEntry, TranscriptError, TranscriptStore};

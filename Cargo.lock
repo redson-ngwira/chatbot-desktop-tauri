@@ -3948,10 +3948,19 @@ version = "0.1.0"
 [[package]]
 name = "redchats-agent-browser"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-agent-canvas"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "redchats-agent-core"
@@ -3977,14 +3986,24 @@ version = "0.1.0"
 [[package]]
 name = "redchats-agent-identity"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "redchats-agent-roles"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "redchats-agent-terminal"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-analytics"
@@ -4008,6 +4027,11 @@ version = "0.1.0"
 [[package]]
 name = "redchats-attachment-store"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "sha2",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-aws-auth"
@@ -4099,6 +4123,9 @@ dependencies = [
 [[package]]
 name = "redchats-core-plugins"
 version = "0.1.0"
+dependencies = [
+ "redchats-plugin",
+]
 
 [[package]]
 name = "redchats-desktop-tauri"
@@ -4224,6 +4251,11 @@ version = "0.1.0"
 [[package]]
 name = "redchats-history"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-hooks"
@@ -4274,18 +4306,34 @@ version = "0.1.0"
 [[package]]
 name = "redchats-mcp"
 version = "0.1.0"
+dependencies = [
+ "redchats-rmcp-client",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-memories"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-message-board"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "redchats-message-history"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "redchats-model-api"
@@ -4331,6 +4379,11 @@ version = "0.1.0"
 [[package]]
 name = "redchats-ollama"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-otel"
@@ -4343,10 +4396,22 @@ dependencies = [
 [[package]]
 name = "redchats-plugin"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-plugin-host"
 version = "0.1.0"
+dependencies = [
+ "redchats-plugin",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-process-hardening"
@@ -4367,10 +4432,20 @@ dependencies = [
 [[package]]
 name = "redchats-rmcp-client"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-rollout"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-sandboxing"
@@ -4395,6 +4470,10 @@ dependencies = [
 [[package]]
 name = "redchats-skills"
 version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-state"

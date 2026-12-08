@@ -1,9 +1,13 @@
 //! Plugin host runtime and verification.
 //!
-//! Mirrors the reference clones crate anatomy (see
-//! docs/decisions/2026-12-08-agent-backend-enterprise-structure.md).
-//! Behaviour lands wave by wave with Tavily-researched sub-agents;
-//! empty submodules are intentional seams, not placeholders to ship.
+//! [`runtime::PluginHost`] is an in-memory registry: loading a plugin
+//! directory verifies its manifest, entry file and optional
+//! `plugin.sha256` checksum (see [`verification`]) and registers it
+//! enabled, but never executes plugin code. Enable/disable state is
+//! in-memory only; disabled plugins remain listed, marked disabled.
 
 pub mod runtime;
 pub mod verification;
+
+pub use runtime::{HostError, ListedPlugin, LoadedPlugin, PluginHost};
+pub use verification::VerificationError;

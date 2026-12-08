@@ -1,9 +1,12 @@
 //! Plugin manifest and archive handling.
 //!
-//! Mirrors the reference clones crate anatomy (see
-//! docs/decisions/2026-12-08-agent-backend-enterprise-structure.md).
-//! Behaviour lands wave by wave with Tavily-researched sub-agents;
-//! empty submodules are intentional seams, not placeholders to ship.
+//! Defines the `plugin.json` manifest ([`manifest::PluginManifest`]) and a
+//! dependency-free walker listing a plugin directory's files
+//! ([`archive::list_plugin_files`]). Verification and registration of
+//! loaded plugins live in the `redchats-plugin-host` crate.
 
 pub mod archive;
 pub mod manifest;
+
+pub use archive::{ArchiveError, list_plugin_files};
+pub use manifest::{ManifestError, PluginManifest};

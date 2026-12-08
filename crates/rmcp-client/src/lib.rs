@@ -1,9 +1,14 @@
-//! Remote MCP client transports.
+//! MCP client transports.
 //!
-//! Mirrors the reference clones crate anatomy (see
-//! docs/decisions/2026-12-08-agent-backend-enterprise-structure.md).
-//! Behaviour lands wave by wave with Tavily-researched sub-agents;
-//! empty submodules are intentional seams, not placeholders to ship.
+//! * [`stdio`] — a real stdio JSON-RPC client (newline-delimited JSON) for
+//!   local MCP servers spawned as subprocesses.
+//! * [`streamable_http`] — validated remote-server configuration. HTTP
+//!   execution is intentionally not implemented here yet; see that
+//!   module's docs.
 
+pub mod error;
 pub mod stdio;
 pub mod streamable_http;
+
+pub use error::McpClientError;
+pub use stdio::{McpCallResult, McpTool, ServerInfo, StdioMcpClient};

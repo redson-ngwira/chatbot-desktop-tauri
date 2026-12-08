@@ -1,8 +1,11 @@
 //! System/developer prompt templates.
 //!
-//! Mirrors the reference clones crate anatomy (see
-//! docs/decisions/2026-12-08-agent-backend-enterprise-structure.md).
-//! Behaviour lands wave by wave with Tavily-researched sub-agents;
-//! empty submodules are intentional seams, not placeholders to ship.
+//! [`assemble`] builds a system prompt from [`BASE_SYSTEM_PROMPT`], a
+//! caller-supplied role prompt, optional project instructions, and
+//! extra caller instructions, skipping empty sections. Role data lives
+//! in `redchats-agent-roles`; this crate deliberately does not depend on
+//! it — callers pass the resolved role prompt text in.
 
 pub mod templates;
+
+pub use templates::{BASE_SYSTEM_PROMPT, assemble, system_prompt};

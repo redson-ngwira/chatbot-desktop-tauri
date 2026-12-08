@@ -1,13 +1,15 @@
 [package]
 name = "redchats-agent-terminal"
 version = "0.1.0"
-description = "PTY terminal sessions and read-only agent terminals (Zed terminal equivalent)"
+description = "Pipe-based terminal sessions and read-only agent terminals (no PTY allocation; host may upgrade later)"
 edition = "2024"
 rust-version = "1.92"
 license = "Apache-2.0"
 publish = false
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
 
 [lints]
 workspace = true
