@@ -1,15 +1,20 @@
 //! Browser driving surface: screenshot + element pick.
 //!
-//! **No driver ships in this crate.** [`BrowserDriver`] is the
-//! trait the host implements later against its webview/CDP session;
-//! the only implementation here is a recording fake inside the
-//! tests. Keeping the trait small (two calls) lets the host swap
+//! [`BrowserDriver`] is the trait host code depends on. The real
+//! implementation shipping in this crate is [`ChromiumDriver`], a
+//! headless Chromium driven over loopback CDP (see
+//! [`chromium`]). Keeping the trait small (two calls) lets hosts swap
 //! transports without touching callers.
 
 use serde::{Deserialize, Serialize};
 
 use crate::devices::DeviceProfile;
 use crate::pick::PickedElement;
+
+pub mod chromium;
+pub(crate) mod ws;
+
+pub use chromium::ChromiumDriver;
 
 /// Failures a [`BrowserDriver`] can report.
 #[derive(Debug, thiserror::Error)]
@@ -28,6 +33,27 @@ pub enum BrowserError {
         x: f64,
         /// Pick y coordinate.
         y: f64,
+    },
+    /// Transport-level failure: process spawn/handshake/websocket IO
+    /// or the DevTools HTTP endpoints misbehaving.
+    #[error("transport error: {detail}")]
+    Transport {
+        /// Human-readable diagnostic.
+        detail: String,
+    },
+    /// The peer answered with a CDP protocol error
+    /// (`{error: {message}}`), a JS exception, or malformed CDP data.
+    #[error("protocol error: {detail}")]
+    Protocol {
+        /// Human-readable diagnostic.
+        detail: String,
+    },
+    /// No Chromium binary could be located (`$REDCHATS_CHROMIUM` or
+    /// `chromium`/`google-chrome`/`google-chrome-stable` on `$PATH`).
+    #[error("chromium binary not found: {detail}")]
+    BinaryNotFound {
+        /// Human-readable diagnostic.
+        detail: String,
     },
 }
 
@@ -53,8 +79,9 @@ impl UploadedScreenshot {
 /// Host-implemented browser driver.
 ///
 /// Implementations drive a real webview/CDP session: resize/emulate
-/// to `device`, capture PNG, and resolve elements by point. This
-/// crate never fakes a successful capture.
+/// to `device`, capture PNG, and resolve elements by point.
+/// [`ChromiumDriver`] is the shipped implementation; this crate
+/// never fakes a successful capture.
 pub trait BrowserDriver: Send {
     /// Screenshot the current page emulated at `device`. Returns
     /// PNG bytes; the host decides where they live afterwards
@@ -156,5 +183,18 @@ mod tests {
         assert_eq!(err.to_string(), "unsupported device: hologram");
         let err = BrowserError::NoElementAt { x: 3.0, y: 4.0 };
         assert_eq!(err.to_string(), "no element at (3, 4)");
+
+        let err = BrowserError::Transport {
+            detail: "ws closed".into(),
+        };
+        assert_eq!(err.to_string(), "transport error: ws closed");
+        let err = BrowserError::Protocol {
+            detail: "bad method".into(),
+        };
+        assert_eq!(err.to_string(), "protocol error: bad method");
+        let err = BrowserError::BinaryNotFound {
+            detail: "no chromium".into(),
+        };
+        assert_eq!(err.to_string(), "chromium binary not found: no chromium");
     }
 }

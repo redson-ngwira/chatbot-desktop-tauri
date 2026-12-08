@@ -128,10 +128,17 @@ impl ToolRegistry {
 /// Specs for the agent's core built-in tools, sorted by name.
 ///
 /// The schemas are honest and minimal: a JSON object whose properties
-/// are the tool's inputs (all strings, since the tools operate on
-/// paths/patterns/text), with the genuinely required fields listed
+/// are the tool's inputs, with the genuinely required fields listed
 /// in `required` and `additionalProperties: false`. Optional inputs
-/// appear in `properties` but not in `required`.
+/// appear in `properties` but not in `required`. Tools whose host
+/// run already supplies every input (the ticket root: `git_status`,
+/// `project_context`) or whose inputs are all optional (`list_files`,
+/// `run_project_command` — `command`, or `program` plus `args`)
+/// honestly list an empty `required`.
+/// The nine Code-catalogue additions mirror the TS `CodeToolName`
+/// caller shapes (`bridge/ports/projects.ts`, `proposals.ts`,
+/// `versioning.ts`): ticket arguments carry no root/account, which
+/// the run supplies host-side.
 pub fn builtin_specs() -> Vec<ToolSpec> {
     let spec = |name: &str, description: &str, schema: &str| ToolSpec {
         name: name.to_owned(),
@@ -145,6 +152,16 @@ pub fn builtin_specs() -> Vec<ToolSpec> {
             r#"{"type":"object","properties":{"find":{"type":"string"},"path":{"type":"string"},"replace":{"type":"string"}},"required":["path","find","replace"],"additionalProperties":false}"#,
         ),
         spec(
+            "find_paths",
+            "Find project file paths whose names match a query.",
+            r#"{"type":"object","properties":{"include":{"type":"array","items":{"type":"string"}},"query":{"type":"string"}},"required":["query"],"additionalProperties":false}"#,
+        ),
+        spec(
+            "git_status",
+            "Report git status for the project root.",
+            r#"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#,
+        ),
+        spec(
             "glob",
             "List files whose paths match a glob pattern.",
             r#"{"type":"object","properties":{"path":{"type":"string"},"pattern":{"type":"string"}},"required":["pattern"],"additionalProperties":false}"#,
@@ -155,14 +172,49 @@ pub fn builtin_specs() -> Vec<ToolSpec> {
             r#"{"type":"object","properties":{"path":{"type":"string"},"pattern":{"type":"string"}},"required":["pattern"],"additionalProperties":false}"#,
         ),
         spec(
+            "list_files",
+            "List files under the project root, optionally under a subdirectory.",
+            r#"{"type":"object","properties":{"path":{"type":"string"}},"required":[],"additionalProperties":false}"#,
+        ),
+        spec(
+            "project_context",
+            "Load project context (instructions, skills, MCP names) for the root.",
+            r#"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#,
+        ),
+        spec(
+            "project_matches",
+            "Search project file contents for lines matching a query.",
+            r#"{"type":"object","properties":{"include":{"type":"array","items":{"type":"string"}},"mode":{"type":"string"},"query":{"type":"string"}},"required":["query"],"additionalProperties":false}"#,
+        ),
+        spec(
+            "read_document",
+            "Read a document file, reporting missing/binary/oversized states.",
+            r#"{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}"#,
+        ),
+        spec(
             "read_file",
             "Read a UTF-8 text file and return its contents.",
             r#"{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}"#,
         ),
         spec(
+            "run_project_command",
+            "Run a project command: a command string, or program plus args.",
+            r#"{"type":"object","properties":{"args":{"type":"array","items":{"type":"string"}},"command":{"type":"string"},"program":{"type":"string"}},"required":[],"additionalProperties":false}"#,
+        ),
+        spec(
+            "search_files",
+            "Search file contents for lines matching a query.",
+            r#"{"type":"object","properties":{"include":{"type":"array","items":{"type":"string"}},"mode":{"type":"string"},"query":{"type":"string"}},"required":["query"],"additionalProperties":false}"#,
+        ),
+        spec(
             "shell",
             "Run a shell command and return its output.",
             r#"{"type":"object","properties":{"command":{"type":"string"}},"required":["command"],"additionalProperties":false}"#,
+        ),
+        spec(
+            "stage_document",
+            "Stage new content (after; null/absent stages a deletion) for a path.",
+            r#"{"type":"object","properties":{"after":{"type":["string","null"]},"content":{"type":"string"},"path":{"type":"string"},"text":{"type":"string"}},"required":["path"],"additionalProperties":false}"#,
         ),
         spec(
             "write_file",
@@ -252,10 +304,19 @@ mod tests {
             names,
             vec![
                 "edit_file",
+                "find_paths",
+                "git_status",
                 "glob",
                 "grep",
+                "list_files",
+                "project_context",
+                "project_matches",
+                "read_document",
                 "read_file",
+                "run_project_command",
+                "search_files",
                 "shell",
+                "stage_document",
                 "write_file"
             ]
         );
@@ -273,7 +334,10 @@ mod tests {
             let required = value["required"]
                 .as_array()
                 .unwrap_or_else(|| panic!("{}: required missing", spec.name));
-            assert!(!required.is_empty(), "{}: required empty", spec.name);
+            // Empty `required` is honest for host-rooted tools
+            // (`git_status`, `project_context`, `list_files`,
+            // `run_project_command`); non-empty entries must still
+            // name real properties (checked below).
             for field in required {
                 let field = field.as_str().unwrap();
                 assert!(
@@ -296,11 +360,24 @@ mod tests {
         for spec in builtin_specs() {
             reg.register(spec).unwrap();
         }
-        assert_eq!(reg.list().len(), 6);
+        assert_eq!(reg.list().len(), 15);
         assert!(
             reg.validate_args("read_file", r#"{"path":"a.txt"}"#)
                 .is_ok()
         );
         assert!(reg.validate_args("shell", r#"{"command":"ls"}"#).is_ok());
+        assert!(reg.validate_args("list_files", "{}").is_ok());
+        assert!(reg.validate_args("git_status", "{}").is_ok());
+        assert!(
+            reg.validate_args(
+                "run_project_command",
+                r#"{"program":"cargo","args":["test"]}"#
+            )
+            .is_ok()
+        );
+        assert!(
+            reg.validate_args("stage_document", r#"{"path":"a.ts","after":"new"}"#)
+                .is_ok()
+        );
     }
 }

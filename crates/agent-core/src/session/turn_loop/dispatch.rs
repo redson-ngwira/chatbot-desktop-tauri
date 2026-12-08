@@ -49,6 +49,9 @@ pub(crate) fn dispatch_tool(
     };
     let invalid =
         |detail: String| DispatchOutcome::Error(ToolError::InvalidArgs { detail }.to_string());
+    if let Some(outcome) = dispatch_code_alias(&call.name, &args, handlers, guardian, policy) {
+        return outcome;
+    }
     match call.name.as_str() {
         "read_file" => dispatch_read_file(&args, handlers),
         "write_file" => {
@@ -84,10 +87,7 @@ pub(crate) fn dispatch_tool(
             else {
                 return invalid("grep requires a string \"pattern\"".to_owned());
             };
-            match handlers.grep_tool(&pattern) {
-                Ok(matches) => DispatchOutcome::Done(format_grep_matches(&matches)),
-                Err(source) => DispatchOutcome::Error(source.to_string()),
-            }
+            grep_by_pattern(&pattern, handlers)
         }
         "glob" => {
             let Some(pattern) =
@@ -95,16 +95,7 @@ pub(crate) fn dispatch_tool(
             else {
                 return invalid("glob requires a string \"pattern\"".to_owned());
             };
-            match handlers.glob_tool(&pattern) {
-                Ok(paths) => DispatchOutcome::Done(
-                    paths
-                        .iter()
-                        .map(|path| path.display().to_string())
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                ),
-                Err(source) => DispatchOutcome::Error(source.to_string()),
-            }
+            glob_by_pattern(&pattern, handlers)
         }
         "shell" => {
             let Some(command) = string_field(&args, "command") else {
@@ -119,6 +110,103 @@ pub(crate) fn dispatch_tool(
             .to_string(),
         ),
     }
+}
+
+/// TS Code-catalogue aliases for the engine-only loop:
+/// `read_document`→read_file handler, `list_files`→glob-all,
+/// `find_paths`→glob, `search_files`/`project_matches`→grep,
+/// `run_project_command`→shell. Host-only tools
+/// (`git_status`/`project_context`/`stage_document`) have no
+/// handler here and refuse with `tool requires host: <name>`.
+/// `None` for the original six tool names.
+fn dispatch_code_alias(
+    name: &str,
+    args: &Value,
+    handlers: &ToolHandlers,
+    guardian: &Guardian,
+    policy: &Policy,
+) -> Option<DispatchOutcome> {
+    let invalid =
+        |detail: String| DispatchOutcome::Error(ToolError::InvalidArgs { detail }.to_string());
+    let outcome = match name {
+        "read_document" => dispatch_read_file(args, handlers),
+        "list_files" => {
+            let pattern = string_field(args, "path").unwrap_or_default();
+            glob_by_pattern(&pattern, handlers)
+        }
+        "find_paths" => {
+            let Some(query) = string_field(args, "query").or_else(|| string_field(args, "pattern"))
+            else {
+                return Some(invalid("find_paths requires a string \"query\"".to_owned()));
+            };
+            glob_by_pattern(&query, handlers)
+        }
+        "search_files" | "project_matches" => {
+            let Some(pattern) =
+                string_field(args, "query").or_else(|| string_field(args, "pattern"))
+            else {
+                return Some(invalid(format!("{name} requires a string \"query\"")));
+            };
+            grep_by_pattern(&pattern, handlers)
+        }
+        "run_project_command" => {
+            let Some(command) = command_from_args(args) else {
+                return Some(invalid(
+                    "run_project_command requires a string \"command\" or a string \"program\" with an optional string-array \"args\""
+                        .to_owned(),
+                ));
+            };
+            dispatch_shell(&command, handlers, guardian, policy)
+        }
+        "git_status" | "project_context" | "stage_document" => {
+            DispatchOutcome::Error(format!("tool requires host: {name}"))
+        }
+        _ => return None,
+    };
+    Some(outcome)
+}
+
+fn grep_by_pattern(pattern: &str, handlers: &ToolHandlers) -> DispatchOutcome {
+    match handlers.grep_tool(pattern) {
+        Ok(matches) => DispatchOutcome::Done(format_grep_matches(&matches)),
+        Err(source) => DispatchOutcome::Error(source.to_string()),
+    }
+}
+
+fn glob_by_pattern(pattern: &str, handlers: &ToolHandlers) -> DispatchOutcome {
+    match handlers.glob_tool(pattern) {
+        Ok(paths) => DispatchOutcome::Done(
+            paths
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+        Err(source) => DispatchOutcome::Error(source.to_string()),
+    }
+}
+
+/// Command string for `run_project_command`: `{command}`, or
+/// `{program, args}` (string array) joined with spaces. `None`
+/// when neither spelling yields a command (a wrong-typed `args`
+/// is refused rather than approximated).
+fn command_from_args(args: &Value) -> Option<String> {
+    if let Some(command) = string_field(args, "command") {
+        return Some(command);
+    }
+    let program = string_field(args, "program").filter(|p| !p.is_empty())?;
+    let mut command = program;
+    match args.get("args") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(items)) => {
+            for item in items {
+                command.push(' ');
+                command.push_str(item.as_str()?);
+            }
+        }
+        Some(_) => return None,
+    }
+    Some(command)
 }
 
 fn dispatch_read_file(args: &Value, handlers: &ToolHandlers) -> DispatchOutcome {
@@ -240,6 +328,64 @@ mod tests {
     use crate::tools::handlers::temp_root;
     use redchats_config::AgentConfig;
     use redchats_sandboxing::detect_backend;
+    use redchats_tools::builtin_specs;
+
+    fn registry() -> ToolRegistry {
+        let mut registry = ToolRegistry::new();
+        for spec in builtin_specs() {
+            let _ = registry.register(spec);
+        }
+        registry
+    }
+
+    #[test]
+    fn code_catalogue_aliases_dispatch_and_host_tools_refuse() {
+        let root = temp_root("dispatch-aliases");
+        std::fs::write(root.join("hello.txt"), "needle here\n").expect("fixture");
+        let handlers = ToolHandlers::new(root.clone()).expect("handlers");
+        let guardian = Guardian::from_config(&AgentConfig::default());
+        let policy = guardian.policy.clone();
+        let registry = registry();
+        let call = |name: &str, args_json: &str| ToolCallReq {
+            name: name.to_owned(),
+            args_json: args_json.to_owned(),
+        };
+        let run = |c: &ToolCallReq| dispatch_tool(c, &handlers, &guardian, &policy, &registry);
+
+        // read_document rides the read_file handler.
+        match run(&call("read_document", r#"{"path":"hello.txt"}"#)) {
+            DispatchOutcome::Done(text) => assert!(text.contains("needle here"), "{text}"),
+            _ => panic!("read_document alias must succeed"),
+        }
+        // list_files is glob-all; find_paths/search aliases hit
+        // the same glob/grep handlers.
+        match run(&call("list_files", "{}")) {
+            DispatchOutcome::Done(text) => assert!(text.contains("hello.txt"), "{text}"),
+            _ => panic!("list_files alias must succeed"),
+        }
+        match run(&call("find_paths", r#"{"query":"hello"}"#)) {
+            DispatchOutcome::Done(text) => assert!(text.contains("hello.txt"), "{text}"),
+            _ => panic!("find_paths alias must succeed"),
+        }
+        match run(&call("search_files", r#"{"query":"needle"}"#)) {
+            DispatchOutcome::Done(text) => assert!(text.contains("hello.txt"), "{text}"),
+            _ => panic!("search_files alias must succeed"),
+        }
+        match run(&call("project_matches", r#"{"query":"needle"}"#)) {
+            DispatchOutcome::Done(text) => assert!(text.contains("hello.txt"), "{text}"),
+            _ => panic!("project_matches alias must succeed"),
+        }
+        // Host-only tools refuse honestly in the engine loop.
+        for name in ["git_status", "project_context", "stage_document"] {
+            match run(&call(name, "{}")) {
+                DispatchOutcome::Error(detail) => {
+                    assert_eq!(detail, format!("tool requires host: {name}"));
+                }
+                _ => panic!("{name} must require host"),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn sandboxed_shell_echo_is_done_or_error_never_direct_fallback() {

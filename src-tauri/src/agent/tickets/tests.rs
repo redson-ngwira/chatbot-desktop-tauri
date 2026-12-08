@@ -21,12 +21,21 @@ fn temp_root(tag: &str) -> PathBuf {
 fn temp_state(tag: &str) -> (AgentState, PathBuf) {
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!(
-        "redchats-agent-tickets-{tag}-{}-{n}.json",
+    // Per-test subdir: the derived grants.json (beside the store)
+    // must stay isolated from other tests' grants.
+    let dir = std::env::temp_dir().join(format!(
+        "redchats-agent-tickets-state-{tag}-{}-{n}",
         std::process::id()
     ));
+    std::fs::create_dir_all(&dir).expect("create temp state dir");
+    let path = dir.join("store.json");
     let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(dir.join("grants.json"));
     (AgentState::with_store_path(path.clone()), path)
+}
+
+fn grants_path_for(store: &Path) -> PathBuf {
+    store.parent().expect("store parent").join("grants.json")
 }
 
 fn begin(
@@ -414,6 +423,341 @@ fn approved_shell_requires_once_and_appends_tool_row() {
     )
     .unwrap_err();
     assert_eq!(missing, "session not found");
+
+    let _ = std::fs::remove_file(&store);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn catalogue_list_files_and_search_dispatch_in_temp_root() {
+    let root = temp_root("catalogue");
+    std::fs::write(root.join("hello.txt"), "a needle here\n").expect("fixture");
+    std::fs::write(root.join("other.md"), "nothing\n").expect("fixture");
+    let (state, store) = temp_state("catalogue");
+    begin(
+        &state,
+        &root,
+        AgentMode::Build,
+        Permissions::new(true, true),
+    );
+
+    // list_files: read-kind, automatic, payload is the FileEntry array.
+    let prepared = prepare_tool_inner(
+        &state,
+        "call-list".to_owned(),
+        "list_files".to_owned(),
+        json!({}),
+    )
+    .unwrap();
+    assert_eq!(prepared.kind, ToolKind::Read);
+    assert_eq!(prepared.requirement, Requirement::Automatic);
+    let listed = execute_tool_inner(&state, &prepared.ticket_id, None, None).unwrap();
+    assert!(listed.ok, "{listed:?}");
+    let listed_text = listed.output.expect("list output").to_string();
+    assert!(listed_text.contains("hello.txt"), "{listed_text}");
+    assert!(listed_text.contains("other.md"), "{listed_text}");
+
+    // find_paths: name substring over the tree.
+    let prepared = prepare_tool_inner(
+        &state,
+        "call-find".to_owned(),
+        "find_paths".to_owned(),
+        json!({"query": "hello"}),
+    )
+    .unwrap();
+    assert_eq!(prepared.kind, ToolKind::Read);
+    let found = execute_tool_inner(&state, &prepared.ticket_id, None, None).unwrap();
+    assert!(found.ok, "{found:?}");
+    assert_eq!(
+        found.output.expect("find output")["paths"],
+        json!(["hello.txt"])
+    );
+
+    // search_files: content payload with real accounting.
+    let prepared = prepare_tool_inner(
+        &state,
+        "call-search".to_owned(),
+        "search_files".to_owned(),
+        json!({"query": "needle"}),
+    )
+    .unwrap();
+    let searched = execute_tool_inner(&state, &prepared.ticket_id, None, None).unwrap();
+    assert!(searched.ok, "{searched:?}");
+    let payload = searched.output.expect("search output");
+    assert_eq!(payload["totalMatches"], json!(1));
+    assert_eq!(payload["matches"][0]["path"], json!("hello.txt"));
+
+    // read_document + git_status + project_context ride their host inners.
+    let prepared = prepare_tool_inner(
+        &state,
+        "call-doc".to_owned(),
+        "read_document".to_owned(),
+        json!({"path": "hello.txt"}),
+    )
+    .unwrap();
+    let doc = execute_tool_inner(&state, &prepared.ticket_id, None, None).unwrap();
+    assert!(doc.ok, "{doc:?}");
+    assert_eq!(doc.output.expect("doc")["text"], json!("a needle here\n"));
+
+    let prepared = prepare_tool_inner(
+        &state,
+        "call-git".to_owned(),
+        "git_status".to_owned(),
+        json!({}),
+    )
+    .unwrap();
+    assert_eq!(prepared.kind, ToolKind::Read);
+    let status = execute_tool_inner(&state, &prepared.ticket_id, None, None).unwrap();
+    assert!(status.ok, "{status:?}");
+    // Temp root is not a repo: honest empty summary, not an error.
+    assert_eq!(status.output.expect("status")["isRepo"], json!(false));
+
+    let prepared = prepare_tool_inner(
+        &state,
+        "call-ctx".to_owned(),
+        "project_context".to_owned(),
+        json!({}),
+    )
+    .unwrap();
+    let context = execute_tool_inner(&state, &prepared.ticket_id, None, None).unwrap();
+    assert!(context.ok, "{context:?}");
+    assert!(context.output.expect("context")["sources"].is_array());
+
+    let _ = std::fs::remove_file(&store);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn stage_document_writes_staged_file_not_original() {
+    let root = temp_root("stage");
+    let (state, store) = temp_state("stage");
+    begin(
+        &state,
+        &root,
+        AgentMode::Build,
+        Permissions::new(true, true),
+    );
+
+    // Primary TS spelling: {path, after} (ports.test.ts).
+    let prepared = prepare_tool_inner(
+        &state,
+        "call-stage".to_owned(),
+        "stage_document".to_owned(),
+        json!({"path": "a.ts", "after": "new content"}),
+    )
+    .unwrap();
+    assert_eq!(prepared.kind, ToolKind::Edit);
+    assert_eq!(prepared.requirement, Requirement::NeedsApproval);
+    assert_eq!(
+        prepared.grant_key,
+        Some(GrantKeyDto::EditFile {
+            path: "a.ts".to_owned()
+        })
+    );
+    let staged =
+        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None).unwrap();
+    assert!(staged.ok, "{staged:?}");
+    let output = staged.output.expect("staged output");
+    assert_eq!(output["stagedPath"], json!(".redchats/staged/a.ts"));
+    assert_eq!(output["bytes"], json!(11));
+    assert_eq!(
+        std::fs::read_to_string(root.join(".redchats/staged/a.ts")).expect("staged file"),
+        "new content"
+    );
+    assert!(
+        !root.join("a.ts").exists(),
+        "staging must not apply to the original"
+    );
+
+    // Alias spelling: {path, content}.
+    let prepared = prepare_tool_inner(
+        &state,
+        "call-stage2".to_owned(),
+        "stage_document".to_owned(),
+        json!({"path": "sub/b.txt", "content": "x"}),
+    )
+    .unwrap();
+    let staged2 =
+        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None).unwrap();
+    assert!(staged2.ok, "{staged2:?}");
+    assert_eq!(
+        std::fs::read_to_string(root.join(".redchats/staged/sub/b.txt")).expect("staged file"),
+        "x"
+    );
+    assert!(!root.join("sub/b.txt").exists());
+
+    let _ = std::fs::remove_file(&store);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn run_project_command_echo_executes_both_spellings() {
+    let root = temp_root("rpc");
+    let (state, store) = temp_state("rpc");
+    begin(
+        &state,
+        &root,
+        AgentMode::Build,
+        Permissions::new(true, true),
+    );
+
+    // {program, args} spelling.
+    let prepared = prepare_tool_inner(
+        &state,
+        "call-rpc".to_owned(),
+        "run_project_command".to_owned(),
+        json!({"program": "echo", "args": ["hello-rpc"]}),
+    )
+    .unwrap();
+    assert_eq!(prepared.kind, ToolKind::Check);
+    assert_eq!(
+        prepared.grant_key,
+        Some(GrantKeyDto::CheckProgram {
+            program: "echo".to_owned(),
+            args_prefix: vec!["hello-rpc".to_owned()],
+        })
+    );
+    let ran = execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None).unwrap();
+    assert!(ran.ok, "{ran:?}");
+    let output = ran.output.expect("rpc output");
+    assert!(
+        output["stdout"]
+            .as_str()
+            .expect("stdout")
+            .contains("hello-rpc"),
+        "{output}"
+    );
+    assert_eq!(output["code"], json!(0));
+
+    // {command} spelling rides the same shell path.
+    let prepared = prepare_tool_inner(
+        &state,
+        "call-rpc2".to_owned(),
+        "run_project_command".to_owned(),
+        json!({"command": "echo hello-cmd"}),
+    )
+    .unwrap();
+    assert_eq!(prepared.kind, ToolKind::Check);
+    let ran2 = execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None).unwrap();
+    assert!(ran2.ok, "{ran2:?}");
+    assert!(
+        ran2.output.expect("stdout payload")["stdout"]
+            .as_str()
+            .expect("stdout")
+            .contains("hello-cmd")
+    );
+
+    let _ = std::fs::remove_file(&store);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn always_grant_persists_and_auto_satisfies_later_prepare() {
+    let root = temp_root("always");
+    std::fs::write(root.join("always-target.txt"), "old\n").expect("fixture");
+    let (state, store) = temp_state("always");
+    begin(
+        &state,
+        &root,
+        AgentMode::Build,
+        Permissions::new(true, true),
+    );
+
+    let prepared = prepare_tool_inner(
+        &state,
+        "call-always".to_owned(),
+        "edit_file".to_owned(),
+        json!({"path": "always-target.txt", "find": "old", "replace": "new"}),
+    )
+    .unwrap();
+    assert_eq!(prepared.requirement, Requirement::NeedsApproval);
+    let ran =
+        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Always), None).unwrap();
+    assert!(ran.ok, "{ran:?}");
+    assert_eq!(ran.trace.outcome, ApprovalOutcome::ApproveAndRemember);
+    assert_eq!(
+        std::fs::read_to_string(root.join("always-target.txt")).expect("edited"),
+        "new\n"
+    );
+
+    let grants_file = grants_path_for(&store);
+    let grants_text = std::fs::read_to_string(&grants_file).expect("grants persisted");
+    assert!(grants_text.contains("always-target.txt"), "{grants_text}");
+
+    // Fresh state over the same store reloads the grant: same path
+    // prepares automatic (and executes without a decision), a
+    // different path still needs approval.
+    let state2 = AgentState::with_store_path(store.clone());
+    begin(
+        &state2,
+        &root,
+        AgentMode::Build,
+        Permissions::new(true, true),
+    );
+    let prepared2 = prepare_tool_inner(
+        &state2,
+        "call-granted".to_owned(),
+        "edit_file".to_owned(),
+        json!({"path": "always-target.txt", "find": "new", "replace": "newer"}),
+    )
+    .unwrap();
+    assert_eq!(prepared2.requirement, Requirement::Automatic);
+    assert!(!prepared2.needs_approval);
+    let ran2 = execute_tool_inner(&state2, &prepared2.ticket_id, None, None).unwrap();
+    assert!(ran2.ok, "{ran2:?}");
+    assert_eq!(ran2.trace.outcome, ApprovalOutcome::Automatic);
+    assert_eq!(
+        std::fs::read_to_string(root.join("always-target.txt")).expect("edited again"),
+        "newer\n"
+    );
+
+    let other = prepare_tool_inner(
+        &state2,
+        "call-other".to_owned(),
+        "edit_file".to_owned(),
+        json!({"path": "other-target.txt", "find": "a", "replace": "b"}),
+    )
+    .unwrap();
+    assert_eq!(other.requirement, Requirement::NeedsApproval);
+    assert!(other.needs_approval);
+
+    let _ = std::fs::remove_file(&grants_file);
+    let _ = std::fs::remove_file(&store);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn once_decision_never_records_a_grant() {
+    let root = temp_root("once");
+    std::fs::write(root.join("once-target.txt"), "old\n").expect("fixture");
+    let (state, store) = temp_state("once");
+    begin(
+        &state,
+        &root,
+        AgentMode::Build,
+        Permissions::new(true, true),
+    );
+    let prepared = prepare_tool_inner(
+        &state,
+        "call-once".to_owned(),
+        "edit_file".to_owned(),
+        json!({"path": "once-target.txt", "find": "old", "replace": "new"}),
+    )
+    .unwrap();
+    let ran = execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None).unwrap();
+    assert!(ran.ok, "{ran:?}");
+    assert!(
+        !grants_path_for(&store).exists(),
+        "once must not persist a grant"
+    );
+    let again = prepare_tool_inner(
+        &state,
+        "call-once2".to_owned(),
+        "edit_file".to_owned(),
+        json!({"path": "once-target.txt", "find": "new", "replace": "x"}),
+    )
+    .unwrap();
+    assert_eq!(again.requirement, Requirement::NeedsApproval);
 
     let _ = std::fs::remove_file(&store);
     let _ = std::fs::remove_dir_all(&root);

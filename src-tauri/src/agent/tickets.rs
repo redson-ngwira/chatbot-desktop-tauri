@@ -19,8 +19,13 @@
 //! Forbidden→forbidden; a core-Forbidden run stays forbidden).
 //! Execution is fail-closed: forbidden never runs, needsApproval
 //! runs only on explicit `once`/`always`, decline never runs.
-//! `always` executes only the approving ticket (trace
-//! `approveAndRemember`); no standing grant persists in this slice.
+//! `always` executes the approving ticket (trace
+//! `approveAndRemember`) and, on success, records a persisted
+//! key-scoped grant (see `state::GrantRecord`; `grants.json` beside
+//! the store, or `REDCHATS_AGENT_GRANTS`). A later `prepare` whose
+//! grant key matches a recorded grant downgrades `needsApproval`
+//! to `automatic` (never `forbidden`), so the trace outcome is the
+//! plain `automatic` path rather than `grantedByAlways`.
 //!
 //! Shell approval seam: `automatic`/missing decision on a
 //! guardian-NeedsApproval shell ticket returns a needs-approval
@@ -32,9 +37,16 @@
 //! the policy prompt (empty policy, allow-all classifier); guardian
 //! Forbidden never runs. Guardian = default `AgentConfig`
 //! (mirroring `turns.rs`). Catalogue = `redchats-tools`
-//! `builtin_specs`; Code-catalogue tools have no agent-core handlers
-//! yet and are refused as unknown. Execution lives in `execute`,
-//! dispatch in `dispatch`, DTOs in `shapes`.
+//! `builtin_specs` (the 6 agent-core tools plus the 9 TS
+//! Code-catalogue tools from `bridge/shapes/run.ts`). Dispatch
+//! lives in `dispatch`: host reads delegate to the `*_inner`
+//! functions in `files`/`search`/`git`/`catalog`;
+//! `run_project_command` rides the guardian-gated shell path;
+//! `stage_document` writes its staged content under
+//! `<root>/.redchats/staged/` (the ticket path has no AppHandle, so
+//! it cannot reach the journal dir `code_changes` reads — staged
+//! files are a ticket-local staging area, not journal proposals).
+//! Execution lives in `execute`, DTOs in `shapes`.
 
 mod dispatch;
 mod execute;
@@ -54,7 +66,7 @@ use redchats_config::AgentConfig;
 use redchats_protocol::Decision;
 use redchats_tools::{ToolRegistry, builtin_specs};
 
-use super::state::{AgentState, RunRecord, TicketRecord};
+use super::state::{AgentState, GrantRecord, RunRecord, TicketRecord};
 
 use execute::{execute_approved_shell_inner, execute_tool_inner};
 pub use shapes::{
@@ -80,16 +92,51 @@ fn registry() -> ToolRegistry {
 }
 
 /// Kind partition for the built-in catalogue (post-validation only).
+/// Reads: every read tool; edits: `write_file`/`edit_file`/
+/// `stage_document`; checks: `shell`/`run_project_command`.
 fn kind_for(tool: &str) -> ToolKind {
     match tool {
-        "write_file" | "edit_file" => ToolKind::Edit,
-        "shell" => ToolKind::Check,
+        "write_file" | "edit_file" | "stage_document" => ToolKind::Edit,
+        "shell" | "run_project_command" => ToolKind::Check,
         _ => ToolKind::Read,
     }
 }
 
 pub(crate) fn string_field(args: &Value, field: &str) -> Option<String> {
     args.get(field).and_then(Value::as_str).map(str::to_owned)
+}
+
+/// The command words for a check call, from either spelling:
+/// `{command}` (plain whitespace-split by the caller downstream) or
+/// `{program, args}` where `args` is an optional string array.
+/// `None` when neither spelling yields words (including a
+/// wrong-typed `args` rather than an approximate join).
+pub(crate) fn check_words(args: &Value) -> Option<Vec<String>> {
+    if let Some(command) = string_field(args, "command") {
+        let words: Vec<String> = command.split_whitespace().map(str::to_owned).collect();
+        return (!words.is_empty()).then_some(words);
+    }
+    let program = string_field(args, "program").filter(|p| !p.is_empty())?;
+    let mut words = vec![program];
+    match args.get("args") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(items)) => {
+            for item in items {
+                words.push(item.as_str()?.to_owned());
+            }
+        }
+        Some(_) => return None,
+    }
+    Some(words)
+}
+
+/// One-line command string for a check call (guardian input):
+/// the `{command}` value, or `program` + `args` joined by spaces.
+pub(crate) fn check_command(args: &Value) -> Option<String> {
+    if let Some(command) = string_field(args, "command") {
+        return Some(command);
+    }
+    check_words(args).map(|words| words.join(" "))
 }
 
 /// Exact-file key for edits; program+argv for plain whitespace-split
@@ -101,28 +148,74 @@ fn grant_key_for(kind: ToolKind, args: &Value) -> Option<GrantKeyDto> {
             .filter(|path| !path.is_empty())
             .map(|path| GrantKeyDto::EditFile { path }),
         ToolKind::Check => {
-            let command = string_field(args, "command")?;
-            if command.contains(['"', '\'', '\\', '`', '$', '|', '>', '<', ';', '&']) {
+            // The `{command}` spelling keeps the old refusal of
+            // quoted/operator-shaped input; the `{program,args}`
+            // spelling is already word-split, so it needs no scan.
+            if string_field(args, "command").is_some_and(|command| {
+                command.contains(['"', '\'', '\\', '`', '$', '|', '>', '<', ';', '&'])
+            }) {
                 return None;
             }
-            let mut words = command.split_whitespace();
-            let program = words.next()?.to_owned();
+            let mut words = check_words(args)?.into_iter();
+            let program = words.next()?;
             Some(GrantKeyDto::CheckProgram {
                 program,
-                args_prefix: words.map(str::to_owned).collect(),
+                args_prefix: words.collect(),
             })
         }
         ToolKind::Read => None,
     }
 }
 
-/// Core matrix, guardian-refined for `shell`.
+/// Persistable grant record for one wire grant key.
+fn grant_record_for(key: &GrantKeyDto) -> GrantRecord {
+    match key {
+        GrantKeyDto::EditFile { path } => GrantRecord {
+            kind: "edit".to_owned(),
+            path: Some(path.clone()),
+            program: None,
+            args_prefix: Vec::new(),
+        },
+        GrantKeyDto::CheckProgram {
+            program,
+            args_prefix,
+        } => GrantRecord {
+            kind: "check".to_owned(),
+            path: None,
+            program: Some(program.clone()),
+            args_prefix: args_prefix.clone(),
+        },
+    }
+}
+
+/// Does a recorded grant cover this (freshly computed) grant key?
+/// Edit: same kind + exact path. Check: same program and the
+/// recorded `args_prefix` is a prefix of the new command words
+/// (the fresh key's `args_prefix` carries every word after the
+/// program).
+fn grant_matches(key: &GrantKeyDto, record: &GrantRecord) -> bool {
+    match key {
+        GrantKeyDto::EditFile { path } => {
+            record.kind == "edit" && record.path.as_deref() == Some(path.as_str())
+        }
+        GrantKeyDto::CheckProgram {
+            program,
+            args_prefix,
+        } => {
+            record.kind == "check"
+                && record.program.as_deref() == Some(program.as_str())
+                && args_prefix.starts_with(&record.args_prefix)
+        }
+    }
+}
+
+/// Core matrix, guardian-refined for `shell`/`run_project_command`.
 fn requirement_for(run: &RunRecord, tool: &str, kind: ToolKind, args: &Value) -> Requirement {
     let base = policy_requirement(run.mode, run.permissions, kind);
-    if tool != "shell" || base == Requirement::Forbidden {
+    if !matches!(tool, "shell" | "run_project_command") || base == Requirement::Forbidden {
         return base;
     }
-    let command = string_field(args, "command").unwrap_or_default();
+    let command = check_command(args).unwrap_or_default();
     match guardian_default().decide(&command) {
         GuardianDecision::Allow => Requirement::Automatic,
         GuardianDecision::NeedsApproval => Requirement::NeedsApproval,
@@ -205,8 +298,20 @@ pub(crate) fn prepare_tool_inner(
         return Err("no active run".to_owned());
     };
     let kind = kind_for(&name);
-    let requirement = requirement_for(&run_record, &name, kind, &arguments);
+    let mut requirement = requirement_for(&run_record, &name, kind, &arguments);
     let grant_key = grant_key_for(kind, &arguments);
+    // Persisted Always grant: a matching record satisfies a
+    // needs-approval call outright. `forbidden` is never downgraded
+    // (mode/guardian forbids stay forbids); the ticket then stores
+    // `automatic`, so execution traces the plain automatic outcome.
+    if requirement == Requirement::NeedsApproval
+        && let Some(key) = &grant_key
+    {
+        let grants = state.lock_grants()?;
+        if grants.iter().any(|record| grant_matches(key, record)) {
+            requirement = Requirement::Automatic;
+        }
+    }
     let seq = NEXT_TICKET_SEQ.fetch_add(1, Ordering::Relaxed) + 1;
     let ticket_id = format!("ticket-{seq}");
     state.lock_tickets()?.insert(

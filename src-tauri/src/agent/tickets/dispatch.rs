@@ -4,20 +4,25 @@
 //! confirmations, same shell output flattening) but returning
 //! `ToolResult`-shaped outcomes instead of chat tool rows.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use redchats_agent_core::guardian::Guardian;
 use redchats_agent_core::session::turn_loop::MAX_TOOL_DETAIL_CHARS;
 use redchats_agent_core::tools::handlers::{ShellOutcome, ToolError, ToolHandlers};
 use redchats_code_core::policy::ApprovalOutcome;
+use redchats_config::AgentConfig;
 use redchats_execpolicy_rules::{Decision as ExecDecision, Policy};
 use redchats_file_search::GrepMatch;
-use redchats_config::AgentConfig;
 use redchats_protocol::Decision;
 
-use super::{guardian_default, string_field};
+use super::{check_command, guardian_default, string_field};
+use crate::agent::catalog;
+use crate::agent::files;
+use crate::agent::git;
+use crate::agent::search;
 use crate::agent::state::TicketRecord;
 
 /// What one dispatched ticket produced. `outcome` overrides the
@@ -52,6 +57,38 @@ fn invalid_args(detail: String) -> DispatchResult {
     err_text(ToolError::InvalidArgs { detail }.to_string())
 }
 
+/// Successful host payload, serialised verbatim as the tool output
+/// (the `*_inner` wire shapes the TS ports already consume).
+fn ok_json<T: Serialize>(value: T) -> DispatchResult {
+    match serde_json::to_value(value) {
+        Ok(output) => DispatchResult {
+            ok: true,
+            output: Some(output),
+            error: None,
+            outcome: None,
+        },
+        Err(error) => err_text(error.to_string()),
+    }
+}
+
+/// Optional string-array field: absent/`null` is `None`; a JSON
+/// array of strings is `Some`; anything else is an error detail.
+fn string_vec_field(args: &Value, field: &str) -> Result<Option<Vec<String>>, String> {
+    match args.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| format!("\"{field}\" must be an array of strings"))
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some),
+        Some(_) => Err(format!("\"{field}\" must be an array of strings")),
+    }
+}
+
 /// Run a shell command through the policy-gated handler. Approved
 /// runs bypass the prompt: empty policy + allow-all classifier (the
 /// handler still splits words and refuses empty/unparseable input).
@@ -67,6 +104,59 @@ pub(super) fn run_shell(
         handlers.shell_tool(command, &guardian.policy, |words: &[String]| {
             guardian.classifier_decision(words)
         })
+    }
+}
+
+/// Shared `shell` / `run_project_command` execution: guardian
+/// policy gate inside [`run_shell`], flattened outcome shape
+/// (`{stdout, stderr, code}` output, formatted error on failure).
+fn dispatch_shell_command(
+    handlers: &ToolHandlers,
+    command: &str,
+    decision: Option<Decision>,
+) -> DispatchResult {
+    let approved = matches!(decision, Some(Decision::Once | Decision::Always));
+    match run_shell(handlers, command, &guardian_default(), approved) {
+        ShellOutcome::Executed {
+            stdout,
+            stderr,
+            code,
+        } => {
+            let ok = code == Some(0);
+            DispatchResult {
+                ok,
+                output: Some(json!({
+                    "stdout": stdout,
+                    "stderr": stderr,
+                    "code": code,
+                })),
+                error: if ok {
+                    None
+                } else {
+                    Some(format_executed(&stdout, &stderr, code))
+                },
+                outcome: None,
+            }
+        }
+        ShellOutcome::NeedsApproval { reason, .. } => DispatchResult {
+            ok: false,
+            output: None,
+            error: Some(reason),
+            outcome: Some(ApprovalOutcome::Declined),
+        },
+        ShellOutcome::Forbidden { reason, .. } => DispatchResult {
+            ok: false,
+            output: None,
+            error: Some(format!("forbidden: {reason}")),
+            outcome: Some(ApprovalOutcome::Forbidden),
+        },
+        // Nothing ran (no direct-host fallback); fail closed.
+        ShellOutcome::SandboxUnavailable { reason } => DispatchResult {
+            ok: false,
+            output: None,
+            error: Some(format!("sandbox unavailable: {reason}")),
+            outcome: Some(ApprovalOutcome::Forbidden),
+        },
     }
 }
 
@@ -159,56 +249,184 @@ pub(super) fn dispatch_prepared(
                 Err(error) => err_text(error.to_string()),
             }
         }
+        // --- TS Code-catalogue tools (root from the run) ---
+        "list_files" => {
+            let path = string_field(args, "path");
+            if args.get("path").is_some_and(|v| !v.is_null()) && path.is_none() {
+                return invalid_args("list_files requires a string \"path\"".to_owned());
+            }
+            match files::list_inner(Path::new(root), path.as_deref()) {
+                Ok(entries) => ok_json(entries),
+                Err(error) => err_text(error),
+            }
+        }
+        "read_document" => {
+            let Some(path) = string_field(args, "path") else {
+                return invalid_args("read_document requires a string \"path\"".to_owned());
+            };
+            match files::read_document_inner(Path::new(root), &path) {
+                Ok(document) => ok_json(document),
+                Err(error) => err_text(error),
+            }
+        }
+        "find_paths" => {
+            let Some(query) = string_field(args, "query").or_else(|| string_field(args, "pattern"))
+            else {
+                return invalid_args("find_paths requires a string \"query\"".to_owned());
+            };
+            let include = match string_vec_field(args, "include") {
+                Ok(include) => include,
+                Err(detail) => return invalid_args(detail),
+            };
+            match search::find_paths_inner(Path::new(root), &query, include.as_deref()) {
+                Ok(payload) => ok_json(payload),
+                Err(error) => err_text(error),
+            }
+        }
+        "search_files" | "project_matches" => {
+            let Some(query) = string_field(args, "query").or_else(|| string_field(args, "pattern"))
+            else {
+                return invalid_args(format!("{} requires a string \"query\"", ticket.tool));
+            };
+            let include = match string_vec_field(args, "include") {
+                Ok(include) => include,
+                Err(detail) => return invalid_args(detail),
+            };
+            let mode = string_field(args, "mode");
+            if args.get("mode").is_some_and(|v| !v.is_null()) && mode.is_none() {
+                return invalid_args("search mode must be a string".to_owned());
+            }
+            match search::search_inner(Path::new(root), &query, mode.as_deref(), include.as_deref())
+            {
+                Ok(payload) => ok_json(payload),
+                Err(error) => err_text(error),
+            }
+        }
+        "git_status" => match git::status_inner(Path::new(root)) {
+            Ok(summary) => ok_json(summary),
+            Err(error) => err_text(error),
+        },
+        "project_context" => match catalog::project_context_inner(Path::new(root)) {
+            Ok(context) => ok_json(context),
+            Err(error) => err_text(error),
+        },
+        "stage_document" => stage_document_dispatch(&handlers, args),
         "shell" => {
             let Some(command) = string_field(args, "command") else {
                 return invalid_args("shell requires a string \"command\"".to_owned());
             };
-            let approved = matches!(decision, Some(Decision::Once | Decision::Always));
-            match run_shell(&handlers, &command, &guardian_default(), approved) {
-                ShellOutcome::Executed {
-                    stdout,
-                    stderr,
-                    code,
-                } => {
-                    let ok = code == Some(0);
-                    DispatchResult {
-                        ok,
-                        output: Some(json!({
-                            "stdout": stdout,
-                            "stderr": stderr,
-                            "code": code,
-                        })),
-                        error: if ok {
-                            None
-                        } else {
-                            Some(format_executed(&stdout, &stderr, code))
-                        },
-                        outcome: None,
-                    }
-                }
-                ShellOutcome::NeedsApproval { reason, .. } => DispatchResult {
-                    ok: false,
-                    output: None,
-                    error: Some(reason),
-                    outcome: Some(ApprovalOutcome::Declined),
-                },
-                ShellOutcome::Forbidden { reason, .. } => DispatchResult {
-                    ok: false,
-                    output: None,
-                    error: Some(format!("forbidden: {reason}")),
-                    outcome: Some(ApprovalOutcome::Forbidden),
-                },
-                // Nothing ran (no direct-host fallback); fail closed.
-                ShellOutcome::SandboxUnavailable { reason } => DispatchResult {
-                    ok: false,
-                    output: None,
-                    error: Some(format!("sandbox unavailable: {reason}")),
-                    outcome: Some(ApprovalOutcome::Forbidden),
-                },
-            }
+            dispatch_shell_command(&handlers, &command, decision)
+        }
+        "run_project_command" => {
+            let Some(command) = check_command(args) else {
+                return invalid_args(
+                    "run_project_command requires a string \"command\" or a string \"program\" with an optional string-array \"args\""
+                        .to_owned(),
+                );
+            };
+            dispatch_shell_command(&handlers, &command, decision)
         }
         other => invalid_args(format!("unknown tool: {other}")),
     }
+}
+
+/// `stage_document` dispatch: the ticket path has no AppHandle, so
+/// it cannot open the host journal `code_changes` reads
+/// (`app_data_dir/code-journals`, keyed by run account in `files`).
+/// Staging therefore writes a ticket-local staging area —
+/// `<root>/.redchats/staged/<sanitized path>` — through the fenced
+/// handler write, and reports `{stagedPath, bytes}`. This is real
+/// staged content on disk, but it is NOT a journal proposal: the
+/// original file is untouched and `code_review` does not apply it.
+///
+/// Arguments (TS caller evidence in `bridge/ports/proposals.ts` —
+/// `after`, absent/null = deletion — plus the ticket fixtures):
+/// `path` (required), `after` (string, or null/absent for a staged
+/// deletion), with `content`/`text` accepted as string aliases when
+/// `after` is absent/non-string.
+fn stage_document_dispatch(handlers: &ToolHandlers, args: &Value) -> DispatchResult {
+    let Some(path) = string_field(args, "path").filter(|p| !p.is_empty()) else {
+        return invalid_args("stage_document requires a string \"path\"".to_owned());
+    };
+    // Resolve staged content: `after` first (null = deletion
+    // staging), then `content`/`text` aliases; absent everything
+    // stages a deletion (the direct port's documented rule).
+    enum Staged {
+        Text(String),
+        Delete,
+    }
+    let staged = match args.get("after") {
+        Some(Value::Null) => Staged::Delete,
+        Some(Value::String(text)) => Staged::Text(text.clone()),
+        Some(_) => {
+            return invalid_args(
+                "stage_document requires a string \"after\" (or \"content\"/\"text\")".to_owned(),
+            );
+        }
+        None => {
+            if let Some(text) = string_field(args, "content").or_else(|| string_field(args, "text"))
+            {
+                Staged::Text(text)
+            } else if args.get("content").is_some() || args.get("text").is_some() {
+                return invalid_args(
+                    "stage_document requires string \"content\"/\"text\" (or \"after\")".to_owned(),
+                );
+            } else {
+                Staged::Delete
+            }
+        }
+    };
+    let Some(sanitized) = sanitized_staged_rel(&path) else {
+        return invalid_args("stage_document path has no file component to stage".to_owned());
+    };
+    let staged_path = format!(".redchats/staged/{sanitized}");
+    match staged {
+        Staged::Text(text) => {
+            let bytes = text.len();
+            match handlers.write_file(&staged_path, &text) {
+                Ok(()) => DispatchResult {
+                    ok: true,
+                    output: Some(json!({
+                        "stagedPath": staged_path,
+                        "bytes": bytes,
+                        "path": path,
+                    })),
+                    error: None,
+                    outcome: None,
+                },
+                Err(error) => err_text(error.to_string()),
+            }
+        }
+        Staged::Delete => {
+            let target = handlers.root().join(&staged_path);
+            match std::fs::remove_file(&target) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return err_text(error.to_string()),
+            }
+            DispatchResult {
+                ok: true,
+                output: Some(json!({
+                    "stagedPath": staged_path,
+                    "bytes": 0,
+                    "path": path,
+                })),
+                error: None,
+                outcome: None,
+            }
+        }
+    }
+}
+
+/// Drop empty/`.`/`..` components (both separators) so a staged
+/// path can never climb out of `.redchats/staged/`; the handler
+/// fence then re-checks inside the root. `None` if nothing remains.
+fn sanitized_staged_rel(path: &str) -> Option<String> {
+    let parts: Vec<&str> = path
+        .split(['/', '\\'])
+        .filter(|part| !part.is_empty() && *part != "." && *part != "..")
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("/"))
 }
 
 fn u64_field(args: &Value, field: &str) -> Result<Option<u64>, String> {

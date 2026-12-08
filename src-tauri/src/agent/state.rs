@@ -9,7 +9,7 @@
 //! mutating command calls [`AgentState::persist`] afterwards.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use redchats_agent_core::session::SessionService;
@@ -54,6 +54,19 @@ pub(crate) struct TicketRecord {
     pub(crate) seq: u64,
 }
 
+/// One persisted Always grant (`tickets` `Decision::Always` on a
+/// successful execution). Key-scoped exactly like the wire
+/// `GrantKeyDto`: `kind` is `"edit"` (exact `path`) or `"check"`
+/// (`program` + `args_prefix`); there is no directory variant.
+/// Serialised as a pretty-JSON array in `grants.json`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct GrantRecord {
+    pub(crate) kind: String,
+    pub(crate) path: Option<String>,
+    pub(crate) program: Option<String>,
+    pub(crate) args_prefix: Vec<String>,
+}
+
 /// Managed Tauri state root (sessions; runs/checkpoints live in their
 /// own modules and are not persisted through this store).
 #[derive(Clone)]
@@ -64,6 +77,11 @@ pub struct AgentState {
     pub(crate) runs: Arc<Mutex<HashMap<String, RunRecord>>>,
     /// Prepared tickets by ticket id (`ticket-{n}`), in-memory only.
     pub(crate) tickets: Arc<Mutex<HashMap<String, TicketRecord>>>,
+    /// Persisted Always grants (see [`GrantRecord`]); loaded from
+    /// `grants_path` at construction (corrupt/unreadable → empty)
+    /// and rewritten best-effort by [`AgentState::record_grant`].
+    pub(crate) grants: Arc<Mutex<Vec<GrantRecord>>>,
+    pub(crate) grants_path: Option<PathBuf>,
     pub(crate) store_path: Option<PathBuf>,
 }
 
@@ -82,26 +100,45 @@ impl AgentState {
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty())
             .map(PathBuf::from);
-        Self::from_store_path(store_path)
+        // Grants persistence is opt-in here: only
+        // `REDCHATS_AGENT_GRANTS` names a grants file; otherwise
+        // grants are in-memory for this process's lifetime.
+        let grants_path = std::env::var("REDCHATS_AGENT_GRANTS")
+            .ok()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from);
+        Self::from_store_path(store_path, grants_path)
     }
 
     /// State backed by `path` (loaded when it exists). For tests and
-    /// for callers that resolved the store path themselves.
+    /// for callers that resolved the store path themselves. The
+    /// grants file is derived as `grants.json` beside `path`
+    /// (parent dir of the store), so a fresh state over the same
+    /// store reloads the same grants.
     pub fn with_store_path(path: PathBuf) -> Self {
-        Self::from_store_path(Some(path))
+        let grants_path = path.parent().map(|dir| dir.join("grants.json"));
+        Self::from_store_path(Some(path), grants_path)
     }
 
-    fn from_store_path(store_path: Option<PathBuf>) -> Self {
+    fn from_store_path(store_path: Option<PathBuf>, grants_path: Option<PathBuf>) -> Self {
         let sessions = store_path
             .as_deref()
             .filter(|path| path.exists())
             .and_then(|path| redchats_thread_store::load(path).ok())
             .map(SessionService::from_thread_store)
             .unwrap_or_default();
+        let grants = grants_path
+            .as_deref()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .and_then(|text| serde_json::from_str::<Vec<GrantRecord>>(&text).ok())
+            .unwrap_or_default();
         Self {
             sessions: Arc::new(Mutex::new(sessions)),
             runs: Arc::new(Mutex::new(HashMap::new())),
             tickets: Arc::new(Mutex::new(HashMap::new())),
+            grants: Arc::new(Mutex::new(grants)),
+            grants_path,
             store_path,
         }
     }
@@ -131,6 +168,57 @@ impl AgentState {
         self.tickets
             .lock()
             .map_err(|error| format!("agent tickets lock poisoned: {error}"))
+    }
+
+    /// Lock the Always-grant list (same poison policy as
+    /// [`AgentState::lock_sessions`]).
+    pub(crate) fn lock_grants(&self) -> Result<MutexGuard<'_, Vec<GrantRecord>>, String> {
+        self.grants
+            .lock()
+            .map_err(|error| format!("agent grants lock poisoned: {error}"))
+    }
+
+    /// Record one Always grant: deduped in memory, then persisted
+    /// best-effort. Persistence failures (no grants path, parent
+    /// creation, serialisation or write) are swallowed silently —
+    /// a grant that only lives in memory is still honoured for this
+    /// process, and the ticket execution that earned it has already
+    /// succeeded; surfacing a storage error there would misreport
+    /// the tool result.
+    pub(crate) fn record_grant(&self, grant: GrantRecord) {
+        let snapshot = {
+            let Ok(mut grants) = self.grants.lock() else {
+                return;
+            };
+            if !grants.contains(&grant) {
+                grants.push(grant);
+            }
+            grants.clone()
+        };
+        self.persist_grants(&snapshot);
+    }
+
+    /// Write the grants snapshot as pretty JSON to `grants_path`
+    /// (creating the parent dir), when one is configured. All
+    /// failures are ignored (see [`AgentState::record_grant`]).
+    fn persist_grants(&self, grants: &[GrantRecord]) {
+        let Some(path) = self.grants_path.as_deref() else {
+            return;
+        };
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(text) = serde_json::to_string_pretty(grants) {
+            let _ = std::fs::write(path, text);
+        }
+    }
+
+    /// The configured grants path, when persistence is enabled.
+    #[allow(dead_code)]
+    pub(crate) fn grants_path(&self) -> Option<&Path> {
+        self.grants_path.as_deref()
     }
 
     /// The configured store path, when persistence is enabled.
@@ -218,6 +306,40 @@ mod tests {
         assert!(path.exists());
 
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn grants_persist_dedupe_and_corrupt_file_loads_empty() {
+        // Isolated subdir so the derived grants.json stays test-local.
+        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "redchats-agent-grants-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let store = dir.join("store.json");
+        let grants_path = dir.join("grants.json");
+        std::fs::write(&grants_path, "{corrupt").expect("write corrupt grants");
+
+        let state = AgentState::with_store_path(store.clone());
+        assert!(state.lock_grants().unwrap().is_empty(), "corrupt -> empty");
+        let grant = GrantRecord {
+            kind: "edit".to_owned(),
+            path: Some("src/a.ts".to_owned()),
+            program: None,
+            args_prefix: Vec::new(),
+        };
+        state.record_grant(grant.clone());
+        state.record_grant(grant);
+        assert_eq!(state.lock_grants().unwrap().len(), 1, "deduped");
+        let text = std::fs::read_to_string(&grants_path).expect("grants written");
+        assert!(text.contains("src/a.ts"), "{text}");
+
+        let reloaded = AgentState::with_store_path(store);
+        assert_eq!(reloaded.lock_grants().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

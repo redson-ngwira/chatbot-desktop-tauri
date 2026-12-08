@@ -3954,6 +3954,7 @@ dependencies = [
 name = "redchats-agent-browser"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -4013,6 +4014,7 @@ dependencies = [
 name = "redchats-agent-terminal"
 version = "0.1.0"
 dependencies = [
+ "portable-pty",
  "serde",
  "thiserror 2.0.21",
 ]

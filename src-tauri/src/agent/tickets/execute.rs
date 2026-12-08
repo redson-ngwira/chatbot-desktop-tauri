@@ -18,7 +18,7 @@ use redchats_protocol::{Decision, Message};
 
 use super::dispatch::{dispatch_prepared, format_executed, run_shell, truncate_chars};
 use super::shapes::{ApprovedShellResult, ToolResult, ToolTrace};
-use super::{guardian_default, string_field};
+use super::{check_command, grant_key_for, grant_record_for, guardian_default, string_field};
 use crate::agent::state::{AgentState, TicketRecord};
 
 static NEXT_TOOL_MSG_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -95,7 +95,7 @@ fn default_outcome(
     decision: Option<Decision>,
     shell_verdict: Option<GuardianDecision>,
 ) -> ApprovalOutcome {
-    if ticket.tool == "shell"
+    if matches!(ticket.tool.as_str(), "shell" | "run_project_command")
         && matches!(decision, None | Some(Decision::Automatic))
         && shell_verdict == Some(GuardianDecision::Allow)
     {
@@ -152,19 +152,27 @@ pub(super) fn execute_tool_inner(
     }
 
     let mut shell_verdict = None;
-    if ticket.tool == "shell" {
-        let Some(command) = string_field(&args, "command") else {
+    if matches!(ticket.tool.as_str(), "shell" | "run_project_command") {
+        let command_opt = if ticket.tool == "shell" {
+            string_field(&args, "command")
+        } else {
+            check_command(&args)
+        };
+        let Some(command) = command_opt else {
             consume(state, ticket_id)?;
+            let detail = if ticket.tool == "shell" {
+                "shell requires a string \"command\"".to_owned()
+            } else {
+                "run_project_command requires a string \"command\" or a string \"program\" with an optional string-array \"args\"".to_owned()
+            };
             return Ok(tool_result(
                 ticket_id,
                 &ticket,
                 false,
                 None,
                 Some(
-                    redchats_agent_core::tools::handlers::ToolError::InvalidArgs {
-                        detail: "shell requires a string \"command\"".to_owned(),
-                    }
-                    .to_string(),
+                    redchats_agent_core::tools::handlers::ToolError::InvalidArgs { detail }
+                        .to_string(),
                 ),
                 default_outcome(&ticket, decision, None),
             ));
@@ -184,6 +192,10 @@ pub(super) fn execute_tool_inner(
         }
         if matches!(decision, None | Some(Decision::Automatic))
             && verdict == GuardianDecision::NeedsApproval
+            // A persisted Always grant stored `automatic` at prepare
+            // time; it satisfies this seam (guardian Forbidden above
+            // still refuses outright).
+            && ticket.requirement == Requirement::NeedsApproval
         {
             // Approval-resume seam: NOT consumed (see module docs).
             return Ok(tool_result(
@@ -200,7 +212,8 @@ pub(super) fn execute_tool_inner(
         }
     }
 
-    let shell_allow = ticket.tool == "shell" && shell_verdict == Some(GuardianDecision::Allow);
+    let shell_allow = matches!(ticket.tool.as_str(), "shell" | "run_project_command")
+        && shell_verdict == Some(GuardianDecision::Allow);
     if ticket.requirement == Requirement::NeedsApproval
         && matches!(decision, None | Some(Decision::Automatic))
         && !shell_allow
@@ -222,6 +235,16 @@ pub(super) fn execute_tool_inner(
     })?;
     let dispatched = dispatch_prepared(&ticket, &args, &run.root, decision);
     let _ = update_ticket(state, ticket_id, |record| record.executing = false);
+    // Persisted Always grant: only an explicit `always` decision on
+    // a successful dispatch records (decline/`once` never do, a
+    // failed dispatch never does). The key is recomputed from the
+    // ticket kind + arguments, exactly as at prepare time.
+    if decision == Some(Decision::Always)
+        && dispatched.ok
+        && let Some(key) = grant_key_for(ticket.kind, &args)
+    {
+        state.record_grant(grant_record_for(&key));
+    }
     let outcome = dispatched
         .outcome
         .unwrap_or_else(|| default_outcome(&ticket, decision, shell_verdict));
@@ -267,12 +290,9 @@ pub(super) fn execute_approved_shell_inner(
             return Err("session not found".to_owned());
         }
     }
-    let handlers = ToolHandlers::try_sandboxed_from_config(
-        resolve_cwd(cwd),
-        &AgentConfig::default(),
-        &[],
-    )
-    .map_err(|error| error.to_string())?;
+    let handlers =
+        ToolHandlers::try_sandboxed_from_config(resolve_cwd(cwd), &AgentConfig::default(), &[])
+            .map_err(|error| error.to_string())?;
     let guardian = guardian_default();
     if guardian.decide(command) == GuardianDecision::Forbidden {
         return Err("guardian forbids this command".to_owned());
