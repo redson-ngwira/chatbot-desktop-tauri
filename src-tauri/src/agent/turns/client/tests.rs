@@ -65,8 +65,7 @@ fn ephemeral_request_maps_history_like_the_frontend() {
         body["messages"],
         json!([
             {"role": "user", "content": "hi"},
-            {"role": "assistant", "content": "hello"},
-            {"role": "assistant", "content": "src/lib.rs: 42 lines"},
+            {"role": "assistant", "content": "hello\nsrc/lib.rs: 42 lines"},
         ])
     );
     // No model configured: the field is omitted, not null.
@@ -189,6 +188,24 @@ fn drain_complete_lines_waits_for_newline_across_utf8_splits() {
             assert!(bytes.is_empty());
         }
     }
+}
+
+#[test]
+fn ephemeral_request_coalesces_consecutive_roles_and_skips_error_rows() {
+    // Live-gateway finding (400 "Send one message at a time"):
+    // consecutive user rows (failed turns) must merge into one turn,
+    // and our persisted error rows must not enter model context.
+    let history = vec![
+        Message::User { id: "1".into(), text: "first".into() },
+        Message::User { id: "2".into(), text: "second".into() },
+        Message::Assistant { id: "3".into(), text: "Something went wrong: HTTP 400".into(), thought_label: None, thought_body: None, worked_label: None },
+        Message::User { id: "4".into(), text: "third".into() },
+    ];
+    let body = ephemeral_request(Some("m"), &history);
+    let messages = body["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0]["role"], "user");
+    assert_eq!(messages[0]["content"], "first\nsecond\nthird");
 }
 
 #[test]

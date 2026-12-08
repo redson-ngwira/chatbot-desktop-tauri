@@ -412,6 +412,26 @@ impl GatewayEphemeralClient {
             http: blocking_client()?,
         })
     }
+
+    /// First available model from `GET /api/session` (the gateway
+    /// rejects ephemeral requests without a model). Best-effort:
+    /// any failure yields None and the request goes out model-less.
+    fn resolve_default_model(&self, cookie: &reqwest::header::HeaderValue) -> Option<String> {
+        let response = self
+            .http
+            .get(format!("{}/api/session", self.backend))
+            .header(reqwest::header::COOKIE, cookie.clone())
+            .send()
+            .ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        let value: Value = response.json().ok()?;
+        crate::agent::sessions::models_from_session_value(&value)
+            .into_iter()
+            .find(|m| m.unavailable.is_none())
+            .map(|m| m.id)
+    }
 }
 
 /// Build the ephemeral request body from protocol history. Mapping
@@ -421,21 +441,32 @@ impl GatewayEphemeralClient {
 /// makes) because the gateway only accepts user/assistant roles;
 /// plan/file/canvas/browser artifacts are skipped.
 pub fn ephemeral_request(model: Option<&str>, history: &[Message]) -> Value {
-    let mut messages = Vec::new();
+    let mut messages: Vec<Value> = Vec::new();
+    // The gateway rejects consecutive same-role turns ("Send one
+    // message at a time"): coalesce runs into one message, and skip
+    // our own persisted error rows so they never enter model context.
+    let mut push = |role: &str, content: &str| {
+        if let Some(last) = messages.last_mut().filter(|m| m.get("role").and_then(Value::as_str) == Some(role)) {
+            let joined = format!("{}\n{}", last.get("content").and_then(Value::as_str).unwrap_or_default(), content);
+            last["content"] = json!(joined);
+        } else {
+            messages.push(json!({"role": role, "content": content}));
+        }
+    };
     for message in history {
         match message {
-            Message::User { text, .. } => {
-                messages.push(json!({"role": "user", "content": text}));
-            }
+            Message::User { text, .. } => push("user", text),
             Message::Assistant { text, .. } => {
-                messages.push(json!({"role": "assistant", "content": text}));
+                if !text.starts_with("Something went wrong:") {
+                    push("assistant", text);
+                }
             }
             Message::Tool { target, detail, .. } => {
                 let content = match detail.as_deref() {
                     Some(detail) if !detail.is_empty() => format!("{target}: {detail}"),
                     _ => target.clone(),
                 };
-                messages.push(json!({"role": "assistant", "content": content}));
+                push("assistant", &content);
             }
             Message::Plan { .. }
             | Message::FilesChanged { .. }
@@ -490,7 +521,11 @@ impl ModelClient for GatewayEphemeralClient {
             "gateway ephemeral client not configured: invalid session cookie".to_owned()
         })?;
         let url = format!("{}/api/chat/ephemeral", self.backend);
-        let body = ephemeral_request(self.model.as_deref(), history);
+        let resolved_model = match self.model.clone().filter(|m| !m.trim().is_empty()) {
+            Some(m) => Some(m),
+            None => self.resolve_default_model(&header),
+        };
+        let body = ephemeral_request(resolved_model.as_deref(), history);
         let response = self
             .http
             .post(&url)

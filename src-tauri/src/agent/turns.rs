@@ -191,10 +191,21 @@ pub(crate) fn run_turn_inner(
             Err(TurnError::UnknownThread(_)) => {
                 return Err("session not found".to_owned());
             }
-            Err(TurnError::Model(message)) => SendResult {
-                status: "error".to_owned(),
-                text: Some(message),
-            },
+            Err(TurnError::Model(message)) => {
+                // Persist the failure as a visible assistant row so it
+                // survives the frontend's post-send refetch (which
+                // would otherwise wipe a purely client-side error row).
+                sessions.complete_assistant(
+                    session_id,
+                    &format!("Something went wrong: {message}"),
+                    None,
+                    "now",
+                );
+                SendResult {
+                    status: "error".to_owned(),
+                    text: Some(message),
+                }
+            }
         };
         let after = sessions.messages(session_id);
         let new_messages = if after.len() > before {
@@ -339,17 +350,18 @@ pub async fn agent_send_message(
                 .await;
         (api_state.inner().backend.clone(), cookie)
     };
-    let client_box = client::build_client(model, backend, cookie_header)?;
+    // Build the blocking HTTP client INSIDE spawn_blocking: building a
+    // reqwest blocking client on a Tokio runtime worker deadlocks.
     let (delta_tx, delta_rx) = std::sync::mpsc::channel::<String>();
-    let mut tap_client = DeltaTapClient {
-        inner: client_box,
-        tx: delta_tx,
-    };
-
     let state_clone = agent_state.inner().clone();
     let session_for_turn = session_id.clone();
     let session_for_event = session_id.clone();
     let joined = tauri::async_runtime::spawn_blocking(move || {
+        let client_box = client::build_client(model, backend, cookie_header)?;
+        let mut tap_client = DeltaTapClient {
+            inner: client_box,
+            tx: delta_tx,
+        };
         run_turn_inner(
             &state_clone,
             &session_for_turn,
