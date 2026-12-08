@@ -171,6 +171,13 @@ Implemented-but-unverified / remaining limitations (honest):
   (hand-rolled WebSocket; screenshot/pick tested vs Chromium
   150); ticket catalogue covers all 15 TS `CodeToolName` tools;
   always-grants persist to `grants.json` across restarts.
+- **Sub-agent spawning** (closed 2026-12-08): the `task` tool
+  runs a depth-capped (max 2) child session in the same store
+  via a host-supplied model-client factory; verified live
+  against the mock provider (parent → `task` → child
+  `read_file` → child final quoted back into the parent turn,
+  child session persisted as "marker reader"). Ticket-path
+  execution refuses `task` honestly (chat loop only).
 - **BrowserPane + socket-live deltas** (closed 2026-12-08):
   `agent_browser_devices/navigate/screenshot/pick` registered
   host commands over the shared ChromiumDriver; BrowserPane
