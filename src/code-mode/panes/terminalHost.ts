@@ -76,12 +76,16 @@ export function terminalSizeForElement(width: number, height: number): { cols: n
   return clampTerminalSize(Math.floor((width - 24) / 7.5), Math.floor((height - 12) / 19.375));
 }
 
+const ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;
+
 /** Append drained PTY text to accumulated lines (partial last line
- * stays buffered in `rest` until its newline arrives). Pure. */
+ * stays buffered in `rest` until its newline arrives). ANSI escape
+ * sequences are stripped (the pane renders plain lines; colour
+ * fidelity is out of scope). Pure. */
 export function appendOutputText(
   lines: string[], rest: string, text: string,
 ): { lines: string[]; rest: string } {
-  const parts = (rest + text).split('\n');
+  const parts = (rest + text.replace(ANSI_RE, '')).split('\n');
   const nextRest = parts.pop() ?? '';
   const done = parts.map((l) => l.replace(/\r$/, ''));
   return { lines: [...lines, ...done].slice(-300), rest: nextRest };

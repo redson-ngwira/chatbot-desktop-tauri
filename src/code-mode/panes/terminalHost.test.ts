@@ -155,5 +155,7 @@ describe('terminalHost pure helpers', () => {
     const second = appendOutputText(first.lines, first.rest, ' done\nnext');
     assert.deepEqual(second.lines, ['hello-term', 'second line', 'partial done']);
     assert.equal(second.rest, 'next');
+    const ansi = appendOutputText([], '', '\x1b[1m\x1b[32mcolored\x1b[0m plain\r\n');
+    assert.deepEqual(ansi.lines, ['colored plain']);
   });
 });

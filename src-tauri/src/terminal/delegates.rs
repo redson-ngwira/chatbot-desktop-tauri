@@ -272,6 +272,39 @@ mod tests {
             assert!(std::time::Instant::now() < deadline);
             std::thread::sleep(std::time::Duration::from_millis(25));
         }
+        // poll_output drains the echo output as joined lossy text.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut seen = String::new();
+        while std::time::Instant::now() < deadline {
+            let batch = terminal_poll_output(
+                &registry,
+                "acct-1",
+                &project,
+                &started.session_id,
+                None,
+            )
+            .unwrap();
+            seen.push_str(&batch.text);
+            assert_eq!(batch.phase, "alive");
+            if seen.contains("delegate-marker") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        assert!(
+            seen.contains("delegate-marker"),
+            "poll_output never delivered echo text: {seen:?}"
+        );
+        // A second poll after drain returns no repeated text.
+        let again = terminal_poll_output(
+            &registry,
+            "acct-1",
+            &project,
+            &started.session_id,
+            None,
+        )
+        .unwrap();
+        assert!(!again.text.contains("delegate-marker"));
         let resized =
             terminal_resize(&registry, "acct-1", &project, &started.session_id, 9999, 1).unwrap();
         assert_eq!((resized.cols, resized.rows), (500, 2));
