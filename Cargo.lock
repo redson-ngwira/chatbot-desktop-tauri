@@ -3956,6 +3956,12 @@ version = "0.1.0"
 [[package]]
 name = "redchats-agent-core"
 version = "0.1.0"
+dependencies = [
+ "redchats-config",
+ "redchats-protocol",
+ "redchats-state",
+ "redchats-thread-store",
+]
 
 [[package]]
 name = "redchats-agent-graph-store"
@@ -3976,6 +3982,10 @@ version = "0.1.0"
 [[package]]
 name = "redchats-analytics"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "redchats-apply-patch"
@@ -4049,10 +4059,18 @@ version = "0.1.0"
 [[package]]
 name = "redchats-config"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-config-schema"
 version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "redchats-context-fragments"
@@ -4094,6 +4112,11 @@ dependencies = [
 [[package]]
 name = "redchats-diagnostics"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-exec"
@@ -4249,6 +4272,10 @@ version = "0.1.0"
 [[package]]
 name = "redchats-otel"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "redchats-plugin"

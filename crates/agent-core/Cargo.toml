@@ -8,6 +8,10 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
+redchats-config = { path = "../config" }
+redchats-protocol = { path = "../protocol" }
+redchats-state = { path = "../state" }
+redchats-thread-store = { path = "../thread-store" }
 
 [lints]
 workspace = true

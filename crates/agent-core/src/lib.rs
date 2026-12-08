@@ -4,6 +4,13 @@
 //! docs/decisions/2026-12-08-agent-backend-enterprise-structure.md).
 //! Behaviour lands wave by wave with Tavily-researched sub-agents;
 //! empty submodules are intentional seams, not placeholders to ship.
+//!
+//! First slice (landed): [`session`] (`SessionService` over
+//! `redchats-state`, the protocol<->record converter in
+//! `session::convert`, and `session::turn_context`),
+//! [`context_manager`], [`thread_manager`], and the `state`
+//! re-exports. Every other submodule is still a documented stub
+//! for a later wave.
 
 pub mod agent;
 pub mod apps;

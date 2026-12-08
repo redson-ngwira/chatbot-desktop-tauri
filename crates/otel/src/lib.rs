@@ -1,9 +1,17 @@
-//! OpenTelemetry tracing/metrics wiring.
+//! Local metrics and tracing registry.
 //!
-//! Mirrors the reference clones crate anatomy (see
-//! docs/decisions/2026-12-08-agent-backend-enterprise-structure.md).
-//! Behaviour lands wave by wave with Tavily-researched sub-agents;
-//! empty submodules are intentional seams, not placeholders to ship.
+//! This is an honest local implementation: counters, gauges, and a
+//! bounded span ring held in process memory. It deliberately does **not**
+//! depend on the `opentelemetry` crate and performs no network export.
+//! OTLP export is a later wave; a caller that needs it can assemble it
+//! from [`MetricsRegistry::snapshot_json`] and [`TraceRing::snapshot`].
+//!
+//! All ids and timestamps are caller-supplied, so behaviour is
+//! deterministic in tests and replays — nothing here reads the wall
+//! clock or generates identifiers.
 
 pub mod metrics;
 pub mod tracing;
+
+pub use metrics::MetricsRegistry;
+pub use tracing::{Span, TraceRing};
