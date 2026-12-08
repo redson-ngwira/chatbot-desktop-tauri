@@ -33,6 +33,9 @@ describe('isUrlLike / searchUrlFor', () => {
     assert.equal(isUrlLike('cursor.com/docs'), true);
     assert.equal(isUrlLike('https://cursor.com/changelog'), true);
     assert.equal(isUrlLike('localhost:5173/x'), true);
+    assert.equal(isUrlLike('http://127.0.0.1:8901/'), true);
+    assert.equal(isUrlLike('127.0.0.1:3000'), true);
+    assert.equal(isUrlLike('http://[::1]:5173/x'), true);
   });
 
   it('rejects search phrases and empty input', () => {

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   closeLivePreview, controlLivePreview, inspectLivePreview,
-  openLivePreview, resolvePreviewScope,
+  mintPreviewId, openLivePreview, resolvePreviewScope,
 } from './browserPreview.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
 
@@ -38,9 +38,12 @@ describe('browserPreview scope + open', () => {
     assert.deepEqual(scope, { owner: 'browser-pane', project: '/tmp/proj' });
     assert.equal(opened.origin, 'https://example.com');
     assert.deepEqual(calls.map((c) => c.command), ['agent_current_dir', 'code_open_preview']);
-    assert.deepEqual(calls[1]?.args, {
-      owner: 'browser-pane', project: '/tmp/proj', id: 'main', address: 'https://example.com',
-    });
+    const openArgs = calls[1]?.args ?? {};
+    assert.equal(openArgs.owner, 'browser-pane');
+    assert.equal(openArgs.project, '/tmp/proj');
+    assert.equal(openArgs.address, 'https://example.com');
+    assert.equal(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(String(openArgs.id ?? '')), true);
+    assert.equal(/^[0-9a-f-]{36}$/.test(mintPreviewId()), true);
     // Cached: a second resolve does not invoke again.
     const again = await resolvePreviewScope(invoke);
     assert.deepEqual(again, scope);
@@ -56,8 +59,8 @@ describe('browserPreview scope + open', () => {
       owner: 'browser-pane', project: '/tmp/proj', action: { kind: 'reload' },
     });
     const summary = await inspectLivePreview(scope, invoke);
-    assert.match(summary, /1024×768/);
-    assert.match(summary, /console errors 2/);
+    assert.equal(/1024×768/.test(summary), true);
+    assert.equal(/console errors 2/.test(summary), true);
     await closeLivePreview(scope, invoke);
     assert.deepEqual(calls.map((c) => c.command), [
       'code_control_preview', 'code_inspect_preview', 'code_close_preview',

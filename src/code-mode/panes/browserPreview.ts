@@ -31,12 +31,20 @@ export function isTauriAvailable(): boolean {
     && ('__TAURI_INTERNALS__' in window || '__TAURI__' in window);
 }
 
+/** Host preview ids must be 36-char hex/dash UUID shape. */
+export function mintPreviewId(): string {
+  const rand = (n: number): string =>
+    Array.from(crypto.getRandomValues(new Uint8Array(n)))
+      .map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `${rand(4)}-${rand(2)}-${rand(2)}-${rand(2)}-${rand(6)}`;
+}
+
 export async function openLivePreview(
   address: string, invoke?: BridgeInvoke,
 ): Promise<{ scope: LivePreviewScope; opened: PreviewOpened }> {
   const scope = await resolvePreviewScope(invoke);
   const opened = await codeOpenPreview(
-    { owner: scope.owner, project: scope.project, id: 'main', address }, invoke);
+    { owner: scope.owner, project: scope.project, id: mintPreviewId(), address }, invoke);
   return { scope, opened };
 }
 

@@ -31,7 +31,9 @@ export function isUrlLike(value: string): boolean {
   const v = value.trim();
   if (!v || /\s/.test(v)) return false;
   return /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?(\/\S*)?$/i.test(v)
-    || /^localhost(:\d+)?(\/\S*)?$/i.test(v);
+    || /^localhost(:\d+)?(\/\S*)?$/i.test(v)
+    || /^(https?:\/\/)?(\d{1,3}\.){3}\d{1,3}(:\d+)?(\/\S*)?$/.test(v)
+    || /^(https?:\/\/)?\[::1\](:\d+)?(\/\S*)?$/.test(v);
 }
 
 /**
