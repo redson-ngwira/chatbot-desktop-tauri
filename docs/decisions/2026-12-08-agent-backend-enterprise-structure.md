@@ -179,10 +179,12 @@ Implemented-but-unverified / remaining limitations (honest):
   live area is wired through the registered
   `code_open_preview/control/inspect/close` commands
   (live-verified 2026-12-08: real preview window renders a
-  local page, pane shows live state + Inspect/Close; Inspect's
-  probe times out under headless Xvfb and the error surfaces
-  inline — inspect success remains implemented-unverified
-  in this environment).
+  local page, pane shows live state + Inspect/Close. Inspect
+  initially timed out under headless Xvfb — occluded-webview
+  eval deferral — fixed with focus/raise retries plus a
+  navigation-triggered loopback-beacon probe fallback;
+  verified live: pane renders real metrics
+  "1200×800 · loaded 10ms · console errors 0").
 - **macOS/Windows**: unverified (mxc spawn path never compiled
   on macOS; Windows sandbox fail-closed `UnsupportedPlatform`
   until a Job Object runner exists). Releases unsigned.
