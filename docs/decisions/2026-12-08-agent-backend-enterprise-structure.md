@@ -156,9 +156,14 @@ Implemented-but-unverified / remaining limitations (honest):
   rejects consecutive same-role history and missing `model`
   (coalescing + `/api/session` default-model resolution);
   model errors now persist as visible assistant rows. Deltas
-  still replay at turn end under the final message id (ids
-  mint at completion), not socket-live. Direct-provider
-  (env-key) streaming remains implemented-unverified live.
+  are socket-live under a pre-minted message id (see the
+  BrowserPane + socket-live entry below). Direct-provider
+  (env-key) streaming VERIFIED live 2026-12-08 against a
+  loopback mock SSE provider (`scripts/mock-openai-sse.py`):
+  fragmented tool-call assembly, dispatch + execution, and
+  the streamed final reply all exercised through the real
+  Tauri app; a real-cloud provider round-trip remains
+  unverified (no credentials in this environment).
 - **Browser/PTY/catalogue/grants** (closed after first
   completion pass): `agent-terminal` interactive sessions are
   real PTYs (portable-pty, `isatty`/`/dev/pts` tests);
