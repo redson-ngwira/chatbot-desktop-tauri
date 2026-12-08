@@ -8,6 +8,10 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
+redchats-model-provider = { path = "../model-provider" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
 
 [lints]
 workspace = true

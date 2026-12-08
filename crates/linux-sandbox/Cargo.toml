@@ -8,6 +8,9 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
+redchats-sandboxing = { path = "../sandboxing" }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
 
 [lints]
 workspace = true

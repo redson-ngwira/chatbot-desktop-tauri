@@ -8,10 +8,17 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
+redchats-apply-patch = { path = "../apply-patch" }
 redchats-config = { path = "../config" }
+redchats-execpolicy-rules = { path = "../execpolicy-rules" }
+redchats-file-search = { path = "../file-search" }
 redchats-protocol = { path = "../protocol" }
+redchats-shell-command = { path = "../shell-command" }
 redchats-state = { path = "../state" }
 redchats-thread-store = { path = "../thread-store" }
+redchats-tools = { path = "../tools" }
+serde_json = "1"
+thiserror = "2"
 
 [lints]
 workspace = true

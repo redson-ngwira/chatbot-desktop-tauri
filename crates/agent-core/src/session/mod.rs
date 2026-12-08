@@ -19,6 +19,7 @@
 pub mod convert;
 pub mod snapshots;
 pub mod turn_context;
+pub mod turn_loop;
 
 pub use turn_context::{ApprovalMode, TurnContext};
 

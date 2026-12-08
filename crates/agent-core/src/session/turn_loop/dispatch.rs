@@ -1,0 +1,230 @@
+//! Tool-call dispatch for [`super::run_turn`]: registry validation,
+//! argument extraction, handler invocation, and the guardian/policy
+//! gates for shell calls.
+
+use redchats_execpolicy_rules::Policy;
+use redchats_tools::ToolRegistry;
+use serde_json::Value;
+
+use crate::client::ToolCallReq;
+use crate::guardian::{Guardian, GuardianDecision};
+use crate::tools::handlers::{ShellOutcome, ToolError, ToolHandlers};
+
+/// What one dispatched tool call produced.
+pub(crate) enum DispatchOutcome {
+    /// Executed; carries the output text for the tool message.
+    Done(String),
+    /// Failed (validation, arguments, handler error); the turn
+    /// continues with this as an `"error"` tool message.
+    Error(String),
+    /// Shell command the policy forbids; reported as an error.
+    Forbidden { reason: String },
+    /// Shell command awaiting approval; ends the turn.
+    NeedsApproval { command: String, reason: String },
+}
+
+/// Validate `call` against the built-in registry and dispatch it to
+/// the handlers by name. Shell calls pass the guardian gate first,
+/// then the policy gate inside the shell handler.
+pub(crate) fn dispatch_tool(
+    call: &ToolCallReq,
+    handlers: &ToolHandlers,
+    guardian: &Guardian,
+    policy: &Policy,
+    registry: &ToolRegistry,
+) -> DispatchOutcome {
+    if let Err(source) = registry.validate_args(&call.name, &call.args_json) {
+        return DispatchOutcome::Error(source.to_string());
+    }
+    let args: Value = match serde_json::from_str(&call.args_json) {
+        Ok(args) => args,
+        Err(source) => {
+            return DispatchOutcome::Error(
+                ToolError::InvalidArgs {
+                    detail: format!("invalid JSON arguments: {source}"),
+                }
+                .to_string(),
+            );
+        }
+    };
+    let invalid =
+        |detail: String| DispatchOutcome::Error(ToolError::InvalidArgs { detail }.to_string());
+    match call.name.as_str() {
+        "read_file" => dispatch_read_file(&args, handlers),
+        "write_file" => {
+            let (Some(path), Some(content)) =
+                (string_field(&args, "path"), string_field(&args, "content"))
+            else {
+                return invalid("write_file requires string \"path\" and \"content\"".to_owned());
+            };
+            let bytes = content.len();
+            match handlers.write_file(&path, &content) {
+                Ok(()) => DispatchOutcome::Done(format!("wrote {path} ({bytes} bytes)")),
+                Err(source) => DispatchOutcome::Error(source.to_string()),
+            }
+        }
+        "edit_file" => {
+            let (Some(path), Some(find), Some(replace)) = (
+                string_field(&args, "path"),
+                string_field(&args, "find"),
+                string_field(&args, "replace"),
+            ) else {
+                return invalid(
+                    "edit_file requires string \"path\", \"find\", and \"replace\"".to_owned(),
+                );
+            };
+            match handlers.edit_file(&path, &find, &replace) {
+                Ok(()) => DispatchOutcome::Done(format!("edited {path}")),
+                Err(source) => DispatchOutcome::Error(source.to_string()),
+            }
+        }
+        "grep" => {
+            let Some(pattern) =
+                string_field(&args, "pattern").or_else(|| string_field(&args, "query"))
+            else {
+                return invalid("grep requires a string \"pattern\"".to_owned());
+            };
+            match handlers.grep_tool(&pattern) {
+                Ok(matches) => DispatchOutcome::Done(format_grep_matches(&matches)),
+                Err(source) => DispatchOutcome::Error(source.to_string()),
+            }
+        }
+        "glob" => {
+            let Some(pattern) =
+                string_field(&args, "pattern").or_else(|| string_field(&args, "path"))
+            else {
+                return invalid("glob requires a string \"pattern\"".to_owned());
+            };
+            match handlers.glob_tool(&pattern) {
+                Ok(paths) => DispatchOutcome::Done(
+                    paths
+                        .iter()
+                        .map(|path| path.display().to_string())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                ),
+                Err(source) => DispatchOutcome::Error(source.to_string()),
+            }
+        }
+        "shell" => {
+            let Some(command) = string_field(&args, "command") else {
+                return invalid("shell requires a string \"command\"".to_owned());
+            };
+            dispatch_shell(&command, handlers, guardian, policy)
+        }
+        other => DispatchOutcome::Error(
+            ToolError::InvalidArgs {
+                detail: format!("unknown tool: {other}"),
+            }
+            .to_string(),
+        ),
+    }
+}
+
+fn dispatch_read_file(args: &Value, handlers: &ToolHandlers) -> DispatchOutcome {
+    let invalid =
+        |detail: String| DispatchOutcome::Error(ToolError::InvalidArgs { detail }.to_string());
+    let Some(path) = string_field(args, "path") else {
+        return invalid("read_file requires a string \"path\"".to_owned());
+    };
+    let start = match u64_field(args, "start") {
+        Ok(start) => start,
+        Err(detail) => return invalid(detail),
+    };
+    let end = match u64_field(args, "end") {
+        Ok(end) => end,
+        Err(detail) => return invalid(detail),
+    };
+    match handlers.read_file(&path, start, end) {
+        Ok(content) => DispatchOutcome::Done(content),
+        Err(source) => DispatchOutcome::Error(source.to_string()),
+    }
+}
+
+/// Guardian gate, then the policy-gated shell handler.
+fn dispatch_shell(
+    command: &str,
+    handlers: &ToolHandlers,
+    guardian: &Guardian,
+    policy: &Policy,
+) -> DispatchOutcome {
+    match guardian.decide(command) {
+        GuardianDecision::Allow => {}
+        GuardianDecision::NeedsApproval => {
+            return DispatchOutcome::NeedsApproval {
+                command: command.to_owned(),
+                reason: "guardian requires approval for this command; not executed".to_owned(),
+            };
+        }
+        GuardianDecision::Forbidden => {
+            return DispatchOutcome::Forbidden {
+                reason: "guardian forbids this command".to_owned(),
+            };
+        }
+    }
+    match handlers.shell_tool(command, policy, |words: &[String]| {
+        guardian.classifier_decision(words)
+    }) {
+        ShellOutcome::Executed {
+            stdout,
+            stderr,
+            code,
+        } => DispatchOutcome::Done(format_executed(&stdout, &stderr, code)),
+        ShellOutcome::NeedsApproval { command, reason } => {
+            DispatchOutcome::NeedsApproval { command, reason }
+        }
+        ShellOutcome::Forbidden { command: _, reason } => DispatchOutcome::Forbidden { reason },
+    }
+}
+
+pub(crate) fn string_field(args: &Value, field: &str) -> Option<String> {
+    args.get(field).and_then(Value::as_str).map(str::to_owned)
+}
+
+/// Optional numeric field: absent/`null` is `None`; a non-negative
+/// JSON number is `Some`; anything else is an error detail.
+fn u64_field(args: &Value, field: &str) -> Result<Option<u64>, String> {
+    match args.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_u64()
+            .map(Some)
+            .ok_or_else(|| format!("\"{field}\" must be a non-negative integer")),
+    }
+}
+
+fn format_grep_matches(matches: &[redchats_file_search::GrepMatch]) -> String {
+    if matches.is_empty() {
+        "(no matches)".to_owned()
+    } else {
+        matches
+            .iter()
+            .map(|m| format!("{}:{}: {}", m.path.display(), m.line_no, m.line))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+/// Flatten an executed shell result into tool output text: stdout,
+/// then stderr, then a non-zero/`None` exit-code marker.
+fn format_executed(stdout: &str, stderr: &str, code: Option<i32>) -> String {
+    let mut out = stdout.to_owned();
+    for chunk in [stderr, &exit_marker(code)] {
+        if chunk.is_empty() {
+            continue;
+        }
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str(chunk);
+    }
+    out
+}
+
+fn exit_marker(code: Option<i32>) -> String {
+    match code {
+        Some(0) => String::new(),
+        Some(code) => format!("[exit code: {code}]"),
+        None => "[exit code: none (signaled or failed to start)]".to_owned(),
+    }
+}

@@ -3957,10 +3957,17 @@ version = "0.1.0"
 name = "redchats-agent-core"
 version = "0.1.0"
 dependencies = [
+ "redchats-apply-patch",
  "redchats-config",
+ "redchats-execpolicy-rules",
+ "redchats-file-search",
  "redchats-protocol",
+ "redchats-shell-command",
  "redchats-state",
  "redchats-thread-store",
+ "redchats-tools",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4009,6 +4016,12 @@ version = "0.1.0"
 [[package]]
 name = "redchats-backend-client"
 version = "0.1.0"
+dependencies = [
+ "redchats-model-provider",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-bwrap"
@@ -4215,6 +4228,11 @@ version = "0.1.0"
 [[package]]
 name = "redchats-hooks"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-host-client"
@@ -4243,6 +4261,11 @@ version = "0.1.0"
 [[package]]
 name = "redchats-linux-sandbox"
 version = "0.1.0"
+dependencies = [
+ "redchats-sandboxing",
+ "serde",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-login"
@@ -4267,10 +4290,22 @@ version = "0.1.0"
 [[package]]
 name = "redchats-model-api"
 version = "0.1.0"
+dependencies = [
+ "redchats-protocol",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-model-provider"
 version = "0.1.0"
+dependencies = [
+ "redchats-model-provider-info",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-model-provider-info"
@@ -4279,6 +4314,11 @@ version = "0.1.0"
 [[package]]
 name = "redchats-models-manager"
 version = "0.1.0"
+dependencies = [
+ "redchats-model-provider",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "redchats-mxc-sandbox"
@@ -4335,6 +4375,10 @@ version = "0.1.0"
 [[package]]
 name = "redchats-sandboxing"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "redchats-secrets"

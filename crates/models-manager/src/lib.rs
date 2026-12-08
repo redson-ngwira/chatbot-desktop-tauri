@@ -1,8 +1,11 @@
 //! Model catalog management and caching.
 //!
-//! Mirrors the reference clones crate anatomy (see
-//! docs/decisions/2026-12-08-agent-backend-enterprise-structure.md).
-//! Behaviour lands wave by wave with Tavily-researched sub-agents;
-//! empty submodules are intentional seams, not placeholders to ship.
+//! Owns [`ModelCache`]: the last fetched [`ModelEntry`] list, its
+//! fetch stamp, and pure staleness checks against a caller-supplied
+//! clock. Fetching (network), persistence, and scheduling refreshes
+//! are host responsibilities; this crate only stores and ages what
+//! it is given.
 
 pub mod cache;
+
+pub use cache::ModelCache;
