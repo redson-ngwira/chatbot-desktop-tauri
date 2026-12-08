@@ -3,8 +3,40 @@
 /// pulled by the probe — never streamed to the host).
 pub fn console_init_script(locked_origin: &str) -> String {
     let origin_json = serde_json::to_string(locked_origin).unwrap_or_else(|_| "\"\"".into());
-    format!("window.__redchatsLockedOrigin = {origin_json};\n{CONSOLE_RING_JS}")
+    format!(
+        "window.__redchatsLockedOrigin = {origin_json};\n{CONSOLE_RING_JS}\n{}",
+        INSPECT_RESPONDER_JS.replace("__INSPECT_PROBE__", super::INSPECT_SCRIPT)
+    )
 }
+
+/// Beacon responder for the inspect fallback: when the page is
+/// (re)loaded with `#inspect=<nonce>.<port>`, run the fixed probe
+/// and POST the report to the host's loopback listener. Page-load
+/// JS runs even when the webview is occluded (unlike
+/// eval-with-callback), so this path works headless/occluded.
+const INSPECT_RESPONDER_JS: &str = r#"
+(() => {
+  if (window.location.origin !== window.__redchatsLockedOrigin) return;
+  const run = () => {
+    const h = window.location.hash;
+    if (!h.startsWith('#inspect=')) return;
+    const spec = h.slice('#inspect='.length);
+    const dot = spec.lastIndexOf('.');
+    if (dot < 1) return;
+    const nonce = spec.slice(0, dot), port = spec.slice(dot + 1);
+    let payload;
+    try { payload = { nonce, report: __INSPECT_PROBE__ }; }
+    catch (e) { payload = { nonce, error: String(e) }; }
+    try {
+      fetch('http://127.0.0.1:' + port + '/inspect', { method: 'POST', body: JSON.stringify(payload) }).catch(() => {});
+    } catch (e) {}
+  };
+  if (document.readyState === 'complete') run();
+  else window.addEventListener('load', run);
+  // Host also triggers via same-document hash navigation (no reload).
+  window.addEventListener('hashchange', run);
+})();
+"#;
 const CONSOLE_RING_JS: &str = r#"
 (() => {
   if (window.location.origin !== window.__redchatsLockedOrigin) return;

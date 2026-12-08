@@ -5,10 +5,13 @@ use crate::preview::{
     BlockedReason, InspectReport, MAX_REPORT_BYTES, PreviewError, RawPageReport,
     classify_navigation, enrich_with_host_size, path_pin, validate_report,
 };
+use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::WindowEvent;
 
 const INSPECT_TIMEOUT: Duration = Duration::from_secs(4);
@@ -24,6 +27,102 @@ fn host_logical_size(window: &tauri::WebviewWindow) -> (Option<f64>, Option<f64>
         _ => (None, None),
     }
 }
+static INSPECT_NONCE: AtomicU64 = AtomicU64::new(0);
+
+/// Beacon fallback probe: reload the page with
+/// `#inspect=<nonce>.<port>`; the init-script responder runs the
+/// fixed probe on load and POSTs `{nonce, report}` to a loopback
+/// listener. Page-load JS runs even when the webview is occluded
+/// (unlike eval-with-callback under WebKit throttling). Returns
+/// the report JSON string, same shape as the eval result.
+fn inspect_via_beacon(
+    session: &super::state::PreviewSession,
+    pinned_url: &url::Url,
+) -> Result<String, PreviewError> {
+    let nonce = INSPECT_NONCE.fetch_add(1, Ordering::Relaxed) + 1;
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|e| PreviewError::Window(format!("inspect beacon listen: {e}")))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| PreviewError::Window(format!("inspect beacon addr: {e}")))?
+        .port();
+    listener
+        .set_nonblocking(true)
+        .map_err(|e| PreviewError::Window(format!("inspect beacon mode: {e}")))?;
+    let mut url = pinned_url.clone();
+    url.set_fragment(Some(&format!("inspect={nonce}.{port}")));
+    session.window.navigate(url).map_err(window_error)?;
+    let deadline = Instant::now() + Duration::from_secs(8);
+    loop {
+        match listener.accept() {
+            Ok((mut stream, _)) => {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                if let Some(report) = read_beacon_request(&mut stream, nonce) {
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    );
+                    return Ok(report);
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                if Instant::now() >= deadline {
+                    return Err(PreviewError::InspectTimeout);
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => {
+                return Err(PreviewError::Window(format!(
+                    "inspect beacon accept: {e}"
+                )))
+            }
+        }
+    }
+}
+
+/// Read one HTTP POST (headers + Content-Length body) and, when the
+/// nonce matches ours, return the report re-serialized as JSON.
+fn read_beacon_request(stream: &mut std::net::TcpStream, nonce: u64) -> Option<String> {
+    let mut buf: Vec<u8> = Vec::new();
+    let mut chunk = [0u8; 4096];
+    let header_end = loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => return None,
+            Ok(n) => {
+                buf.extend_from_slice(&chunk[..n]);
+                if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                    break pos + 4;
+                }
+                if buf.len() > 64 * 1024 {
+                    return None;
+                }
+            }
+            Err(_) => return None,
+        }
+    };
+    let headers = String::from_utf8_lossy(&buf[..header_end]).to_lowercase();
+    let content_length: usize = headers
+        .lines()
+        .find_map(|l| l.strip_prefix("content-length:"))
+        .and_then(|v| v.trim().parse().ok())?;
+    while buf.len() < header_end + content_length {
+        match stream.read(&mut chunk) {
+            Ok(0) => return None,
+            Ok(n) => buf.extend_from_slice(&chunk[..n]),
+            Err(_) => return None,
+        }
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(&buf[header_end..header_end + content_length]).ok()?;
+    if value.get("nonce").and_then(serde_json::Value::as_str) != Some(&nonce.to_string()) {
+        return None;
+    }
+    if value.get("error").and_then(serde_json::Value::as_str).is_some() {
+        return None;
+    }
+    let report = value.get("report")?;
+    serde_json::to_string(report).ok()
+}
+
 /// Pull-based inspection (eng-12a layer 5): pin URL → fixed probe
 /// with 4 s timeout → 16 KiB cap → strict decode → semantic
 /// validation → re-pin URL + session identity → host size check.
@@ -38,24 +137,55 @@ pub fn inspect_preview(
         return Err(PreviewError::Blocked(BlockedReason::OffOrigin));
     }
     let pinned_path = path_pin(&pinned_url);
-    let (sender, receiver) = mpsc::channel::<String>();
-    session
-        .window
-        .eval_with_callback(INSPECT_SCRIPT, move |result| {
-            let _ = sender.send(result);
-        })
-        .map_err(window_error)?;
-    let result = receiver
-        .recv_timeout(INSPECT_TIMEOUT)
-        .map_err(|_| PreviewError::InspectTimeout)?;
+    // Occluded/background webviews defer eval execution (WebKit
+    // throttling): the callback may not fire until the window is
+    // raised. Focus first and retry the eval; if that still does
+    // not answer (e.g. headless/no-WM environments), fall back to
+    // the navigation-triggered beacon probe, whose page-load JS
+    // runs regardless of visibility. A deferred script from a
+    // timed-out attempt fires into a dropped receiver — harmless.
+    let raise = |window: &tauri::WebviewWindow| {
+        let _ = window.show();
+        let _ = window.set_focus();
+        let _ = window.set_always_on_top(true);
+    };
+    raise(&session.window);
+    let mut result = None;
+    for attempt in 0..2 {
+        let (sender, receiver) = mpsc::channel::<String>();
+        session
+            .window
+            .eval_with_callback(INSPECT_SCRIPT, move |r| {
+                let _ = sender.send(r);
+            })
+            .map_err(window_error)?;
+        match receiver.recv_timeout(INSPECT_TIMEOUT) {
+            Ok(r) => {
+                result = Some(r);
+                break;
+            }
+            Err(_) if attempt < 1 => raise(&session.window),
+            Err(_) => {}
+        }
+    }
+    let result = match result {
+        Some(r) => r,
+        None => inspect_via_beacon(&session, &pinned_url)?,
+    };
+    let _ = session.window.set_always_on_top(false);
     if result.len() > MAX_REPORT_BYTES {
         return Err(PreviewError::Oversize(result.len()));
     }
     let raw: RawPageReport = serde_json::from_str(&result)
         .map_err(|_| PreviewError::InvalidReport("report is unparseable"))?;
     let page = validate_report(&raw, &session.origin, &pinned_path)?;
-    let repinned = session.window.url().map_err(window_error)?;
-    if repinned != pinned_url {
+    let mut repinned = session.window.url().map_err(window_error)?;
+    let mut pinned_cmp = pinned_url.clone();
+    // The beacon fallback navigates with an #inspect= fragment;
+    // fragments never reach the server, so compare without them.
+    repinned.set_fragment(None);
+    pinned_cmp.set_fragment(None);
+    if repinned != pinned_cmp {
         return Err(PreviewError::InvalidReport(
             "page changed during inspection; inspect again",
         ));
