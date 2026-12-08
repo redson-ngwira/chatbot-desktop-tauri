@@ -41,6 +41,7 @@ pub mod preview;
 pub mod protocol;
 pub mod search;
 pub mod sessions;
+pub mod spill;
 pub mod state;
 pub mod terminal;
 pub mod tickets;

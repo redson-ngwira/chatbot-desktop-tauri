@@ -46,8 +46,9 @@ use crate::tools::handlers::ToolHandlers;
 use super::convert::protocol_message_to_record;
 use super::{SessionService, TurnContext};
 
-/// Maximum characters kept in a tool message's `detail`.
-pub const MAX_TOOL_DETAIL_CHARS: usize = 2_000;
+/// Maximum characters kept in a tool message's `detail`
+/// (canonical definition lives with the handlers that spill).
+pub use crate::tools::handlers::MAX_TOOL_DETAIL_CHARS;
 
 /// One observable step of a turn, in emission order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,7 +191,7 @@ pub fn run_turn(
                     append_tool_message(
                         service,
                         ctx,
-                        tool_message(&id, call, "done", truncate_chars(&output)),
+                        tool_message(&id, call, "done", handlers.spill_or_truncate(&output)),
                     )?;
                     events.push(TurnEvent::ToolFinished {
                         name: call.name.clone(),
@@ -201,7 +202,7 @@ pub fn run_turn(
                     append_tool_message(
                         service,
                         ctx,
-                        tool_message(&id, call, "error", truncate_chars(&detail)),
+                        tool_message(&id, call, "error", handlers.spill_or_truncate(&detail)),
                     )?;
                     events.push(TurnEvent::ToolFinished {
                         name: call.name.clone(),
@@ -209,7 +210,7 @@ pub fn run_turn(
                     });
                 }
                 DispatchOutcome::Forbidden { reason } => {
-                    let detail = truncate_chars(&format!("forbidden: {reason}"));
+                    let detail = handlers.spill_or_truncate(&format!("forbidden: {reason}"));
                     append_tool_message(service, ctx, tool_message(&id, call, "error", detail))?;
                     events.push(TurnEvent::ToolFinished {
                         name: call.name.clone(),
@@ -220,7 +221,7 @@ pub fn run_turn(
                     append_tool_message(
                         service,
                         ctx,
-                        tool_message(&id, call, "needs approval", truncate_chars(&reason)),
+                        tool_message(&id, call, "needs approval", handlers.spill_or_truncate(&reason)),
                     )?;
                     events.push(TurnEvent::ToolFinished {
                         name: call.name.clone(),
@@ -297,14 +298,3 @@ fn target_for(call: &ToolCallReq) -> String {
     call.name.clone()
 }
 
-/// Truncate to [`MAX_TOOL_DETAIL_CHARS`] characters; an over-long
-/// detail keeps its first `MAX_TOOL_DETAIL_CHARS - 1` characters
-/// plus an ellipsis, so the result is exactly the cap in chars.
-fn truncate_chars(text: &str) -> String {
-    if text.chars().count() <= MAX_TOOL_DETAIL_CHARS {
-        return text.to_owned();
-    }
-    let mut out: String = text.chars().take(MAX_TOOL_DETAIL_CHARS - 1).collect();
-    out.push('…');
-    out
-}

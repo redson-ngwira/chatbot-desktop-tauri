@@ -297,6 +297,7 @@ pub fn run() {
         agent::host::agent_current_dir,
         agent::worktree_create::code_worktree_create,
         agent::canvas::agent_canvas_list,
+        agent::spill::code_read_spill,
     ];
     let close_requested = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     tauri::Builder::default()

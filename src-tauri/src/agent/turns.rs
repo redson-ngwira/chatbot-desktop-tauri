@@ -40,7 +40,7 @@ use redchats_protocol::Message;
 use redchats_tools::ToolSpec;
 
 use super::protocol::{
-    AGENT_EVENT, AgentEvent as HostAgentEvent, ChangedFileDto, DiffLineDto,
+    AGENT_EVENT, FILES_CHANGED_EVENT, AgentEvent as HostAgentEvent, ChangedFileDto, DiffLineDto,
     DiffLineKind as HostDiffLineKind, MessageDto,
 };
 use super::sessions;
@@ -151,6 +151,7 @@ pub(crate) fn run_turn_inner(
     model: &str,
     cwd: &str,
     client: &mut (dyn ModelClient + Send),
+    spill_dir: Option<std::path::PathBuf>,
 ) -> Result<TurnRun, String> {
     let cwd_path = resolve_cwd(cwd);
     let config = AgentConfig {
@@ -159,8 +160,11 @@ pub(crate) fn run_turn_inner(
     };
     // config.sandbox (default true) drives bubblewrap execution;
     // a missing backend fails closed in the shell tool, never direct.
-    let handlers = ToolHandlers::try_sandboxed_from_config(cwd_path.clone(), &config, &[])
+    let mut handlers = ToolHandlers::try_sandboxed_from_config(cwd_path.clone(), &config, &[])
         .map_err(|error| error.to_string())?;
+    if let Some(dir) = spill_dir {
+        handlers = handlers.with_spiller(crate::agent::spill::spill_writer(dir));
+    }
     let guardian = Guardian::from_config(&config);
     let policy: Policy = guardian.policy.clone();
 
@@ -399,6 +403,9 @@ pub async fn agent_send_message(
             );
         }
     });
+    let spill_dir = crate::agent::files::journal_dir(&app)
+        .ok()
+        .map(|d| crate::agent::spill::spill_dir_for(&d));
     let state_clone = agent_state.inner().clone();
     let session_for_turn = session_id.clone();
     let session_for_event = session_id.clone();
@@ -417,6 +424,7 @@ pub async fn agent_send_message(
             &ctx_model,
             &cwd,
             &mut tap_client,
+            spill_dir,
         )
     })
     .await
@@ -430,6 +438,30 @@ pub async fn agent_send_message(
 
     for message in &run.new_messages {
         let _ = app.emit(AGENT_EVENT, event_for_message(&session_for_event, message));
+    }
+    // Workspace mutations from this turn notify file panes (M2:
+    // `code:files-changed` with `{paths}`; external edits are not
+    // watched in this slice).
+    let changed_paths: Vec<String> = run
+        .new_messages
+        .iter()
+        .filter_map(|message| match message {
+            Message::Tool {
+                verb,
+                target,
+                stat: Some(stat),
+                ..
+            } if stat == "done" && matches!(verb.as_str(), "Wrote" | "Edited") => {
+                Some(target.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    if !changed_paths.is_empty() {
+        let _ = app.emit(
+            FILES_CHANGED_EVENT,
+            serde_json::json!({ "paths": changed_paths }),
+        );
     }
     if run.result.status == "error" {
         let _ = app.emit(

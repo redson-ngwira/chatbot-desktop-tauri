@@ -24,6 +24,7 @@
 //! never falls back to a direct host run.
 
 pub mod fs;
+mod spill;
 pub mod shell;
 
 use std::path::{Path, PathBuf};
@@ -87,8 +88,10 @@ pub enum ToolError {
     },
 }
 
+pub use spill::MAX_TOOL_DETAIL_CHARS;
+
 /// Built-in tool handlers rooted at one workspace directory.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ToolHandlers {
     root: PathBuf,
     /// Sandbox policy for the shell tool. `None` (the default from
@@ -96,6 +99,20 @@ pub struct ToolHandlers {
     /// documented honestly in [`shell`]; `Some` means every allowed
     /// shell command runs through the sandbox launcher, fail-closed.
     sandbox_policy: Option<SandboxPolicy>,
+    /// Optional whole-text spiller for over-cap tool outputs
+    /// (host-owned store; returns the locator). `None` = plain
+    /// truncation.
+    spiller: Option<spill::Spiller>,
+}
+
+impl std::fmt::Debug for ToolHandlers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ToolHandlers")
+            .field("root", &self.root)
+            .field("sandbox_policy", &self.sandbox_policy)
+            .field("spiller", &self.spiller.as_ref().map(|_| "<spiller>"))
+            .finish()
+    }
 }
 
 impl ToolHandlers {
@@ -129,6 +146,7 @@ impl ToolHandlers {
         Ok(Self {
             root: canonical,
             sandbox_policy: None,
+            spiller: None,
         })
     }
 
