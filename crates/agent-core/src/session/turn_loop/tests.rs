@@ -14,6 +14,8 @@ use crate::tools::handlers::{ToolHandlers, temp_root};
 
 use super::{TurnEvent, TurnOutcome, run_turn};
 
+mod delta;
+
 struct Fixture {
     service: SessionService,
     ctx: TurnContext,
@@ -98,6 +100,17 @@ fn tool_reply(name: &str, args_json: &str) -> ModelReply {
     }
 }
 
+/// Streamed assistant pieces, in emission order.
+fn delta_texts(events: &[TurnEvent]) -> Vec<String> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            TurnEvent::AssistantDelta { text } => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 fn tool_message_at(messages: &[Message], index: usize) -> (String, String, String) {
     match &messages[index] {
         Message::Tool {
@@ -149,15 +162,12 @@ fn no_tool_reply_completes_and_persists_user_and_assistant() {
             },
         ]
     );
-    assert_eq!(
-        events,
-        vec![
-            TurnEvent::Started { turn_id: 1 },
-            TurnEvent::Finished {
-                text: "hello back".to_owned()
-            },
-        ]
-    );
+    assert!(matches!(
+        events.first(),
+        Some(TurnEvent::Started { turn_id: 1 })
+    ));
+    assert_eq!(delta_texts(&events), ["hello back"]);
+    assert!(matches!(events.last(), Some(TurnEvent::Finished { text }) if text == "hello back"));
     assert_eq!(model.calls(), 1);
     fx.cleanup();
 }
@@ -207,8 +217,9 @@ fn read_file_tool_call_executes_then_second_reply_completes() {
             TurnEvent::Started { turn_id: 1 },
             TurnEvent::ToolStarted { name },
             TurnEvent::ToolFinished { name: name2, stat },
+            TurnEvent::AssistantDelta { text },
             TurnEvent::Finished { .. },
-        ] if name == "read_file" && name2 == "read_file" && stat == "done"
+        ] if name == "read_file" && name2 == "read_file" && stat == "done" && text == "read it"
     ));
     fx.cleanup();
 }

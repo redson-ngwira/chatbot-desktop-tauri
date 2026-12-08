@@ -46,6 +46,28 @@ pub trait ModelClient {
     /// Errors are plain strings: this seam intentionally does not
     /// prescribe a transport error taxonomy.
     fn complete(&mut self, history: &[Message], tools: &[ToolSpec]) -> Result<ModelReply, String>;
+
+    /// Complete one round, reporting visible-text pieces to `on_delta`
+    /// as they are produced, before returning the final reply.
+    ///
+    /// The default implementation preserves the non-streaming path for
+    /// every existing transport: it runs [`complete`](Self::complete)
+    /// and, when the reply text is non-empty, reports it as a single
+    /// delta. Streaming transports override this to emit each piece as
+    /// it arrives. `on_delta` pieces are never reasoning text: only
+    /// visible assistant text reaches this seam.
+    fn complete_streaming(
+        &mut self,
+        history: &[Message],
+        tools: &[ToolSpec],
+        on_delta: &mut dyn FnMut(String),
+    ) -> Result<ModelReply, String> {
+        let reply = self.complete(history, tools)?;
+        if !reply.text.is_empty() {
+            on_delta(reply.text.clone());
+        }
+        Ok(reply)
+    }
 }
 
 /// Test-only scripted model: replays queued replies in order.
@@ -58,6 +80,9 @@ pub trait ModelClient {
 pub struct ScriptedModel {
     replies: VecDeque<ModelReply>,
     histories: Vec<Vec<Message>>,
+    /// One delta batch per `complete_streaming` call, consumed in
+    /// order; see [`ScriptedModel::with_deltas`].
+    deltas: VecDeque<Vec<String>>,
 }
 
 #[cfg(test)]
@@ -67,6 +92,21 @@ impl ScriptedModel {
         Self {
             replies: replies.into(),
             histories: Vec::new(),
+            deltas: VecDeque::new(),
+        }
+    }
+
+    /// A model like [`new`](Self::new) whose `complete_streaming`
+    /// calls first emit one batch of scripted deltas each: batch *i*
+    /// is emitted (in order) before reply *i* is returned. Calls
+    /// beyond the queued batches fall back to the trait default (one
+    /// delta with the full reply text), and plain `complete` calls
+    /// never consume delta batches.
+    pub fn with_deltas(replies: Vec<ModelReply>, deltas: Vec<Vec<String>>) -> Self {
+        Self {
+            replies: replies.into(),
+            histories: Vec::new(),
+            deltas: deltas.into(),
         }
     }
 
@@ -89,6 +129,29 @@ impl ModelClient for ScriptedModel {
         self.replies
             .pop_front()
             .ok_or_else(|| "scripted model exhausted: no queued reply".to_owned())
+    }
+
+    fn complete_streaming(
+        &mut self,
+        history: &[Message],
+        tools: &[ToolSpec],
+        on_delta: &mut dyn FnMut(String),
+    ) -> Result<ModelReply, String> {
+        if let Some(batch) = self.deltas.pop_front() {
+            let reply = self.complete(history, tools)?;
+            for delta in batch {
+                on_delta(delta);
+            }
+            Ok(reply)
+        } else {
+            // No scripted batch for this call: the trait default
+            // (one delta carrying the full reply text, if non-empty).
+            let reply = self.complete(history, tools)?;
+            if !reply.text.is_empty() {
+                on_delta(reply.text.clone());
+            }
+            Ok(reply)
+        }
     }
 }
 
@@ -119,6 +182,41 @@ mod tests {
             boxed.complete(&history, &[]),
             Err("scripted model exhausted: no queued reply".to_owned())
         );
+    }
+
+    #[test]
+    fn scripted_deltas_emit_per_call_then_fall_back_to_one_full_delta() {
+        let mut model = ScriptedModel::with_deltas(
+            vec![reply("Hello"), reply("again")],
+            vec![vec!["Hel".to_owned(), "lo".to_owned()]],
+        );
+        let history = vec![Message::User {
+            id: "user-1".into(),
+            text: "hi".into(),
+        }];
+        let mut seen: Vec<String> = Vec::new();
+        let first = model
+            .complete_streaming(&history, &[], &mut |delta| seen.push(delta))
+            .unwrap();
+        assert_eq!(first.text, "Hello");
+        assert_eq!(seen, ["Hel", "lo"]);
+        // Batches exhausted: the default emits the full text once.
+        let second = model
+            .complete_streaming(&history, &[], &mut |delta| seen.push(delta))
+            .unwrap();
+        assert_eq!(second.text, "again");
+        assert_eq!(seen, ["Hel", "lo", "again"]);
+    }
+
+    #[test]
+    fn default_streaming_emits_no_delta_for_empty_text() {
+        let mut model = ScriptedModel::new(vec![reply("")]);
+        let mut seen: Vec<String> = Vec::new();
+        let reply = model
+            .complete_streaming(&[], &[], &mut |delta| seen.push(delta))
+            .unwrap();
+        assert_eq!(reply.text, "");
+        assert!(seen.is_empty());
     }
 
     #[test]

@@ -57,6 +57,16 @@ pub enum TurnEvent {
         /// `TurnContext::turn_id` of this turn.
         turn_id: u64,
     },
+    /// One piece of visible assistant text streamed from the model
+    /// during this round, in the order received and before that
+    /// round's tool/finish events. Non-streaming clients surface one
+    /// such event carrying the full reply text (see
+    /// [`ModelClient::complete_streaming`]); reasoning never appears
+    /// here because it never reaches the client's delta callback.
+    AssistantDelta {
+        /// The streamed text piece.
+        text: String,
+    },
     /// A tool call is about to be dispatched.
     ToolStarted {
         /// Tool name as requested by the model.
@@ -149,7 +159,18 @@ pub fn run_turn(
     let mut tool_seq: u64 = 0;
     for _round in 0..max_steps {
         let history = service.messages(&ctx.thread_id);
-        let reply = model.complete(&history, &specs).map_err(TurnError::Model)?;
+        // Streaming seam: each piece the client reports becomes an
+        // AssistantDelta immediately (hence before this round's tool
+        // or finish events). Clients using the trait default report
+        // the full reply text once, exactly as `complete` did before.
+        let reply = {
+            let mut on_delta = |text: String| {
+                events.push(TurnEvent::AssistantDelta { text });
+            };
+            model
+                .complete_streaming(&history, &specs, &mut on_delta)
+                .map_err(TurnError::Model)?
+        };
         if reply.tool_calls.is_empty() {
             let text = reply.text;
             if !service.complete_assistant(&ctx.thread_id, &text, None, "now") {

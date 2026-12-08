@@ -7,8 +7,9 @@
 //! `redchats-agent-core`'s `run_turn` on a blocking thread against
 //! the shared session service. Afterwards it emits one host
 //! [`AgentEvent::Message`]/[`AgentEvent::ToolUpdate`] per newly
-//! appended message on [`AGENT_EVENT`], a terminal done/error event,
-//! and persists the store.
+//! appended message on [`AGENT_EVENT`] (preceded by replayed
+//! [`AgentEvent::AssistantDelta`]s — see [`DeltaTapClient`]), a
+//! terminal done/error event, and persists the store.
 //!
 //! Outcome honesty: a shell call the guardian cannot approve ends
 //! the turn as `needs_approval` with nothing executed — that status
@@ -25,13 +26,14 @@ use std::path::PathBuf;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
-use redchats_agent_core::client::ModelClient;
+use redchats_agent_core::client::{ModelClient, ModelReply};
 use redchats_agent_core::guardian::Guardian;
 use redchats_agent_core::session::turn_loop::{TurnError, TurnEvent, TurnOutcome, run_turn};
 use redchats_agent_core::tools::handlers::ToolHandlers;
 use redchats_config::AgentConfig;
 use redchats_execpolicy_rules::Policy;
 use redchats_protocol::Message;
+use redchats_tools::ToolSpec;
 
 use super::protocol::{
     AGENT_EVENT, AgentEvent as HostAgentEvent, ChangedFileDto, DiffLineDto,
@@ -63,6 +65,44 @@ pub(crate) struct TurnRun {
     /// Turn-loop events (kept for the later streaming wave).
     #[allow(dead_code)]
     pub events: Vec<TurnEvent>,
+}
+
+/// Tap wrapper around the chosen model client: every delta the inner
+/// client reports during `complete_streaming` is forwarded both to
+/// the turn loop's own callback (which records it as a
+/// [`TurnEvent::AssistantDelta`]) and onto a channel the async
+/// command drains after the blocking turn returns.
+///
+/// Honesty note: the host events built from that channel are
+/// **replayed at turn end with the final assistant message's id**,
+/// not pushed socket-live mid-turn. The session service mints the
+/// assistant message id only when the round completes, so there is
+/// no correct `message_id` to stream against earlier; deltas from
+/// intermediate (tool-calling) rounds likewise land on the final
+/// assistant id, and a turn ending without an assistant message
+/// (error / needs-approval / max-steps) emits no deltas at all.
+pub(crate) struct DeltaTapClient {
+    inner: Box<dyn ModelClient + Send>,
+    tx: std::sync::mpsc::Sender<String>,
+}
+
+impl ModelClient for DeltaTapClient {
+    fn complete(&mut self, history: &[Message], tools: &[ToolSpec]) -> Result<ModelReply, String> {
+        self.inner.complete(history, tools)
+    }
+
+    fn complete_streaming(
+        &mut self,
+        history: &[Message],
+        tools: &[ToolSpec],
+        on_delta: &mut dyn FnMut(String),
+    ) -> Result<ModelReply, String> {
+        let tx = self.tx.clone();
+        self.inner.complete_streaming(history, tools, &mut |delta| {
+            let _ = tx.send(delta.clone());
+            on_delta(delta);
+        })
+    }
 }
 
 /// Model string stamped on the [`TurnContext`](redchats_agent_core::session::TurnContext):
@@ -299,7 +339,12 @@ pub async fn agent_send_message(
                 .await;
         (api_state.inner().backend.clone(), cookie)
     };
-    let mut client_box = client::build_client(model, backend, cookie_header)?;
+    let client_box = client::build_client(model, backend, cookie_header)?;
+    let (delta_tx, delta_rx) = std::sync::mpsc::channel::<String>();
+    let mut tap_client = DeltaTapClient {
+        inner: client_box,
+        tx: delta_tx,
+    };
 
     let state_clone = agent_state.inner().clone();
     let session_for_turn = session_id.clone();
@@ -311,12 +356,43 @@ pub async fn agent_send_message(
             &text,
             &ctx_model,
             &cwd,
-            &mut *client_box,
+            &mut tap_client,
         )
     })
     .await
     .map_err(|error| format!("turn task failed to join: {error}"))?;
     let run = joined?;
+
+    // Replay the tapped deltas (in order) under the final assistant
+    // message's id, before the Message events below — see the honesty
+    // note on DeltaTapClient: ids only exist at completion, so these
+    // are turn-end replays, not socket-live pushes. The tap (and its
+    // senders) dropped with the blocking closure, so try_recv drains
+    // the queue and then reports disconnected.
+    let mut deltas = Vec::new();
+    while let Ok(delta) = delta_rx.try_recv() {
+        deltas.push(delta);
+    }
+    let final_assistant_id = run
+        .new_messages
+        .iter()
+        .rev()
+        .find_map(|message| match message {
+            Message::Assistant { id, .. } => Some(id.clone()),
+            _ => None,
+        });
+    if let Some(message_id) = final_assistant_id {
+        for text in deltas {
+            let _ = app.emit(
+                AGENT_EVENT,
+                HostAgentEvent::AssistantDelta {
+                    session_id: session_for_event.clone(),
+                    message_id: message_id.clone(),
+                    text,
+                },
+            );
+        }
+    }
 
     for message in &run.new_messages {
         let _ = app.emit(AGENT_EVENT, event_for_message(&session_for_event, message));

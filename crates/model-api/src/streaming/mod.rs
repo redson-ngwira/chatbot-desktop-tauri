@@ -9,9 +9,8 @@
 //!   shape). Blank lines, `event:`/`id:`/`retry:` lines, and comment
 //!   lines starting with `:` are ignored. Lines without a `data:`
 //!   prefix carry no event here. (The Redchats gateway's named-event
-//!   dialect, `event: delta` + `data: {"text": …}` joined across a
-//!   blank-line frame, is a different shape parsed by the frontend's
-//!   `readEvents`; it is not this parser's job.)
+//!   dialect is parsed separately by [`GatewayFrameParser`] below,
+//!   mirroring the frontend's `readEvents`.)
 //! - `data: [DONE]` yields [`StreamEvent::Done`].
 //! - `data: {json}` extracts `choices[0].delta.content` as
 //!   [`StreamEvent::Delta`] and `choices[0].delta.reasoning_content`
@@ -19,6 +18,9 @@
 //!   is surfaced distinctly, never folded into content, so a caller
 //!   can render or discard it knowingly. When one chunk carries both,
 //!   `Reasoning` precedes `Delta`. Empty strings yield no event.
+//! - `choices[0].delta.tool_calls[]` fragments extract as
+//!   [`StreamEvent::ToolCallDelta`] after any `Reasoning`/`Delta` from
+//!   the same chunk, in array order (see the variant's docs).
 //! - Malformed JSON, a wrong-shaped chunk, or a provider top-level
 //!   `error` yields one [`StreamEvent::Error`] for that line; parsing
 //!   continues with the next line. Nothing here panics on bad input.
@@ -26,6 +28,10 @@
 //!   it again afterwards yields nothing.
 
 use crate::transforms::extract_delta;
+
+mod gateway;
+
+pub use gateway::{GatewayEvent, GatewayFrameParser};
 
 /// One parsed piece of a provider stream.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +41,23 @@ pub enum StreamEvent {
     /// Reasoning text (`delta.reasoning_content`), kept distinct
     /// from visible content by design (see module docs).
     Reasoning(String),
+    /// One `choices[0].delta.tool_calls[]` fragment. Providers stream
+    /// tool calls incrementally: `id`/`name` typically arrive on the
+    /// first fragment for an `index`, `arguments` arrives as string
+    /// pieces to append. A missing/non-numeric `index` falls back to
+    /// the fragment's array position; missing/null `arguments` reads
+    /// as `""`, a non-string argument value as its JSON text. Callers
+    /// accumulate per `index` (see the host's `assemble_stream`).
+    ToolCallDelta {
+        /// Fragment slot (`tool_calls[].index`, or array position).
+        index: usize,
+        /// Tool-call id when this fragment carries one.
+        id: Option<String>,
+        /// Function name when this fragment carries one.
+        name: Option<String>,
+        /// Argument text piece (append to prior pieces for `index`).
+        arguments: String,
+    },
     /// The `data: [DONE]` sentinel.
     Done,
     /// A malformed-provider-line error (message only; the stream
@@ -112,11 +135,67 @@ impl SseParser {
                 if let Some(content) = content.filter(|text| !text.is_empty()) {
                     events.push(StreamEvent::Delta(content));
                 }
+                match extract_tool_call_deltas(&json) {
+                    Ok(mut fragments) => events.append(&mut fragments),
+                    Err(message) => events.push(StreamEvent::Error(message)),
+                }
                 events
             }
             Err(error) => vec![StreamEvent::Error(error.to_string())],
         }
     }
+}
+
+/// Extract `choices[0].delta.tool_calls[]` fragments (see
+/// [`StreamEvent::ToolCallDelta`]). Absent/null `tool_calls` yields no
+/// fragments; a non-array `tool_calls` or non-object entry is an error
+/// string for the caller to surface as [`StreamEvent::Error`].
+fn extract_tool_call_deltas(json: &serde_json::Value) -> Result<Vec<StreamEvent>, String> {
+    let Some(first) = json
+        .get("choices")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|choices| choices.first())
+    else {
+        return Ok(Vec::new());
+    };
+    let Some(delta) = first.get("delta").filter(|delta| !delta.is_null()) else {
+        return Ok(Vec::new());
+    };
+    let Some(calls) = delta.get("tool_calls").filter(|calls| !calls.is_null()) else {
+        return Ok(Vec::new());
+    };
+    let Some(calls) = calls.as_array() else {
+        return Err("choices[0].delta.tool_calls must be an array".to_owned());
+    };
+    let mut events = Vec::with_capacity(calls.len());
+    for (position, call) in calls.iter().enumerate() {
+        if !call.is_object() {
+            return Err("choices[0].delta.tool_calls[] must be an object".to_owned());
+        }
+        let index = call
+            .get("index")
+            .and_then(serde_json::Value::as_u64)
+            .map_or(position, |value| value as usize);
+        let function = call.get("function");
+        let arguments = match function.and_then(|function| function.get("arguments")) {
+            Some(serde_json::Value::String(text)) => text.clone(),
+            Some(other) if !other.is_null() => other.to_string(),
+            _ => String::new(),
+        };
+        events.push(StreamEvent::ToolCallDelta {
+            index,
+            id: call
+                .get("id")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned),
+            name: function
+                .and_then(|function| function.get("name"))
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned),
+            arguments,
+        });
+    }
+    Ok(events)
 }
 
 #[cfg(test)]
@@ -252,5 +331,60 @@ mod tests {
             events.extend(parser.feed(ch.encode_utf8(&mut buf)));
         }
         assert_eq!(events, vec![StreamEvent::Delta("héllo 🌍".into())]);
+    }
+
+    #[test]
+    fn tool_call_fragments_extract_in_order_after_text() {
+        let mut parser = SseParser::new();
+        let events = parser.feed(concat!(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"checking\",\"tool_calls\":[",
+            "{\"index\":0,\"id\":\"call_1\",\"function\":{\"name\":\"read_file\",\"arguments\":\"{\\\"path\\\":\"}}",
+            "]}}]}\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[",
+            "{\"index\":0,\"function\":{\"arguments\":\"\\\"a.rs\\\"}\"}}",
+            "]}}]}\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[",
+            "{\"id\":\"call_2\",\"function\":{\"name\":\"shell\",\"arguments\":\"ls\"}}",
+            "]}}]}\n",
+            "data: [DONE]\n",
+        ));
+        assert_eq!(
+            events,
+            vec![
+                StreamEvent::Delta("checking".into()),
+                StreamEvent::ToolCallDelta {
+                    index: 0,
+                    id: Some("call_1".into()),
+                    name: Some("read_file".into()),
+                    arguments: "{\"path\":".into(),
+                },
+                StreamEvent::ToolCallDelta {
+                    index: 0,
+                    id: None,
+                    name: None,
+                    arguments: "\"a.rs\"}".into(),
+                },
+                // No `index` field: the array position (0) is used.
+                StreamEvent::ToolCallDelta {
+                    index: 0,
+                    id: Some("call_2".into()),
+                    name: Some("shell".into()),
+                    arguments: "ls".into(),
+                },
+                StreamEvent::Done,
+            ]
+        );
+    }
+
+    #[test]
+    fn malformed_tool_calls_shape_is_an_error_and_parsing_continues() {
+        let mut parser = SseParser::new();
+        let events = parser.feed(concat!(
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":7}}]}\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"after\"}}]}\n",
+        ));
+        assert_eq!(events.len(), 2, "{events:?}");
+        assert!(matches!(events[0], StreamEvent::Error(_)), "{events:?}");
+        assert_eq!(events[1], StreamEvent::Delta("after".into()));
     }
 }

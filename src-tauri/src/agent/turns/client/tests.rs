@@ -113,6 +113,84 @@ fn openai_completion_surfaces_provider_errors() {
     assert!(err.contains("choices[0].message"), "{err}");
 }
 
+fn tool_delta(index: usize, id: Option<&str>, name: Option<&str>, arguments: &str) -> StreamEvent {
+    StreamEvent::ToolCallDelta {
+        index,
+        id: id.map(str::to_owned),
+        name: name.map(str::to_owned),
+        arguments: arguments.to_owned(),
+    }
+}
+
+#[test]
+fn assemble_stream_joins_text_and_sorts_tool_fragments_by_index() {
+    let reply = assemble_stream(&[
+        StreamEvent::Delta("Hel".into()),
+        tool_delta(1, Some("call_2"), Some("shell"), "{\"command\":"),
+        StreamEvent::Delta("lo".into()),
+        tool_delta(0, Some("call_1"), Some("read_file"), "{\"path\":"),
+        tool_delta(1, None, None, "\"ls\"}"),
+        tool_delta(0, None, None, "\"a.rs\"}"),
+        StreamEvent::Done,
+    ]);
+    assert_eq!(reply.text, "Hello");
+    assert_eq!(
+        reply.tool_calls,
+        vec![
+            ToolCallReq {
+                name: "read_file".to_owned(),
+                args_json: "{\"path\":\"a.rs\"}".to_owned(),
+            },
+            ToolCallReq {
+                name: "shell".to_owned(),
+                args_json: "{\"command\":\"ls\"}".to_owned(),
+            },
+        ]
+    );
+}
+
+#[test]
+fn assemble_stream_ignores_reasoning_and_skips_unnamed_fragments() {
+    let reply = assemble_stream(&[
+        StreamEvent::Reasoning("thinking aloud".into()),
+        StreamEvent::Delta("answer".into()),
+        // Never named: cannot be dispatched, so it is skipped.
+        tool_delta(0, Some("call_x"), None, "{\"ignored\":true}"),
+        // Named but no argument fragments: args default to "{}".
+        tool_delta(1, Some("call_y"), Some("shell"), ""),
+        StreamEvent::Error("late provider error".into()),
+    ]);
+    assert_eq!(reply.text, "answer");
+    assert_eq!(
+        reply.tool_calls,
+        vec![ToolCallReq {
+            name: "shell".to_owned(),
+            args_json: "{}".to_owned(),
+        }]
+    );
+}
+
+#[test]
+fn drain_complete_lines_waits_for_newline_across_utf8_splits() {
+    let mut parser = SseParser::new();
+    let mut bytes: Vec<u8> = Vec::new();
+    let line = "data: {\"choices\":[{\"delta\":{\"content\":\"héllo 🌍\"}}]}\n";
+    // Feed one byte at a time: splits land inside multi-byte
+    // characters and the `data:` prefix; nothing is emitted until
+    // the terminating newline arrives complete.
+    for (position, byte) in line.bytes().enumerate() {
+        bytes.push(byte);
+        let events = drain_complete_lines(&mut bytes, &mut parser);
+        if position + 1 < line.len() {
+            assert!(events.is_empty(), "byte {position} emitted early");
+            assert!(!bytes.is_empty());
+        } else {
+            assert_eq!(events, vec![StreamEvent::Delta("héllo 🌍".into())]);
+            assert!(bytes.is_empty());
+        }
+    }
+}
+
 #[test]
 fn openai_tools_wrap_schemas_as_functions() {
     let tools = vec![ToolSpec {

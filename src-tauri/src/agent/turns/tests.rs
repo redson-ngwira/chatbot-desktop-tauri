@@ -16,6 +16,83 @@ impl ModelClient for StubClient {
     }
 }
 
+/// Stub that streams scripted pieces through `complete_streaming`.
+struct StreamingStub {
+    deltas: Vec<String>,
+    reply: ModelReply,
+}
+
+impl ModelClient for StreamingStub {
+    fn complete(
+        &mut self,
+        _history: &[Message],
+        _tools: &[ToolSpec],
+    ) -> Result<ModelReply, String> {
+        Ok(self.reply.clone())
+    }
+
+    fn complete_streaming(
+        &mut self,
+        _history: &[Message],
+        _tools: &[ToolSpec],
+        on_delta: &mut dyn FnMut(String),
+    ) -> Result<ModelReply, String> {
+        for delta in &self.deltas {
+            on_delta(delta.clone());
+        }
+        Ok(self.reply.clone())
+    }
+}
+
+#[test]
+fn delta_tap_client_forwards_deltas_to_channel_and_caller_in_order() {
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let mut tap = DeltaTapClient {
+        inner: Box::new(StreamingStub {
+            deltas: vec!["Hel".to_owned(), "lo".to_owned()],
+            reply: ModelReply {
+                text: "Hello".to_owned(),
+                tool_calls: Vec::new(),
+            },
+        }),
+        tx,
+    };
+
+    let mut seen: Vec<String> = Vec::new();
+    let reply = tap
+        .complete_streaming(&[], &[], &mut |delta| seen.push(delta))
+        .unwrap();
+
+    assert_eq!(reply.text, "Hello");
+    assert_eq!(seen, ["Hel", "lo"]);
+    let mut tapped = Vec::new();
+    while let Ok(delta) = rx.try_recv() {
+        tapped.push(delta);
+    }
+    assert_eq!(tapped, ["Hel", "lo"]);
+}
+
+#[test]
+fn delta_tap_client_carries_default_single_delta_for_plain_stub() {
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let mut tap = DeltaTapClient {
+        inner: Box::new(StubClient {
+            reply: ModelReply {
+                text: "whole".to_owned(),
+                tool_calls: Vec::new(),
+            },
+        }),
+        tx,
+    };
+
+    let mut seen: Vec<String> = Vec::new();
+    tap.complete_streaming(&[], &[], &mut |delta| seen.push(delta))
+        .unwrap();
+
+    assert_eq!(seen, ["whole"]);
+    assert_eq!(rx.try_recv(), Ok("whole".to_owned()));
+}
+
 fn temp_dir(tag: &str) -> PathBuf {
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
