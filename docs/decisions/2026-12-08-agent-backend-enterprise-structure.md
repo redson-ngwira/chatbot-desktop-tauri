@@ -147,12 +147,27 @@ Evidence (this machine, Linux only):
 
 Implemented-but-unverified / remaining limitations (honest):
 
-- **Live model turn**: implemented (env-key OpenAI-compatible
-  streaming client + gateway ephemeral client via Rust-only
-  cookie) but not exercised live — needs sign-in/provider key
-  and explicit authorisation for billable calls. Deltas replay
-  at turn end under the final message id (ids mint at
-  completion), not socket-live.
+- **Live model turn**: VERIFIED live 2026-12-08 (signed-in
+  gateway via Xvfb-run Tauri app + screenshots + persisted
+  store): `POST /api/chat/ephemeral` 200, reply rendered and
+  persisted. Live debugging found and fixed three real bugs:
+  blocking-reqwest construction inside the async command
+  deadlocked sends (moved into `spawn_blocking`); gateway
+  rejects consecutive same-role history and missing `model`
+  (coalescing + `/api/session` default-model resolution);
+  model errors now persist as visible assistant rows. Deltas
+  still replay at turn end under the final message id (ids
+  mint at completion), not socket-live. Direct-provider
+  (env-key) streaming remains implemented-unverified live.
+- **Browser/PTY/catalogue/grants** (closed after first
+  completion pass): `agent-terminal` interactive sessions are
+  real PTYs (portable-pty, `isatty`/`/dev/pts` tests);
+  `agent-browser` ships a live Chromium CDP driver
+  (hand-rolled WebSocket; screenshot/pick tested vs Chromium
+  150 — host BrowserPane still uses the preview-webview
+  sibling system, driver available for host wiring);
+  ticket catalogue covers all 15 TS `CodeToolName` tools;
+  always-grants persist to `grants.json` across restarts.
 - **macOS/Windows**: unverified (mxc spawn path never compiled
   on macOS; Windows sandbox fail-closed `UnsupportedPlatform`
   until a Job Object runner exists). Releases unsigned.
