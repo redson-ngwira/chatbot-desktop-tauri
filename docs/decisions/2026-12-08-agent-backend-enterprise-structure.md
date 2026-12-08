@@ -119,3 +119,49 @@ honest errors — no fake behaviour.
   backend-client gateway · model providers · execpolicy
 - **W5 extensibility+surfaces:** mcp · skills/plugins/hooks ·
   agent-terminal · agent-browser · agent-canvas
+
+## Completion status (2026-12-08, coordinator-verified)
+
+All waves landed locally on `rewrite/code-mode` (commits
+`d5e0e3c`…`47ee0d3`, **not pushed**): 75 crates under `crates/`
+(71 new + 4 legacy), 332 directories, no empty stub crates left
+(smallest is `core-plugins` descriptors at 71 lines). Adapted
+Apache-2.0 ports carry in-crate `LICENSE-APACHE`/`NOTICE.md`;
+Zed/OpenCode were behaviour references only.
+
+Evidence (this machine, Linux only):
+
+- `cargo test --workspace`: **931 passed**, 169 suites, 0 failed.
+- `cargo clippy --workspace --all-targets`: 0 warnings.
+- `npx tsc --noEmit`: clean. `node --test src/**/*.test.ts`:
+  **681/681 pass** (+ `tests/runtime` 34/34). Pre-existing:
+  copied `packages/chat-ui` website tests fail standalone
+  (untouched by this work; website harness owns them).
+- `npm run build`: OK. `check:sizes`: PASS.
+- **Live Tauri run** (`xvfb-run npm run tauri dev`, screenshots
+  inspected): Chat surface loads signed-in; Agent tab shows the
+  real Rust session list ("Workspace / No sessions yet", not mock
+  fixtures); New Chat creates a real session via
+  `agent_create_session` ("New chat — now" + tab); composer
+  typing works. No model message was sent during verification.
+
+Implemented-but-unverified / remaining limitations (honest):
+
+- **Live model turn**: implemented (env-key OpenAI-compatible
+  streaming client + gateway ephemeral client via Rust-only
+  cookie) but not exercised live — needs sign-in/provider key
+  and explicit authorisation for billable calls. Deltas replay
+  at turn end under the final message id (ids mint at
+  completion), not socket-live.
+- **macOS/Windows**: unverified (mxc spawn path never compiled
+  on macOS; Windows sandbox fail-closed `UnsupportedPlatform`
+  until a Job Object runner exists). Releases unsigned.
+- `code_worktree_create` deliberately unregistered (P14 gate).
+- Browser pane driver is host-side future work (trait + types
+  in `agent-browser`); canvas SDK is names/types in-crate
+  (frontend renders artifacts). Pipe terminal, not a PTY.
+- `always` approval grants are per-ticket trace only (no grant
+  store). Legacy `code-core/code-review/code-search/code-vcs`
+  remain as tested libraries under the new crates that wrap
+  them; deletion waits on parity proof per crate.
+- `target/` deleted after verification (41G free at close).
