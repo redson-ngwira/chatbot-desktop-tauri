@@ -109,6 +109,7 @@ pub(super) fn execute_tool_inner(
     ticket_id: &str,
     decision: Option<Decision>,
     decline_reason: Option<String>,
+    journal_dir: Option<PathBuf>,
 ) -> CmdResult<ToolResult> {
     let ticket = {
         let tickets = state.lock_tickets()?;
@@ -233,7 +234,8 @@ pub(super) fn execute_tool_inner(
         record.consumed = true;
         record.executing = true;
     })?;
-    let dispatched = dispatch_prepared(&ticket, &args, &run.root, decision);
+    let journal = journal_dir.map(|dir| (run.account.clone(), dir));
+    let dispatched = dispatch_prepared(&ticket, &args, &run.root, decision, journal.as_ref());
     let _ = update_ticket(state, ticket_id, |record| record.executing = false);
     // Persisted Always grant: only an explicit `always` decision on
     // a successful dispatch records (decline/`once` never do, a

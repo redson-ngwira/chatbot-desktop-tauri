@@ -192,7 +192,7 @@ pub struct ChangesPayload {
     pub verdicts: Vec<ReconcileVerdict>,
 }
 
-fn record_view(view: &redchats_code_review::RecordView) -> RecordView {
+pub(crate) fn record_view(view: &redchats_code_review::RecordView) -> RecordView {
     let kind = match view.kind {
         Some(ProposalKind::Create) => Some("create"),
         Some(ProposalKind::Edit) => Some("edit"),
@@ -261,7 +261,7 @@ pub fn changes_inner(
     })
 }
 
-fn journal_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn journal_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     use tauri::Manager;
     app.path()
         .app_data_dir()

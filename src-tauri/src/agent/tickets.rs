@@ -42,10 +42,10 @@
 //! lives in `dispatch`: host reads delegate to the `*_inner`
 //! functions in `files`/`search`/`git`/`catalog`;
 //! `run_project_command` rides the guardian-gated shell path;
-//! `stage_document` writes its staged content under
-//! `<root>/.redchats/staged/` (the ticket path has no AppHandle, so
-//! it cannot reach the journal dir `code_changes` reads — staged
-//! files are a ticket-local staging area, not journal proposals).
+//! `stage_document` stages through the shared
+//! `redchats-code-review` journal (same store `code_changes`
+//! reconciles), so ticket-staged proposals surface in
+//! Changes/Review like direct `code_stage_document` calls.
 //! Execution lives in `execute`, DTOs in `shapes`.
 
 mod dispatch;
@@ -55,7 +55,8 @@ mod shapes;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
-use tauri::State;
+use tauri::{AppHandle, State};
+
 
 use redchats_agent_core::guardian::{Guardian, GuardianDecision};
 use redchats_code_core::policy::{
@@ -66,6 +67,7 @@ use redchats_config::AgentConfig;
 use redchats_protocol::Decision;
 use redchats_tools::{ToolRegistry, builtin_specs};
 
+use super::files;
 use super::state::{AgentState, GrantRecord, RunRecord, TicketRecord};
 
 use execute::{execute_approved_shell_inner, execute_tool_inner};
@@ -385,14 +387,16 @@ pub fn code_prepare_tool(
 
 #[tauri::command]
 pub async fn code_execute_tool(
+    app: AppHandle,
     state: State<'_, AgentState>,
     ticket_id: String,
     decision: Option<Decision>,
     decline_reason: Option<String>,
 ) -> CmdResult<ToolResult> {
+    let journal_dir = files::journal_dir(&app).ok();
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        execute_tool_inner(&state, &ticket_id, decision, decline_reason)
+        execute_tool_inner(&state, &ticket_id, decision, decline_reason, journal_dir)
     })
     .await
     .map_err(|error| format!("execute task failed to join: {error}"))?
@@ -418,6 +422,9 @@ pub async fn agent_execute_approved_shell(
     .await
     .map_err(|error| format!("execute task failed to join: {error}"))?
 }
+
+pub mod journal_cmds;
+pub use journal_cmds::{code_forget_edit, code_review, code_stage_document, code_undo};
 
 #[cfg(test)]
 mod tests;

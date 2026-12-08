@@ -272,6 +272,10 @@ pub fn run() {
         agent::browser::agent_browser_navigate,
         agent::browser::agent_browser_screenshot,
         agent::browser::agent_browser_pick,
+        agent::tickets::journal_cmds::code_stage_document,
+        agent::tickets::journal_cmds::code_review,
+        agent::tickets::journal_cmds::code_undo,
+        agent::tickets::journal_cmds::code_forget_edit,
     ];
     let close_requested = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     tauri::Builder::default()

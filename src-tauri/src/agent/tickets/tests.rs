@@ -110,7 +110,7 @@ fn begin_prepare_execute_read_file_roundtrip_and_consumed_once() {
     );
     assert_eq!(prepared_json["grantKey"], Value::Null);
 
-    let result = execute_tool_inner(&state, &prepared.ticket_id, None, None).unwrap();
+    let result = execute_tool_inner(&state, &prepared.ticket_id, None, None, None).unwrap();
     assert!(result.ok, "{result:?}");
     assert_eq!(result.call_id, "call-1");
     assert_eq!(result.tool, "read_file");
@@ -121,7 +121,7 @@ fn begin_prepare_execute_read_file_roundtrip_and_consumed_once() {
     assert_eq!(result.trace.requirement, Requirement::Automatic);
     assert_eq!(result.trace.outcome, ApprovalOutcome::Automatic);
 
-    let second = execute_tool_inner(&state, &prepared.ticket_id, None, None).unwrap_err();
+    let second = execute_tool_inner(&state, &prepared.ticket_id, None, None, None).unwrap_err();
     assert!(second.contains("already consumed"), "{second}");
 
     let _ = std::fs::remove_file(&store);
@@ -162,6 +162,7 @@ fn decline_does_not_execute_and_consumes_the_ticket() {
         &prepared.ticket_id,
         Some(Decision::Decline),
         Some("no thanks".to_owned()),
+        None,
     )
     .unwrap();
     assert!(!result.ok);
@@ -173,7 +174,7 @@ fn decline_does_not_execute_and_consumes_the_ticket() {
     );
 
     let second =
-        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None).unwrap_err();
+        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None, None).unwrap_err();
     assert!(second.contains("already consumed"), "{second}");
     assert!(!root.join("marker.txt").exists());
 
@@ -212,7 +213,7 @@ fn automatic_shell_needs_approval_unconsumed_then_once_executes() {
 
     // Automatic: nothing runs, ticket stays alive for the approval.
     let first =
-        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Automatic), None).unwrap();
+        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Automatic), None, None).unwrap();
     assert!(!first.ok);
     let error = first.error.clone().expect("needs-approval error");
     assert!(error.starts_with("needs approval"), "{error}");
@@ -221,13 +222,13 @@ fn automatic_shell_needs_approval_unconsumed_then_once_executes() {
 
     // Same ticket, explicit once approval: executes and consumes.
     let second =
-        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None).unwrap();
+        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None, None).unwrap();
     assert!(second.ok, "{second:?}");
     assert_eq!(second.trace.outcome, ApprovalOutcome::ApprovedOnce);
     assert!(root.join("marker.txt").exists(), "approved touch must run");
 
     let third =
-        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None).unwrap_err();
+        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None, None).unwrap_err();
     assert!(third.contains("already consumed"), "{third}");
 
     let _ = std::fs::remove_file(&store);
@@ -262,7 +263,7 @@ fn end_run_clears_tickets_and_is_idempotent() {
     assert_eq!(ended_json["ended"], true);
     assert_eq!(ended_json["wasExecuting"], false);
 
-    let execute = execute_tool_inner(&state, &prepared.ticket_id, None, None).unwrap_err();
+    let execute = execute_tool_inner(&state, &prepared.ticket_id, None, None, None).unwrap_err();
     assert!(execute.contains("unknown ticket"), "{execute}");
 
     let again = end_run_inner(&state, &begun.run_id).unwrap();
@@ -356,7 +357,7 @@ fn prepare_and_begin_validation() {
         prepare_tool_inner(&state, "call-3".to_owned(), "shell".to_owned(), json!({})).unwrap();
     assert_eq!(prepared.requirement, Requirement::Forbidden);
     let result =
-        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None).unwrap();
+        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None, None).unwrap();
     assert!(!result.ok);
     assert_eq!(result.trace.outcome, ApprovalOutcome::Forbidden);
 
@@ -451,7 +452,7 @@ fn catalogue_list_files_and_search_dispatch_in_temp_root() {
     .unwrap();
     assert_eq!(prepared.kind, ToolKind::Read);
     assert_eq!(prepared.requirement, Requirement::Automatic);
-    let listed = execute_tool_inner(&state, &prepared.ticket_id, None, None).unwrap();
+    let listed = execute_tool_inner(&state, &prepared.ticket_id, None, None, None).unwrap();
     assert!(listed.ok, "{listed:?}");
     let listed_text = listed.output.expect("list output").to_string();
     assert!(listed_text.contains("hello.txt"), "{listed_text}");
@@ -466,7 +467,7 @@ fn catalogue_list_files_and_search_dispatch_in_temp_root() {
     )
     .unwrap();
     assert_eq!(prepared.kind, ToolKind::Read);
-    let found = execute_tool_inner(&state, &prepared.ticket_id, None, None).unwrap();
+    let found = execute_tool_inner(&state, &prepared.ticket_id, None, None, None).unwrap();
     assert!(found.ok, "{found:?}");
     assert_eq!(
         found.output.expect("find output")["paths"],
@@ -481,7 +482,7 @@ fn catalogue_list_files_and_search_dispatch_in_temp_root() {
         json!({"query": "needle"}),
     )
     .unwrap();
-    let searched = execute_tool_inner(&state, &prepared.ticket_id, None, None).unwrap();
+    let searched = execute_tool_inner(&state, &prepared.ticket_id, None, None, None).unwrap();
     assert!(searched.ok, "{searched:?}");
     let payload = searched.output.expect("search output");
     assert_eq!(payload["totalMatches"], json!(1));
@@ -495,7 +496,7 @@ fn catalogue_list_files_and_search_dispatch_in_temp_root() {
         json!({"path": "hello.txt"}),
     )
     .unwrap();
-    let doc = execute_tool_inner(&state, &prepared.ticket_id, None, None).unwrap();
+    let doc = execute_tool_inner(&state, &prepared.ticket_id, None, None, None).unwrap();
     assert!(doc.ok, "{doc:?}");
     assert_eq!(doc.output.expect("doc")["text"], json!("a needle here\n"));
 
@@ -507,7 +508,7 @@ fn catalogue_list_files_and_search_dispatch_in_temp_root() {
     )
     .unwrap();
     assert_eq!(prepared.kind, ToolKind::Read);
-    let status = execute_tool_inner(&state, &prepared.ticket_id, None, None).unwrap();
+    let status = execute_tool_inner(&state, &prepared.ticket_id, None, None, None).unwrap();
     assert!(status.ok, "{status:?}");
     // Temp root is not a repo: honest empty summary, not an error.
     assert_eq!(status.output.expect("status")["isRepo"], json!(false));
@@ -519,7 +520,7 @@ fn catalogue_list_files_and_search_dispatch_in_temp_root() {
         json!({}),
     )
     .unwrap();
-    let context = execute_tool_inner(&state, &prepared.ticket_id, None, None).unwrap();
+    let context = execute_tool_inner(&state, &prepared.ticket_id, None, None, None).unwrap();
     assert!(context.ok, "{context:?}");
     assert!(context.output.expect("context")["sources"].is_array());
 
@@ -528,8 +529,9 @@ fn catalogue_list_files_and_search_dispatch_in_temp_root() {
 }
 
 #[test]
-fn stage_document_writes_staged_file_not_original() {
+fn stage_document_journals_and_surfaces_in_changes() {
     let root = temp_root("stage");
+    let journal_dir = temp_root("stage-journal");
     let (state, store) = temp_state("stage");
     begin(
         &state,
@@ -537,8 +539,9 @@ fn stage_document_writes_staged_file_not_original() {
         AgentMode::Build,
         Permissions::new(true, true),
     );
+    let journal = Some(journal_dir.clone());
 
-    // Primary TS spelling: {path, after} (ports.test.ts).
+    // Primary TS spelling: {path, after}.
     let prepared = prepare_tool_inner(
         &state,
         "call-stage".to_owned(),
@@ -555,39 +558,85 @@ fn stage_document_writes_staged_file_not_original() {
         })
     );
     let staged =
-        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None).unwrap();
+        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None, journal.clone())
+            .unwrap();
     assert!(staged.ok, "{staged:?}");
     let output = staged.output.expect("staged output");
-    assert_eq!(output["stagedPath"], json!(".redchats/staged/a.ts"));
-    assert_eq!(output["bytes"], json!(11));
-    assert_eq!(
-        std::fs::read_to_string(root.join(".redchats/staged/a.ts")).expect("staged file"),
-        "new content"
-    );
-    assert!(
-        !root.join("a.ts").exists(),
-        "staging must not apply to the original"
-    );
+    assert_eq!(output["outcome"], json!("created"));
+    assert_eq!(output["id"], json!("call-stage"));
+    assert_eq!(output["path"], json!("a.ts"));
+    assert!(output["revision"].is_number());
+    assert!(!root.join("a.ts").exists(), "staging must not apply");
 
-    // Alias spelling: {path, content}.
+    // The same journal surfaces through code_changes (reconciled).
+    let changes = crate::agent::files::changes_inner("acct", &root, &journal_dir).unwrap();
+    assert_eq!(changes.records.len(), 1);
+    assert_eq!(changes.records[0].path, "a.ts");
+    assert_eq!(changes.records[0].after.as_deref(), Some("new content"));
+    assert_eq!(changes.changes.len(), 1);
+
+    // Re-staging the same path chains onto the pending proposal.
     let prepared = prepare_tool_inner(
         &state,
         "call-stage2".to_owned(),
         "stage_document".to_owned(),
-        json!({"path": "sub/b.txt", "content": "x"}),
+        json!({"path": "a.ts", "after": "newer"}),
     )
     .unwrap();
-    let staged2 =
-        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None).unwrap();
-    assert!(staged2.ok, "{staged2:?}");
-    assert_eq!(
-        std::fs::read_to_string(root.join(".redchats/staged/sub/b.txt")).expect("staged file"),
-        "x"
-    );
-    assert!(!root.join("sub/b.txt").exists());
+    let chained =
+        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None, journal.clone())
+            .unwrap();
+    assert!(chained.ok, "{chained:?}");
+    let out2 = chained.output.expect("chained output");
+    assert_eq!(out2["outcome"], json!("chained"));
+    let changes = crate::agent::files::changes_inner("acct", &root, &journal_dir).unwrap();
+    assert_eq!(changes.records[0].after.as_deref(), Some("newer"));
+
+    // Fence rejects: parent escape and absolute-outside paths fail
+    // closed (ok:false) and write no journal record.
+    for bad in ["../escape.txt", "/etc/hostname", "sub/../../escape.txt"] {
+        let prepared = prepare_tool_inner(
+            &state,
+            "call-bad".to_owned(),
+            "stage_document".to_owned(),
+            json!({"path": bad, "after": "x"}),
+        )
+        .unwrap();
+        let rejected = execute_tool_inner(
+            &state,
+            &prepared.ticket_id,
+            Some(Decision::Once),
+            None,
+            journal.clone(),
+        )
+        .unwrap();
+        assert!(!rejected.ok, "path {bad} must be rejected: {rejected:?}");
+    }
+    let changes = crate::agent::files::changes_inner("acct", &root, &journal_dir).unwrap();
+    assert_eq!(changes.records.len(), 1, "rejects must not add records");
+
+    // Unchanged content drops the proposal (nothing staged).
+    std::fs::write(root.join("b.txt"), "same").unwrap();
+    let prepared = prepare_tool_inner(
+        &state,
+        "call-same".to_owned(),
+        "stage_document".to_owned(),
+        json!({"path": "b.txt", "content": "same"}),
+    )
+    .unwrap();
+    let dropped =
+        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None, journal)
+            .unwrap();
+    assert!(dropped.ok, "{dropped:?}");
+    let out3 = dropped.output.expect("dropped output");
+    assert_eq!(out3["outcome"], json!("dropped"));
+    assert_eq!(out3["id"], Value::Null);
+    let changes = crate::agent::files::changes_inner("acct", &root, &journal_dir).unwrap();
+    assert_eq!(changes.records.len(), 1);
 
     let _ = std::fs::remove_file(&store);
     let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&journal_dir);
 }
 
 #[test]
@@ -617,7 +666,7 @@ fn run_project_command_echo_executes_both_spellings() {
             args_prefix: vec!["hello-rpc".to_owned()],
         })
     );
-    let ran = execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None).unwrap();
+    let ran = execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None, None).unwrap();
     assert!(ran.ok, "{ran:?}");
     let output = ran.output.expect("rpc output");
     assert!(
@@ -638,7 +687,7 @@ fn run_project_command_echo_executes_both_spellings() {
     )
     .unwrap();
     assert_eq!(prepared.kind, ToolKind::Check);
-    let ran2 = execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None).unwrap();
+    let ran2 = execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None, None).unwrap();
     assert!(ran2.ok, "{ran2:?}");
     assert!(
         ran2.output.expect("stdout payload")["stdout"]
@@ -672,7 +721,7 @@ fn always_grant_persists_and_auto_satisfies_later_prepare() {
     .unwrap();
     assert_eq!(prepared.requirement, Requirement::NeedsApproval);
     let ran =
-        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Always), None).unwrap();
+        execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Always), None, None).unwrap();
     assert!(ran.ok, "{ran:?}");
     assert_eq!(ran.trace.outcome, ApprovalOutcome::ApproveAndRemember);
     assert_eq!(
@@ -703,7 +752,7 @@ fn always_grant_persists_and_auto_satisfies_later_prepare() {
     .unwrap();
     assert_eq!(prepared2.requirement, Requirement::Automatic);
     assert!(!prepared2.needs_approval);
-    let ran2 = execute_tool_inner(&state2, &prepared2.ticket_id, None, None).unwrap();
+    let ran2 = execute_tool_inner(&state2, &prepared2.ticket_id, None, None, None).unwrap();
     assert!(ran2.ok, "{ran2:?}");
     assert_eq!(ran2.trace.outcome, ApprovalOutcome::Automatic);
     assert_eq!(
@@ -744,7 +793,7 @@ fn once_decision_never_records_a_grant() {
         json!({"path": "once-target.txt", "find": "old", "replace": "new"}),
     )
     .unwrap();
-    let ran = execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None).unwrap();
+    let ran = execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None, None).unwrap();
     assert!(ran.ok, "{ran:?}");
     assert!(
         !grants_path_for(&store).exists(),

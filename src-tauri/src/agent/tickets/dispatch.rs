@@ -16,6 +16,7 @@ use redchats_code_core::policy::ApprovalOutcome;
 use redchats_config::AgentConfig;
 use redchats_execpolicy_rules::{Decision as ExecDecision, Policy};
 use redchats_file_search::GrepMatch;
+use redchats_code_review::{JournalHandle, StageOutcome};
 use redchats_protocol::Decision;
 
 use super::{check_command, guardian_default, string_field};
@@ -165,6 +166,7 @@ pub(super) fn dispatch_prepared(
     args: &Value,
     root: &str,
     decision: Option<Decision>,
+    journal: Option<&(String, PathBuf)>,
 ) -> DispatchResult {
     let handlers = match ToolHandlers::try_sandboxed_from_config(
         PathBuf::from(root),
@@ -310,7 +312,7 @@ pub(super) fn dispatch_prepared(
             Ok(context) => ok_json(context),
             Err(error) => err_text(error),
         },
-        "stage_document" => stage_document_dispatch(&handlers, args),
+        "stage_document" => stage_document_dispatch(&handlers, args, ticket, journal),
         "shell" => {
             let Some(command) = string_field(args, "command") else {
                 return invalid_args("shell requires a string \"command\"".to_owned());
@@ -330,21 +332,27 @@ pub(super) fn dispatch_prepared(
     }
 }
 
-/// `stage_document` dispatch: the ticket path has no AppHandle, so
-/// it cannot open the host journal `code_changes` reads
-/// (`app_data_dir/code-journals`, keyed by run account in `files`).
-/// Staging therefore writes a ticket-local staging area —
-/// `<root>/.redchats/staged/<sanitized path>` — through the fenced
-/// handler write, and reports `{stagedPath, bytes}`. This is real
-/// staged content on disk, but it is NOT a journal proposal: the
-/// original file is untouched and `code_review` does not apply it.
+/// `stage_document` dispatch: stages through the shared
+/// `redchats-code-review` journal (the same one `code_changes`
+/// reconciles and reads), keyed by the run account, so staged
+/// proposals surface in Changes/Review exactly like direct
+/// `code_stage_document` calls. Fencing is the journal's own
+/// `resolve` (escapes/absolute-outside are refused, nothing
+/// written); the original file is never touched by staging.
 ///
 /// Arguments (TS caller evidence in `bridge/ports/proposals.ts` —
 /// `after`, absent/null = deletion — plus the ticket fixtures):
 /// `path` (required), `after` (string, or null/absent for a staged
 /// deletion), with `content`/`text` accepted as string aliases when
-/// `after` is absent/non-string.
-fn stage_document_dispatch(handlers: &ToolHandlers, args: &Value) -> DispatchResult {
+/// `after` is absent/non-string. Output mirrors the direct
+/// command's `StageResult` shape ({outcome,id,path,revision})
+/// plus a `bytes` convenience field.
+fn stage_document_dispatch(
+    handlers: &ToolHandlers,
+    args: &Value,
+    ticket: &TicketRecord,
+    journal: Option<&(String, PathBuf)>,
+) -> DispatchResult {
     let Some(path) = string_field(args, "path").filter(|p| !p.is_empty()) else {
         return invalid_args("stage_document requires a string \"path\"".to_owned());
     };
@@ -376,58 +384,56 @@ fn stage_document_dispatch(handlers: &ToolHandlers, args: &Value) -> DispatchRes
             }
         }
     };
-    let Some(sanitized) = sanitized_staged_rel(&path) else {
-        return invalid_args("stage_document path has no file component to stage".to_owned());
+    let Some((account, dir)) = journal else {
+        return err_text(
+            "stage_document journal unavailable: no journal dir configured".to_owned(),
+        );
     };
-    let staged_path = format!(".redchats/staged/{sanitized}");
-    match staged {
-        Staged::Text(text) => {
-            let bytes = text.len();
-            match handlers.write_file(&staged_path, &text) {
-                Ok(()) => DispatchResult {
-                    ok: true,
-                    output: Some(json!({
-                        "stagedPath": staged_path,
-                        "bytes": bytes,
-                        "path": path,
-                    })),
-                    error: None,
-                    outcome: None,
-                },
-                Err(error) => err_text(error.to_string()),
-            }
-        }
-        Staged::Delete => {
-            let target = handlers.root().join(&staged_path);
-            match std::fs::remove_file(&target) {
-                Ok(()) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return err_text(error.to_string()),
-            }
+    let root = handlers.root().to_path_buf();
+    let mut handle = match JournalHandle::open(dir, account, &root) {
+        Ok(handle) => handle,
+        Err(error) => return err_text(error.to_string()),
+    };
+    let after = match staged {
+        Staged::Text(text) => Some(text),
+        Staged::Delete => None,
+    };
+    let bytes = after.as_ref().map_or(0, String::len);
+    match redchats_code_review::stage_document(&root, &mut handle, &ticket.call_id, &path, after)
+    {
+        Ok(outcome) => {
+            let (outcome_str, id_out, revision) = match &outcome {
+                StageOutcome::Created => (
+                    "created",
+                    Some(ticket.call_id.clone()),
+                    handle
+                        .edits()
+                        .iter()
+                        .find(|e| e.id == ticket.call_id)
+                        .map(|e| e.revision),
+                ),
+                StageOutcome::Chained { revision } => {
+                    ("chained", Some(ticket.call_id.clone()), Some(*revision))
+                }
+                StageOutcome::Dropped => ("dropped", None, None),
+            };
             DispatchResult {
                 ok: true,
                 output: Some(json!({
-                    "stagedPath": staged_path,
-                    "bytes": 0,
+                    "outcome": outcome_str,
+                    "id": id_out,
                     "path": path,
+                    "revision": revision,
+                    "bytes": bytes,
                 })),
                 error: None,
                 outcome: None,
             }
         }
+        Err(error) => err_text(error.to_string()),
     }
 }
 
-/// Drop empty/`.`/`..` components (both separators) so a staged
-/// path can never climb out of `.redchats/staged/`; the handler
-/// fence then re-checks inside the root. `None` if nothing remains.
-fn sanitized_staged_rel(path: &str) -> Option<String> {
-    let parts: Vec<&str> = path
-        .split(['/', '\\'])
-        .filter(|part| !part.is_empty() && *part != "." && *part != "..")
-        .collect();
-    (!parts.is_empty()).then(|| parts.join("/"))
-}
 
 fn u64_field(args: &Value, field: &str) -> Result<Option<u64>, String> {
     match args.get(field) {
