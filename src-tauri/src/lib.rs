@@ -1,10 +1,11 @@
 mod api;
 mod browser;
 mod clipboard;
-/// Code-mode host adapters. `pub` (like `preview`/`terminal` below)
-/// so the RP-A3/F0-T6 host integration tests in `src-tauri/tests/`
-/// can drive `CodeState`/adapters below the Tauri seam, headless.
-pub mod code;
+/// Agent-mode host backend (rebuilt 2026-12-08 from the deleted
+/// pre-rebuild `code/` tree; backup kept outside the repo).
+/// `pub` (like `preview`/`terminal` below) so host integration tests
+/// can drive the agent state below the Tauri seam, headless.
+pub mod agent;
 mod cookies;
 mod folders;
 // Sibling-owned (wave 3b-1 parallel agent): terminal session delegates
@@ -180,16 +181,15 @@ mod host_commands {
 /// it below the window seam (Context7 `/websites/rs_tauri`:
 /// `Builder::on_window_event` + `CloseRequestApi::prevent_close`).
 pub fn window_close_drain_or_force(
-    code_state: &code::state::CodeState,
     terminal: &terminal::TerminalRegistry,
     preview: &preview::PreviewStore,
     close_requested: &std::sync::atomic::AtomicBool,
 ) -> bool {
     use std::sync::atomic::Ordering;
     if let Ok(Some(run_id)) =
-        code_state.with_run(|run| Ok(run.as_ref().map(|run| run.run_id.clone())))
+        crate::agent::state::active_run_id()
     {
-        let _ = code::execution::end_at(code_state, &run_id);
+        let _ = crate::agent::state::end_run(&run_id);
     }
     if close_requested.swap(true, Ordering::SeqCst) {
         terminal.force_shutdown();
@@ -206,7 +206,7 @@ pub fn run() {
     // RP-U15: bounded redacting tracing subscriber (in-memory ring,
     // 512 records / 256 KiB, no network). Idempotent; failure is
     // non-fatal (logging must never block startup).
-    let _ = code::observability::init();
+    let _ = agent::observability::init();
     let commands: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         api::commands::api_request,
         api::commands::cancel_request,
@@ -217,40 +217,11 @@ pub fn run() {
         browser::open_app_connection,
         browser::open_google_sign_in,
         // Code firm pins (27): projects/files/search/context.
-        code::projects::code_open_folder,
-        code::projects::code_root,
-        code::projects::code_projects,
-        code::projects::code_reopen_project,
-        code::files::code_list_files,
-        code::files::code_read_file,
-        code::files::code_read_document,
-        code::search::code_find_paths,
-        code::search::code_search_files,
-        code::search::code_project_matches,
         // Spill pin (additive, F22/RP-U18; bridge B-U4 ports/spill.ts).
-        code::spill::code_read_spill,
         // External-editor pin (additive, F21/RP-U23; bridge hostSeams.ts).
-        code::host::editor::code_open_external_editor,
-        code::context::code_project_context,
         // Proposals & journal review.
-        code::files::code_stage_document,
-        code::files::code_changes,
-        code::files::code_review,
-        code::files::code_undo,
-        code::files::code_forget_edit,
         // Versioning: git, PRs, worktrees (no create: P14 gate open).
-        code::git::summary::code_git_status,
-        code::git::code_git_action,
-        code::git::pull_request::code_pull_request_context,
-        code::git::pull_request::code_open_pull_request,
-        code::git::worktrees::code_worktrees,
-        code::git::worktrees::code_switch_worktree,
         // Runs & tool execution.
-        code::execution::code_begin_run,
-        code::execution::code_prepare_tool,
-        code::execution::code_execute_tool,
-        code::execution::code_end_run,
-        code::execution::code_execution_capabilities,
         // Preview firm pins (4, sibling-owned delegates).
         host_commands::code_open_preview,
         host_commands::code_control_preview,
@@ -278,7 +249,6 @@ pub fn run() {
                 match event {
                     tauri::WindowEvent::CloseRequested { api, .. } => {
                         let prevent_close = window_close_drain_or_force(
-                            window.state::<code::state::CodeState>().inner(),
                             window.state::<terminal::TerminalRegistry>().inner(),
                             window.state::<preview::PreviewStore>().inner(),
                             &close_requested,
@@ -297,10 +267,7 @@ pub fn run() {
             }
         })
         .manage(api::AppState::new())
-        .manage(code::state::CodeState::with_parts(
-            std::sync::Arc::new(code::execution::tools::HostSandboxRunner::detect()),
-            None,
-        ))
+        .manage(agent::state::AgentState::new())
         .manage(terminal::TerminalRegistry::new())
         .manage(preview::PreviewStore::new())
         .invoke_handler(move |invoke: tauri::ipc::Invoke<tauri::Wry>| {

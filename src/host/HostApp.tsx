@@ -119,7 +119,7 @@ export default function HostApp() {
           aria-current={surface === 'code' ? 'page' : undefined}
           onClick={() => openSurface('code')}
         >
-          Code
+          Agent
         </button>
         {surface === 'temporary' && <span>Temporary chat</span>}
       </nav>
