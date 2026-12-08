@@ -217,6 +217,11 @@ pub fn builtin_specs() -> Vec<ToolSpec> {
             r#"{"type":"object","properties":{"after":{"type":["string","null"]},"content":{"type":"string"},"path":{"type":"string"},"text":{"type":"string"}},"required":["path"],"additionalProperties":false}"#,
         ),
         spec(
+            "task",
+            "Run a delegated sub-agent task in its own session; returns the sub-agent's final reply.",
+            r#"{"type":"object","properties":{"description":{"type":"string"},"prompt":{"type":"string"}},"required":["prompt"],"additionalProperties":false}"#,
+        ),
+        spec(
             "write_file",
             "Write content to a text file, creating or overwriting it.",
             r#"{"type":"object","properties":{"content":{"type":"string"},"path":{"type":"string"}},"required":["path","content"],"additionalProperties":false}"#,
@@ -317,6 +322,7 @@ mod tests {
                 "search_files",
                 "shell",
                 "stage_document",
+                "task",
                 "write_file"
             ]
         );
@@ -360,7 +366,7 @@ mod tests {
         for spec in builtin_specs() {
             reg.register(spec).unwrap();
         }
-        assert_eq!(reg.list().len(), 15);
+        assert_eq!(reg.list().len(), 16);
         assert!(
             reg.validate_args("read_file", r#"{"path":"a.txt"}"#)
                 .is_ok()

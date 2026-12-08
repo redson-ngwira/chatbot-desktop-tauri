@@ -39,7 +39,7 @@ use redchats_protocol::Message;
 use redchats_tools::{ToolRegistry, builtin_specs};
 use serde_json::Value;
 
-use crate::client::{ModelClient, ToolCallReq};
+use crate::client::{ModelClient, ModelClientFactory, ToolCallReq};
 use crate::guardian::Guardian;
 use crate::tools::handlers::ToolHandlers;
 
@@ -49,6 +49,10 @@ use super::{SessionService, TurnContext};
 /// Maximum characters kept in a tool message's `detail`
 /// (canonical definition lives with the handlers that spill).
 pub use crate::tools::handlers::MAX_TOOL_DETAIL_CHARS;
+
+/// Deepest `task` nesting: top-level (0) → child (1) → grandchild
+/// (2); a `task` call at depth 2 is refused.
+pub const MAX_SUBAGENT_DEPTH: u8 = 2;
 
 /// One observable step of a turn, in emission order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,6 +136,8 @@ pub enum TurnError {
 /// exhaustion semantics. `max_steps` bounds model rounds (tool
 /// batches the model may request), not individual tool calls.
 #[allow(clippy::too_many_arguments)]
+/// Run one turn with no sub-agent factory (the `task` tool then
+/// refuses honestly). Prefer [`run_turn_ext`] in hosts.
 pub fn run_turn(
     service: &mut SessionService,
     ctx: &TurnContext,
@@ -142,6 +148,30 @@ pub fn run_turn(
     policy: &Policy,
     max_steps: usize,
     events: &mut Vec<TurnEvent>,
+) -> Result<TurnOutcome, TurnError> {
+    run_turn_ext(
+        service, ctx, user_text, model, handlers, guardian, policy, max_steps, events,
+        None, 0,
+    )
+}
+
+/// Run one turn at `depth` (0 = top-level). With a factory, the
+/// `task` tool spawns child sessions (depth-capped at
+/// [`MAX_SUBAGENT_DEPTH`]) whose final replies return as tool
+/// results to the parent.
+#[allow(clippy::too_many_arguments)]
+pub fn run_turn_ext(
+    service: &mut SessionService,
+    ctx: &TurnContext,
+    user_text: &str,
+    model: &mut dyn ModelClient,
+    handlers: &ToolHandlers,
+    guardian: &Guardian,
+    policy: &Policy,
+    max_steps: usize,
+    events: &mut Vec<TurnEvent>,
+    factory: Option<&ModelClientFactory>,
+    depth: u8,
 ) -> Result<TurnOutcome, TurnError> {
     if !service.append_user(&ctx.thread_id, user_text, "now") {
         return Err(TurnError::UnknownThread(ctx.thread_id.clone()));
@@ -186,7 +216,10 @@ pub fn run_turn(
                 name: call.name.clone(),
             });
             let id = format!("tool-{}-{tool_seq}", ctx.turn_id);
-            match dispatch_tool(call, handlers, guardian, policy, &registry) {
+            match dispatch_tool(
+                call, handlers, guardian, policy, &registry, service, ctx, factory, depth,
+                events,
+            ) {
                 DispatchOutcome::Done(output) => {
                     append_tool_message(
                         service,

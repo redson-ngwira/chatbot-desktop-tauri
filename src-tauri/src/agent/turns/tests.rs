@@ -137,6 +137,7 @@ fn completed_turn_appends_user_and_assistant_and_persists() {
         cwd.to_str().unwrap(),
         &mut stub,
         None,
+        None,
     )
     .unwrap();
 
@@ -190,6 +191,7 @@ fn reserved_assistant_id_is_the_final_assistant_message_id() {
         cwd.to_str().unwrap(),
         &mut stub,
         None,
+        None,
     )
     .unwrap();
 
@@ -219,6 +221,7 @@ fn reserved_assistant_id_is_the_final_assistant_message_id() {
         "stub-model",
         cwd.to_str().unwrap(),
         &mut second,
+        None,
         None,
     )
     .unwrap();
@@ -264,6 +267,7 @@ fn needs_approval_turn_clears_reserved_assistant_id() {
         cwd.to_str().unwrap(),
         &mut stub,
         None,
+        None,
     )
     .unwrap();
     assert_eq!(run.result.status, "needs_approval");
@@ -284,6 +288,7 @@ fn needs_approval_turn_clears_reserved_assistant_id() {
         "stub-model",
         cwd.to_str().unwrap(),
         &mut second,
+        None,
         None,
     )
     .unwrap();
@@ -324,6 +329,7 @@ fn unapproved_shell_ends_turn_as_needs_approval_without_running() {
         cwd.to_str().unwrap(),
         &mut stub,
         None,
+        None,
     )
     .unwrap();
 
@@ -359,6 +365,7 @@ fn unknown_session_and_missing_cwd_are_errors() {
         cwd.to_str().unwrap(),
         &mut stub,
         None,
+        None,
     )
     .unwrap_err();
     assert_eq!(error, "session not found");
@@ -372,6 +379,7 @@ fn unknown_session_and_missing_cwd_are_errors() {
         "stub-model",
         missing.to_str().unwrap(),
         &mut stub,
+        None,
         None,
     )
     .unwrap_err();

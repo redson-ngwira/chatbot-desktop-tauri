@@ -75,6 +75,23 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.flush()
                 time.sleep(0.15)
             return
+        elif any("delegate" in str(m.get("content") or "") for m in messages if m.get("role") == "user"):
+            # Sub-agent exercise: delegate to a `task` child whose
+            # own prompt then reads the marker file via read_file.
+            chunks = [
+                sse_chunk({"role": "assistant", "content": "Delegating that to a sub-agent. "}),
+                sse_chunk({"tool_calls": [{"index": 0, "id": "call_1", "type": "function",
+                                            "function": {"name": "task", "arguments": ""}}]}),
+                sse_chunk({"tool_calls": [{"index": 0, "function": {"arguments": "{\"prompt\": \"Read marker.txt and tell me what it says\", \"description\": \"marker reader\"}"}}]}),
+                sse_chunk({}, "tool_calls"),
+                b"data: [DONE]\n\n",
+            ]
+            body = None
+            for c in chunks:
+                self.wfile.write(c)
+                self.wfile.flush()
+                time.sleep(0.15)
+            return
         else:
             chunks = [
                 sse_chunk({"role": "assistant", "content": "I will read the file. "}),

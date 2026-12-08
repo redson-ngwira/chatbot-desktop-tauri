@@ -72,6 +72,13 @@ pub trait ModelClient {
 
 /// Test-only scripted model: replays queued replies in order.
 ///
+/// Factory for fresh model clients, used to spawn sub-agents
+/// (`task` tool): each call builds an independent client for one
+/// child turn. Hosts supply this from their provider config;
+/// `None` at the call site disables sub-agents honestly.
+pub type ModelClientFactory =
+    dyn Fn() -> Result<Box<dyn ModelClient + Send>, String> + Send + Sync;
+
 /// Records every history passed to [`ModelClient::complete`] so tests
 /// can assert what the model saw on later rounds (e.g. that a tool
 /// result message is present). Exhausting the queue is an error.

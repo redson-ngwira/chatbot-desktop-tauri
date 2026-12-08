@@ -312,6 +312,9 @@ pub(super) fn dispatch_prepared(
             Ok(context) => ok_json(context),
             Err(error) => err_text(error),
         },
+        "task" => err_text(
+            "task subagents run in the chat turn loop, not via ticket execution".to_owned(),
+        ),
         "stage_document" => stage_document_dispatch(&handlers, args, ticket, journal),
         "shell" => {
             let Some(command) = string_field(args, "command") else {

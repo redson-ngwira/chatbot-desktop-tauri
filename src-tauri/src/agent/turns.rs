@@ -30,9 +30,11 @@ use std::path::PathBuf;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
-use redchats_agent_core::client::{ModelClient, ModelReply};
+use redchats_agent_core::client::{ModelClient, ModelClientFactory, ModelReply};
 use redchats_agent_core::guardian::Guardian;
-use redchats_agent_core::session::turn_loop::{TurnError, TurnEvent, TurnOutcome, run_turn};
+use redchats_agent_core::session::turn_loop::{
+    TurnError, TurnEvent, TurnOutcome, run_turn_ext,
+};
 use redchats_agent_core::tools::handlers::ToolHandlers;
 use redchats_config::AgentConfig;
 use redchats_execpolicy_rules::Policy;
@@ -144,6 +146,7 @@ fn resolve_cwd(cwd: &str) -> PathBuf {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn run_turn_inner(
     state: &AgentState,
     session_id: &str,
@@ -152,6 +155,7 @@ pub(crate) fn run_turn_inner(
     cwd: &str,
     client: &mut (dyn ModelClient + Send),
     spill_dir: Option<std::path::PathBuf>,
+    factory: Option<&ModelClientFactory>,
 ) -> Result<TurnRun, String> {
     let cwd_path = resolve_cwd(cwd);
     let config = AgentConfig {
@@ -179,7 +183,7 @@ pub(crate) fn run_turn_inner(
         let before = sessions.messages(session_id).len();
         let ctx = sessions.begin_turn(session_id, model, config.approval_mode, cwd_path);
         let mut events = Vec::new();
-        let outcome = run_turn(
+        let outcome = run_turn_ext(
             &mut sessions,
             &ctx,
             text,
@@ -189,6 +193,8 @@ pub(crate) fn run_turn_inner(
             &policy,
             MAX_STEPS,
             &mut events,
+            factory,
+            0,
         );
         let result = match outcome {
             Ok(TurnOutcome::Completed { text }) => SendResult {
@@ -409,6 +415,14 @@ pub async fn agent_send_message(
     let state_clone = agent_state.inner().clone();
     let session_for_turn = session_id.clone();
     let session_for_event = session_id.clone();
+    // Sub-agent factory: each `task` child builds a fresh client
+    // from the same provider config (never shared mutable state).
+    let factory = {
+        let model = model.clone();
+        let backend = backend.clone();
+        let cookie_header = cookie_header.clone();
+        move || client::build_client(model.clone(), backend.clone(), cookie_header.clone())
+    };
     let joined = tauri::async_runtime::spawn_blocking(move || {
         let client_box = client::build_client(model, backend, cookie_header)?;
         let mut tap_client = DeltaTapClient {
@@ -425,6 +439,7 @@ pub async fn agent_send_message(
             &cwd,
             &mut tap_client,
             spill_dir,
+            Some(&factory),
         )
     })
     .await

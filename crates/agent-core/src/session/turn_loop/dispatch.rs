@@ -6,9 +6,15 @@ use redchats_execpolicy_rules::Policy;
 use redchats_tools::ToolRegistry;
 use serde_json::Value;
 
-use crate::client::ToolCallReq;
+use crate::client::{ModelClientFactory, ToolCallReq};
 use crate::guardian::{Guardian, GuardianDecision};
+use crate::session::turn_loop::TurnEvent;
+use crate::session::{SessionService, TurnContext};
 use crate::tools::handlers::{ShellOutcome, ToolError, ToolHandlers};
+
+mod task;
+
+pub(super) use task::{dispatch_task, format_executed};
 
 /// What one dispatched tool call produced.
 pub(crate) enum DispatchOutcome {
@@ -26,12 +32,18 @@ pub(crate) enum DispatchOutcome {
 /// Validate `call` against the built-in registry and dispatch it to
 /// the handlers by name. Shell calls pass the guardian gate first,
 /// then the policy gate inside the shell handler.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn dispatch_tool(
     call: &ToolCallReq,
     handlers: &ToolHandlers,
     guardian: &Guardian,
     policy: &Policy,
     registry: &ToolRegistry,
+    service: &mut SessionService,
+    ctx: &TurnContext,
+    factory: Option<&ModelClientFactory>,
+    depth: u8,
+    events: &mut Vec<TurnEvent>,
 ) -> DispatchOutcome {
     if let Err(source) = registry.validate_args(&call.name, &call.args_json) {
         return DispatchOutcome::Error(source.to_string());
@@ -53,6 +65,9 @@ pub(crate) fn dispatch_tool(
         return outcome;
     }
     match call.name.as_str() {
+        "task" => dispatch_task(
+            &args, service, ctx, handlers, guardian, policy, factory, depth, events,
+        ),
         "read_file" => dispatch_read_file(&args, handlers),
         "write_file" => {
             let (Some(path), Some(content)) =
@@ -300,28 +315,6 @@ fn format_grep_matches(matches: &[redchats_file_search::GrepMatch]) -> String {
 
 /// Flatten an executed shell result into tool output text: stdout,
 /// then stderr, then a non-zero/`None` exit-code marker.
-fn format_executed(stdout: &str, stderr: &str, code: Option<i32>) -> String {
-    let mut out = stdout.to_owned();
-    for chunk in [stderr, &exit_marker(code)] {
-        if chunk.is_empty() {
-            continue;
-        }
-        if !out.is_empty() && !out.ends_with('\n') {
-            out.push('\n');
-        }
-        out.push_str(chunk);
-    }
-    out
-}
-
-fn exit_marker(code: Option<i32>) -> String {
-    match code {
-        Some(0) => String::new(),
-        Some(code) => format!("[exit code: {code}]"),
-        None => "[exit code: none (signaled or failed to start)]".to_owned(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,7 +343,15 @@ mod tests {
             name: name.to_owned(),
             args_json: args_json.to_owned(),
         };
-        let run = |c: &ToolCallReq| dispatch_tool(c, &handlers, &guardian, &policy, &registry);
+        let mut service = SessionService::new();
+        let session = service.create("t", "now");
+        let ctx = service.begin_turn(&session.id, "m", redchats_config::ApprovalMode::default(), root.clone());
+        let mut run = |c: &ToolCallReq| {
+            dispatch_tool(
+                c, &handlers, &guardian, &policy, &registry, &mut service, &ctx, None, 0,
+                &mut Vec::new(),
+            )
+        };
 
         // read_document rides the read_file handler.
         match run(&call("read_document", r#"{"path":"hello.txt"}"#)) {
