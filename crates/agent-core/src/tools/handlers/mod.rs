@@ -13,11 +13,23 @@
 //! [`ToolHandlers::grep_tool`], [`ToolHandlers::glob_tool`]) live in
 //! [`fs`]; the policy-gated [`ToolHandlers::shell_tool`] lives in
 //! [`shell`].
+//!
+//! Shell execution sandboxing is **opt-in** and off by default:
+//! [`ToolHandlers::new`] leaves `sandbox_policy` as `None`, and the
+//! shell tool then runs commands directly on the host (no sandbox —
+//! see [`shell`]). Hosts that honor `AgentConfig.sandbox` should
+//! build handlers with [`ToolHandlers::sandboxed_from_config`] (or
+//! [`ToolHandlers::with_sandbox_policy`]); once a policy is present
+//! the shell tool runs fail-closed through the sandbox launcher and
+//! never falls back to a direct host run.
 
 pub mod fs;
 pub mod shell;
 
 use std::path::{Path, PathBuf};
+
+use redchats_config::AgentConfig;
+use redchats_sandboxing::{NetworkAccess, SandboxPolicy};
 
 pub use fs::MAX_READ_BYTES;
 pub use shell::ShellOutcome;
@@ -79,6 +91,11 @@ pub enum ToolError {
 #[derive(Debug, Clone)]
 pub struct ToolHandlers {
     root: PathBuf,
+    /// Sandbox policy for the shell tool. `None` (the default from
+    /// [`ToolHandlers::new`]) means direct, unsandboxed execution —
+    /// documented honestly in [`shell`]; `Some` means every allowed
+    /// shell command runs through the sandbox launcher, fail-closed.
+    sandbox_policy: Option<SandboxPolicy>,
 }
 
 impl ToolHandlers {
@@ -106,12 +123,96 @@ impl ToolHandlers {
             path: shown,
             source,
         })?;
-        Ok(Self { root: canonical })
+        // Direct shell execution by default: no sandbox policy.
+        // Hosts opt in via `with_sandbox_policy` /
+        // `sandboxed_from_config` (driven by `AgentConfig::sandbox`).
+        Ok(Self {
+            root: canonical,
+            sandbox_policy: None,
+        })
     }
 
     /// The canonical workspace root every handler is fenced to.
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// The sandbox policy applied to allowed shell commands, if any.
+    ///
+    /// `None` (the [`ToolHandlers::new`] default) means the shell
+    /// tool runs commands **directly on the host, unsandboxed**.
+    /// `Some(_)` means allowed commands run through
+    /// `redchats-linux-sandbox` under that policy, fail-closed: if
+    /// the sandbox backend is unavailable the command does not run
+    /// at all (see [`ShellOutcome::SandboxUnavailable`]).
+    pub fn sandbox_policy(&self) -> Option<&SandboxPolicy> {
+        self.sandbox_policy.as_ref()
+    }
+
+    /// Attach `policy` so [`ToolHandlers::shell_tool`] runs allowed
+    /// commands sandboxed under it (fail-closed; never a direct
+    /// fallback). Consuming builder: returns `self`.
+    ///
+    /// Paths in `policy` are used exactly as supplied (the planner
+    /// does not canonicalize): supply absolute paths intended to be
+    /// bind-mounted over themselves, e.g. [`ToolHandlers::root`].
+    pub fn with_sandbox_policy(mut self, policy: SandboxPolicy) -> Self {
+        self.sandbox_policy = Some(policy);
+        self
+    }
+
+    /// Build handlers from `root` and `config`, applying a sandbox
+    /// policy for the shell tool iff `config.sandbox` is `true`.
+    ///
+    /// When sandboxing is on, the policy is: network denied,
+    /// writable mounts = the canonical workspace root (bind-mounted
+    /// read-write over itself inside the sandbox, so sandboxed
+    /// commands can work in the workspace) plus `writable_extra`
+    /// (each canonicalized when it exists, used as supplied
+    /// otherwise), no read-only mounts, and no explicit home. When
+    /// `config.sandbox` is `false`, the handlers keep the direct
+    /// (`None`) default. Same root precondition as
+    /// [`ToolHandlers::new`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if `root` does not exist or is not a directory.
+    /// Callers that prefer to handle that as an error should use
+    /// [`ToolHandlers::try_sandboxed_from_config`].
+    pub fn sandboxed_from_config(
+        root: PathBuf,
+        config: &AgentConfig,
+        writable_extra: &[PathBuf],
+    ) -> Self {
+        Self::try_sandboxed_from_config(root, config, writable_extra)
+            .expect("root must exist and be a directory (same precondition as ToolHandlers::new)")
+    }
+
+    /// Fallible form of [`ToolHandlers::sandboxed_from_config`]:
+    /// the same construction, but an invalid `root` is reported as
+    /// a [`ToolError`] instead of panicking.
+    pub fn try_sandboxed_from_config(
+        root: PathBuf,
+        config: &AgentConfig,
+        writable_extra: &[PathBuf],
+    ) -> Result<Self, ToolError> {
+        let mut handlers = Self::new(root)?;
+        if config.sandbox {
+            let mut writable = vec![handlers.root.clone()];
+            for extra in writable_extra {
+                let path = std::fs::canonicalize(extra).unwrap_or_else(|_| extra.clone());
+                if !writable.contains(&path) {
+                    writable.push(path);
+                }
+            }
+            handlers.sandbox_policy = Some(SandboxPolicy {
+                network: NetworkAccess::Denied,
+                writable,
+                read_only: Vec::new(),
+                home: None,
+            });
+        }
+        Ok(handlers)
     }
 
     /// Resolve `path` (relative to the root, or absolute) to an
@@ -248,6 +349,75 @@ mod tests {
             handlers.root(),
             std::fs::canonicalize(&root).unwrap().as_path()
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn new_defaults_to_direct_execution_no_sandbox_policy() {
+        let root = temp_root("sandbox-default");
+        let handlers = ToolHandlers::new(root.clone()).expect("handlers");
+        assert_eq!(handlers.sandbox_policy(), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn with_sandbox_policy_attaches_the_policy() {
+        let root = temp_root("sandbox-with-policy");
+        let policy = SandboxPolicy {
+            network: NetworkAccess::Denied,
+            writable: vec![root.clone()],
+            read_only: Vec::new(),
+            home: None,
+        };
+        let handlers = ToolHandlers::new(root.clone())
+            .expect("handlers")
+            .with_sandbox_policy(policy.clone());
+        assert_eq!(handlers.sandbox_policy(), Some(&policy));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn sandboxed_from_config_sandbox_on_denies_network_and_writes_root_plus_extra() {
+        let root = temp_root("sandbox-config-on");
+        let extra = temp_root("sandbox-config-on-extra");
+        let config = AgentConfig {
+            sandbox: true,
+            ..AgentConfig::default()
+        };
+        let handlers = ToolHandlers::sandboxed_from_config(
+            root.clone(),
+            &config,
+            std::slice::from_ref(&extra),
+        );
+        let canonical_root = std::fs::canonicalize(&root).unwrap();
+        let canonical_extra = std::fs::canonicalize(&extra).unwrap();
+        assert_eq!(
+            handlers.sandbox_policy(),
+            Some(&SandboxPolicy {
+                network: NetworkAccess::Denied,
+                writable: vec![canonical_root, canonical_extra],
+                read_only: Vec::new(),
+                home: None,
+            })
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&extra);
+    }
+
+    #[test]
+    fn sandboxed_from_config_sandbox_off_keeps_direct_default() {
+        let root = temp_root("sandbox-config-off");
+        let config = AgentConfig {
+            sandbox: false,
+            ..AgentConfig::default()
+        };
+        let handlers = ToolHandlers::sandboxed_from_config(root.clone(), &config, &[]);
+        assert_eq!(handlers.sandbox_policy(), None);
+        // The fallible form agrees and reports a bad root as an error.
+        assert!(matches!(
+            ToolHandlers::try_sandboxed_from_config(root.join("does-not-exist"), &config, &[]),
+            Err(ToolError::NotFound { .. })
+        ));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

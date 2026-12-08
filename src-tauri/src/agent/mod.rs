@@ -17,6 +17,7 @@
 //! - `git`        status, changes/staged/commits, branches, worktrees, PRs
 //! - `search`     path find + content search modes
 //! - `terminal`   PTY sessions for the terminal pane
+//! - `tickets`    run/ticket commands + approved-shell chat resume
 //! - `browser`    element pick, screenshots, annotate capture
 //! - `canvas`     canvas artifact registry + list
 //! - `host`       external editor, clipboard seams
@@ -41,5 +42,6 @@ pub mod search;
 pub mod sessions;
 pub mod state;
 pub mod terminal;
+pub mod tickets;
 pub mod tools;
 pub mod turns;

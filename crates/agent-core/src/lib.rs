@@ -11,6 +11,14 @@
 //! [`context_manager`], [`thread_manager`], and the `state`
 //! re-exports. Every other submodule is still a documented stub
 //! for a later wave.
+//!
+//! Shell execution sandboxing is opt-in at this layer: the shell
+//! tool ([`tools::handlers::ToolHandlers::shell_tool`]) runs
+//! commands directly on the host by default. Host wiring that
+//! honors `AgentConfig::sandbox` passes the config to
+//! [`tools::handlers::ToolHandlers::sandboxed_from_config`], after
+//! which allowed commands run through bubblewrap fail-closed and
+//! are never silently run directly instead.
 
 pub mod agent;
 pub mod apps;

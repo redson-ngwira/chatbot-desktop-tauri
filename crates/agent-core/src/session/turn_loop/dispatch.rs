@@ -174,6 +174,11 @@ fn dispatch_shell(
             DispatchOutcome::NeedsApproval { command, reason }
         }
         ShellOutcome::Forbidden { command: _, reason } => DispatchOutcome::Forbidden { reason },
+        // Fail-closed sandbox path: nothing ran. Report it like any
+        // other handler failure — an "error" tool message carrying
+        // the reason — and let the turn continue. Never retry the
+        // command directly on the host.
+        ShellOutcome::SandboxUnavailable { reason } => DispatchOutcome::Error(reason),
     }
 }
 
@@ -226,5 +231,52 @@ fn exit_marker(code: Option<i32>) -> String {
         Some(0) => String::new(),
         Some(code) => format!("[exit code: {code}]"),
         None => "[exit code: none (signaled or failed to start)]".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tools::handlers::temp_root;
+    use redchats_config::AgentConfig;
+    use redchats_sandboxing::detect_backend;
+
+    #[test]
+    fn sandboxed_shell_echo_is_done_or_error_never_direct_fallback() {
+        // Handlers built the way a host honoring
+        // `AgentConfig::sandbox` builds them. With bwrap present the
+        // sandboxed echo runs (Done); without it the dispatch must
+        // be an Error carrying the sandbox reason — which `run_turn`
+        // records as an `"error"` tool message — and the command
+        // must not have run directly on the host.
+        let root = temp_root("dispatch-sandbox-echo");
+        let handlers = ToolHandlers::sandboxed_from_config(
+            root.clone(),
+            &AgentConfig {
+                sandbox: true,
+                ..AgentConfig::default()
+            },
+            &[],
+        );
+        let guardian = Guardian::from_config(&AgentConfig {
+            allowlist: vec!["echo".to_owned()],
+            ..AgentConfig::default()
+        });
+        let policy = guardian.policy.clone();
+        let outcome = dispatch_shell("echo hello-turn", &handlers, &guardian, &policy);
+        if detect_backend().available {
+            match outcome {
+                DispatchOutcome::Done(text) => assert_eq!(text, "hello-turn\n"),
+                _ => panic!("expected Done for sandboxed echo"),
+            }
+        } else {
+            match outcome {
+                DispatchOutcome::Error(reason) => {
+                    assert!(reason.contains("bwrap"), "{reason}");
+                }
+                _ => panic!("expected Error/SandboxUnavailable dispatch"),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

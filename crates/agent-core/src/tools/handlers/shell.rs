@@ -1,12 +1,33 @@
-//! Shell tool handler: policy-gated direct process execution.
+//! Shell tool handler: policy-gated process execution — direct by
+//! default, sandboxable on opt-in.
 //!
 //! [`ToolHandlers::shell_tool`] splits the command with
 //! `redchats-shell-command::split_words`, classifies it, and asks
 //! the execpolicy [`Policy`] for a decision (with the caller's
 //! classifier as the heuristics fallback). Only an `Allow` verdict
-//! runs anything. Execution uses `std::process::Command` directly —
-//! program plus arguments, no shell — with the workspace root as
-//! the working directory and stdout/stderr captured.
+//! runs anything.
+//!
+//! How an allowed command runs depends on the handlers'
+//! `sandbox_policy`:
+//!
+//! - `None` (the default — see [`ToolHandlers::new`]): **direct
+//!   execution** via `std::process::Command` — program plus
+//!   arguments, no shell — with the workspace root as the working
+//!   directory and stdout/stderr captured. There is no sandbox in
+//!   this mode; this is documented honestly rather than implied
+//!   away.
+//! - `Some(policy)`: the command is planned with
+//!   `redchats_sandboxing::plan_for` and run through
+//!   `redchats_linux_sandbox::run_sandboxed` (bubblewrap), with the
+//!   workspace root as the working directory. This path is
+//!   **fail-closed**: if the sandbox backend is missing, the plan
+//!   is invalid, or the launcher cannot even be spawned, the
+//!   outcome is [`ShellOutcome::SandboxUnavailable`] and *nothing
+//!   runs* — the handler never falls back to a direct host run
+//!   when sandboxing was requested. Hosts opt in by passing
+//!   `AgentConfig::sandbox` through
+//!   [`ToolHandlers::sandboxed_from_config`]; this handler does not
+//!   read config itself.
 //!
 //! There is deliberately **no timeout**: the handler waits until
 //! the process exits. Callers who need bounded waits must supervise
@@ -18,6 +39,8 @@
 use std::process::Command;
 
 use redchats_execpolicy_rules::{Decision, Policy};
+use redchats_linux_sandbox::{SandboxError, SandboxOutput, run_sandboxed};
+use redchats_sandboxing::plan_for;
 use redchats_shell_command::{CommandClass, classify, split_words};
 
 use super::ToolHandlers;
@@ -26,7 +49,9 @@ use super::ToolHandlers;
 ///
 /// `Prompt`/`PromptUser` policy verdicts map to `NeedsApproval` and
 /// `Forbidden` verdicts map to `Forbidden`; neither runs the
-/// command.
+/// command. A sandbox-requested run that could not be executed
+/// sandboxed maps to `SandboxUnavailable` — again without running
+/// anything (in particular, never directly on the host).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShellOutcome {
     /// The command ran. `code` is the exit code, or `None` when the
@@ -54,6 +79,15 @@ pub enum ShellOutcome {
         /// Why the command is forbidden.
         reason: String,
     },
+    /// The handlers carry a sandbox policy, but the command was not
+    /// executed sandboxed: the sandbox backend (bwrap) is missing,
+    /// the sandbox plan was invalid, or the launcher could not be
+    /// spawned. Nothing was run — there is deliberately no fallback
+    /// to direct execution when sandboxing was requested.
+    SandboxUnavailable {
+        /// Why no sandboxed execution happened.
+        reason: String,
+    },
 }
 
 impl ToolHandlers {
@@ -66,8 +100,10 @@ impl ToolHandlers {
     /// built from `redchats-shell-command::classify`, e.g. via
     /// `Guardian::classifier_decision`).
     ///
-    /// See the module docs for the no-shell, no-timeout execution
-    /// semantics.
+    /// An `Allow` verdict runs the command sandboxed when these
+    /// handlers carry a sandbox policy, and directly on the host
+    /// otherwise (the default). See the module docs for the
+    /// no-shell, no-timeout, and fail-closed semantics.
     pub fn shell_tool<F>(&self, command: &str, policy: &Policy, classifier: F) -> ShellOutcome
     where
         F: Fn(&[String]) -> Decision,
@@ -104,10 +140,22 @@ impl ToolHandlers {
     }
 
     /// Execute an allowed command with no shell, in the workspace
-    /// root, capturing output. Spawn failures are reported as an
-    /// `Executed` outcome with `code: None` and the failure in
-    /// `stderr` (see [`ShellOutcome::Executed`]).
+    /// root, capturing output.
+    ///
+    /// Sandboxed handlers plan the command and run it through the
+    /// fail-closed sandbox launcher (see the module docs); direct
+    /// handlers spawn it themselves. Direct spawn failures are
+    /// reported as an `Executed` outcome with `code: None` and the
+    /// failure in `stderr` (see [`ShellOutcome::Executed`]) — kept
+    /// for backward compatibility; the sandboxed path instead maps
+    /// every launcher error to
+    /// [`ShellOutcome::SandboxUnavailable`] because there the
+    /// command definitely did not run.
     fn run(&self, words: &[String]) -> ShellOutcome {
+        if let Some(policy) = self.sandbox_policy() {
+            let plan = plan_for(policy, words, self.root());
+            return outcome_from_sandbox_result(run_sandboxed(&plan));
+        }
         let (program, args) = words.split_first().expect("non-empty words");
         match Command::new(program)
             .args(args)
@@ -125,6 +173,30 @@ impl ToolHandlers {
                 code: None,
             },
         }
+    }
+}
+
+/// Map a sandbox-launcher result to a [`ShellOutcome`].
+///
+/// `Ok` becomes `Executed` with the sandboxed child's captured
+/// output and exit code (including non-zero exits — the child ran).
+/// **Every** `Err` becomes `SandboxUnavailable`: `BackendMissing`
+/// (no bwrap in `PATH`), `InvalidPlan` (the plan was not an
+/// applicable bwrap plan), and `Spawn` (bwrap could not be started)
+/// all mean the command did not run, so claiming `Executed` — or
+/// quietly running the command directly instead — would be false.
+/// The caller must never fall back to direct execution on this
+/// outcome; that fail-closed rule is the point of the variant.
+fn outcome_from_sandbox_result(result: Result<SandboxOutput, SandboxError>) -> ShellOutcome {
+    match result {
+        Ok(output) => ShellOutcome::Executed {
+            stdout: output.stdout_lossy(),
+            stderr: output.stderr_lossy(),
+            code: output.exit_code(),
+        },
+        Err(source) => ShellOutcome::SandboxUnavailable {
+            reason: source.to_string(),
+        },
     }
 }
 
@@ -153,151 +225,4 @@ pub fn classify_decision(words: &[String]) -> Decision {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::guardian::Guardian;
-    use crate::tools::handlers::temp_root;
-    use redchats_config::AgentConfig;
-
-    fn setup(tag: &str) -> (ToolHandlers, std::path::PathBuf) {
-        let root = temp_root(tag);
-        let handlers = ToolHandlers::new(root.clone()).expect("handlers");
-        (handlers, root)
-    }
-
-    #[test]
-    fn allowlisted_echo_executes_and_captures() {
-        let (handlers, root) = setup("shell-echo");
-        let guardian = Guardian::from_config(&AgentConfig {
-            allowlist: vec!["echo".to_owned()],
-            ..AgentConfig::default()
-        });
-        let outcome = handlers.shell_tool("echo hello", &guardian.policy, |words: &[String]| {
-            guardian.classifier_decision(words)
-        });
-        assert_eq!(
-            outcome,
-            ShellOutcome::Executed {
-                stdout: "hello\n".to_owned(),
-                stderr: String::new(),
-                code: Some(0),
-            }
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn mutating_touch_needs_approval_and_is_not_executed() {
-        let (handlers, root) = setup("shell-touch");
-        let guardian = Guardian::from_config(&AgentConfig {
-            allowlist: vec!["echo".to_owned()],
-            ..AgentConfig::default()
-        });
-        let outcome = handlers.shell_tool(
-            "touch marker.txt",
-            &guardian.policy,
-            |words: &[String]| guardian.classifier_decision(words),
-        );
-        match outcome {
-            ShellOutcome::NeedsApproval { command, reason } => {
-                assert_eq!(command, "touch marker.txt");
-                assert!(reason.contains("Mutating"), "{reason}");
-            }
-            other => panic!("expected NeedsApproval, got {other:?}"),
-        }
-        assert!(!root.join("marker.txt").exists(), "touch must not have run");
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn destructive_prefix_is_forbidden_and_not_executed() {
-        let (handlers, root) = setup("shell-forbidden");
-        let guardian = Guardian::from_config(&AgentConfig::default());
-        let outcome = handlers.shell_tool("rm -rf /", &guardian.policy, |words: &[String]| {
-            guardian.classifier_decision(words)
-        });
-        assert!(
-            matches!(outcome, ShellOutcome::Forbidden { .. }),
-            "{outcome:?}"
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn prompt_user_and_forbidden_fallbacks_never_run() {
-        // The fallback classifier itself can forbid/prompt; policy
-        // rules aside, those verdicts must not execute either.
-        let (handlers, root) = setup("shell-fallback");
-        let prompted = handlers.shell_tool("touch marker.txt", &Policy::empty(), |_| {
-            Decision::PromptUser
-        });
-        assert!(matches!(prompted, ShellOutcome::NeedsApproval { .. }));
-        let forbidden = handlers.shell_tool("echo hi", &Policy::empty(), |_| Decision::Forbidden);
-        assert!(matches!(forbidden, ShellOutcome::Forbidden { .. }));
-        assert!(!root.join("marker.txt").exists());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn read_only_runs_under_plain_classifier_without_rules() {
-        let (handlers, root) = setup("shell-readonly");
-        let outcome = handlers.shell_tool("echo hi", &Policy::empty(), classify_decision);
-        assert_eq!(
-            outcome,
-            ShellOutcome::Executed {
-                stdout: "hi\n".to_owned(),
-                stderr: String::new(),
-                code: Some(0),
-            }
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn unparseable_and_empty_commands_are_forbidden() {
-        let (handlers, root) = setup("shell-unparseable");
-        for command in ["", "   ", "echo \"unterminated"] {
-            let outcome = handlers.shell_tool(command, &Policy::empty(), classify_decision);
-            assert!(
-                matches!(outcome, ShellOutcome::Forbidden { .. }),
-                "{command:?}: {outcome:?}"
-            );
-        }
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn nonzero_exit_is_reported_in_code() {
-        let (handlers, root) = setup("shell-exit");
-        let outcome = handlers.shell_tool("false", &Policy::empty(), |_| Decision::Allow);
-        assert_eq!(
-            outcome,
-            ShellOutcome::Executed {
-                stdout: String::new(),
-                stderr: String::new(),
-                code: Some(1),
-            }
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn missing_program_is_executed_with_spawn_failure_on_stderr() {
-        let (handlers, root) = setup("shell-missing-program");
-        let outcome = handlers.shell_tool("redchats-no-such-program-xyz", &Policy::empty(), |_| {
-            Decision::Allow
-        });
-        match outcome {
-            ShellOutcome::Executed {
-                stdout,
-                stderr,
-                code: None,
-            } => {
-                assert!(stdout.is_empty());
-                assert!(stderr.contains("failed to start"), "{stderr}");
-            }
-            other => panic!("expected Executed/None, got {other:?}"),
-        }
-        let _ = std::fs::remove_dir_all(&root);
-    }
-}
+mod tests;

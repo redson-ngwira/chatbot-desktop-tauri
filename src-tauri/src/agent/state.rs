@@ -8,16 +8,62 @@
 //! store file; [`AgentState::new`] loads it when it exists and every
 //! mutating command calls [`AgentState::persist`] afterwards.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use redchats_agent_core::session::SessionService;
+use redchats_code_core::policy::{AgentMode, Permissions, Requirement, ToolKind};
+
+/// One begun run (`code_begin_run`), keyed by run id in
+/// [`AgentState::lock_runs`]. `seq` is the monotonic begin sequence
+/// behind the `run-{n}` id; `code_prepare_tool` (whose port carries
+/// no run id) binds to the active run with the highest `seq`.
+#[derive(Debug, Clone)]
+pub(crate) struct RunRecord {
+    /// Account the run was begun for (recorded for provenance;
+    /// account scoping of tickets is not enforced in this slice).
+    #[allow(dead_code)]
+    pub(crate) account: String,
+    pub(crate) root: String,
+    pub(crate) mode: AgentMode,
+    pub(crate) permissions: Permissions,
+    pub(crate) seq: u64,
+}
+
+/// One prepared single-use ticket (`code_prepare_tool`), keyed by
+/// ticket id in [`AgentState::lock_tickets`]. `consumed` flips before
+/// execution (consumed-once), except for the shell needs-approval
+/// outcome, which deliberately leaves the ticket unconsumed so the
+/// same ticket can be retried with an explicit approval (see the
+/// `tickets` module docs). `executing` is true only while the
+/// synchronous dispatch is in flight.
+#[derive(Debug, Clone)]
+pub(crate) struct TicketRecord {
+    pub(crate) call_id: String,
+    pub(crate) tool: String,
+    pub(crate) arguments_json: String,
+    pub(crate) run_id: String,
+    pub(crate) kind: ToolKind,
+    pub(crate) requirement: Requirement,
+    pub(crate) consumed: bool,
+    pub(crate) executing: bool,
+    /// Monotonic prepare sequence behind `ticket-{seq}` (kept for
+    /// ordering/debugging; the map key carries the same number).
+    #[allow(dead_code)]
+    pub(crate) seq: u64,
+}
 
 /// Managed Tauri state root (sessions; runs/checkpoints live in their
 /// own modules and are not persisted through this store).
 #[derive(Clone)]
 pub struct AgentState {
     pub(crate) sessions: Arc<Mutex<SessionService>>,
+    /// Live runs by run id (`run-{n}`). In-memory only: like the
+    /// sessions' task store, runs do not survive a restart.
+    pub(crate) runs: Arc<Mutex<HashMap<String, RunRecord>>>,
+    /// Prepared tickets by ticket id (`ticket-{n}`), in-memory only.
+    pub(crate) tickets: Arc<Mutex<HashMap<String, TicketRecord>>>,
     pub(crate) store_path: Option<PathBuf>,
 }
 
@@ -54,6 +100,8 @@ impl AgentState {
             .unwrap_or_default();
         Self {
             sessions: Arc::new(Mutex::new(sessions)),
+            runs: Arc::new(Mutex::new(HashMap::new())),
+            tickets: Arc::new(Mutex::new(HashMap::new())),
             store_path,
         }
     }
@@ -65,6 +113,24 @@ impl AgentState {
         self.sessions
             .lock()
             .map_err(|error| format!("agent session lock poisoned: {error}"))
+    }
+
+    /// Lock the run registry (same poison policy as
+    /// [`AgentState::lock_sessions`]).
+    pub(crate) fn lock_runs(&self) -> Result<MutexGuard<'_, HashMap<String, RunRecord>>, String> {
+        self.runs
+            .lock()
+            .map_err(|error| format!("agent runs lock poisoned: {error}"))
+    }
+
+    /// Lock the ticket registry (same poison policy as
+    /// [`AgentState::lock_sessions`]).
+    pub(crate) fn lock_tickets(
+        &self,
+    ) -> Result<MutexGuard<'_, HashMap<String, TicketRecord>>, String> {
+        self.tickets
+            .lock()
+            .map_err(|error| format!("agent tickets lock poisoned: {error}"))
     }
 
     /// The configured store path, when persistence is enabled.

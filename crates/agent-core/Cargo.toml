@@ -12,7 +12,9 @@ redchats-apply-patch = { path = "../apply-patch" }
 redchats-config = { path = "../config" }
 redchats-execpolicy-rules = { path = "../execpolicy-rules" }
 redchats-file-search = { path = "../file-search" }
+redchats-linux-sandbox = { path = "../linux-sandbox" }
 redchats-protocol = { path = "../protocol" }
+redchats-sandboxing = { path = "../sandboxing" }
 redchats-shell-command = { path = "../shell-command" }
 redchats-state = { path = "../state" }
 redchats-thread-store = { path = "../thread-store" }

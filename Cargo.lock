@@ -3971,7 +3971,9 @@ dependencies = [
  "redchats-config",
  "redchats-execpolicy-rules",
  "redchats-file-search",
+ "redchats-linux-sandbox",
  "redchats-protocol",
+ "redchats-sandboxing",
  "redchats-shell-command",
  "redchats-state",
  "redchats-thread-store",
@@ -3983,6 +3985,11 @@ dependencies = [
 [[package]]
 name = "redchats-agent-graph-store"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-agent-identity"
@@ -4037,6 +4044,9 @@ dependencies = [
 [[package]]
 name = "redchats-aws-auth"
 version = "0.1.0"
+dependencies = [
+ "sha2",
+]
 
 [[package]]
 name = "redchats-backend-client"
@@ -4225,6 +4235,10 @@ version = "0.1.0"
 [[package]]
 name = "redchats-feedback"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-file-search"
@@ -4389,6 +4403,10 @@ version = "0.1.0"
 [[package]]
 name = "redchats-network-proxy"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "redchats-ollama"
@@ -4518,6 +4536,11 @@ dependencies = [
 [[package]]
 name = "redchats-user-input"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "redchats-utils"

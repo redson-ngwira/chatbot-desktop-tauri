@@ -105,11 +105,14 @@ pub(crate) fn run_turn_inner(
     client: &mut (dyn ModelClient + Send),
 ) -> Result<TurnRun, String> {
     let cwd_path = resolve_cwd(cwd);
-    let handlers = ToolHandlers::new(cwd_path.clone()).map_err(|error| error.to_string())?;
     let config = AgentConfig {
         model: Some(model.to_owned()).filter(|value| !value.trim().is_empty()),
         ..AgentConfig::default()
     };
+    // config.sandbox (default true) drives bubblewrap execution;
+    // a missing backend fails closed in the shell tool, never direct.
+    let handlers = ToolHandlers::try_sandboxed_from_config(cwd_path.clone(), &config, &[])
+        .map_err(|error| error.to_string())?;
     let guardian = Guardian::from_config(&config);
     let policy: Policy = guardian.policy.clone();
 

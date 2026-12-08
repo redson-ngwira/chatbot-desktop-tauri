@@ -16,11 +16,13 @@
 //! handler re-checks anyway, so a stricter supplied policy cannot
 //! be bypassed.
 //!
-//! Handler failures (registry validation failures and forbidden
-//! shell commands included) are appended as tool messages with stat
-//! `"error"` and the turn continues — the model sees the error next
-//! round. Exhausting `max_steps` model rounds returns
-//! [`TurnOutcome::MaxStepsExceeded`] without appending any further
+//! Handler failures (registry validation failures, forbidden shell
+//! commands, and sandbox-unavailable shell commands — where a
+//! requested sandbox could not run the command at all and nothing
+//! was executed directly either — included) are appended as tool
+//! messages with stat `"error"` and the turn continues — the model
+//! sees the error next round. Exhausting `max_steps` model rounds
+//! returns [`TurnOutcome::MaxStepsExceeded`] without appending any further
 //! message and without a [`TurnEvent::Finished`] event: the outcome
 //! is the signal, and the transcript ends at the last tool result.
 //!
