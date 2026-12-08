@@ -17,7 +17,7 @@ import type {
   PreviewOpened,
 } from '../shapes/preview.ts';
 
-type BridgeInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+export type BridgeInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 const defaultInvoke: BridgeInvoke = tauriInvoke;
 
 export function codeOpenPreview(
@@ -51,6 +51,13 @@ export function codeInspectPreview(
     owner: args.owner,
     project: args.project,
   });
+}
+
+/** Process working directory (absolute preview scope key). */
+export function agentCurrentDir(
+  invoke: BridgeInvoke = defaultInvoke,
+): Promise<string> {
+  return invoke('agent_current_dir', {});
 }
 
 export function codeClosePreview(

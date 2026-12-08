@@ -289,3 +289,5 @@
 .brw-root .brw-send-btn { color: #fff; }
 .brw-root .brw-send-chev { color: #fff; }
 .code-mode-root .brw-prompt-input:focus-visible { outline: none; }
+.brw-preview-controls { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
+.brw-preview-controls button { border: 1px solid var(--border, #ddd); border-radius: 999px; padding: 4px 12px; background: transparent; cursor: pointer; font-size: 12px; }

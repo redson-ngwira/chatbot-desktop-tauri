@@ -276,6 +276,7 @@ pub fn run() {
         agent::tickets::journal_cmds::code_review,
         agent::tickets::journal_cmds::code_undo,
         agent::tickets::journal_cmds::code_forget_edit,
+        agent::host::agent_current_dir,
     ];
     let close_requested = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     tauri::Builder::default()

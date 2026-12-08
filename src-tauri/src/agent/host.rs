@@ -149,6 +149,17 @@ pub fn code_root(account: String) -> Result<Option<String>, String> {
     Ok(None)
 }
 
+/// `agent_current_dir`: process working directory as an absolute
+/// scope key for host surfaces that bind by (owner, project)
+/// (e.g. the browser preview store). No filesystem access beyond
+/// `current_dir` itself.
+#[tauri::command]
+pub fn agent_current_dir() -> Result<String, String> {
+    std::env::current_dir()
+        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| e.to_string())
+}
+
 /// `code_projects`: no remembered-projects registry exists in this
 /// slice; returns empty until the host registry lands (never
 /// fabricated entries).
