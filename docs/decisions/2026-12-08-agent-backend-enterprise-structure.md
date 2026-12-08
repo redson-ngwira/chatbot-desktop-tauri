@@ -63,6 +63,41 @@ Legacy `code-core/code-review/code-search/code-vcs` remain as tested
 libraries until their replacements reach parity (`file-search`,
 `git-utils`, checkpoints, `file-system`).
 
+## Reuse vs fresh (2026-12-08, user-delegated decision)
+
+The skeleton crates contain **no upstream code** — empty `mod.rs`
+seams only. Decision: **selective adapted reuse of Apache-2.0
+Codex code**, not wholesale copy. Verified licence facts: Codex is
+Apache-2.0 (compatible with our `redchats-*` Apache-2.0 crates;
+retained copyright/license + `NOTICE` attribution required);
+the OpenCode clone here is MIT; Zed is GPLv3/Apache dual-licensed
+(avoid copying Zed code; study behaviour only).
+
+Why not wholesale (measured 2026-12-08): even leaf candidates are
+coupled closures, not standalone files — `protocol` 35K LOC / 14
+internal deps, `sandboxing` 13K / 14, `tools` 8.4K / 11,
+`git-utils` 6.2K / 8, `apply-patch` 5.6K / 7, `login` 28K / 15 —
+each dragging `utils-absolute-path/path-uri/process/...` crates and
+Codex's ChatGPT-auth/app-server/Bazel assumptions that don't fit a
+Tauri host calling our `code_*` pins. Copied files also breach the
+≤450-line/file ratchet (e.g. `file-search/src/lib.rs` 678 lines),
+so ported code must be split as it lands.
+
+Reuse order for the waves: (1) leaf, low-coupling crates first —
+`execpolicy` + `execpolicy-rules`, `file-system`, `file-search`
+(wrapping our tested `code-search`), `git-utils` (wrapping
+`code-vcs`) — copied under our names as `redchats-*` with upstream
+license/NOTICE kept in-crate, internal `codex-*` deps repointed to
+`redchats-*` path deps, files split to budget, upstream tests
+ported beside the code; (2) mid-tier `protocol`/`tools`/
+`sandboxing` types adapted the same way once their leaf deps exist;
+(3) engine behaviour (`agent-core` turn loop, approvals, providers)
+written fresh against those types + Cursor docs, since that layer
+is where Codex's auth/transport assumptions would fight the Tauri
+host. Zed/OpenCode: behaviour study only, no code copy. Each ported
+crate lands with its licence file and a `NOTICE` noting source,
+date and our modifications; nothing ships with upstream branding.
+
 ## Wave plan — ~20 agents, Tavily per behaviour
 
 Each agent studies the behaviour (official Cursor docs first) and
