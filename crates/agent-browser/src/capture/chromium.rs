@@ -1,18 +1,15 @@
 //! Real headless-Chromium [`BrowserDriver`] over the DevTools protocol.
 //!
-//! [`ChromiumDriver::launch`] spawns a headless Chromium build with a
-//! loopback remote-debugging port, discovers the page target through
-//! the DevTools HTTP endpoints (`/json/list`, falling back to
-//! `/json` and then to a browser-level `Target.attachToTarget`), and
-//! speaks CDP over the minimal websocket client in [`super::ws`].
+//! [`ChromiumDriver::launch`] spawns headless Chromium with a loopback
+//! remote-debugging port, discovers the page target via the DevTools HTTP
+//! endpoints (`/json/list`, falling back to `/json`, then browser-level
+//! `Target.attachToTarget`), and speaks CDP over [`super::ws`].
 //! `screenshot` applies `Emulation.setDeviceMetricsOverride` for the
-//! requested [`DeviceProfile`] and captures a PNG via
-//! `Page.captureScreenshot`; `pick_at` evaluates
-//! `document.elementFromPoint` in the page.
+//! requested [`DeviceProfile`] and captures via `Page.captureScreenshot`;
+//! `pick_at` evaluates `document.elementFromPoint` in the page.
 //!
 //! Linux-first: binary lookup, `--headless=new` flags and process
-//! management assume a Unix-like host. Only loopback plaintext CDP
-//! is used; nothing leaves the machine.
+//! management assume a Unix-like host. Loopback plaintext CDP only.
 
 use std::env;
 use std::fs;
@@ -29,8 +26,7 @@ use super::{BrowserDriver, BrowserError};
 use crate::devices::DeviceProfile;
 use crate::pick::{PickedElement, Rect};
 
-/// How long [`ChromiumDriver::launch`] waits for the DevTools HTTP
-/// endpoints to answer.
+/// How long [`ChromiumDriver::launch`] waits for DevTools HTTP endpoints.
 const READY_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long to poll for a page target after the endpoints are up.
 const PAGE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -87,10 +83,8 @@ impl ChromiumDriver {
         Self::locate_binary().is_some()
     }
 
-    /// Launch headless Chromium and attach to its initial
-    /// `about:blank` page. A throwaway `--user-data-dir` is required:
-    /// Chrome ≥136 ignores `--remote-debugging-port` for the default
-    /// profile directory.
+    /// Launch headless Chromium onto its initial `about:blank` page. A throwaway
+    /// `--user-data-dir` is required (Chrome ≥136 ignores the port for the default profile).
     pub fn launch() -> Result<Self, BrowserError> {
         let binary = Self::locate_binary().ok_or_else(|| BrowserError::BinaryNotFound {
             detail: "no executable chromium, google-chrome, or \
@@ -124,9 +118,7 @@ impl ChromiumDriver {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        // Own process group so Drop can kill Chromium's helpers too,
-        // not just the main process (orphans otherwise recreate
-        // files in the profile dir after we remove it).
+        // Own process group so Drop kills Chromium's helpers too, not just the main process.
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
@@ -160,10 +152,8 @@ impl ChromiumDriver {
         }
     }
 
-    /// Wait for the DevTools HTTP server, then attach to a page:
-    /// page-level websocket from `/json/list` (or `/json`), else a
-    /// browser-level websocket with `Target.createTarget` +
-    /// flattened `Target.attachToTarget`.
+    /// Wait for the DevTools HTTP server, then attach to a page (page-level websocket
+    /// from `/json/list`, else browser-level `Target.createTarget` + flattened attach).
     fn connect(child: &mut Child, port: u16) -> Result<(WsClient, Option<String>), BrowserError> {
         let deadline = Instant::now() + READY_TIMEOUT;
         let browser_ws_url: Option<String> = loop {
@@ -256,16 +246,14 @@ impl ChromiumDriver {
             return Ok(());
         }
         self.call("Page.enable", json!({}))?;
-        // Runtime.evaluate works even if enabling Runtime is refused;
-        // do not fail navigation/screenshots over it.
+        // Runtime.evaluate works even if enabling Runtime is refused; do not fail over it.
         let _ = self.call("Runtime.enable", json!({}));
         self.enabled = true;
         Ok(())
     }
 
-    /// Evaluate `expression` with `returnByValue`; returns the
-    /// resulting JS value (JSON `null` when the value is undefined
-    /// or JS `null`).
+    /// Evaluate `expression` with `returnByValue`; returns the resulting JS
+    /// value (`null` when the value is undefined or JS `null`).
     fn evaluate_value(&mut self, expression: &str) -> Result<Value, BrowserError> {
         let result = self.call(
             "Runtime.evaluate",
@@ -290,8 +278,7 @@ impl ChromiumDriver {
             .unwrap_or(Value::Null))
     }
 
-    /// Navigate the page to `url` and wait until its
-    /// `document.readyState` is `complete` at that URL (10s budget).
+    /// Navigate to `url`; wait until `document.readyState` is `complete` there (10s).
     pub fn navigate(&mut self, url: &str) -> Result<(), BrowserError> {
         self.enable_domains()?;
         let result = self.call("Page.navigate", json!({ "url": url }))?;
@@ -301,6 +288,22 @@ impl ChromiumDriver {
             )));
         }
         self.wait_for_load(url)
+    }
+
+    fn string_value(&mut self, expression: &str) -> Result<String, BrowserError> {
+        self.enable_domains()?;
+        let value = self.evaluate_value(expression)?;
+        Ok(value.as_str().unwrap_or_default().to_string())
+    }
+
+    /// Current page title (`document.title`); empty when missing/non-string.
+    pub fn title(&mut self) -> Result<String, BrowserError> {
+        self.string_value("document.title")
+    }
+
+    /// Current page URL (`location.href`); empty when missing/non-string.
+    pub fn current_url(&mut self) -> Result<String, BrowserError> {
+        self.string_value("location.href")
     }
 
     fn wait_for_load(&mut self, url: &str) -> Result<(), BrowserError> {
@@ -325,8 +328,7 @@ impl ChromiumDriver {
             }
             std::thread::sleep(POLL_INTERVAL);
         }
-        // Last resort: the page may have finished loading under a
-        // normalized URL serialization different from the input.
+        // Last resort: page finished loading under a normalized URL serialization.
         if let Ok(Value::String(ready)) = self.evaluate_value("document.readyState")
             && ready == "complete"
         {
@@ -344,8 +346,7 @@ impl ChromiumDriver {
 impl BrowserDriver for ChromiumDriver {
     fn screenshot(&mut self, device: &DeviceProfile) -> Result<Vec<u8>, BrowserError> {
         self.enable_domains()?;
-        // Best effort: not every build honors device metrics in
-        // headless mode; the capture still reflects the window size.
+        // Best effort: some builds ignore device metrics headless; capture still works.
         let _ = self.call(
             "Emulation.setDeviceMetricsOverride",
             json!({
@@ -430,10 +431,8 @@ impl Drop for ChromiumDriver {
         if let Some(mut child) = self.child.take() {
             kill_child(&mut child);
         }
-        // Chromium's helper processes can briefly outlive the main
-        // process and recreate files in the profile dir; retry the
-        // removal for a few seconds instead of leaking it. The clean
-        // path succeeds on the first attempt, with no delay.
+        // Helpers can outlive the main process and recreate profile files; retry
+        // removal briefly instead of leaking it. The clean path needs no delay.
         for _ in 0..40 {
             if !self.profile_dir.exists() {
                 break;

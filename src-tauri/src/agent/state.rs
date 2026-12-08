@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use redchats_agent_browser::capture::ChromiumDriver;
 use redchats_agent_core::session::SessionService;
 use redchats_code_core::policy::{AgentMode, Permissions, Requirement, ToolKind};
 
@@ -81,6 +82,11 @@ pub struct AgentState {
     /// `grants_path` at construction (corrupt/unreadable → empty)
     /// and rewritten best-effort by [`AgentState::record_grant`].
     pub(crate) grants: Arc<Mutex<Vec<GrantRecord>>>,
+    /// Shared headless Chromium for the browser pane, lazily
+    /// launched on first use (see `browser::browser_inner`).
+    /// In-memory only: one driver per process, serialized by this
+    /// mutex, and its page state persists across commands.
+    pub(crate) browser: Arc<Mutex<Option<ChromiumDriver>>>,
     pub(crate) grants_path: Option<PathBuf>,
     pub(crate) store_path: Option<PathBuf>,
 }
@@ -138,6 +144,7 @@ impl AgentState {
             runs: Arc::new(Mutex::new(HashMap::new())),
             tickets: Arc::new(Mutex::new(HashMap::new())),
             grants: Arc::new(Mutex::new(grants)),
+            browser: Arc::new(Mutex::new(None)),
             grants_path,
             store_path,
         }

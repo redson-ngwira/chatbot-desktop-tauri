@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   ANNOTATE_BLOCKS, DEVICE_DIMENSIONS, RECENTS, addAnnotation, filterRecents,
-  isUrlLike, searchUrlFor,
+  isUrlLike, searchUrlFor, urlFromQuery,
 } from './browserModel.ts';
 
 describe('filterRecents', () => {
@@ -49,6 +49,21 @@ describe('isUrlLike / searchUrlFor', () => {
       'google.com/search?q=good%20agent',
     );
     assert.equal(searchUrlFor('  '), '');
+  });
+});
+
+describe('urlFromQuery (screenshot target)', () => {
+  it('prefers the submitted URL over the query text', () => {
+    assert.equal(urlFromQuery('cursor.com/docs', 'https://example.com/a'), 'https://example.com/a');
+    assert.equal(urlFromQuery('', 'cursor.com/docs'), 'cursor.com/docs');
+  });
+
+  it('falls back to a URL-like query and rejects plain searches', () => {
+    assert.equal(urlFromQuery('https://cursor.com/changelog', null), 'https://cursor.com/changelog');
+    assert.equal(urlFromQuery('localhost:5173/x', null), 'localhost:5173/x');
+    assert.equal(urlFromQuery('good agent', null), null);
+    assert.equal(urlFromQuery('   ', null), null);
+    assert.equal(urlFromQuery('', '  '), null);
   });
 });
 

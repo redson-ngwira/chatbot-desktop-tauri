@@ -4158,6 +4158,7 @@ dependencies = [
  "libc",
  "notify",
  "portable-pty",
+ "redchats-agent-browser",
  "redchats-agent-core",
  "redchats-code-core",
  "redchats-code-review",

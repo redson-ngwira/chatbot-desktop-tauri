@@ -5,11 +5,15 @@
 //! when `REDCHATS_AGENT_API_KEY` is set, otherwise the Redchats
 //! gateway ephemeral client with the Rust session cookie), and runs
 //! `redchats-agent-core`'s `run_turn` on a blocking thread against
-//! the shared session service. Afterwards it emits one host
-//! [`AgentEvent::Message`]/[`AgentEvent::ToolUpdate`] per newly
-//! appended message on [`AGENT_EVENT`] (preceded by replayed
-//! [`AgentEvent::AssistantDelta`]s — see [`DeltaTapClient`]), a
-//! terminal done/error event, and persists the store.
+//! the shared session service. The final assistant message id is
+//! reserved on the session service before streaming starts, so a
+//! drain thread can emit [`AgentEvent::AssistantDelta`]s socket-live
+//! during the turn under that id (see [`DeltaTapClient`]); afterwards
+//! it emits one host [`AgentEvent::Message`]/
+//! [`AgentEvent::ToolUpdate`] per newly appended message on
+//! [`AGENT_EVENT`] (the final assistant `Message` upserts the same
+//! id the deltas used), a terminal done/error event, and persists
+//! the store.
 //!
 //! Outcome honesty: a shell call the guardian cannot approve ends
 //! the turn as `needs_approval` with nothing executed — that status
@@ -70,20 +74,24 @@ pub(crate) struct TurnRun {
 /// Tap wrapper around the chosen model client: every delta the inner
 /// client reports during `complete_streaming` is forwarded both to
 /// the turn loop's own callback (which records it as a
-/// [`TurnEvent::AssistantDelta`]) and onto a channel the async
-/// command drains after the blocking turn returns.
+/// [`TurnEvent::AssistantDelta`]) and onto a channel a drain thread
+/// emits live as [`AgentEvent::AssistantDelta`]s during the turn.
 ///
-/// Honesty note: the host events built from that channel are
-/// **replayed at turn end with the final assistant message's id**,
-/// not pushed socket-live mid-turn. The session service mints the
-/// assistant message id only when the round completes, so there is
-/// no correct `message_id` to stream against earlier; deltas from
-/// intermediate (tool-calling) rounds likewise land on the final
-/// assistant id, and a turn ending without an assistant message
-/// (error / needs-approval / max-steps) emits no deltas at all.
+/// The assistant id is minted before streaming starts
+/// (`SessionService::reserve_assistant_id` in `agent_send_message`)
+/// and `complete_assistant` consumes that exact reservation, so the
+/// live deltas and the final assistant `Message` event upsert the
+/// same row with no duplicates. The tap carries its stream identity
+/// (`session_id`/`message_id`) for correlation; the drain thread
+/// holds its own clones of the same ids because it outlives the
+/// channel the tap forwards text on (hence `dead_code` allowance —
+/// the tap itself only forwards delta text).
+#[allow(dead_code)]
 pub(crate) struct DeltaTapClient {
     inner: Box<dyn ModelClient + Send>,
     tx: std::sync::mpsc::Sender<String>,
+    session_id: String,
+    message_id: String,
 }
 
 impl ModelClient for DeltaTapClient {
@@ -159,6 +167,9 @@ pub(crate) fn run_turn_inner(
     let (result, new_messages, events) = {
         let mut sessions = state.lock_sessions()?;
         if sessions.engine().get(session_id).is_none() {
+            // Turn ends without an assistant message: drop any
+            // reserved id so it cannot leak into a later turn.
+            sessions.clear_reserved_assistant();
             return Err("session not found".to_owned());
         }
         let before = sessions.messages(session_id).len();
@@ -189,6 +200,7 @@ pub(crate) fn run_turn_inner(
                 text: None,
             },
             Err(TurnError::UnknownThread(_)) => {
+                sessions.clear_reserved_assistant();
                 return Err("session not found".to_owned());
             }
             Err(TurnError::Model(message)) => {
@@ -207,6 +219,11 @@ pub(crate) fn run_turn_inner(
                 }
             }
         };
+        // Completed/error outcomes consumed the reservation via
+        // `complete_assistant`; needs-approval/max-steps never call
+        // it, so clear unconditionally to drop a still-pending
+        // reservation (a no-op when already consumed).
+        sessions.clear_reserved_assistant();
         let after = sessions.messages(session_id);
         let new_messages = if after.len() > before {
             after[before..].to_vec()
@@ -329,12 +346,18 @@ pub async fn agent_send_message(
     // Fail fast on a missing workspace root (run_turn_inner checks
     // again inside the blocking closure).
     ToolHandlers::new(resolve_cwd(&cwd)).map_err(|error| error.to_string())?;
-    {
-        let sessions = agent_state.lock_sessions()?;
+    // Mint the final assistant message id BEFORE streaming starts:
+    // `complete_assistant` will consume this exact reservation, so
+    // deltas emitted live during the turn and the final `Message`
+    // event upsert the same row. Reserve only after the session
+    // existence check, inside the same brief lock.
+    let reserved_id = {
+        let mut sessions = agent_state.lock_sessions()?;
         if sessions.engine().get(&session_id).is_none() {
             return Err("session not found".to_owned());
         }
-    }
+        sessions.reserve_assistant_id()
+    };
 
     let env_key = std::env::var("REDCHATS_AGENT_API_KEY").ok();
     let env_provider =
@@ -353,6 +376,29 @@ pub async fn agent_send_message(
     // Build the blocking HTTP client INSIDE spawn_blocking: building a
     // reqwest blocking client on a Tokio runtime worker deadlocks.
     let (delta_tx, delta_rx) = std::sync::mpsc::channel::<String>();
+    // Live path: a drain thread owns the receiver, an `AppHandle`
+    // clone and the session/reserved ids, emitting each tapped delta
+    // as an `AssistantDelta` event the moment it arrives during the
+    // turn (not after it). The tap is dropped when the blocking
+    // closure ends, closing the channel so the loop exits; the
+    // thread is joined after `spawn_blocking` completes — before
+    // the final `Message` events below — so ordering stays: live
+    // deltas first, then the final upsert under the same id.
+    let drain_app = app.clone();
+    let drain_session_id = session_id.clone();
+    let tap_message_id = reserved_id.clone();
+    let drain_handle = std::thread::spawn(move || {
+        while let Ok(text) = delta_rx.recv() {
+            let _ = drain_app.emit(
+                AGENT_EVENT,
+                HostAgentEvent::AssistantDelta {
+                    session_id: drain_session_id.clone(),
+                    message_id: reserved_id.clone(),
+                    text,
+                },
+            );
+        }
+    });
     let state_clone = agent_state.inner().clone();
     let session_for_turn = session_id.clone();
     let session_for_event = session_id.clone();
@@ -361,6 +407,8 @@ pub async fn agent_send_message(
         let mut tap_client = DeltaTapClient {
             inner: client_box,
             tx: delta_tx,
+            session_id: session_for_turn.clone(),
+            message_id: tap_message_id,
         };
         run_turn_inner(
             &state_clone,
@@ -372,39 +420,13 @@ pub async fn agent_send_message(
         )
     })
     .await
-    .map_err(|error| format!("turn task failed to join: {error}"))?;
-    let run = joined?;
-
-    // Replay the tapped deltas (in order) under the final assistant
-    // message's id, before the Message events below — see the honesty
-    // note on DeltaTapClient: ids only exist at completion, so these
-    // are turn-end replays, not socket-live pushes. The tap (and its
-    // senders) dropped with the blocking closure, so try_recv drains
-    // the queue and then reports disconnected.
-    let mut deltas = Vec::new();
-    while let Ok(delta) = delta_rx.try_recv() {
-        deltas.push(delta);
-    }
-    let final_assistant_id = run
-        .new_messages
-        .iter()
-        .rev()
-        .find_map(|message| match message {
-            Message::Assistant { id, .. } => Some(id.clone()),
-            _ => None,
-        });
-    if let Some(message_id) = final_assistant_id {
-        for text in deltas {
-            let _ = app.emit(
-                AGENT_EVENT,
-                HostAgentEvent::AssistantDelta {
-                    session_id: session_for_event.clone(),
-                    message_id: message_id.clone(),
-                    text,
-                },
-            );
-        }
-    }
+    .map_err(|error| format!("turn task failed to join: {error}"));
+    // The tap dropped with the blocking closure, closing the channel;
+    // joining the drain thread guarantees every live delta was
+    // emitted before the final Message upserts below.
+    let _ = drain_handle.join();
+    // Two `?`s: unwrap the join result, then the turn result.
+    let run = joined??;
 
     for message in &run.new_messages {
         let _ = app.emit(AGENT_EVENT, event_for_message(&session_for_event, message));

@@ -268,6 +268,10 @@ pub fn run() {
         agent::tickets::code_execute_tool,
         agent::tickets::code_end_run,
         agent::tickets::agent_execute_approved_shell,
+        agent::browser::agent_browser_devices,
+        agent::browser::agent_browser_navigate,
+        agent::browser::agent_browser_screenshot,
+        agent::browser::agent_browser_pick,
     ];
     let close_requested = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     tauri::Builder::default()

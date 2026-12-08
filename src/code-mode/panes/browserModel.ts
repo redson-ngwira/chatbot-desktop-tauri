@@ -35,6 +35,18 @@ export function isUrlLike(value: string): boolean {
 }
 
 /**
+ * Target for a host-browser capture: the submitted URL when present,
+ * else the query text when it is URL-like. Null when neither (the
+ * pane then asks for a URL instead of capturing a blank page).
+ */
+export function urlFromQuery(query: string, submittedUrl: string | null): string | null {
+  const submitted = submittedUrl?.trim();
+  if (submitted) return submitted;
+  const q = query.trim();
+  return isUrlLike(q) ? q : null;
+}
+
+/**
  * Destination for a submitted address/search: URL-likes pass through,
  * anything else becomes a Google search URL. Empty input stays empty.
  */

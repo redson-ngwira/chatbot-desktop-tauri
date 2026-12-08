@@ -6,11 +6,12 @@ use super::*;
 use crate::capture::BrowserError;
 use crate::devices::device_by_name;
 
-/// Percent-encoded data URL: `<div id="target">` at left:100px,
-/// top:50px, 200x80, text `HelloPick`, body margin 0. The meta
-/// viewport matters for mobile emulation: without it Chromium lays
-/// mobile pages out at the default 980px width.
-const DATA_URL: &str = "data:text/html,%3Chtml%3E%3Cmeta%20name=%22viewport%22%20content=%22width%3Ddevice-width%2C%20initial-scale%3D1%22%3E%3Cbody%20style=%22margin%3A0%22%3E%3Cdiv%20id=%22target%22%20style=%22position%3Aabsolute%3Bleft%3A100px%3Btop%3A50px%3Bwidth%3A200px%3Bheight%3A80px%22%3EHelloPick%3C/div%3E%3C/body%3E%3C/html%3E";
+/// Percent-encoded data URL: `<title>PickTest</title>`, a
+/// `<div id="target">` at left:100px, top:50px, 200x80, text
+/// `HelloPick`, body margin 0. The meta viewport matters for
+/// mobile emulation: without it Chromium lays mobile pages out
+/// at the default 980px width.
+const DATA_URL: &str = "data:text/html,%3Chtml%3E%3Ctitle%3EPickTest%3C/title%3E%3Cmeta%20name=%22viewport%22%20content=%22width%3Ddevice-width%2C%20initial-scale%3D1%22%3E%3Cbody%20style=%22margin%3A0%22%3E%3Cdiv%20id=%22target%22%20style=%22position%3Aabsolute%3Bleft%3A100px%3Btop%3A50px%3Bwidth%3A200px%3Bheight%3A80px%22%3EHelloPick%3C/div%3E%3C/body%3E%3C/html%3E";
 
 fn launch_or_skip() -> Option<ChromiumDriver> {
     match ChromiumDriver::locate_binary() {
@@ -65,6 +66,13 @@ fn launch_and_pick_element() {
         return;
     };
     driver.navigate(DATA_URL).expect("navigate data URL");
+
+    assert_eq!(driver.title().expect("title"), "PickTest");
+    let url = driver.current_url().expect("current_url");
+    assert!(
+        url.starts_with("data:"),
+        "current_url should be the data URL, got: {url}"
+    );
 
     let picked = driver.pick_at(150.0, 80.0).expect("pick inside #target");
     eprintln!("picked: {picked:?}");
