@@ -49,7 +49,10 @@ export default function ChatSurface({
   const [atBottom, setAtBottom] = useState(true);
   // Sticky "Review Plan" foot card (screenshot 23_07_49): the latest
   // plan message stays pinned above the composer while scrolling.
-  const lastPlan = [...messages].reverse().find((m) => m.kind === 'plan');
+  // Sticky Review Plan foot shows only when the plan is the final
+  // message (screenshots 23_07_49+); mid-thread plans render inline only.
+  const lastMessage = messages[messages.length - 1];
+  const lastPlan = lastMessage?.kind === 'plan' ? lastMessage : null;
 
   const scrollToBottom = () => {
     threadScrollRef.current?.scrollTo({

@@ -17,7 +17,7 @@
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  .cm-chat {
+  :root:not([data-theme='light']) .cm-chat {
     --cm-fg: #ececec;
     --cm-muted: #9a9a9a;
     --cm-faint: #666;

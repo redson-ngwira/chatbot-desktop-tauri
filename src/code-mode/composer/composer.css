@@ -21,7 +21,7 @@
   box-sizing: border-box;
 }
 @media (prefers-color-scheme: dark) {
-  .cm-composer {
+  :root:not([data-theme='light']) .cm-composer {
     --cm-fg: #ececec;
     --cm-muted: #9a9a9a;
     --cm-border: #333;
