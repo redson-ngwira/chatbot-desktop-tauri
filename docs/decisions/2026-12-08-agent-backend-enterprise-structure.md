@@ -175,7 +175,14 @@ Implemented-but-unverified / remaining limitations (honest):
   (`reserve_assistant_id`, consumed once by
   `complete_assistant`); env-provider streams truly live,
   gateway turns emit their single post-reply delta during the
-  turn call rather than as post-turn replay.
+  turn call rather than as post-turn replay. BrowserPane's
+  live area is wired through the registered
+  `code_open_preview/control/inspect/close` commands
+  (live-verified 2026-12-08: real preview window renders a
+  local page, pane shows live state + Inspect/Close; Inspect's
+  probe times out under headless Xvfb and the error surfaces
+  inline — inspect success remains implemented-unverified
+  in this environment).
 - **macOS/Windows**: unverified (mxc spawn path never compiled
   on macOS; Windows sandbox fail-closed `UnsupportedPlatform`
   until a Job Object runner exists). Releases unsigned.
