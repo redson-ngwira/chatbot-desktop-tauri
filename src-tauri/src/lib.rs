@@ -206,7 +206,7 @@ pub fn run() {
     // RP-U15: bounded redacting tracing subscriber (in-memory ring,
     // 512 records / 256 KiB, no network). Idempotent; failure is
     // non-fatal (logging must never block startup).
-    let _ = agent::observability::init();
+    agent::observability::init();
     let commands: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         api::commands::api_request,
         api::commands::cancel_request,

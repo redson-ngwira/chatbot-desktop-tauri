@@ -1,13 +1,20 @@
 [package]
 name = "redchats-execpolicy-rules"
 version = "0.1.0"
-description = "Default execution policy rules"
+description = "In-memory execution policy rules and evaluation."
 edition = "2024"
 rust-version = "1.92"
 license = "Apache-2.0"
 publish = false
 
 [dependencies]
+caseless = "0.2"
+redchats-utils = { path = "../utils" }
+multimap = "0.10"
+serde = { version = "1", features = ["derive"] }
+shlex = "1"
+thiserror = "2"
+unicode-normalization = "0.1"
 
 [lints]
 workspace = true

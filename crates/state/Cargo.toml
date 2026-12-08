@@ -8,6 +8,8 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
+redchats-thread-store = { path = "../thread-store" }
+serde = { version = "1", features = ["derive"] }
 
 [lints]
 workspace = true
