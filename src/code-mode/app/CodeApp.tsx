@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { mockDataSource, type CodeDataSource } from './data.ts';
+import { createDefaultDataSourceOnce, type CodeDataSource } from './tauriDataSource.ts';
 import Composer from '../composer/Composer.tsx';
-import {
-  withContextChip, withoutContextChip, type ComposerMode, type ContextChip,
-} from '../composer/composerLogic.ts';
+import { withContextChip, withoutContextChip, type ComposerMode, type ContextChip } from '../composer/composerLogic.ts';
 import SettingsShell from '../settings/page/SettingsShell.tsx';
 import MarketplacePage from '../settings/marketplace/MarketplacePage.tsx';
 import ChatSurface from './ChatSurface.tsx';
@@ -13,16 +11,14 @@ import type { PaneKind } from '../panes/paneModel.ts';
 import type { CustomizeTab } from '../settings/customizeData.ts';
 import PanesHost from './PanesHost.tsx';
 import Appbar from './Appbar.tsx';
-import {
-  canGoBack, canGoForward, initialHistory, navBack, navForward, navPush,
-} from './historyModel.ts';
+import { canGoBack, canGoForward, initialHistory, navBack, navForward, navPush } from './historyModel.ts';
 import Sidebar, { type SidebarView } from '../sidebar/Sidebar.tsx';
 import CustomizePage from '../settings/CustomizePage.tsx';
 import './theme/tokens.css';
 import './CodeApp.css';
 
 export interface CodeAppProps {
-  /** Data source; defaults to the shared mock (`mockDataSource`). */
+  /** Data source; defaults to the shared Tauri-or-mock source (tauriDataSource.ts). */
   data?: CodeDataSource;
   /** Host account id pass-through (account capture lives in HostApp). */
   accountId?: string | null;
@@ -41,16 +37,20 @@ export default function CodeApp({
   chat,
   children,
 }: CodeAppProps) {
-  const data = useMemo(() => dataProp ?? mockDataSource, [dataProp]);
+  const data = useMemo(() => dataProp ?? createDefaultDataSourceOnce(), [dataProp]);
   const [view, setView] = useState<SidebarView>('chat');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [filterOpen, setFilterOpen] = useState(false);
   const theme = useHostTheme();
   const [sessions, setSessions] = useState(() => data.sessions());
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(
-    () => data.sessions()[0]?.id ?? null,
-  );
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(() => data.sessions()[0]?.id ?? null);
   const [, setVersion] = useState(0);
+  useEffect(() => { // Tauri source hydrates async; refresh once settled.
+    if (!('ready' in data)) return;
+    void (data as { ready(): Promise<void> }).ready().then(() => {
+      refreshFromSource(); setActiveSessionId((cur) => cur ?? data.sessions()[0]?.id ?? null);
+    });
+  }, [data]);
   const [nav, setNav] = useState(() => initialHistory(data.sessions()[0]?.id ?? null));
   const [mainChips, setMainChips] = useState<ContextChip[]>([]);
   const [panesOpen, setPanesOpen] = useState(false);

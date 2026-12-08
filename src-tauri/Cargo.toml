@@ -15,17 +15,30 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
+redchats-agent-core = { path = "../crates/agent-core" }
 redchats-code-core = { path = "../crates/code-core" }
 redchats-code-review = { path = "../crates/code-review" }
 redchats-code-search = { path = "../crates/code-search" }
 redchats-code-vcs = { path = "../crates/code-vcs" }
+redchats-config = { path = "../crates/config" }
+redchats-execpolicy-rules = { path = "../crates/execpolicy-rules" }
+redchats-file-search = { path = "../crates/file-search" }
+redchats-git-utils = { path = "../crates/git-utils" }
+redchats-mcp = { path = "../crates/mcp" }
+redchats-model-api = { path = "../crates/model-api" }
+redchats-protocol = { path = "../crates/protocol" }
+redchats-sandboxing = { path = "../crates/sandboxing" }
+redchats-skills = { path = "../crates/skills" }
+redchats-state = { path = "../crates/state" }
+redchats-thread-store = { path = "../crates/thread-store" }
+redchats-tools = { path = "../crates/tools" }
 tauri = { version = "2.13", features = [] }
 portable-pty = "0.9"
 url = "2"
 base64 = "0.22"
 futures-util = "0.3"
 httpdate = "1"
-reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "stream"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls", "stream"] }
 rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

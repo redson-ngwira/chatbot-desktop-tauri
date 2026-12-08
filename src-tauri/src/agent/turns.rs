@@ -1,1 +1,342 @@
-// Rebuilt by the turns agent (Tavily-researched behaviour, see report).
+//! Agent turn command: one user message through the turn loop.
+//!
+//! [`agent_send_message`] validates the session and workspace root,
+//! picks a model client ([`client`]: direct env-configured provider
+//! when `REDCHATS_AGENT_API_KEY` is set, otherwise the Redchats
+//! gateway ephemeral client with the Rust session cookie), and runs
+//! `redchats-agent-core`'s `run_turn` on a blocking thread against
+//! the shared session service. Afterwards it emits one host
+//! [`AgentEvent::Message`]/[`AgentEvent::ToolUpdate`] per newly
+//! appended message on [`AGENT_EVENT`], a terminal done/error event,
+//! and persists the store.
+//!
+//! Outcome honesty: a shell call the guardian cannot approve ends
+//! the turn as `needs_approval` with nothing executed — that status
+//! *is* the result (the frontend refresh shows the tool row).
+//! Approval *resume* is a later wave: `redchats-protocol` already
+//! carries `PendingApproval` shapes and the tool row records the
+//! pending command in its detail, but persisting/resuming a pending
+//! approval across commands is deliberately not faked here.
+
+pub mod client;
+
+use std::path::PathBuf;
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, State};
+
+use redchats_agent_core::client::ModelClient;
+use redchats_agent_core::guardian::Guardian;
+use redchats_agent_core::session::turn_loop::{TurnError, TurnEvent, TurnOutcome, run_turn};
+use redchats_agent_core::tools::handlers::ToolHandlers;
+use redchats_config::AgentConfig;
+use redchats_execpolicy_rules::Policy;
+use redchats_protocol::Message;
+
+use super::protocol::{
+    AGENT_EVENT, AgentEvent as HostAgentEvent, ChangedFileDto, DiffLineDto,
+    DiffLineKind as HostDiffLineKind, MessageDto,
+};
+use super::sessions;
+use super::state::AgentState;
+
+/// Model rounds per turn (tool batches the model may request).
+pub const MAX_STEPS: usize = 8;
+
+/// Result returned to the frontend bridge.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendResult {
+    /// `completed` | `needs_approval` | `max_steps` | `error`.
+    pub status: String,
+    /// Final assistant text, or the model error detail for `error`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+/// What one turn produced, for the command wrapper to emit/persist.
+#[derive(Debug)]
+pub(crate) struct TurnRun {
+    pub result: SendResult,
+    /// Protocol messages appended by this turn, in order.
+    pub new_messages: Vec<Message>,
+    /// Turn-loop events (kept for the later streaming wave).
+    #[allow(dead_code)]
+    pub events: Vec<TurnEvent>,
+}
+
+/// Model string stamped on the [`TurnContext`](redchats_agent_core::session::TurnContext):
+/// the caller's override, else (env-provider turns only)
+/// `REDCHATS_AGENT_MODEL`, else the provider default. Gateway turns
+/// without an explicit model stamp empty and let the backend decide.
+fn resolve_ctx_model(model: Option<String>, env_provider: bool) -> String {
+    if let Some(model) = model.filter(|value| !value.trim().is_empty()) {
+        return model;
+    }
+    if env_provider {
+        return std::env::var("REDCHATS_AGENT_MODEL")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| "gpt-4o-mini".to_owned());
+    }
+    String::new()
+}
+
+/// Run one turn against `state`. Blocking (model HTTP + tools), so
+/// callers run it via `spawn_blocking`. The session lock is held for
+/// the turn — `run_turn` needs `&mut SessionService` throughout —
+/// which serializes session commands behind an in-flight turn.
+/// Empty/blank cwd (the sync TS data source carries no cwd) resolves
+/// to the process working directory; anything else is used verbatim.
+fn resolve_cwd(cwd: &str) -> PathBuf {
+    if cwd.trim().is_empty() {
+        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+    } else {
+        PathBuf::from(cwd)
+    }
+}
+
+pub(crate) fn run_turn_inner(
+    state: &AgentState,
+    session_id: &str,
+    text: &str,
+    model: &str,
+    cwd: &str,
+    client: &mut (dyn ModelClient + Send),
+) -> Result<TurnRun, String> {
+    let cwd_path = resolve_cwd(cwd);
+    let handlers = ToolHandlers::new(cwd_path.clone()).map_err(|error| error.to_string())?;
+    let config = AgentConfig {
+        model: Some(model.to_owned()).filter(|value| !value.trim().is_empty()),
+        ..AgentConfig::default()
+    };
+    let guardian = Guardian::from_config(&config);
+    let policy: Policy = guardian.policy.clone();
+
+    let (result, new_messages, events) = {
+        let mut sessions = state.lock_sessions()?;
+        if sessions.engine().get(session_id).is_none() {
+            return Err("session not found".to_owned());
+        }
+        let before = sessions.messages(session_id).len();
+        let ctx = sessions.begin_turn(session_id, model, config.approval_mode, cwd_path);
+        let mut events = Vec::new();
+        let outcome = run_turn(
+            &mut sessions,
+            &ctx,
+            text,
+            client,
+            &handlers,
+            &guardian,
+            &policy,
+            MAX_STEPS,
+            &mut events,
+        );
+        let result = match outcome {
+            Ok(TurnOutcome::Completed { text }) => SendResult {
+                status: "completed".to_owned(),
+                text: Some(text),
+            },
+            Ok(TurnOutcome::NeedsApproval { .. }) => SendResult {
+                status: "needs_approval".to_owned(),
+                text: None,
+            },
+            Ok(TurnOutcome::MaxStepsExceeded) => SendResult {
+                status: "max_steps".to_owned(),
+                text: None,
+            },
+            Err(TurnError::UnknownThread(_)) => {
+                return Err("session not found".to_owned());
+            }
+            Err(TurnError::Model(message)) => SendResult {
+                status: "error".to_owned(),
+                text: Some(message),
+            },
+        };
+        let after = sessions.messages(session_id);
+        let new_messages = if after.len() > before {
+            after[before..].to_vec()
+        } else {
+            Vec::new()
+        };
+        (result, new_messages, events)
+    };
+    state.persist()?;
+    Ok(TurnRun {
+        result,
+        new_messages,
+        events,
+    })
+}
+
+/// Convert a protocol message to the host DTO vocabulary (the two
+/// mirror each other field-for-field; see `protocol.rs`).
+fn message_to_dto(message: &Message) -> MessageDto {
+    match message.clone() {
+        Message::User { id, text } => MessageDto::User { id, text },
+        Message::Assistant {
+            id,
+            text,
+            thought_label,
+            thought_body,
+            worked_label,
+        } => MessageDto::Assistant {
+            id,
+            text,
+            thought_label,
+            thought_body,
+            worked_label,
+        },
+        Message::Tool {
+            id,
+            verb,
+            target,
+            stat,
+            detail,
+            diff,
+            files,
+        } => MessageDto::Tool {
+            id,
+            verb,
+            target,
+            stat,
+            detail,
+            diff: diff.map(|lines| {
+                lines
+                    .into_iter()
+                    .map(|line| DiffLineDto {
+                        kind: match line.kind {
+                            redchats_protocol::DiffLineKind::Add => HostDiffLineKind::Add,
+                            redchats_protocol::DiffLineKind::Del => HostDiffLineKind::Del,
+                            redchats_protocol::DiffLineKind::Ctx => HostDiffLineKind::Ctx,
+                        },
+                        text: line.text,
+                        old_no: line.old_no,
+                        new_no: line.new_no,
+                    })
+                    .collect()
+            }),
+            files,
+        },
+        Message::Plan { id, title, summary } => MessageDto::Plan { id, title, summary },
+        Message::FilesChanged { id, files } => MessageDto::FilesChanged {
+            id,
+            files: files
+                .into_iter()
+                .map(|file| ChangedFileDto {
+                    path: file.path,
+                    stat: file.stat,
+                })
+                .collect(),
+        },
+        Message::CanvasArtifact { id, title, file } => {
+            MessageDto::CanvasArtifact { id, title, file }
+        }
+        Message::BrowserArtifact { id, title, url } => {
+            MessageDto::BrowserArtifact { id, title, url }
+        }
+    }
+}
+
+fn event_for_message(session_id: &str, message: &Message) -> HostAgentEvent {
+    let dto = message_to_dto(message);
+    if matches!(message, Message::Tool { .. }) {
+        HostAgentEvent::ToolUpdate {
+            session_id: session_id.to_owned(),
+            message: dto,
+        }
+    } else {
+        HostAgentEvent::Message {
+            session_id: session_id.to_owned(),
+            message: dto,
+        }
+    }
+}
+
+/// Send one user message and run the turn to completion.
+///
+/// Validates that the session exists and `cwd` is an existing
+/// directory before any model call, chooses the model client (env
+/// provider when `REDCHATS_AGENT_API_KEY` is set, else the gateway
+/// ephemeral client with the session cookie fetched here, on the
+/// async side, where the cookie jar can be awaited), then runs the
+/// turn on a blocking thread.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn agent_send_message(
+    app: AppHandle,
+    agent_state: State<'_, AgentState>,
+    api_state: State<'_, crate::api::AppState>,
+    session_id: String,
+    text: String,
+    model: Option<String>,
+    cwd: String,
+) -> Result<SendResult, String> {
+    // Fail fast on a missing workspace root (run_turn_inner checks
+    // again inside the blocking closure).
+    ToolHandlers::new(resolve_cwd(&cwd)).map_err(|error| error.to_string())?;
+    {
+        let sessions = agent_state.lock_sessions()?;
+        if sessions.engine().get(&session_id).is_none() {
+            return Err("session not found".to_owned());
+        }
+    }
+
+    let env_key = std::env::var("REDCHATS_AGENT_API_KEY").ok();
+    let env_provider =
+        client::client_kind_for_key(env_key.as_deref()) == client::ClientKind::EnvProvider;
+    let ctx_model = resolve_ctx_model(model.clone(), env_provider);
+    // The gateway cookie is fetched here (async) and handed to the
+    // blocking client as an owned header string. It is never logged.
+    let (backend, cookie_header) = if env_provider {
+        (String::new(), None)
+    } else {
+        let cookie =
+            sessions::session_cookie_header(api_state.inner(), Some(&app), "/api/chat/ephemeral")
+                .await;
+        (api_state.inner().backend.clone(), cookie)
+    };
+    let mut client_box = client::build_client(model, backend, cookie_header)?;
+
+    let state_clone = agent_state.inner().clone();
+    let session_for_turn = session_id.clone();
+    let session_for_event = session_id.clone();
+    let joined = tauri::async_runtime::spawn_blocking(move || {
+        run_turn_inner(
+            &state_clone,
+            &session_for_turn,
+            &text,
+            &ctx_model,
+            &cwd,
+            &mut *client_box,
+        )
+    })
+    .await
+    .map_err(|error| format!("turn task failed to join: {error}"))?;
+    let run = joined?;
+
+    for message in &run.new_messages {
+        let _ = app.emit(AGENT_EVENT, event_for_message(&session_for_event, message));
+    }
+    if run.result.status == "error" {
+        let _ = app.emit(
+            AGENT_EVENT,
+            HostAgentEvent::TurnError {
+                session_id: session_for_event.clone(),
+                message: run.result.text.clone().unwrap_or_default(),
+            },
+        );
+    } else {
+        let _ = app.emit(
+            AGENT_EVENT,
+            HostAgentEvent::TurnDone {
+                session_id: session_for_event.clone(),
+                worked_label: None,
+            },
+        );
+    }
+    Ok(run.result)
+}
+
+#[cfg(test)]
+mod tests;
