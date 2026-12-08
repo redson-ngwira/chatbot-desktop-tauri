@@ -1,0 +1,13 @@
+[package]
+name = "redchats-agent-core"
+version = "0.1.0"
+description = "Agent engine core: sessions, turn context, context manager, guardian, hooks, sandboxing, tools, unified exec"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

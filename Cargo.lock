@@ -3160,6 +3160,66 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
 
 [[package]]
+name = "redchats-acp-protocol"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-agent-browser"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-agent-canvas"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-agent-core"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-agent-graph-store"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-agent-identity"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-agent-roles"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-agent-terminal"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-analytics"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-apply-patch"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-async-utils"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-attachment-store"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-aws-auth"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-backend-client"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-bwrap"
+version = "0.1.0"
+
+[[package]]
 name = "redchats-code-core"
 version = "0.1.0"
 dependencies = [
@@ -3201,6 +3261,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "redchats-collaboration-mode-templates"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-config"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-config-schema"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-context-fragments"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-core-plugins"
+version = "0.1.0"
+
+[[package]]
 name = "redchats-desktop-tauri"
 version = "0.1.0"
 dependencies = [
@@ -3228,6 +3308,210 @@ dependencies = [
  "url",
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "redchats-diagnostics"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-exec"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-exec-server"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-execpolicy"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-execpolicy-rules"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-features"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-feedback"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-file-search"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-file-system"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-file-watcher"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-git-utils"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-guardian-context"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-history"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-hooks"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-host-client"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-host-protocol"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-host-server"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-host-transport"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-http-client"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-keyring-store"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-linux-sandbox"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-login"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-mcp"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-memories"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-message-board"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-message-history"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-model-api"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-model-provider"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-model-provider-info"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-models-manager"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-mxc-sandbox"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-network-proxy"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-ollama"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-otel"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-plugin"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-plugin-host"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-process-hardening"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-prompts"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-protocol"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-rmcp-client"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-rollout"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-sandboxing"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-secrets"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-shell-command"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-skills"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-state"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-thread-store"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-tools"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-user-input"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-utils"
+version = "0.1.0"
+
+[[package]]
+name = "redchats-windows-sandbox-rs"
+version = "0.1.0"
 
 [[package]]
 name = "redox_syscall"

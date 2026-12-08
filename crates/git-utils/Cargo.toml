@@ -1,0 +1,13 @@
+[package]
+name = "redchats-git-utils"
+version = "0.1.0"
+description = "Git CLI helpers: status, diff, branches, worktrees"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

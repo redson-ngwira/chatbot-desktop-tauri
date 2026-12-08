@@ -1,0 +1,86 @@
+# Agent backend enterprise structure — many crates, our names (2026-12-08)
+
+Decision: the Rust agent backend is rebuilt as a many-crate workspace
+whose *granularity* is measured from the local reference clones
+(`~/clones/references/codex`, `~/clones/zed`) — many crates, each with
+its own sub-folders per responsibility — but every crate, folder,
+package and module carries **our** names (`agent-*`, `host-*`,
+`model-*`, `mcp`, …). Reference crate names were guidance for
+splitting responsibilities only; they are not copied into this tree,
+and no upstream code is copied. Behaviour is written fresh per crate.
+
+Earlier commits in this pass are history: a first structure with
+reference-brand folder names was reverted hard at user direction;
+this tree replaces it with our names, from the reverted commit's
+tree, purely as a starting skeleton.
+
+## Measured reference scale (context only, excl. `target/`)
+
+| Reference | Crates | Dirs | Source files | Lines |
+|---|---|---|---|---|
+| codex-rs | 142 entries | 1,007 | 6,201 `.rs` | ~2.48M |
+| Zed crates (sparse clone) | 255 entries | 813 | 1,987 `.rs` on disk | ~1.87M |
+| Go TUI clone here | — | 48 | 140 `.go` | ~42K |
+
+The lesson taken: split by responsibility until folders/files are
+many (engine core alone has session/turn-context, context manager,
+guardian approvals, hooks, sandboxing, tool handlers/runtimes,
+unified exec, thread management, rollout budgets, state…), keep the
+host surface thin over engine crates, and give each behaviour its
+own tests beside it.
+
+## Our structure (71 new crates under `crates/`, 325 dirs total)
+
+Packages are `redchats-<our-name>`; directories match. Host layer in
+`src-tauri/src/agent/` stays thin (the `code_*` Tauri pins the
+frontend bridge calls), delegating into these crates:
+
+- Protocol/host: `protocol`, `host-protocol`, `host-server`,
+  `host-client`, `host-transport`, `acp-protocol`
+- Engine: `agent-core` (session/turn-context, context manager,
+  guardian, hooks, sandboxing, tools, unified exec, thread manager,
+  rollout budget, state), `exec`, `execpolicy`, `execpolicy-rules`,
+  `exec-server`, `state`, `thread-store`, `agent-graph-store`
+- Sandbox/OS: `sandboxing`, `linux-sandbox`, `windows-sandbox-rs`,
+  `mxc-sandbox`, `bwrap`, `process-hardening`, `network-proxy`
+- Tools/workspace: `tools`, `apply-patch`, `shell-command`,
+  `git-utils`, `file-search`, `file-system`, `file-watcher`,
+  `context-fragments`, `history`, `message-history`, `rollout`,
+  `memories`, `attachment-store`
+- Providers/auth: `model-api`, `model-provider`, `model-provider-info`,
+  `models-manager`, `backend-client`, `ollama`, `aws-auth`, `login`,
+  `keyring-store`, `secrets`
+- Extensibility: `mcp`, `rmcp-client`, `skills`, `plugin`,
+  `plugin-host`, `core-plugins`, `hooks`, `config`, `config-schema`,
+  `features`, `prompts`, `collaboration-mode-templates`,
+  `agent-roles`, `agent-identity`, `message-board`, `user-input`,
+  `guardian-context`
+- Surfaces/ops: `agent-terminal`, `agent-browser`, `agent-canvas`,
+  `analytics`, `diagnostics`, `otel`, `feedback`, `async-utils`,
+  `utils`, `http-client`
+
+Legacy `code-core/code-review/code-search/code-vcs` remain as tested
+libraries until their replacements reach parity (`file-search`,
+`git-utils`, checkpoints, `file-system`).
+
+## Wave plan — ~20 agents, Tavily per behaviour
+
+Each agent studies the behaviour (official Cursor docs first) and
+the counterpart responsibility area in the local clones, then writes
+fresh code with in-module tests, ≤450 lines/file. Coordinator owns
+`lib.rs` registration, cross-crate contracts in `protocol`, the full
+gate per wave, live verification and commits. Unwired surfaces return
+honest errors — no fake behaviour.
+
+- **W1 foundations:** protocol · state/thread-store · telemetry
+  (analytics/diagnostics/otel ring) · config/features/secrets ·
+  host session commands
+- **W2 runtime core:** agent-core session/turn-context · context
+  manager + rollout budget · turn loop/streaming/queue · approvals/
+  guardian · subagents
+- **W3 tools+workspace:** tools fs/shell/apply-patch · file-search ·
+  git-utils/worktree · file-watcher + context-fragments
+- **W4 sandbox/providers:** sandboxing + OS backends ·
+  backend-client gateway · model providers · execpolicy
+- **W5 extensibility+surfaces:** mcp · skills/plugins/hooks ·
+  agent-terminal · agent-browser · agent-canvas

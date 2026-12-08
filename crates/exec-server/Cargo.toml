@@ -1,0 +1,13 @@
+[package]
+name = "redchats-exec-server"
+version = "0.1.0"
+description = "Exec server protocol and remote execution surface"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

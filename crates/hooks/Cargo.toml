@@ -1,0 +1,13 @@
+[package]
+name = "redchats-hooks"
+version = "0.1.0"
+description = "Lifecycle hooks discovery and execution policy"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

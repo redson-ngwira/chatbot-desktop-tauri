@@ -1,0 +1,13 @@
+[package]
+name = "redchats-host-server"
+version = "0.1.0"
+description = "Host adapter server: request processors over the engine crates"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

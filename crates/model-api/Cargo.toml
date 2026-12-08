@@ -1,0 +1,13 @@
+[package]
+name = "redchats-model-api"
+version = "0.1.0"
+description = "Model API client types and streaming"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

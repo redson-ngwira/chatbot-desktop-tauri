@@ -1,0 +1,13 @@
+[package]
+name = "redchats-config-schema"
+version = "0.1.0"
+description = "Configuration schema definitions"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true
