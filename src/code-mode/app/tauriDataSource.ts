@@ -38,6 +38,7 @@ export type AgentEventWire =
   | { type: 'turn-error'; sessionId: string; message: string }
   | { type: 'session-updated'; sessionId: string };
 export const AGENT_EVENT = 'agent://event';
+export const DATA_CHANGED_EVENT = 'redchats-agent-data-changed';
 const DEFAULT_FOLDER = 'Workspace';
 /** Tauri detection; no prior `__TAURI__` pattern in src/ (grep 2026-12-08), first home here. */
 export function isTauriEnvironment(explicit?: boolean): boolean {
@@ -61,12 +62,10 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
   const inFlightMessages = new Map<string, Promise<void>>();
   const archivedSessions = new Set<string>();
   let modelsCache: AgentModelItem[] = [];
-  let hydratePromise: Promise<void> | null = null;
-  let sessionsRefreshPromise: Promise<void> | null = null;
-  let unlistenFn: (() => void) | null = null;
-  let disposed = false;
-  let pendingCounter = 0;
-  let messageCounter = 0;
+  let hydratePromise: Promise<void> | null = null; let sessionsRefreshPromise: Promise<void> | null = null;
+  let unlistenFn: (() => void) | null = null; let disposed = false;
+  const pendingCreates = new Map<string, Promise<string>>();
+  let pendingCounter = 0; let messageCounter = 0;
   function nextLocalId(prefix: string): string {
     messageCounter += 1;
     return `${prefix}-${messageCounter}-local`;
@@ -129,6 +128,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     })();
     return hydratePromise;
   }
+  const notifyChanged = (): void => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(DATA_CHANGED_EVENT)); };
   function upsertMessage(sessionId: string, message: ChatMessage): void {
     if (archivedSessions.has(sessionId)) return;
     const list = messagesBySession.get(sessionId) ?? [];
@@ -161,6 +161,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       case 'session-updated': void refreshSessions(); break;
       default: break;
     }
+    notifyChanged();
   }
   if (listenFn) {
     void (async (): Promise<void> => {
@@ -189,6 +190,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     archivedSessions.delete(serverItem.id);
     if (tempMessages && tempMessages.length > 0) messagesBySession.set(serverItem.id, tempMessages);
     else { messagesBySession.delete(serverItem.id); fetchedSessions.delete(serverItem.id); }
+    notifyChanged();
   }
   return {
     sessions(): SessionItem[] {
@@ -209,14 +211,15 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       const session = sessionsCache.find((s) => s.id === sessionId);
       if (session) session.updatedLabel = 'now';
       // data.ts carries no model/cwd; cwd='' leaves the root to the host.
-      void call<AgentSendResult>('agent_send_message', { sessionId, text: trimmed, cwd: '' })
-        .then(() => fetchMessages(sessionId, true))
+      const pending = pendingCreates.get(sessionId); pendingCreates.delete(sessionId);
+      const sendTo = (id: string): Promise<void> => call<AgentSendResult>('agent_send_message', { sessionId: id, text: trimmed, cwd: '' }).then(() => fetchMessages(id, true));
+      void (pending ?? Promise.resolve(sessionId)).then(sendTo)
         .catch((err: unknown) => {
           const msg = err instanceof Error ? err.message : String(err);
           const current = messagesBySession.get(sessionId) ?? [];
           current.push({ kind: 'assistant', id: nextLocalId('assistant'), text: `Send failed: ${msg}` });
           messagesBySession.set(sessionId, current);
-        });
+        }).finally(() => notifyChanged());
     },
     createSession(): SessionItem {
       pendingCounter += 1;
@@ -224,9 +227,9 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       const item: SessionItem = { id: tempId, title: 'New chat', updatedLabel: 'now', status: 'done' };
       sessionsCache.unshift(item);
       messagesBySession.set(tempId, []);
-      void call<SessionItem>('agent_create_session', { title: 'New chat' })
-        .then((server) => { if (!disposed && server) reconcileSessionId(tempId, server); })
-        .catch(() => undefined); // Keep optimistic temp session (no retry).
+      pendingCreates.set(tempId, call<SessionItem>('agent_create_session', { title: 'New chat' })
+        .then((server) => { if (!disposed && server) reconcileSessionId(tempId, server); return server.id; })
+        .catch(() => tempId)); // Keep optimistic temp session (no retry).
       return { ...item };
     },
     models(): AgentModelItem[] {
@@ -259,9 +262,9 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       const item: SessionItem = { id: tempId, title: `Copy of ${source.title}`, updatedLabel: 'now', status: 'done' };
       sessionsCache.unshift(item);
       messagesBySession.set(tempId, (messagesBySession.get(sessionId) ?? []).map((m) => ({ ...m })));
-      void call<SessionItem | null>('agent_fork_session', { sessionId })
-        .then((server) => { if (!disposed) reconcileSessionId(tempId, server ?? null); })
-        .catch(() => undefined); // Keep optimistic temp copy (no retry).
+      pendingCreates.set(tempId, call<SessionItem | null>('agent_fork_session', { sessionId })
+        .then((server) => { if (!disposed) reconcileSessionId(tempId, server ?? null); return server?.id ?? tempId; })
+        .catch(() => tempId)); // Keep optimistic temp copy (no retry).
       return { ...item };
     },
     archiveSession(sessionId: string): void {

@@ -27,12 +27,7 @@ interface FakeHost {
   sessionsData: SessionItem[];
   messagesData: Record<string, ChatMessage[]>;
   modelsData: { id: string; label: string; facts?: string; unavailable?: string }[];
-  controls: {
-    createGate?: Deferred<SessionItem>;
-    forkGate?: Deferred<SessionItem | null>;
-    sendError?: string;
-    unlistenCalls: number;
-  };
+  controls: { createGate?: Deferred<SessionItem>; forkGate?: Deferred<SessionItem | null>; sendError?: string; unlistenCalls: number };
   invoke: TauriInvokeFn;
   listen: TauriListenFn;
   emit(payload: unknown): void;
@@ -153,13 +148,16 @@ describe('tauri data source: create / send', () => {
     assert.equal(source.sessions()[0]?.id, 'pending-1');
     assert.equal(source.sessions()[0]?.title, 'New chat');
     assert.deepEqual(host.calls.find((c) => c.command === 'agent_create_session')?.args, { title: 'New chat' });
+    source.send('pending-1', 'early hello');
+    assert.equal(countCmd(host, 'agent_send_message'), 0); // waits for the real id
     host.controls.createGate.resolve({ id: 'srv-new', title: 'New chat', updatedLabel: 'now', status: 'done' });
     await flush();
+    assert.deepEqual(host.calls.find((c) => c.command === 'agent_send_message')?.args, { sessionId: 'srv-new', text: 'early hello', cwd: '' });
+    assert.equal(source.messages('srv-new').some((m) => m.kind === 'assistant'), true);
     assert.equal(source.sessions()[0]?.id, 'srv-new');
     assert.equal(source.sessions().some((s) => s.id === 'pending-1'), false);
     source.dispose();
   });
-
   it('send appends the local user message, then server refresh replaces it', async () => {
     const host = createFakeHost();
     const source = makeSource(host);
@@ -167,8 +165,8 @@ describe('tauri data source: create / send', () => {
     source.send('s1', '  hello server  ');
     const local = source.messages('s1');
     assert.deepEqual(local[local.length - 1], { kind: 'user', id: 'user-1-local', text: 'hello server' });
-    assert.deepEqual(host.calls.find((c) => c.command === 'agent_send_message')?.args, { sessionId: 's1', text: 'hello server', cwd: '' });
     await flush();
+    assert.deepEqual(host.calls.find((c) => c.command === 'agent_send_message')?.args, { sessionId: 's1', text: 'hello server', cwd: '' });
     const after = source.messages('s1');
     assert.equal(after.some((m) => m.id === 'user-1-local'), false);
     const last = after[after.length - 1];
@@ -191,6 +189,22 @@ describe('tauri data source: create / send', () => {
     const last = msgs[msgs.length - 1];
     assert.equal(last?.kind, 'assistant');
     if (last?.kind === 'assistant') assert.equal(last.text, 'Send failed: boom');
+    source.dispose();
+  });
+  it('send settle dispatches the data-changed window event', async () => {
+    const host = createFakeHost();
+    const source = makeSource(host);
+    await source.ready();
+    let fired = 0;
+    const prev = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = { dispatchEvent: () => { fired += 1; return true; } };
+    try {
+      source.send('s1', 'ping');
+      await flush();
+    } finally {
+      (globalThis as { window?: unknown }).window = prev;
+    }
+    assert.equal(fired >= 1, true);
     source.dispose();
   });
 });

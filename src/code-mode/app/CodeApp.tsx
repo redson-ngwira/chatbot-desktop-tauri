@@ -30,13 +30,7 @@ export interface CodeAppProps {
   children?: ReactNode;
 }
 
-export default function CodeApp({
-  data: dataProp,
-  accountId,
-  panes,
-  chat,
-  children,
-}: CodeAppProps) {
+export default function CodeApp({ data: dataProp, accountId, panes, chat, children }: CodeAppProps) {
   const data = useMemo(() => dataProp ?? createDefaultDataSourceOnce(), [dataProp]);
   const [view, setView] = useState<SidebarView>('chat');
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -46,10 +40,13 @@ export default function CodeApp({
   const [activeSessionId, setActiveSessionId] = useState<string | null>(() => data.sessions()[0]?.id ?? null);
   const [, setVersion] = useState(0);
   useEffect(() => { // Tauri source hydrates async; refresh once settled.
-    if (!('ready' in data)) return;
-    void (data as { ready(): Promise<void> }).ready().then(() => {
-      refreshFromSource(); setActiveSessionId((cur) => cur ?? data.sessions()[0]?.id ?? null);
-    });
+    const onChanged = (): void => {
+      refreshFromSource();
+      setActiveSessionId((cur) => data.sessions().some((s) => s.id === cur) ? cur : data.sessions()[0]?.id ?? null);
+    };
+    window.addEventListener('redchats-agent-data-changed', onChanged);
+    if ('ready' in data) void (data as { ready(): Promise<void> }).ready().then(onChanged);
+    return () => window.removeEventListener('redchats-agent-data-changed', onChanged);
   }, [data]);
   const [nav, setNav] = useState(() => initialHistory(data.sessions()[0]?.id ?? null));
   const [mainChips, setMainChips] = useState<ContextChip[]>([]);
