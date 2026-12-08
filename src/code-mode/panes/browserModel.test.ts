@@ -55,12 +55,12 @@ describe('isUrlLike / searchUrlFor', () => {
 describe('urlFromQuery (screenshot target)', () => {
   it('prefers the submitted URL over the query text', () => {
     assert.equal(urlFromQuery('cursor.com/docs', 'https://example.com/a'), 'https://example.com/a');
-    assert.equal(urlFromQuery('', 'cursor.com/docs'), 'cursor.com/docs');
+    assert.equal(urlFromQuery('', 'cursor.com/docs'), 'https://cursor.com/docs');
   });
 
   it('falls back to a URL-like query and rejects plain searches', () => {
     assert.equal(urlFromQuery('https://cursor.com/changelog', null), 'https://cursor.com/changelog');
-    assert.equal(urlFromQuery('localhost:5173/x', null), 'localhost:5173/x');
+    assert.equal(urlFromQuery('localhost:5173/x', null), 'https://localhost:5173/x');
     assert.equal(urlFromQuery('good agent', null), null);
     assert.equal(urlFromQuery('   ', null), null);
     assert.equal(urlFromQuery('', '  '), null);

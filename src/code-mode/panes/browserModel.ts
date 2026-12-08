@@ -40,10 +40,12 @@ export function isUrlLike(value: string): boolean {
  * pane then asks for a URL instead of capturing a blank page).
  */
 export function urlFromQuery(query: string, submittedUrl: string | null): string | null {
+  // CDP Page.navigate needs an absolute URL: scheme-less hosts get https://.
+  const withScheme = (u: string): string => (/:\/\//.test(u) || /^(about|data):/i.test(u) ? u : `https://${u}`);
   const submitted = submittedUrl?.trim();
-  if (submitted) return submitted;
+  if (submitted) return withScheme(submitted);
   const q = query.trim();
-  return isUrlLike(q) ? q : null;
+  return isUrlLike(q) ? withScheme(q) : null;
 }
 
 /**
