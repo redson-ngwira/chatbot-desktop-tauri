@@ -77,9 +77,9 @@ pub fn pending_tool_count(history: &[Message]) -> usize {
 /// conversation succeeded — the backend's content validation
 /// rejects the multi-block preamble shape, so `content` stays
 /// exactly the frontend's single user/tool text (`useChat.ts:261`).
-/// Agent framing for the gateway path is therefore absent until
-/// the backend grows a system/tool surface (backend-repo work);
-/// the env-provider path still sends the full system prompt.
+/// Agent framing on this conversation path is therefore absent;
+/// tool-capable turns use the server-owned `/api/agent/turn`
+/// endpoint instead (see [`agent_turn_request`]).
 /// Later rounds send only tool-result lines appended since the
 /// previous round (`tools_sent` watermark): the backend stores
 /// history server-side per conversation, so re-sending earlier

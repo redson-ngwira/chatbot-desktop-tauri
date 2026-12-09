@@ -6,7 +6,8 @@ import FilesChangedCard from './FilesChangedCard.tsx';
 import PlanCard from './PlanCard.tsx';
 import ToolRow from './ToolRow.tsx';
 import UserBubble from './UserBubble.tsx';
-import { lastAssistantIndex } from './messageListModel.ts';
+import { lastAssistantIndex, lastToolIndex } from './messageListModel.ts';
+import { lastUserTextBefore, usageLimitBannerIndex } from './usageLimit.ts';
 import { planBuildSource, type PlanBuildKind, type PlanBuildSource } from './planBuild.ts';
 import './chat.css';
 
@@ -20,6 +21,9 @@ export default function MessageList({
   onBranch,
   onBuildPlan,
   planBuilding,
+  isSending,
+  pendingApprovalCallId,
+  onResume,
 }: {
   messages: ChatMessage[];
   timeLabel?: string;
@@ -37,6 +41,12 @@ export default function MessageList({
   onBuildPlan?: (kind: PlanBuildKind, plan: PlanBuildSource) => void;
   /** Host sending state for the active session. */
   planBuilding?: boolean;
+  /** Session turn in flight: the latest tool row renders running. */
+  isSending?: boolean;
+  /** callId of the host pending approval: its tool row renders waiting-approval. */
+  pendingApprovalCallId?: string | null;
+  /** Resends the last user text from a usage-limit banner, when wired. */
+  onResume?: (text: string) => void;
 }) {
   // Empty state is owned by EmptyChat (CodeApp renders it instead of
   // the thread) — MessageList renders nothing until first message.
@@ -46,6 +56,8 @@ export default function MessageList({
   // the vote/copy/fork icons with no time. Callers may override the
   // label ("1m ago"); the mock thread defaults to "Just now".
   const lastAssistant = lastAssistantIndex(messages);
+  const lastTool = lastToolIndex(messages);
+  const usageBannerAt = usageLimitBannerIndex(messages);
   return (
     <div className="cm-chat">
       <div className="cm-chat-list">
@@ -62,6 +74,9 @@ export default function MessageList({
                   timeLabel={index === lastAssistant ? (timeLabel ?? 'Just now') : undefined}
                   onOpenCanvas={onOpenCanvas}
                   onBranch={onBranch}
+                  showUsageBanner={index === usageBannerAt}
+                  resumeText={index === usageBannerAt ? lastUserTextBefore(messages, index) : null}
+                  onResume={onResume}
                 />
               );
             case 'canvas-artifact':
@@ -79,11 +94,23 @@ export default function MessageList({
                   key={message.id}
                   title={message.title}
                   url={message.url}
+                  selector={message.selector}
                   onOpenBrowser={onOpenBrowser}
                 />
               );
             case 'tool':
-              return <ToolRow key={message.id} message={message} />;
+              return (
+                <ToolRow
+                  key={message.id}
+                  message={message}
+                  running={Boolean(isSending) && index === lastTool}
+                  pendingApproval={
+                    pendingApprovalCallId != null
+                    && pendingApprovalCallId !== ''
+                    && message.callId === pendingApprovalCallId
+                  }
+                />
+              );
             case 'plan':
               return (
                 <PlanCard

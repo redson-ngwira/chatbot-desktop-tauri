@@ -409,12 +409,12 @@ fn parse_named_error_frame_and_json_error_surface_honestly() {
 }
 
 #[test]
-fn env_client_carries_the_shared_system_prompt() {
+fn gateway_client_carries_the_shared_system_prompt() {
     let prompt = agent_system_prompt(Some("/tmp/ws"));
-    let client = super::super::EnvProviderClient::new(
+    let client = GatewayConversationClient::new(
         "http://127.0.0.1:1".into(),
-        "test-key".into(),
-        "model-a".into(),
+        Some(COOKIE.into()),
+        Some("model-a".into()),
         prompt.clone(),
     )
     .unwrap();

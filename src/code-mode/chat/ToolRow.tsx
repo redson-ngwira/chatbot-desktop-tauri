@@ -1,32 +1,92 @@
 import { useState } from 'react';
-import { ChevronRight, File } from 'lucide-react';
+import {
+  Ban, Check, ChevronRight, Clock, File, LoaderCircle, ShieldAlert, XCircle,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ChatMessage } from '../app/data.ts';
 import DiffBlock from './DiffBlock.tsx';
 import { parseStat } from './diffStat.ts';
+import { deriveToolCallState, isPastTenseVerb, type ToolCallState } from './toolCallState.ts';
+import './toolCall.css';
 
 type ToolMessage = Extract<ChatMessage, { kind: 'tool' }>;
 
-export default function ToolRow({ message }: { message: ToolMessage }) {
-  const [open, setOpen] = useState(false);
+const STATE_ICON: Partial<Record<ToolCallState, LucideIcon>> = {
+  queued: Clock,
+  running: LoaderCircle,
+  done: Check,
+  failed: XCircle,
+  cancelled: Ban,
+  approval: ShieldAlert,
+};
+
+const STATE_LABEL: Partial<Record<ToolCallState, string>> = {
+  queued: 'Queued',
+  running: 'Running',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+  approval: 'Waiting for approval',
+};
+
+/**
+ * Named tool-call card (verb + target + stat), six-state per
+ * UI-SPEC. State derives only from present fields
+ * (toolCallState.ts): done/unknown rows stay one-line narration,
+ * failed rows open expanded with their detail, and the
+ * queued/running/cancelled/approval looks appear only when the
+ * stat or caller facts evidence them.
+ */
+export default function ToolRow({
+  message,
+  running = false,
+  pendingApproval = false,
+}: {
+  message: ToolMessage;
+  /** Latest tool row while the session is sending (MessageList-derived). */
+  running?: boolean;
+  /** This row's callId is the host pending approval (ChatSurface-derived). */
+  pendingApproval?: boolean;
+}) {
+  const state = deriveToolCallState(message, { running, pendingApproval });
+  // Failed rows open by default (including rows that settle into
+  // failed via a host upsert); an explicit toggle wins afterwards.
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
+  const open = userOpen ?? state === 'failed';
   const stat = parseStat(message.stat);
   const expandable = Boolean(
     message.detail || message.files || (message.diff && message.diff.length > 0),
   );
+  const StateIcon = STATE_ICON[state];
+  const stateLabel = STATE_LABEL[state];
 
   return (
-    <div>
+    <div
+      className="cm-tool-card"
+      data-state={state}
+      data-past={isPastTenseVerb(message.verb) || undefined}
+    >
       <button
         type="button"
         className="cm-tool-row"
         data-verb={message.verb}
+        data-state={state}
         data-expandable={expandable || undefined}
         aria-expanded={expandable ? open : undefined}
-        onClick={expandable ? () => setOpen((v) => !v) : undefined}
+        aria-label={stateLabel ? `${message.verb} ${message.target} — ${stateLabel}` : undefined}
+        onClick={expandable ? () => setUserOpen(!open) : undefined}
       >
+        {StateIcon ? (
+          <span className="cm-tool-state-icon" data-state={state} aria-hidden>
+            <StateIcon size={13} aria-hidden />
+          </span>
+        ) : null}
         <span className="cm-tool-verb">{message.verb}</span>
         <span className="cm-tool-target">{message.target}</span>
         {stat?.add ? <span className="cm-tool-stat-add">{stat.add}</span> : null}
         {stat?.del ? <span className="cm-tool-stat-del">{stat.del}</span> : null}
+        {stateLabel ? (
+          <span className="cm-tool-state-label" data-state={state}>{stateLabel}</span>
+        ) : null}
         {expandable ? (
           <ChevronRight size={13} className="cm-tool-chevron" data-open={open || undefined} aria-hidden />
         ) : null}
@@ -44,11 +104,11 @@ export default function ToolRow({ message }: { message: ToolMessage }) {
         </div>
       ) : null}
       {open && message.detail ? (
-        message.files && message.files.length > 0 ? null : (
-          <div className="cm-tool-detail">{message.detail}</div>
-        )
+        <div className="cm-tool-detail" data-state={state}>{message.detail}</div>
       ) : null}
-      {open && message.diff && message.diff.length > 0 ? <DiffBlock lines={message.diff} /> : null}
+      {open && message.diff && message.diff.length > 0 ? (
+        <DiffBlock lines={message.diff} path={message.target} />
+      ) : null}
     </div>
   );
 }

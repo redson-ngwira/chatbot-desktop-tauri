@@ -1,9 +1,10 @@
 //! Agent turn command: one user message through the turn loop.
 //!
 //! [`agent_send_message`] validates the session and workspace root,
-//! picks a model client ([`client`]: env provider when
-//! `REDCHATS_AGENT_API_KEY` is set, else the gateway client with the
-//! Rust session cookie), and runs `run_turn_ext_hooked` on a blocking
+//! picks the model client ([`client`]: always the gateway client
+//! with the Rust session cookie — the signed-in backend is the
+//! only model provider for agent mode since 2026-12-09), and runs
+//! `run_turn_ext_hooked` on a blocking
 //! thread against the shared session service. The final assistant id
 //! is reserved before streaming, so a drain thread emits
 //! [`AgentEvent::AssistantDelta`]s socket-live under that id (see
@@ -271,10 +272,10 @@ pub(crate) fn run_turn_inner(
 }
 
 /// Send one user message and run the turn to completion. Validates
-/// the session/`cwd` before any model call, chooses the client
-/// (env provider, else gateway with the cookie fetched here on the
-/// async side), then runs the turn on a blocking thread. After a
-/// chainable turn settles, queued follow-ups chain as subsequent
+/// the session/`cwd` before any model call, builds the gateway
+/// client (the only model provider; the cookie is fetched here on
+/// the async side), then runs the turn on a blocking thread. After
+/// a chainable turn settles, queued follow-ups chain as subsequent
 /// turns in this same invocation (see `super::queue`); the returned
 /// result is the last turn actually run.
 #[tauri::command]
@@ -294,20 +295,13 @@ pub async fn agent_send_message(
     if newly_bound {
         agent_state.persist()?;
     }
-    let env_key = std::env::var("REDCHATS_AGENT_API_KEY").ok();
-    let env_provider =
-        client::client_kind_for_key(env_key.as_deref()) == client::ClientKind::EnvProvider;
-    let ctx_model = resolve_ctx_model(model.clone(), env_provider);
+    let ctx_model = resolve_ctx_model(model.clone());
     // The gateway cookie is fetched here (async) and handed to the
     // blocking client as an owned header string. It is never logged.
-    let (backend, cookie_header) = if env_provider {
-        (String::new(), None)
-    } else {
-        let cookie =
-            sessions::session_cookie_header(api_state.inner(), Some(&app), "/api/conversations")
-                .await;
-        (api_state.inner().backend.clone(), cookie)
-    };
+    let cookie_header =
+        sessions::session_cookie_header(api_state.inner(), Some(&app), "/api/conversations")
+            .await;
+    let backend = api_state.inner().backend.clone();
     let spill_dir = crate::agent::files::journal_dir(&app)
         .ok()
         .map(|d| crate::agent::spill::spill_dir_for(&d));
@@ -354,8 +348,9 @@ pub async fn agent_send_message(
         let cookie_turn = cookie_header.clone();
         let cwd_turn = cwd.clone();
         let spill_turn = spill_dir.clone();
-        // Sub-agent factory: each `task` child builds a fresh client
-        // from the same provider config (never shared mutable state).
+        // Sub-agent factory: each `task` child builds a fresh gateway
+        // client from the same backend/cookie/model (never shared
+        // mutable state).
         let factory = {
             let model = model.clone();
             let backend = backend.clone();

@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { canvasLinkTarget } from './artifactTarget.ts';
 import { parseInline, parseMarkdown, safeImageSrc, safeLinkHref, type MdInline } from './markdown.ts';
+import { highlightSource } from '../panes/codeHighlight.ts';
 import './markdown.css';
 
 function Inline({ text, onOpenCanvas }: { text: string; onOpenCanvas?: (file?: string) => void }) {
@@ -105,12 +106,18 @@ export default function MarkdownText({
                 ))}
               </ol>
             );
-          case 'code':
+          case 'code': {
+            // Syntax tokens from panes/codeHighlight (rp-tok-* classes,
+            // palette in markdown.css); unknown language renders plain.
+            const tokens = highlightSource(block.text, block.lang ?? '');
             return (
               <pre key={i} className="cm-md-codeblock" data-lang={block.lang}>
-                {block.text}
+                {tokens.map((tok, j) => (
+                  <span key={j} className={tok.c ? `rp-tok-${tok.c}` : undefined}>{tok.text}</span>
+                ))}
               </pre>
             );
+          }
           case 'quote':
             return (
               <blockquote key={i} className="cm-md-quote">

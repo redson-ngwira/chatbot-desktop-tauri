@@ -5,17 +5,16 @@ import {
   MousePointerClick, RotateCw, Search, Smartphone, X,
 } from 'lucide-react';
 import {
-  RECENTS, addAnnotation, clearStoredRecents, composeAnnotationMessage,
-  filterRecents, loadStoredRecents, pointLabel, searchUrlFor, storeRecents,
-  urlFromQuery, withRecent,
+  RECENTS, addAnnotation, annotationMessages, clearStoredRecents,
+  filterRecents, loadStoredRecents, pickChipLabel, pickRectPercents, pointLabel, searchUrlFor,
+  storeRecents, urlFromQuery, withRecent,
 } from './browserModel.ts';
 import { agentBrowserNavigate, agentBrowserScreenshot } from '../bridge/ports/browser.ts';
-import { isTauriAvailable, useLivePreview } from './browserPreview.ts';
+import { isTauriAvailable, useElementPick, useLivePreview } from './browserPreview.ts';
 import { usePaneBounds } from './usePaneBounds.ts';
 import { useBrowserMenus } from './browserMenus.ts';
 import type { BrowserAnnotation, FitMode, RecentPage } from './browserModel.ts';
 import { AnnotateStage, DeviceBar } from './browserBlocks.tsx';
-import type { AnnotatePoint } from './browserBlocks.tsx';
 import './panes.css';
 import './browser.css';
 
@@ -29,19 +28,18 @@ export interface BrowserPaneProps {
   onSendAnnotations?: (text: string) => void;
 }
 interface Submitted { q: string; url: string }
-interface ShotState { text: string; dataUrl?: string; error?: boolean }
+interface ShotState { text: string; dataUrl?: string; error?: boolean; width?: number; height?: number }
 
 const NAV_LABELS = ['Back', 'Forward'] as const;
 
 /**
- * Browser pane: a real embedded browser. The page renders in a
- * native child webview inside this window, positioned exactly over
- * the stage div (bounds emitted on mount/resize/tab change); this
- * React tree is only the chrome around it. Typing a query or URL
- * and pressing Enter loads it inline — manual navigation anywhere.
- * Annotate is screenshot-based (the native view eats pointer
- * events): capture the real page, click a point, describe, send.
- * Recents persist in localStorage; DevTools stays honestly
+ * Browser pane: a real embedded browser. The page renders in a native
+ * child webview positioned exactly over the stage div (bounds emitted on
+ * mount/resize/tab change); this React tree is only the chrome around it.
+ * Typing a query/URL + Enter loads it inline. Annotate is screenshot-based
+ * (the native view eats pointer events): capture the real page, click a
+ * point (resolved to the real element via agent_browser_pick in Tauri),
+ * describe, send. Recents persist in localStorage; DevTools stays honestly
  * disabled (no devtools feature in this build).
  */
 export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps) {
@@ -51,7 +49,6 @@ export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps)
   const [recents, setRecents] = useState<RecentPage[]>(() =>
     isTauriAvailable() ? loadStoredRecents() : RECENTS);
   const [annotate, setAnnotate] = useState(false); const [deviceMode, setDeviceMode] = useState(false);
-  const [point, setPoint] = useState<AnnotatePoint | null>(null);
   const [promptText, setPromptText] = useState('');
   const [annotations, setAnnotations] = useState<BrowserAnnotation[]>([]);
   const [batchOn, setBatchOn] = useState(true);
@@ -62,6 +59,9 @@ export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps)
   const [shot, setShot] = useState<ShotState | null>(null);
   const preview = useLivePreview();
   const nav = preview.nav;
+  const { point, setPoint, pick, picking, pickFailed } = useElementPick(shot?.width && shot?.height ? { width: shot.width, height: shot.height } : null);
+  const draftLabel = point ? (pick ? pickChipLabel(pick) : pointLabel(point.xPct, point.yPct)) : '';
+  const pickBox = pick && shot?.width && shot?.height ? pickRectPercents(pick.rect, { width: shot.width, height: shot.height }) : null;
   const stageRef = usePaneBounds(
     preview.setBounds, submitted != null && !annotate, deviceMode ? fitMode : 'Fit');
 
@@ -101,7 +101,7 @@ export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps)
     try {
       await agentBrowserNavigate({ url });
       const r = await agentBrowserScreenshot({});
-      setShot({ text: `Screenshot ${r.width}×${r.height} captured (${r.byteLen} bytes)`, dataUrl: `data:image/png;base64,${r.pngBase64}` });
+      setShot({ text: `Screenshot ${r.width}×${r.height} captured (${r.byteLen} bytes)`, dataUrl: `data:image/png;base64,${r.pngBase64}`, width: r.width, height: r.height });
     } catch (e) { setShot({ text: e instanceof Error ? e.message : String(e), error: true }); } finally { setCapturing(false); }
   };
   const enterAnnotate = () => {
@@ -110,12 +110,16 @@ export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps)
   };
   const submitAnnotation = () => {
     if (!point) return;
-    const next = addAnnotation(annotations, pointLabel(point.xPct, point.yPct), promptText);
+    const identity = pick
+      ? { selector: pick.selector, tag: pick.tag, elementText: pick.text, xPct: point.xPct, yPct: point.yPct }
+      : { xPct: point.xPct, yPct: point.yPct };
+    const next = addAnnotation(annotations, draftLabel, promptText, identity);
     if (next !== annotations) { setAnnotations(next); setPromptText(''); setPoint(null); }
   };
   const sendAnnotations = () => {
     if (annotations.length === 0 || !onSendAnnotations) return;
-    onSendAnnotations(composeAnnotationMessage(annotations, { url: nav.url ?? submitted?.url ?? null, query: submitted?.q }));
+    const ctx = { url: nav.url ?? submitted?.url ?? null, query: submitted?.q };
+    for (const text of annotationMessages(annotations, ctx, batchOn)) onSendAnnotations(text);
     setAnnotations([]); setPoint(null); setPromptText('');
   };
   const toggleXray = () => {
@@ -189,7 +193,7 @@ export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps)
             <X aria-hidden />
           </button>
           <span>{point
-            ? <>Selected <strong>{pointLabel(point.xPct, point.yPct)}</strong> · describe the change</>
+            ? <>Selected <strong>{draftLabel}</strong>{picking ? ' · identifying element…' : ' · describe the change'}</>
             : <><strong>Click</strong> a point on the screenshot to annotate it</>}</span>
           <span className="brw-device-spacer" />
           {annotations.length > 0 ? (
@@ -254,6 +258,8 @@ export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps)
           onToggleBatch={() => setBatchOn((v) => !v)}
           onSubmit={submitAnnotation}
           annotations={annotations}
+          draftTag={pick ? draftLabel : 'point'} selectedLabel={draftLabel} picking={picking} pickBox={pickBox}
+          draftTitle={pickFailed && point ? `Element lookup failed — using screenshot point ${draftLabel}` : pick ? `${pick.tag} · ${pick.text.trim() || pick.selector}` : undefined}
         />
       ) : submitted ? (
         <div className="brw-stage-native" ref={stageRef}>

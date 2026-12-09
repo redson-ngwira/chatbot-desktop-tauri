@@ -17,5 +17,11 @@ export type { FilesPaneProps } from './FilesPane.tsx';
 export { CanvasPane } from './CanvasPane.tsx';
 export { PullRequestsPane } from './PullRequestsPane.tsx';
 export { useFilesChangedRefresh } from './useFilesChangedRefresh.ts';
+export {
+  highlightByPath, highlightEditorLines, highlightHunkLines, highlightLine,
+  highlightLines, highlightSource, languageFromPath, listHighlightLanguages,
+  resolveLanguage, tokClassName, MAX_HIGHLIGHT_CHARS,
+} from './codeHighlight.ts';
+export type { CodeToken, CodeTokenClass, HunkLineLike } from './codeHighlight.ts';
 export { SelectionPill, useSelectionPill } from './selectionPill.tsx';
 export type { SelectionPillProps, SelectionPillState } from './selectionPill.tsx';

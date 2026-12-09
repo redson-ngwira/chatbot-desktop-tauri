@@ -8,10 +8,13 @@ import './browserCard.css';
 export default function BrowserCard({
   title,
   url,
+  selector,
   onOpenBrowser,
 }: {
   title: string;
   url: string;
+  /** Annotate element summary (e.g. `div#rso`) when the card came from a pick. */
+  selector?: string;
   /** Opens the Browser pane at this card's url; absent = disabled with honest title. */
   onOpenBrowser?: (url?: string) => void;
 }) {
@@ -30,6 +33,7 @@ export default function BrowserCard({
       <div className="cm-browser-meta">
         <div className="cm-browser-title">{title}</div>
         <div className="cm-browser-url">{url}</div>
+        {selector ? <div className="cm-browser-selector" title={selector}>{selector}</div> : null}
       </div>
       <button
         type="button"

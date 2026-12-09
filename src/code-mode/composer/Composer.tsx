@@ -10,7 +10,7 @@ import McpPanel from './McpPanel.tsx';
 import ModelMenu, { DEMO_MODELS } from './ModelMenu.tsx';
 import SlashMenu from './SlashMenu.tsx';
 import {
-  MODE_PLACEHOLDERS, augmentSendText, cycleMode, detectTrigger, insertTokenAtCaret, resolveSendButton, resolveSendKey,
+  MODE_CHIP_CLASS, MODE_PLACEHOLDERS, augmentSendText, cycleMode, detectTrigger, insertTokenAtCaret, resolveSendButton, resolveSendKey,
   updateAttachment, withAttachment, withoutAttachment,
   type AttachmentChip, type ComposerMode, type ContextChip, type ModelOption, type SendAction, type TriggerKind,
 } from './composerLogic.ts';
@@ -233,7 +233,7 @@ export default function Composer({
           ) : null}
           <div className="cm-input-row">
             {mode !== 'code' && ModeIcon ? (
-              <span className={`cm-mode-chip cm-mode-chip--${mode}`}>
+              <span className={MODE_CHIP_CLASS[mode]}>
                 <ModeIcon size={13} aria-hidden />
                 {MODE_META[mode].label}
                 <button

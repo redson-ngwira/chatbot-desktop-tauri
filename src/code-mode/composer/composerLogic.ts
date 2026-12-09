@@ -22,6 +22,18 @@ export const MODE_PLACEHOLDERS: Record<ComposerMode, string | null> = {
   multitask: 'Coordinate tasks',
 };
 
+/**
+ * Mode-chip classes per UI-SPEC palette: Plan orange, Debug
+ * pink/red, Ask green, Multitask purple (styles in composer.css,
+ * labels/icons unchanged in ModePanel/Composer).
+ */
+export const MODE_CHIP_CLASS: Record<Exclude<ComposerMode, 'code'>, string> = {
+  plan: 'cm-mode-chip cm-mode-chip--plan',
+  debug: 'cm-mode-chip cm-mode-chip--debug',
+  multitask: 'cm-mode-chip cm-mode-chip--multitask',
+  ask: 'cm-mode-chip cm-mode-chip--ask',
+};
+
 export function cycleMode(mode: ComposerMode, dir: 1 | -1 = 1): ComposerMode {
   const i = MODE_ORDER.indexOf(mode);
   const next = (i + dir + MODE_ORDER.length) % MODE_ORDER.length;

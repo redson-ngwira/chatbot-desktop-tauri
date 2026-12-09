@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   boundsChanged, boundsForStage, closeLivePreview, controlLivePreview, inspectLivePreview,
-  mintPreviewId, navStatusFrom, openLivePreview, resolvePreviewScope, statusLivePreview,
+  mintPreviewId, navStatusFrom, openLivePreview, pickElementForPoint, resolvePreviewScope,
+  statusLivePreview,
 } from './browserPreview.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
 
@@ -24,6 +25,11 @@ function fakeInvoke(calls: Call[]): BridgeInvoke {
           title: 'hhhh - Google Search', loading: false,
           canGoBack: true, canGoForward: false, historyLength: 2,
           blockedReason: null, hostWidth: 800, hostHeight: 600,
+        } as T;
+      case 'agent_browser_pick':
+        return {
+          selector: '#rso', tag: 'div', text: 'Results',
+          rect: { x: 144, y: 90, width: 288, height: 180 },
         } as T;
       case 'code_inspect_preview':
         return {
@@ -127,5 +133,28 @@ describe('boundsForStage / boundsChanged / navStatusFrom', () => {
     assert.equal(navStatusFrom(status, true).canGoForward, true);
     assert.equal(navStatusFrom(status, false).loaded, true);
     assert.equal(navStatusFrom({ ...status, phase: 'blocked' }, false).blocked, true);
+  });
+});
+
+describe('pickElementForPoint (annotate element identity)', () => {
+  it('maps percents to CSS px and calls agent_browser_pick once', async () => {
+    const calls: Call[] = [];
+    const pick = await pickElementForPoint(50, 50, { width: 1440, height: 900 }, fakeInvoke(calls));
+    assert.equal(pick?.selector, '#rso');
+    assert.equal(pick?.tag, 'div');
+    assert.equal(pick?.rect.width, 288);
+    assert.deepEqual(calls, [{ command: 'agent_browser_pick', args: { x: 720, y: 450 } }]);
+  });
+
+  it('returns null without calling the host when the viewport is unknown', async () => {
+    const calls: Call[] = [];
+    assert.equal(await pickElementForPoint(50, 50, null, fakeInvoke(calls)), null);
+    assert.equal(await pickElementForPoint(50, 50, { width: 0, height: 900 }, fakeInvoke(calls)), null);
+    assert.deepEqual(calls, []);
+  });
+
+  it('falls back to null (point label) when the host pick rejects', async () => {
+    const rejecting: BridgeInvoke = async () => { throw new Error('no element at point'); };
+    assert.equal(await pickElementForPoint(10, 10, { width: 1440, height: 900 }, rejecting), null);
   });
 });

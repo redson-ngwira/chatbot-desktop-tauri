@@ -69,7 +69,7 @@ export type ChatMessage =
   | { kind: 'plan'; id: string; title: string; summary: string }
   | { kind: 'files-changed'; id: string; files: ChangedFile[] }
   | { kind: 'canvas-artifact'; id: string; title: string; file: string }
-  | { kind: 'browser-artifact'; id: string; title: string; url: string };
+  | { kind: 'browser-artifact'; id: string; title: string; url: string; selector?: string };
 
 /** Per-send options from the composer. `model` is forwarded to the host;
  * `mode`/`attachmentIds` ride along for sources that support them (the

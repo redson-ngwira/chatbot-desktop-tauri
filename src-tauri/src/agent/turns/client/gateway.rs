@@ -39,8 +39,8 @@ use serde_json::{Value, json};
 
 use super::{GatewayEphemeralClient, blocking_client, resolve_gateway_model, truncate};
 
-/// The single host-turn system prompt, shared by the env-provider
-/// and gateway transports. `cwd` is the resolved workspace root.
+/// The single host-turn system prompt for the gateway client.
+/// `cwd` is the resolved workspace root.
 pub(crate) fn agent_system_prompt(cwd: Option<&str>) -> String {
     let root = cwd
         .map(str::trim)
@@ -70,8 +70,7 @@ pub(crate) fn tools_unavailable_error(status: u16, detail: &str) -> String {
     format!(
         "gateway tools unavailable: the conversation endpoint returned HTTP {status} \
          ({detail}); the ephemeral fallback has no tool-call surface, so no tools can \
-         run on this path. Sign in again, or set REDCHATS_AGENT_API_KEY for a direct \
-         provider."
+         run on this path. Sign in again."
     )
 }
 
@@ -168,7 +167,7 @@ impl GatewayConversationClient {
         let Some(cookie) = self.cookie_header.as_deref() else {
             return Err(
                 "gateway conversation client not configured: no Redchats session cookie \
-                 (sign in, or set REDCHATS_AGENT_API_KEY for a direct provider)"
+                 (sign in to Redchats)"
                     .to_owned(),
             );
         };

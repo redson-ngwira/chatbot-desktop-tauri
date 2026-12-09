@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { Component, useState, type ReactNode } from 'react';
 import { Info, List, PenTool, Search } from 'lucide-react';
 import { KPIS, TRAFFIC_REGIONS } from './canvasData.ts';
 import { DonutChart, LatencyChart, RevenueChart } from './canvasCharts.tsx';
-import { canvasDisplayName, filterCanvases, useCanvasList, useCanvasSource } from './canvasHost.ts';
+import { canvasDisplayName, filterCanvases, useCanvasList, useExecutedCanvas } from './canvasHost.ts';
 import type { CanvasListItem } from './canvasHost.ts';
 import './panes.css';
 import './canvas.css';
@@ -12,14 +12,35 @@ import './canvas.css';
  *
  * Default landing (Tauri and preview) is the REAL discovered-canvas
  * list (`agent_canvas_list` via canvasHost.ts): selecting a canvas
- * shows its real metadata and read-only source (`code_read_file`).
- * `.canvas.tsx` files are listed and shown, never executed. The
- * fabricated Dummy Data Demo dashboard is reachable only through
+ * executes its real source live in-pane (W5: canvasRuntime.ts
+ * transform + canvasUi.tsx kit via useExecutedCanvas) with the
+ * source kept in a details panel; transform/execution/render
+ * failures show an honest error panel + source, never a crash.
+ * The fabricated Dummy Data Demo dashboard is reachable only through
  * the explicit, clearly-labelled Demo row (preview; non-Tauri
  * `initialStarted` also opens it there) — never the default in
  * Tauri. The Annotate / Canvas-mode pills were removed: neither
  * is wired, so a pressed-state toggle would be a cosmetic no-op.
  */
+
+/** Render errors from an executed canvas must not crash the pane. */
+class CanvasErrorBoundary extends Component<
+  { resetKey: string; children: ReactNode },
+  { error: string | null }
+> {
+  state = { error: null as string | null };
+  static getDerivedStateFromError(e: unknown) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+  componentDidUpdate(prev: { resetKey: string }) {
+    if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null });
+  }
+  render() {
+    return this.state.error
+      ? <p className="cvp-lede" role="alert">Canvas crashed while rendering: {this.state.error}</p>
+      : this.props.children;
+  }
+}
 
 type CanvasView = 'empty' | 'list' | 'demo' | 'canvas';
 
@@ -32,7 +53,10 @@ export function CanvasPane({ initialStarted = false }: { initialStarted?: boolea
   const [prevView, setPrevView] = useState<Exclude<CanvasView, 'list'>>('empty');
   const [listQuery, setListQuery] = useState('');
   const [selected, setSelected] = useState<CanvasListItem | null>(null);
-  const source = useCanvasSource(view === 'canvas' ? selected?.path ?? null : null);
+  const { source, executed } = useExecutedCanvas(
+    view === 'canvas' ? selected?.path ?? null : null,
+    selected?.component ?? null,
+  );
 
   const toggleList = () => {
     if (view === 'list') { setView(prevView); return; }
@@ -132,6 +156,7 @@ export function CanvasPane({ initialStarted = false }: { initialStarted?: boolea
 
   if (view === 'canvas' && selected) {
     const name = canvasDisplayName(selected);
+    const LiveComponent = executed.status === 'ready' ? executed.component : null;
     return (
       <div className="rp cvp" aria-label="Canvas">
         <div className="cvp-header">
@@ -153,16 +178,31 @@ export function CanvasPane({ initialStarted = false }: { initialStarted?: boolea
           </p>
           {selected.title ? <p className="cvp-lede">Title: {selected.title}</p> : null}
           <p className="cvp-lede">
-            Discovered .canvas.tsx artifact. This pane lists real canvases and shows
-            their source read-only — it does not execute .canvas.tsx files at runtime.
+            Live canvas: executed in this pane with the first-party kit
+            (cursor/canvas, @cursor/canvas). Inline data only — network
+            and data hooks are not supported.
           </p>
-          <p className="cvp-lede">Source</p>
           {source.status === 'loading' ? <p className="cvp-lede">Loading source…</p> : null}
           {source.status === 'error' ? (
             <p className="cvp-lede" role="alert">Couldn't read source: {source.error}</p>
           ) : null}
+          {executed.status === 'loading' ? <p className="cvp-lede">Executing canvas…</p> : null}
+          {executed.status === 'error' ? (
+            <p className="cvp-callout" role="alert">
+              <Info aria-hidden="true" />
+              <span>Couldn't execute this canvas ({executed.error.kind}): {executed.error.message}</span>
+            </p>
+          ) : null}
+          {LiveComponent ? (
+            <CanvasErrorBoundary resetKey={executed.status === 'ready' ? executed.hash : name}>
+              <LiveComponent />
+            </CanvasErrorBoundary>
+          ) : null}
           {source.status === 'ready' ? (
-            <pre style={{ whiteSpace: 'pre-wrap', overflowX: 'auto', fontSize: 12, lineHeight: 1.5 }}>{source.text}</pre>
+            <details style={{ marginTop: 16 }}>
+              <summary style={{ fontSize: 12.5, color: 'var(--cvp-muted, #6f6f6a)', cursor: 'pointer' }}>Source</summary>
+              <pre style={{ whiteSpace: 'pre-wrap', overflowX: 'auto', fontSize: 12, lineHeight: 1.5 }}>{source.text}</pre>
+            </details>
           ) : null}
         </div>
       </div>

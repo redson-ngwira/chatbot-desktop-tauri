@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Check, ChevronDown, Copy, GitFork, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, Copy, GitFork, ThumbsDown, ThumbsUp } from 'lucide-react';
 import type { ChatMessage } from '../app/data.ts';
 import ThoughtRow from './ThoughtRow.tsx';
 import MarkdownText from './MarkdownText.tsx';
+import './toolCall.css';
 import { castVote, defaultVoteStorage, loadVote, type FeedbackVote } from './feedbackStore.ts';
 
 type AssistantMessage = Extract<ChatMessage, { kind: 'assistant' }>;
@@ -37,6 +38,9 @@ export default function AssistantTurn({
   timeLabel,
   onOpenCanvas,
   onBranch,
+  showUsageBanner = false,
+  resumeText = null,
+  onResume,
   variant = 'default',
 }: {
   message: AssistantMessage;
@@ -47,6 +51,12 @@ export default function AssistantTurn({
   onOpenCanvas?: (file?: string) => void;
   /** Branches the conversation (host session fork), when wired. */
   onBranch?: () => void;
+  /** Trailing usage-limit cut-off (usageLimit.ts): show the inline banner. */
+  showUsageBanner?: boolean;
+  /** Last user text to resend from the banner Resume button. */
+  resumeText?: string | null;
+  /** Resends `resumeText` (host send threaded from CodeApp); absent = disabled Resume. */
+  onResume?: (text: string) => void;
   /**
    * Side-chat feedback row (screenshot 01_17_52): "How did the agent
    * do?" precedes the vote icons and there is no fork button.
@@ -96,6 +106,27 @@ export default function AssistantTurn({
         <ThoughtRow label={message.thoughtLabel} body={message.thoughtBody} />
       ) : null}
       <MarkdownText text={message.text} onOpenCanvas={onOpenCanvas} />
+      {showUsageBanner ? (
+        <div className="cm-usage-banner" role="status">
+          <span className="cm-usage-banner-icon" aria-hidden>
+            <AlertTriangle size={14} aria-hidden />
+          </span>
+          <span className="cm-usage-banner-text">
+            Usage limit reached — the turn was cut off. Resume resends your last message.
+          </span>
+          <button
+            type="button"
+            className="cm-usage-resume"
+            disabled={!onResume || !resumeText}
+            title={!onResume || !resumeText ? 'Resume is not available in this surface' : undefined}
+            onClick={() => {
+              if (onResume && resumeText) onResume(resumeText);
+            }}
+          >
+            Resume
+          </button>
+        </div>
+      ) : null}
       <div className="cm-feedback">
         {variant === 'sidechat' ? (
           <span className="cm-feedback-prompt">How did the agent do?</span>

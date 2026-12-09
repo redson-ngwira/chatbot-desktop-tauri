@@ -97,6 +97,53 @@ h4.cm-md-h, h5.cm-md-h, h6.cm-md-h { font-size: 13.5px; }
   overflow-x: auto;
   white-space: pre;
 }
+/* Syntax token palette for panes/codeHighlight rp-tok-* spans in
+   chat code blocks and diffs (UI-SPEC editor syntax; mirrors the
+   panes.css token vars so chat colours match the panes). */
+.cm-md-codeblock, .cm-diff {
+  --rp-kw: #d73a49;
+  --rp-str: #8250df;
+  --rp-num: #a31515;
+  --rp-fn: #953800;
+  --rp-type: #953800;
+  --rp-key: #116329;
+  --rp-val: #8250df;
+  --rp-const: #0451a5;
+}
+:root[data-theme='dark'] .cm-md-codeblock,
+:root[data-theme='dark'] .cm-diff {
+  --rp-kw: #ff7b72;
+  --rp-str: #d2a8ff;
+  --rp-num: #79c0ff;
+  --rp-fn: #ffa657;
+  --rp-type: #ffa657;
+  --rp-key: #7ee787;
+  --rp-val: #d2a8ff;
+  --rp-const: #79b8ff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .cm-md-codeblock,
+  :root:not([data-theme='light']) .cm-diff {
+    --rp-kw: #ff7b72;
+    --rp-str: #d2a8ff;
+    --rp-num: #79c0ff;
+    --rp-fn: #ffa657;
+    --rp-type: #ffa657;
+    --rp-key: #7ee787;
+    --rp-val: #d2a8ff;
+    --rp-const: #79b8ff;
+  }
+}
+.cm-md-codeblock .rp-tok-kw, .cm-diff .rp-tok-kw { color: var(--rp-kw); font-style: italic; }
+.cm-md-codeblock .rp-tok-str, .cm-diff .rp-tok-str { color: var(--rp-str); }
+.cm-md-codeblock .rp-tok-num, .cm-diff .rp-tok-num { color: var(--rp-num); }
+.cm-md-codeblock .rp-tok-fn, .cm-diff .rp-tok-fn { color: var(--rp-fn); }
+.cm-md-codeblock .rp-tok-type, .cm-diff .rp-tok-type { color: var(--rp-type); }
+.cm-md-codeblock .rp-tok-key, .cm-diff .rp-tok-key { color: var(--rp-key); }
+.cm-md-codeblock .rp-tok-val, .cm-diff .rp-tok-val { color: var(--rp-val); }
+.cm-md-codeblock .rp-tok-comment, .cm-diff .rp-tok-comment { color: var(--cm-faint, #8a8a8a); font-style: italic; }
+.cm-md-codeblock .rp-tok-const, .cm-diff .rp-tok-const { color: var(--rp-const); }
+
 .cm-md-codeblock[data-lang]::before {
   content: attr(data-lang);
   display: block;

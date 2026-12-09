@@ -347,3 +347,63 @@ calling. Contradictory comments claiming otherwise in
 `turns/client.rs`/`gateway.rs`/`gateway/mapping.rs` were corrected
 in the same pass; loopback tests already assert the no-`tools`
 11-field shape (`gateway/tests.rs`).
+
+## Addendum 2026-12-09 — backend-only model provider for agent mode (G1)
+
+User decision (UI-SPEC G1, `docs/ui-references/cursor-user/UI-SPEC.md`):
+the signed-in Render backend (via the Rust-held session cookie) is
+the **only** model provider for agent mode. The
+`REDCHATS_AGENT_API_KEY` direct-provider path was a dev convenience
+and is removed:
+
+- `turns::client::build_client` always returns
+  `gateway::GatewayConversationClient` (conversation +
+  `/api/agent/turn` branching inside the gateway unchanged; the
+  `agent_turn.rs` transcript builder behavior untouched).
+  `ClientKind`/`client_kind_for_key` deleted.
+- `EnvProviderClient` deleted with its env-only helpers
+  (`openai_tools`, `drain_complete_lines`, `record_stream_events`
+  in `client/parse.rs`); the gateway-used parse helpers
+  (`assemble_stream`, `parse_openai_completion`) retained.
+  Grep proof: no `EnvProvider`/`client_kind`/`REDCHATS_AGENT_*`
+  (key/base/model env vars) references remain in `src-tauri/src`
+  outside the new regression test and this note; the unrelated
+  `REDCHATS_AGENT_MODELS` session-model fallback is untouched.
+- `agent_send_message` always fetches the Rust session cookie +
+  backend origin (no env-dependent fork); `resolve_ctx_model`
+  simplified to caller override else empty (the gateway resolves
+  its model from `/api/session`). Gateway/ephemeral error strings
+  no longer suggest setting `REDCHATS_AGENT_API_KEY`; cookies stay
+  Rust-side.
+- Tests: chooser/env tests replaced by
+  `build_client_is_always_gateway_regardless_of_env_key` (sets and
+  unsets the stale key, restores prior env, asserts gateway
+  session-cookie behavior both ways); gateway loopback tests pass
+  unchanged in substance.
+
+Evidence: **implemented-unverified** — local gates only
+(`cargo test --workspace`, `cargo clippy --workspace --all-targets`
+0 warnings; `npm run check:sizes`: every file in this change is
+within budget — the tree gate's only hard breaches at report time
+were parallel-slice untracked frontend files
+(`canvasUi.tsx`/`codeHighlight.ts`/`canvasRuntime.ts`), not this
+change; no live/billable drive in this pass). A live signed-in backend-only turn drive is still
+outstanding before any verified claim. `scripts/mock-openai-sse.py`
+and historical audit docs referencing the env path are left as
+records; they no longer drive the app.
+
+## Addendum 2026-12-09 (wave 2) — backend-only provider + canvas CSP
+
+- **Backend-only agent provider** (user decision): the
+  `REDCHATS_AGENT_API_KEY` direct-provider path was removed;
+  `build_client` always returns the gateway client (cookie in Rust,
+  conversation or `/api/agent/turn` by spec presence). The mock-SSE
+  live drives in the audit doc predate this and are historical.
+- **Canvas execution CSP**: main-window `script-src` gains
+  `'unsafe-eval'` so `.canvas.tsx` artifacts (local workspace files,
+  transpiled in-webview) can execute. Accepted tradeoff: canvas code
+  shares the main webview origin (same trust domain as agent-written
+  workspace code, which already runs approval-gated shell). Proper
+  isolation (sandboxed iframe execution) is tracked follow-up work,
+  noted in `panes/canvasRuntime.ts`. Everything else in the CSP is
+  unchanged.

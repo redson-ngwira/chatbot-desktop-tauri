@@ -318,9 +318,23 @@
   border: 1px solid var(--border, #e8e8e8); border-radius: 8px; cursor: crosshair;
 }
 .brw-annotate-marker {
-  position: absolute; width: 14px; height: 14px; border-radius: 50%;
+  position: absolute; width: 16px; height: 16px; border-radius: 50%;
   transform: translate(-50%, -50%); pointer-events: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 9px; font-weight: 700; color: #fff; line-height: 1;
   background: var(--brw-blue); border: 2px solid #fff; box-shadow: 0 1px 6px rgb(0 0 0 / 35%);
+}
+.brw-annotate-marker.is-done { background: #fff; color: var(--brw-blue); border-color: var(--brw-blue); }
+.brw-pick-box {
+  position: absolute; pointer-events: none;
+  border: 2px solid var(--brw-blue); border-radius: 2px;
+}
+.brw-pick-box-tag {
+  position: absolute; top: -19px; left: -2px;
+  padding: 1px 6px; border-radius: 4px 4px 4px 0;
+  background: var(--brw-blue); color: #fff;
+  font: 10px/1.5 ui-monospace, monospace; white-space: nowrap;
+  max-width: 240px; overflow: hidden; text-overflow: ellipsis;
 }
 .brw-annotate-hint { text-align: center; font-size: 12.5px; color: var(--muted, #555555); margin: 10px 0; }
 .brw-annotate-empty {

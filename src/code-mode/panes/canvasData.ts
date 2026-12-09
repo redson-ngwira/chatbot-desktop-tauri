@@ -141,6 +141,42 @@ export function donutSegments(
   });
 }
 
+/** One table row for the canvas kit Table (canvasUi.tsx). */
+export type CanvasRow = Record<string, string | number | boolean | null | undefined>;
+
+/** Case-insensitive substring filter over every cell of `rows`. */
+export function filterRows(rows: readonly CanvasRow[], query: string): CanvasRow[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...rows];
+  return rows.filter((row) =>
+    Object.values(row).some((v) => String(v ?? '').toLowerCase().includes(q)));
+}
+
+/**
+ * Stable sort by one column: numbers compare numerically, everything
+ * else as strings; null/undefined sort as empty. Input is not mutated.
+ */
+export function sortRows(
+  rows: readonly CanvasRow[],
+  key: string,
+  dir: 'asc' | 'desc' = 'asc',
+): CanvasRow[] {
+  const sign = dir === 'desc' ? -1 : 1;
+  const cmp = (a: CanvasRow[string], b: CanvasRow[string]): number => {
+    if (typeof a === 'number' && typeof b === 'number') return a - b;
+    const sa = String(a ?? '');
+    const sb = String(b ?? '');
+    return sa < sb ? -1 : sa > sb ? 1 : 0;
+  };
+  return [...rows].sort((x, y) => sign * cmp(x[key], y[key]));
+}
+
+/** `count + 1` descending axis ticks from `maxValue` down to 0. */
+export function chartTicks(maxValue: number, count = 4): number[] {
+  if (!(maxValue > 0) || count <= 0) return [0];
+  return Array.from({ length: count + 1 }, (_, i) => round2((maxValue * (count - i)) / count));
+}
+
 /**
  * Bar heights scaled so `maxValue` maps to `height` (same units). Values
  * clamp to [0, height]; a non-positive max yields all-zero heights.

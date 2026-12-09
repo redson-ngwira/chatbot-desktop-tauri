@@ -67,6 +67,14 @@
   white-space: nowrap;
 }
 
+.cm-browser-selector {
+  font: 11px ui-monospace, monospace;
+  color: #2f5bff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .cm-browser-open {
   flex: none;
   font: inherit;

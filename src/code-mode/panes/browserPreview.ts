@@ -14,6 +14,9 @@ import {
 } from '../bridge/ports/preview.ts';
 import type { PaneBounds, PreviewAction, PreviewOpened, PreviewStatus } from '../bridge/shapes/preview.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
+import { agentBrowserPick } from '../bridge/ports/browser.ts';
+import type { BrowserPick } from '../bridge/ports/browser.ts';
+import { pagePointForPercent } from './browserModel.ts';
 import type { FitMode } from './browserModel.ts';
 
 export interface LivePreviewScope { owner: string; project: string }
@@ -231,4 +234,60 @@ export function useLivePreview() {
   };
   const nav = navStatusFrom(status, wentBack);
   return { state, live, launch, control, inspect, close, status, nav, setBounds };
+}
+
+// ---- annotate element pick (agent_browser_pick over the CDP driver) ----
+
+/** Screenshot-relative annotate point (percent of the captured image). */
+export interface AnnotatePickPoint { xPct: number; yPct: number }
+/** Screenshot viewport in CSS pixels (the screenshot DTO's width/height). */
+export interface ViewportSize { width: number; height: number }
+
+/**
+ * Resolve the real element at a screenshot point: map percents to CSS
+ * page pixels (see pagePointForPercent) and call `agent_browser_pick`
+ * on the shared CDP driver page the screenshot was captured from.
+ * Null on missing viewport, host absence, or any pick failure — the
+ * caller falls back to the honest screenshot-point label.
+ */
+export async function pickElementForPoint(
+  xPct: number, yPct: number,
+  viewport: ViewportSize | null | undefined,
+  invoke?: BridgeInvoke,
+): Promise<BrowserPick | null> {
+  const point = pagePointForPercent(xPct, yPct, viewport);
+  if (!point) return null;
+  try { return await agentBrowserPick(point, invoke); }
+  catch { return null; }
+}
+
+/**
+ * Annotate draft point + element-identity state. `setPoint` mirrors the
+ * pane's point setter (clearing resets identity); in Tauri with known
+ * screenshot dims it also resolves the picked element, seq-guarded so
+ * rapid re-clicks ignore stale resolutions. Outside Tauri (or without
+ * dims) no pick is attempted and the point label stands.
+ */
+export function useElementPick(viewport: ViewportSize | null | undefined) {
+  const [point, setPointState] = useState<AnnotatePickPoint | null>(null);
+  const [pick, setPick] = useState<BrowserPick | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [pickFailed, setPickFailed] = useState(false);
+  const seqRef = useRef(0);
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
+  const setPoint = (next: AnnotatePickPoint | null): void => {
+    setPointState(next);
+    const seq = (seqRef.current += 1);
+    setPick(null); setPickFailed(false); setPicking(false);
+    const vp = viewportRef.current;
+    if (!next || !vp?.width || !vp?.height || !isTauriAvailable()) return;
+    setPicking(true);
+    void pickElementForPoint(next.xPct, next.yPct, vp).then((resolved) => {
+      if (seqRef.current !== seq) return;
+      setPicking(false);
+      if (resolved) setPick(resolved); else setPickFailed(true);
+    });
+  };
+  return { point, setPoint, pick, picking, pickFailed };
 }

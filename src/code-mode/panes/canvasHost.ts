@@ -5,7 +5,7 @@
 // dev) the pane keeps its fixture demo, honestly — `live` is false
 // and no host is called. In Tauri an empty list is an honest empty
 // result (items []), never the fixture demo.
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState, type ComponentType } from 'react';
 import { agentCanvasList } from '../bridge/ports/canvas.ts';
 import type { CanvasListItem } from '../bridge/ports/canvas.ts';
 import { codeReadFile } from '../bridge/ports/projects.ts';
@@ -13,6 +13,9 @@ import type { BridgeInvoke } from '../bridge/ports/preview.ts';
 import { resolveWorkspaceRoot, useWorkspaceState } from '../app/workspaceRoot.ts';
 import { isTauriAvailable } from './browserPreview.ts';
 import { resolveProjectRoot } from './projectScope.ts';
+import {
+  executeCanvasCode, transformCanvasSourceWithTypeScript, type CanvasRuntimeError,
+} from './canvasRuntime.ts';
 
 export type { CanvasListItem };
 
@@ -38,8 +41,9 @@ export function filterCanvases(items: readonly CanvasListItem[], query: string):
 
 /**
  * Real source text of one discovered canvas (`code_read_file` under
- * the project root). The pane shows it read-only; `.canvas.tsx`
- * files are never executed at runtime.
+ * the project root). The pane executes it live via canvasRuntime.ts
+ * (see useExecutedCanvas) and keeps the source viewable in a details
+ * panel for errors/inspection.
  */
 export async function loadCanvasSource(path: string, invoke?: BridgeInvoke): Promise<string> {
   const root = await resolveProjectRoot(invoke);
@@ -71,6 +75,65 @@ export function useCanvasSource(path: string | null): CanvasSourceState {
     return () => { cancelled = true; };
   }, [path, workspaceRoot]);
   return state;
+}
+
+export type CanvasExecutedState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'ready'; component: ComponentType<Record<string, unknown>>; hash: string }
+  | { status: 'error'; error: CanvasRuntimeError };
+
+/**
+ * Load + transform + execute one discovered canvas (W5 live render).
+ * The kit / jsx-runtime modules are dynamic imports so Node suites
+ * importing this host never load the .tsx kit; the transpiler is the
+ * lazy TypeScript chunk from canvasRuntime.ts. Failures are typed
+ * runtime errors (see CanvasRuntimeError), never throws into the pane.
+ */
+export function useExecutedCanvas(
+  path: string | null,
+  componentName: string | null,
+): { source: CanvasSourceState; executed: CanvasExecutedState } {
+  const source = useCanvasSource(path);
+  const [executed, setExecuted] = useState<CanvasExecutedState>({ status: 'idle' });
+  const text = source.status === 'ready' ? source.text : null;
+  useEffect(() => {
+    if (!path || text == null) {
+      setExecuted({ status: 'idle' });
+      return;
+    }
+    let cancelled = false;
+    setExecuted({ status: 'loading' });
+    void (async () => {
+      const transformed = await transformCanvasSourceWithTypeScript(text);
+      if (cancelled) return;
+      if (!transformed.ok) {
+        setExecuted({ status: 'error', error: transformed.error });
+        return;
+      }
+      const [kitMod, jsxMod] = await Promise.all([
+        import('./canvasUi.tsx'),
+        import('react/jsx-runtime'),
+      ]);
+      if (cancelled) return;
+      const run = executeCanvasCode(transformed.code, {
+        kit: kitMod as unknown as Record<string, unknown>,
+        react: React,
+        jsxRuntime: jsxMod,
+        componentName,
+      });
+      if (cancelled) return;
+      setExecuted(run.ok
+        ? {
+            status: 'ready',
+            component: run.component as unknown as ComponentType<Record<string, unknown>>,
+            hash: transformed.hash,
+          }
+        : { status: 'error', error: run.error });
+    })();
+    return () => { cancelled = true; };
+  }, [path, text, componentName]);
+  return { source, executed };
 }
 
 export interface CanvasListState {

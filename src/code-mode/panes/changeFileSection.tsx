@@ -1,17 +1,39 @@
-import { Check, FileCode2, RotateCcw, X } from 'lucide-react';
+import { Check, RotateCcw, X } from 'lucide-react';
 import type { ChangeFile, Decision, Decisions } from './paneModel.ts';
 import { decisionFor, fileStats, resolvedLines } from './paneModel.ts';
+import { fileTypeBadge } from './changesStats.ts';
+import { highlightHunkLines, tokClassName } from './codeHighlight.ts';
 
-function fileIconClass(path: string): string {
-  if (path.endsWith('.py')) return 'rp-file-icon rp-file-icon--py';
-  if (path.endsWith('.yaml') || path.endsWith('.yml')) return 'rp-file-icon rp-file-icon--yaml';
-  return 'rp-file-icon';
+/** Typed badge (changesStats.fileTypeBadge): screenshot family colours. */
+export function FileTypeBadge({ path }: { path: string }) {
+  const badge = fileTypeBadge(path);
+  return (
+    <span
+      title={badge.title}
+      style={{
+        color: badge.color, border: `1px solid ${badge.color}55`, background: `${badge.color}1a`,
+        fontSize: 9, fontWeight: 700, lineHeight: '16px', minWidth: 20, textAlign: 'center',
+        borderRadius: 4, padding: '0 3px', flex: 'none', alignSelf: 'center',
+        fontFamily: 'ui-monospace, monospace',
+      }}
+    >
+      {badge.label}
+    </span>
+  );
 }
 
 export interface ChangeFileSectionProps {
   file: ChangeFile;
   decisions: Decisions;
   onDecision: (hunkId: string, decision: Decision) => void;
+  /** Batch-select checkbox state (pane scopes Accept/Reject to selected files). */
+  selected?: boolean;
+  /** Toggle this file in the pane's batch selection. Omit = no checkbox. */
+  onToggleSelected?: (path: string) => void;
+  /** Per-file reject-all (pane wires journal/fixture reject). Omit = no revert button. */
+  onRevertFile?: (path: string) => void;
+  revertDisabled?: boolean;
+  revertTitle?: string;
 }
 
 /**
@@ -19,24 +41,52 @@ export interface ChangeFileSectionProps {
  * (DiffReviewPane). Decisions are local until the pane's action bar
  * applies them: whole-record Accept/Reject all, or "Apply selected
  * hunks" staging only the accepted subset (`code_stage_hunks`).
+ * Head row mirrors the screenshot index row: typed badge, path,
+ * +N/−M from hunk lines, New, revert arrow, batch checkbox.
+ * Hunk lines are syntax-highlighted via W2's codeHighlight module
+ * (`highlightHunkLines` + `tokClassName` — the landed API; the brief's
+ * `highlightCode` sketch does not exist in that module).
  */
-export function ChangeFileSection({ file, decisions, onDecision }: ChangeFileSectionProps) {
+export function ChangeFileSection({
+  file, decisions, onDecision, selected = false, onToggleSelected, onRevertFile,
+  revertDisabled = false, revertTitle,
+}: ChangeFileSectionProps) {
   const stats = fileStats(file.hunks);
   return (
     <section key={file.path} className="rp-change-file" aria-label={file.path}>
       <div className="rp-file-head">
-        <FileCode2 size={13} className={fileIconClass(file.path)} aria-hidden />
+        <FileTypeBadge path={file.path} />
         <span className="rp-file-path">{file.path}</span>
         <span className="rp-file-stats">
-          <span className="rp-stat-add">+{stats.added}</span>{' '}
-          {stats.removed > 0 ? <span className="rp-stat-del">-{stats.removed}</span> : null}
+          <span className="rp-stat-add">+{stats.added}</span>
+          {stats.removed > 0 ? <> <span className="rp-stat-del">−{stats.removed}</span></> : null}
         </span>
-        {file.isNew ? <span className="rp-new-badge">New</span> : null}
+        <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6, alignItems: 'center', flex: 'none' }}>
+          {file.isNew ? <span className="rp-new-badge" style={{ marginLeft: 0 }}>New</span> : null}
+          {onRevertFile ? (
+            <button
+              type="button" className="rp-icon-btn" aria-label={`Reject all changes in ${file.path}`}
+              title={revertTitle ?? 'Reject all changes in this file'} disabled={revertDisabled}
+              onClick={() => onRevertFile(file.path)}
+            >
+              <RotateCcw aria-hidden />
+            </button>
+          ) : null}
+          {onToggleSelected ? (
+            <input
+              type="checkbox" checked={selected} aria-label={`Select ${file.path} for batch actions`}
+              title="Select file — the pane's Accept/Reject then act on selected files only"
+              onChange={() => onToggleSelected(file.path)} style={{ flex: 'none' }}
+            />
+          ) : null}
+        </span>
       </div>
 
       {file.hunks.map((hunk) => {
         const decision = decisionFor(decisions, hunk.id);
         const decided = decision !== 'pending';
+        const lines = resolvedLines(hunk, decision);
+        const highlighted = highlightHunkLines(lines, file.path);
         return (
           <section key={hunk.id} className={`rp-hunk${decided ? ' is-decided' : ''}`} aria-label={hunk.header}>
             {hunk.header ? (
@@ -80,8 +130,9 @@ export function ChangeFileSection({ file, decisions, onDecision }: ChangeFileSec
               </div>
             ) : null}
             <div className="rp-hunk-body">
-              {resolvedLines(hunk, decision).map((line, i) => {
+              {lines.map((line, i) => {
                 const no = line.kind === 'del' ? line.oldNo : line.newNo;
+                const toks = highlighted[i] ?? [];
                 return (
                   <div
                     key={i}
@@ -92,7 +143,9 @@ export function ChangeFileSection({ file, decisions, onDecision }: ChangeFileSec
                     }`}
                   >
                     <span className="rp-gutter">{no ?? ''}</span>
-                    <span>{line.text || ' '}</span>
+                    <span>{toks.length > 0 ? toks.map((tok, ti) => (
+                      <span key={ti} className={tokClassName(tok)}>{tok.text}</span>
+                    )) : (line.text || ' ')}</span>
                   </div>
                 );
               })}

@@ -1,19 +1,51 @@
 use super::*;
 use redchats_agent_core::client::ToolCallReq;
+use redchats_model_api::StreamEvent;
 use redchats_protocol::ChangedFile;
 use serde_json::json;
 
 #[test]
-fn chooser_prefers_env_only_with_a_nonblank_key() {
-    assert_eq!(
-        client_kind_for_key(Some("sk-test")),
-        ClientKind::EnvProvider
-    );
-    assert_eq!(
-        client_kind_for_key(Some("  ")),
-        ClientKind::GatewayConversation
-    );
-    assert_eq!(client_kind_for_key(None), ClientKind::GatewayConversation);
+fn build_client_is_always_gateway_regardless_of_env_key() {
+    // This test solely owns REDCHATS_AGENT_API_KEY observations in
+    // this binary: no production code reads it any more (backend-
+    // only since 2026-12-09) and no other test sets it, so setting
+    // it here cannot race a reader. The prior value is restored
+    // before assertions run. Edition-2024 `set_var`/`remove_var`
+    // are unsafe.
+    fn gateway_error_with_key(key: Option<&str>) -> String {
+        match key {
+            Some(value) => unsafe { std::env::set_var("REDCHATS_AGENT_API_KEY", value) },
+            None => unsafe { std::env::remove_var("REDCHATS_AGENT_API_KEY") },
+        }
+        let mut client = build_client(
+            None,
+            "http://127.0.0.1:1".into(),
+            None,
+            Some("/tmp/ws".into()),
+        )
+        .expect("gateway client builds without an explicit model");
+        client.complete(&[], &[]).unwrap_err()
+    }
+
+    let prior = std::env::var("REDCHATS_AGENT_API_KEY").ok();
+    let with_key = gateway_error_with_key(Some("sk-test"));
+    let without_key = gateway_error_with_key(None);
+    match prior {
+        Some(value) => unsafe { std::env::set_var("REDCHATS_AGENT_API_KEY", value) },
+        None => unsafe { std::env::remove_var("REDCHATS_AGENT_API_KEY") },
+    }
+
+    // A gateway client with no cookie fails honestly with the
+    // session-cookie error — never a direct-provider attempt — and
+    // it builds even with no model configured (the gateway resolves
+    // its model from `/api/session`), with or without a stale key.
+    for (label, error) in [("key set", &with_key), ("key unset", &without_key)] {
+        assert!(
+            error.contains("gateway conversation"),
+            "{label}: expected gateway kind, got: {error}"
+        );
+        assert!(error.contains("session cookie"), "{label}: {error}");
+    }
 }
 
 #[test]
@@ -178,27 +210,6 @@ fn assemble_stream_ignores_reasoning_and_skips_unnamed_fragments() {
 }
 
 #[test]
-fn drain_complete_lines_waits_for_newline_across_utf8_splits() {
-    let mut parser = SseParser::new();
-    let mut bytes: Vec<u8> = Vec::new();
-    let line = "data: {\"choices\":[{\"delta\":{\"content\":\"héllo 🌍\"}}]}\n";
-    // Feed one byte at a time: splits land inside multi-byte
-    // characters and the `data:` prefix; nothing is emitted until
-    // the terminating newline arrives complete.
-    for (position, byte) in line.bytes().enumerate() {
-        bytes.push(byte);
-        let events = drain_complete_lines(&mut bytes, &mut parser);
-        if position + 1 < line.len() {
-            assert!(events.is_empty(), "byte {position} emitted early");
-            assert!(!bytes.is_empty());
-        } else {
-            assert_eq!(events, vec![StreamEvent::Delta("héllo 🌍".into())]);
-            assert!(bytes.is_empty());
-        }
-    }
-}
-
-#[test]
 fn ephemeral_request_coalesces_consecutive_roles_and_skips_error_rows() {
     // Live-gateway finding (400 "Send one message at a time"):
     // consecutive user rows (failed turns) must merge into one turn,
@@ -231,15 +242,3 @@ fn ephemeral_request_coalesces_consecutive_roles_and_skips_error_rows() {
     assert_eq!(messages[0]["content"], "first\nsecond\nthird");
 }
 
-#[test]
-fn openai_tools_wrap_schemas_as_functions() {
-    let tools = vec![ToolSpec {
-        name: "read_file".into(),
-        description: "Read a file".into(),
-        input_schema_json: r#"{"type":"object","properties":{"path":{"type":"string"}}}"#.into(),
-    }];
-    let value = openai_tools(&tools);
-    assert_eq!(value[0]["type"], "function");
-    assert_eq!(value[0]["function"]["name"], "read_file");
-    assert_eq!(value[0]["function"]["parameters"]["type"], "object");
-}

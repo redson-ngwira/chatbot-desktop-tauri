@@ -46,6 +46,8 @@ export interface ChatSurfaceProps {
   pendingApproval?: AgentPendingApproval | null;
   /** Wire a decision (`once` executes; `decline` clears the host approval); may return a promise. */
   onDecideApproval?(decision: PendingApprovalDecision): void | Promise<void>;
+  /** Resends the last user text from a usage-limit banner (host send), when wired. */
+  onResume?: (text: string) => void;
 }
 
 /**
@@ -60,7 +62,7 @@ export default function ChatSurface({
   onPlanNewIdea, onSuggestion, onReviewChanges, onOpenCanvas, onOpenBrowser, onBranch,
   onBuildPlan, planBuilding,
   splitView, showRail, folderName, onOpenPane,
-  activeSessionId, pendingApproval, onDecideApproval,
+  activeSessionId, pendingApproval, onDecideApproval, onResume,
 }: ChatSurfaceProps) {
   const threadScrollRef = useRef<HTMLDivElement | null>(null);
   const atBottomRef = useRef(true);
@@ -126,6 +128,9 @@ export default function ChatSurface({
               onBranch={onBranch}
               onBuildPlan={onBuildPlan}
               planBuilding={planBuilding}
+              isSending={planBuilding}
+              pendingApprovalCallId={pendingApproval?.callId ?? null}
+              onResume={onResume}
             />
           </div>
           {newMsgCount > 0 ? (

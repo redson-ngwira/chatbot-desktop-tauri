@@ -2,20 +2,23 @@
    (--bg/--text/--muted/--border/--hover/--active/--code/--selection-bg)
    so light/dark follows the app theme once foundation wiring lands. */
 .rp {
-  --rp-add-bg: var(--cm-add-bg, #e6ffec);
-  --rp-del-bg: var(--cm-del-bg, #ffebe9);
+  --rp-add-bg: var(--cm-add-bg, #dcf7e3);
+  --rp-del-bg: var(--cm-del-bg, #fbe3e8);
   --rp-add-ink: var(--cm-add-ink, #116329);
   --rp-del-ink: var(--cm-del-ink, #cf222e);
   --rp-orange: #e8590c;
   --rp-orange-ink: #fff;
-  --rp-kw: #d73a49;
-  --rp-str: #8250df;
-  --rp-num: #a31515;
-  --rp-const: #0451a5;
-  --rp-fn: #953800;
-  --rp-type: #953800;
-  --rp-key: #116329;
-  --rp-val: #8250df;
+  /* Syntax palette (UI-SPEC): kw pink italic, type blue, str purple-pink,
+     num red-orange, comment italic slate; base text near-black. */
+  --rp-kw: #cf2e7f;
+  --rp-str: #9c2b9e;
+  --rp-num: #e8590c;
+  --rp-const: #2563eb;
+  --rp-fn: #d9480f;
+  --rp-type: #2563eb;
+  --rp-key: #862e9c;
+  --rp-val: #9c2b9e;
+  --rp-comment: #64707d;
   --rp-term-user: #0969da;
   --rp-term-path: #116329;
   display: flex;
@@ -32,14 +35,15 @@
   --rp-del-bg: rgb(248 81 73 / 18%);
   --rp-add-ink: #56d364;
   --rp-del-ink: #ff7b72;
-  --rp-kw: #ff7b72;
+  --rp-kw: #f778ba;
   --rp-str: #d2a8ff;
-  --rp-num: #79c0ff;
+  --rp-num: #ffa657;
   --rp-const: #79b8ff;
   --rp-fn: #ffa657;
   --rp-type: #ffa657;
-  --rp-key: #7ee787;
+  --rp-key: #d2a8ff;
   --rp-val: #d2a8ff;
+  --rp-comment: #8b949e;
   --rp-term-user: #79b8ff;
   --rp-term-path: #56d364;
 }
@@ -49,14 +53,15 @@
     --rp-del-bg: rgb(248 81 73 / 18%);
     --rp-add-ink: #56d364;
     --rp-del-ink: #ff7b72;
-    --rp-kw: #ff7b72;
+    --rp-kw: #f778ba;
     --rp-str: #d2a8ff;
-    --rp-num: #79c0ff;
+    --rp-num: #ffa657;
   --rp-const: #79b8ff;
     --rp-fn: #ffa657;
     --rp-type: #ffa657;
-    --rp-key: #7ee787;
+    --rp-key: #d2a8ff;
     --rp-val: #d2a8ff;
+  --rp-comment: #8b949e;
     --rp-term-user: #79b8ff;
     --rp-term-path: #56d364;
   }
@@ -136,7 +141,7 @@
 
 /* ---- editor ---- */
 .rp-code-scroll { flex: 1; overflow: auto; min-height: 0; }
-.rp-code { font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 8px 0 24px; }
+.rp-code { font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 8px 0 24px; color: var(--text, #141412); }
 .rp-line { display: flex; align-items: baseline; padding: 0 12px 0 0; white-space: pre; }
 .rp-line.is-selected { background: var(--selection-bg, #b9d4f5); }
 .rp ::selection { background: rgb(173 214 255 / 45%); }
@@ -156,7 +161,7 @@
 .rp-tok-type { color: var(--rp-type); }
 .rp-tok-key { color: var(--rp-key); }
 .rp-tok-val { color: var(--rp-val); }
-.rp-tok-comment { color: var(--faint, #8a8a8a); font-style: italic; }
+.rp-tok-comment { color: var(--rp-comment, #64707d); font-style: italic; }
 .rp-tok-const { color: var(--rp-const, #0451a5); }
 
 /* markdown properties (22_55_47) */

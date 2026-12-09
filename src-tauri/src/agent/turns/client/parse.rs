@@ -1,33 +1,15 @@
-//! OpenAI-compatible completion/SSE parsing (moved from `client.rs`).
+//! OpenAI-compatible completion/SSE parsing for the gateway client
+//! (its defensive conversation-reply parsing; moved from
+//! `client.rs`). The env-only streaming helpers (`openai_tools`,
+//! `drain_complete_lines`, `record_stream_events`) were deleted
+//! with the direct-provider client on 2026-12-09 (backend-only,
+//! UI-SPEC G1); only the helpers the gateway still uses remain.
 
 use std::collections::BTreeMap;
 
 use redchats_agent_core::client::{ModelReply, ToolCallReq};
-use redchats_model_api::{SseParser, StreamEvent};
-use redchats_tools::ToolSpec;
-use serde_json::{Value, json};
-
-/// Tool specs as OpenAI `tools` entries. The parsed input schema is
-/// passed through; an unparseable schema degrades to a bare object.
-pub(crate) fn openai_tools(tools: &[ToolSpec]) -> Value {
-    Value::Array(
-        tools
-            .iter()
-            .map(|tool| {
-                let parameters = serde_json::from_str(&tool.input_schema_json)
-                    .unwrap_or_else(|_| json!({"type": "object"}));
-                json!({
-                    "type": "function",
-                    "function": {
-                        "name": tool.name,
-                        "description": tool.description,
-                        "parameters": parameters,
-                    },
-                })
-            })
-            .collect(),
-    )
-}
+use redchats_model_api::StreamEvent;
+use serde_json::Value;
 
 /// Parse a non-streaming chat-completions response body:
 /// `choices[0].message.content` plus `tool_calls[].function`
@@ -97,9 +79,9 @@ pub fn parse_openai_completion(value: &Value) -> Result<ModelReply, String> {
 ///   (latest fragment carrying one) is preserved on the assembled
 ///   [`ToolCallReq::id`] so the turn loop can store the call identity.
 /// - [`StreamEvent::Done`] and [`StreamEvent::Error`] contribute no
-///   reply content here. `complete_streaming` turns the first `Error`
-///   into its `Err` before assembling, so an error makes the partial
-///   reply lost rather than silently truncated.
+///   reply content here. Callers turn the first `Error` into an
+///   `Err` before assembling, so an error makes the partial reply
+///   lost rather than silently truncated.
 pub fn assemble_stream(events: &[StreamEvent]) -> ModelReply {
     #[derive(Default)]
     struct Fragment {
@@ -148,44 +130,4 @@ pub fn assemble_stream(events: &[StreamEvent]) -> ModelReply {
         })
         .collect();
     ModelReply { text, tool_calls }
-}
-
-/// Feed every complete (`\n`-terminated) line prefix of `bytes` to
-/// `parser`, keeping any partial tail buffered for the next read.
-///
-/// Splitting at the last `\n` byte is UTF-8-safe for well-formed
-/// streams: ASCII `\n` never occurs inside a multi-byte sequence, so
-/// the drained prefix ends on a char boundary even when a read split
-/// a character. (Per-chunk `from_utf8_lossy` would corrupt exactly
-/// that case, which is why bytes accumulate first.) `from_utf8_lossy`
-/// still guards provider garbage bytes outside that guarantee.
-pub(crate) fn drain_complete_lines(
-    bytes: &mut Vec<u8>,
-    parser: &mut SseParser,
-) -> Vec<StreamEvent> {
-    let Some(newline) = bytes.iter().rposition(|byte| *byte == b'\n') else {
-        return Vec::new();
-    };
-    let complete: Vec<u8> = bytes.drain(..=newline).collect();
-    parser.feed(&String::from_utf8_lossy(&complete))
-}
-
-/// Record one parsed batch: `Delta` pieces fire `on_delta` live (in
-/// order); the first `Error` aborts with its message (pieces already
-/// reported through `on_delta` stay reported, but the caller discards
-/// the partial reply — see [`assemble_stream`]).
-pub(crate) fn record_stream_events(
-    batch: Vec<StreamEvent>,
-    events: &mut Vec<StreamEvent>,
-    on_delta: &mut dyn FnMut(String),
-) -> Result<(), String> {
-    for event in batch {
-        match &event {
-            StreamEvent::Error(message) => return Err(message.clone()),
-            StreamEvent::Delta(text) => on_delta(text.clone()),
-            _ => {}
-        }
-        events.push(event);
-    }
-    Ok(())
 }

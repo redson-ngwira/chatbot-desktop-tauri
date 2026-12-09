@@ -1,7 +1,7 @@
-// Browser wrappers (host contract agent_browser_*). The pane only
-// navigates and screenshots through here; devices/pick are exposed
-// typed but unused by the pane so far. Only the `main` webview may
-// invoke (host label gate, B-S12).
+// Browser wrappers (host contract agent_browser_*). The pane navigates
+// and screenshots through here; pick resolves annotate element identity
+// (via browserPreview.pickElementForPoint); devices stays typed/unused.
+// Only the `main` webview may invoke (host label gate, B-S12).
 
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 

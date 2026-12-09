@@ -11,15 +11,18 @@
 import { useEffect, useState } from 'react';
 import { codeListFiles, codeReadFile } from '../bridge/ports/projects.ts';
 import { codeChanges } from '../bridge/ports/proposals.ts';
+import { codeGitStatus } from '../bridge/ports/versioning.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
 import {
   resetWorkspaceRootForTest, resolveWorkspaceRoot, useWorkspaceState,
 } from '../app/workspaceRoot.ts';
 import type { FileEntry } from '../bridge/shapes/project.ts';
+import type { GitSummary } from '../bridge/shapes/versioning.ts';
 import type { ChangeView, RecordView } from '../bridge/shapes/proposal.ts';
 import type { ChangeFile, EditorLine, HunkLine } from './paneModel.ts';
 import { isTauriAvailable } from './browserPreview.ts';
 import { diffContentLines, splitContentLines } from './diffLines.ts';
+import { highlightEditorLines } from './codeHighlight.ts';
 
 /**
  * Fallback journal account for DiffReviewPane's live `code_changes`
@@ -161,7 +164,9 @@ export async function loadProjectFileLines(
 ): Promise<EditorLine[]> {
   const root = await resolveProjectRoot(invoke);
   const content = await codeReadFile({ root, path }, invoke);
-  return textToEditorLines(content.text);
+  // Live files render syntax-highlighted (codeHighlight.ts); the plain
+  // textToEditorLines split stays the unhighlighted base mapping.
+  return highlightEditorLines(textToEditorLines(content.text), path);
 }
 
 /** Live files + full journal records (records drive accept/reject-all). */
@@ -182,6 +187,12 @@ export async function loadProjectChanges(
   invoke?: BridgeInvoke, account: string = AGENT_PANE_ACCOUNT,
 ): Promise<ChangeFile[]> {
   return (await loadProjectChangesPayload(invoke, account)).files;
+}
+
+/** Whole-tree git status for the Changes pane's Uncommitted totals/rows. */
+export async function loadProjectGitStatus(invoke?: BridgeInvoke): Promise<GitSummary> {
+  const root = await resolveProjectRoot(invoke);
+  return codeGitStatus({ root }, invoke);
 }
 
 // ---- hooks: fixture outside Tauri, live inside it ----
@@ -261,5 +272,27 @@ export function useProjectChanges(
       .catch((e: unknown) => { if (!cancelled) setState({ status: 'error', error: errText(e) }); });
     return () => { cancelled = true; };
   }, [account, reloadNonce, workspaceRoot]);
+  return state;
+}
+
+export type ProjectGitStatusState =
+  | { status: 'fixture' } | { status: 'loading' }
+  | { status: 'ready'; summary: GitSummary } | { status: 'unavailable'; error: string };
+
+/** Git status hook: fixture outside Tauri; failures stay silent (no totals line). */
+export function useProjectGitStatus(reloadNonce = 0): ProjectGitStatusState {
+  const [state, setState] = useState<ProjectGitStatusState>(
+    () => (isTauriAvailable() ? { status: 'loading' } : { status: 'fixture' }),
+  );
+  const { root: workspaceRoot } = useWorkspaceState();
+  useEffect(() => {
+    if (!isTauriAvailable()) return;
+    let cancelled = false;
+    setState({ status: 'loading' });
+    loadProjectGitStatus()
+      .then((summary) => { if (!cancelled) setState({ status: 'ready', summary }); })
+      .catch((e: unknown) => { if (!cancelled) setState({ status: 'unavailable', error: errText(e) }); });
+    return () => { cancelled = true; };
+  }, [reloadNonce, workspaceRoot]);
   return state;
 }

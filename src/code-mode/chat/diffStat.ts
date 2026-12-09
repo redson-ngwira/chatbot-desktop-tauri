@@ -10,6 +10,42 @@ export interface ParsedStat {
   raw: string;
 }
 
+export interface StatTotals {
+  add: number;
+  del: number;
+  /**
+   * False when any file stat is absent or carries no +N/−N numbers:
+   * the sums then cover only the parseable files, so callers must not
+   * present them as turn totals (degrade honestly, show nothing).
+   */
+  complete: boolean;
+}
+
+/**
+ * Sum per-file `stat` strings ("+88", "+6 -5") into turn totals for
+ * the Files Changed card. Returns null when no file stat parses at
+ * all (nothing quantitative to show).
+ */
+export function sumFileStats(
+  files: readonly { stat?: string | null }[],
+): StatTotals | null {
+  let add = 0;
+  let del = 0;
+  let seen = false;
+  let complete = true;
+  for (const file of files) {
+    const parsed = parseStat(file.stat);
+    if (!parsed || (parsed.add === null && parsed.del === null)) {
+      complete = false;
+      continue;
+    }
+    seen = true;
+    if (parsed.add !== null) add += Number.parseInt(parsed.add.slice(1), 10);
+    if (parsed.del !== null) del += Number.parseInt(parsed.del.slice(1), 10);
+  }
+  return seen ? { add, del, complete } : null;
+}
+
 export function parseStat(stat: string | undefined | null): ParsedStat | null {
   if (!stat) return null;
   const raw = stat.trim();

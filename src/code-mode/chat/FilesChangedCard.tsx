@@ -3,7 +3,8 @@ import {
   CodeXml, FileCode2, FileText, Hash, MoreHorizontal, Settings,
 } from 'lucide-react';
 import type { ChangedFile } from '../app/data.ts';
-import { parseStat } from './diffStat.ts';
+import { parseStat, sumFileStats } from './diffStat.ts';
+import './toolCall.css';
 
 export interface FilesChangedCardProps {
   files: ChangedFile[];
@@ -34,6 +35,10 @@ export default function FilesChangedCard({ files, onReview }: FilesChangedCardPr
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? files : files.slice(0, INITIAL_ROWS);
   const remaining = files.length - shown.length;
+  // Quantitative turn totals, only when every file stat parses
+  // (sumFileStats marks partial sums incomplete — never shown).
+  const totals = sumFileStats(files);
+  const showTotals = totals?.complete === true && (totals.add > 0 || totals.del > 0);
 
   return (
     <div
@@ -43,6 +48,15 @@ export default function FilesChangedCard({ files, onReview }: FilesChangedCardPr
       <div className="cm-fc-head">
         <span className="cm-fc-title">
           {files.length} File{files.length === 1 ? '' : 's'} Changed
+          {showTotals && totals ? (
+            <span
+              className="cm-fc-totals"
+              aria-label={`total +${totals.add} -${totals.del}`}
+            >
+              {totals.add > 0 ? <span className="cm-tool-stat-add">+{totals.add}</span> : null}
+              {totals.del > 0 ? <span className="cm-tool-stat-del">-{totals.del}</span> : null}
+            </span>
+          ) : null}
         </span>
         {onReview ? (
           <button type="button" className="cm-fc-review" onClick={onReview}>
