@@ -8,8 +8,8 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
-redchats-execpolicy-rules = { path = "../execpolicy-rules" }
-redchats-shell-command = { path = "../shell-command" }
+redchats-execpolicy-rules = { version = "0.1.0", path = "../execpolicy-rules" }
+redchats-shell-command = { version = "0.1.0", path = "../shell-command" }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 

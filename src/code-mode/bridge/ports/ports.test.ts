@@ -23,13 +23,6 @@ import {
   codeUndo,
 } from './proposals.ts';
 import {
-  codeBeginRun,
-  codeEndRun,
-  codeExecuteTool,
-  codeExecutionCapabilities,
-  codePrepareTool,
-} from './runs.ts';
-import {
   codeClosePreview,
   codeControlPreview,
   codeInspectPreview,
@@ -171,52 +164,6 @@ describe('versioning port pass-through (6 firm + P14 leg A)', () => {
       command: 'code_worktree_create',
       args: { root: '/p', name: 'x', branch: 'feature/x', baseRef: 'main' },
     }]);
-  });
-});
-
-describe('runs port pass-through (5 firm; ticket by value)', () => {
-  it('prepare passes id/name/arguments through untouched', async () => {
-    const prepared = {
-      ticketId: 't1', callId: 'c1', tool: 'stage_document', kind: 'edit',
-      requirement: 'needsApproval', needsApproval: true, grantKey: null,
-    };
-    const { calls, invoke } = recorder(prepared);
-    const arguments_ = { path: 'a.ts', after: 'new' };
-    const result = await codePrepareTool(
-      { id: 'c1', name: 'stage_document', arguments: arguments_ }, invoke,
-    );
-    assert.deepEqual(result, prepared);
-    assert.deepEqual(calls, [{
-      command: 'code_prepare_tool',
-      args: { id: 'c1', name: 'stage_document', arguments: { path: 'a.ts', after: 'new' } },
-    }]);
-    // Arguments object passes by reference, never rebuilt.
-    assert.equal((calls[0]?.args.arguments as unknown), arguments_);
-  });
-
-  it('execute passes ticketId/decision/declineReason by value', async () => {
-    const { calls, invoke } = recorder({});
-    await codeBeginRun(
-      { account: 'a', root: '/p', mode: 'build', permissions: { stageEdits: true, runChecks: false } },
-      invoke,
-    );
-    await codeExecuteTool({ ticketId: 't1', decision: 'once' }, invoke);
-    await codeExecuteTool({ ticketId: 't2', decision: 'decline', declineReason: 'no' }, invoke);
-    await codeEndRun({ runId: 'r1' }, invoke);
-    await codeExecutionCapabilities(invoke);
-    assert.deepEqual(calls, [
-      {
-        command: 'code_begin_run',
-        args: {
-          account: 'a', root: '/p', mode: 'build',
-          permissions: { stageEdits: true, runChecks: false },
-        },
-      },
-      { command: 'code_execute_tool', args: { ticketId: 't1', decision: 'once' } },
-      { command: 'code_execute_tool', args: { ticketId: 't2', decision: 'decline', declineReason: 'no' } },
-      { command: 'code_end_run', args: { runId: 'r1' } },
-      { command: 'code_execution_capabilities', args: {} },
-    ]);
   });
 });
 

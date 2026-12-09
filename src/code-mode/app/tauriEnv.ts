@@ -4,7 +4,7 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { listen as tauriListen } from '@tauri-apps/api/event';
 
-/** Same invoke shape as bridge ports (ports/runs.ts BridgeInvoke). */
+/** Same invoke shape as bridge ports (ports/preview.ts BridgeInvoke). */
 export type TauriInvokeFn = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 export type TauriListenFn = (eventName: string, handler: (event: { payload: unknown }) => void) => Promise<() => void>;
 

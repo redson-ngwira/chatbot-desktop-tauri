@@ -8,6 +8,7 @@ import {
 import { SelectionPill, useSelectionPill } from './selectionPill.tsx';
 import { CHANGES_FILES, DIFF_PATH } from './fixtures.ts';
 import { AGENT_PANE_ACCOUNT, resolveProjectRoot, useProjectChanges } from './projectScope.ts';
+import { useFilesChangedRefresh } from './useFilesChangedRefresh.ts';
 import { acceptAllChanges, rejectAllChanges } from './changeActions.ts';
 import { clearPathDecisions, splitLiveFiles, stageHunksTargets, stageSelectedHunks } from './hunkSplit.ts';
 import { ChangeFileSection } from './changeFileSection.tsx';
@@ -48,7 +49,9 @@ export interface DiffReviewPaneProps {
  */
 export function DiffReviewPane({ path, hunks, files: filesProp, account = AGENT_PANE_ACCOUNT, onAddToChat, onAddToSideChat }: DiffReviewPaneProps) {
   const [reloadNonce, setReloadNonce] = useState(0);
-  const changesState = useProjectChanges(account, reloadNonce);
+  // Host files-changed batches (agent writes) reload alongside the
+  // pane's own action-driven reloads above.
+  const changesState = useProjectChanges(account, reloadNonce + useFilesChangedRefresh());
   const files: ChangeFile[] = filesProp
     ?? (hunks ? [{ path: path ?? DIFF_PATH, hunks }]
       : changesState.status === 'ready' ? splitLiveFiles(changesState.files) : CHANGES_FILES);

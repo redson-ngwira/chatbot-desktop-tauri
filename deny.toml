@@ -24,10 +24,17 @@ allow = [
   "Unicode-3.0",
   "Zlib",
   "MPL-2.0",
+  # Transitive-only additions (2026-12-09 addendum in the gate note):
+  # clipboard-win/error-code (BSL-1.0), notify (CC0-1.0),
+  # webpki-root-certs (CDLA-Permissive-2.0) — permissive or
+  # public-domain-dedication terms on transitive crates.
+  "BSL-1.0",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
 ]
 # Unknown-licence crates fail closed rather than passing silently.
-unlicensed = "deny"
-default = "deny"
+# (cargo-deny >=0.18 removed the `unlicensed`/`default` keys; both
+# default to Deny when absent — migrated 2026-12-09, see gate note.)
 
 [bans]
 multiple-versions = "warn"

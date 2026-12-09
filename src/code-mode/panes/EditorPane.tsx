@@ -8,6 +8,7 @@ import { selectionRefFromLines } from './paneModel.ts';
 import { SelectionPill, useSelectionPill } from './selectionPill.tsx';
 import { EDITOR_CRUMBS, EDITOR_LINES, MARKDOWN_PROPERTIES } from './fixtures.ts';
 import { useProjectFile } from './projectScope.ts';
+import { useFilesChangedRefresh } from './useFilesChangedRefresh.ts';
 import { isTauriAvailable } from './browserPreview.ts';
 import './panes.css';
 
@@ -87,7 +88,9 @@ export function EditorPane({
     histRef.current = { ...histRef.current, idx: histRef.current.idx + delta };
     setHistTick((t) => t + 1);
   };
-  const liveFile = useProjectFile(linesProp ? null : selectionPath ?? null);
+  const liveFile = useProjectFile(
+    linesProp ? null : selectionPath ?? null, useFilesChangedRefresh(),
+  );
   // No selection inside Tauri: honest empty state, never fixture code
   // masquerading as a live file. Fixture lines remain browser-preview only.
   const showSelectFile = !linesProp && !selectionPath && isTauriAvailable();

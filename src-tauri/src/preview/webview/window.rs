@@ -41,6 +41,7 @@ fn rect_for(x: f64, y: f64, width: f64, height: f64) -> tauri::Rect {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn diag_snapshot(tag: &str, geom: &str, alloc: String, chain: String, flags: String) {
     eprintln!("[preview-diag] tag={tag} rect={geom} alloc={alloc} chain={chain} flags={flags}");
 }

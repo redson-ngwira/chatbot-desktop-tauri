@@ -8,7 +8,7 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
-redchats-code-core = { path = "../code-core" }
+redchats-code-core = { version = "0.1.0", path = "../code-core" }
 ignore = "0.4"
 # RP-U20 (F22, RP-K5 occasion: designed regex search mode, search folder).
 # Promoted from transitive (already in lock via other crates at 1.13.2);

@@ -55,4 +55,19 @@ contracts for the host ticket path and are not deleted here.
   PASS (2026-12-09, this machine).
 - Follow-up (separate slice if ever wanted): delete-or-wire the
   dormant-only bridge ports named above.
+- Follow-up done (2026-12-09, separate slice): all five named ports
+  deleted (`ports/runs.ts`, `ports/spill.ts`, `ports/extensions.ts`,
+  `ports/delegation.ts`, `ports/actuation.ts`) with their dedicated
+  tests and barrel exports, after an export-level caller audit
+  showed zero live (non-test, non-barrel) callers. Host commands
+  stay registered Rust-side. Kept deliberately: `shapes/run.ts`
+  (`Decision`/`ToolKind` are live via `bridge/approval.ts`),
+  `shapes/extensions.ts` (`SkillSummary`/`McpServerDescriptor`/
+  `ExtendedProjectContext` are live via `ports/context.ts` →
+  Settings/McpPanel), and the spill types in `shapes/media.ts`
+  (Rust DTO mirror; the `code_read_spill` port itself is gone).
+  Same slice wired `code:files-changed` (`ports/files.ts`
+  `onFilesChanged`, previously callerless) through
+  `panes/useFilesChangedRefresh.ts` into FilesPane/EditorPane/
+  DiffReviewPane reload nonces.
 - Dependencies: none added.

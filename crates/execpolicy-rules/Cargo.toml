@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 caseless = "0.2"
-redchats-utils = { path = "../utils" }
+redchats-utils = { version = "0.1.0", path = "../utils" }
 multimap = "0.10"
 serde = { version = "1", features = ["derive"] }
 shlex = "1"

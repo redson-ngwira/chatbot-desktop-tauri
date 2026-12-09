@@ -192,7 +192,7 @@ export type ProjectFilesState =
   | { status: 'ready'; rows: ProjectFileRow[] }
   | { status: 'error'; error: string };
 
-export function useProjectFiles(): ProjectFilesState {
+export function useProjectFiles(reloadNonce = 0): ProjectFilesState {
   const [state, setState] = useState<ProjectFilesState>(
     () => (isTauriAvailable() ? { status: 'loading' } : { status: 'fixture' }),
   );
@@ -205,7 +205,7 @@ export function useProjectFiles(): ProjectFilesState {
       .then((rows) => { if (!cancelled) setState({ status: 'ready', rows }); })
       .catch((e: unknown) => { if (!cancelled) setState({ status: 'error', error: errText(e) }); });
     return () => { cancelled = true; };
-  }, [workspaceRoot]);
+  }, [reloadNonce, workspaceRoot]);
   return state;
 }
 
@@ -215,7 +215,7 @@ export type ProjectFileState =
   | { status: 'ready'; path: string; lines: EditorLine[] }
   | { status: 'error'; path: string; error: string };
 
-export function useProjectFile(path: string | null): ProjectFileState {
+export function useProjectFile(path: string | null, reloadNonce = 0): ProjectFileState {
   const [state, setState] = useState<ProjectFileState>(() => (
     path !== null && isTauriAvailable() ? { status: 'loading', path } : { status: 'fixture' }
   ));
@@ -233,7 +233,7 @@ export function useProjectFile(path: string | null): ProjectFileState {
         if (!cancelled) setState({ status: 'error', path, error: errText(e) });
       });
     return () => { cancelled = true; };
-  }, [path, workspaceRoot]);
+  }, [path, reloadNonce, workspaceRoot]);
   return state;
 }
 

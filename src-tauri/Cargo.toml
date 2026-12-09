@@ -15,25 +15,25 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
-redchats-agent-browser = { path = "../crates/agent-browser" }
-redchats-agent-canvas = { path = "../crates/agent-canvas" }
-redchats-agent-core = { path = "../crates/agent-core" }
-redchats-code-core = { path = "../crates/code-core" }
-redchats-code-review = { path = "../crates/code-review" }
-redchats-code-search = { path = "../crates/code-search" }
-redchats-code-vcs = { path = "../crates/code-vcs" }
-redchats-config = { path = "../crates/config" }
-redchats-execpolicy-rules = { path = "../crates/execpolicy-rules" }
-redchats-file-search = { path = "../crates/file-search" }
-redchats-git-utils = { path = "../crates/git-utils" }
-redchats-mcp = { path = "../crates/mcp" }
-redchats-model-api = { path = "../crates/model-api" }
-redchats-protocol = { path = "../crates/protocol" }
-redchats-sandboxing = { path = "../crates/sandboxing" }
-redchats-skills = { path = "../crates/skills" }
-redchats-state = { path = "../crates/state" }
-redchats-thread-store = { path = "../crates/thread-store" }
-redchats-tools = { path = "../crates/tools" }
+redchats-agent-browser = { version = "0.1.0", path = "../crates/agent-browser" }
+redchats-agent-canvas = { version = "0.1.0", path = "../crates/agent-canvas" }
+redchats-agent-core = { version = "0.1.0", path = "../crates/agent-core" }
+redchats-code-core = { version = "0.1.0", path = "../crates/code-core" }
+redchats-code-review = { version = "0.1.0", path = "../crates/code-review" }
+redchats-code-search = { version = "0.1.0", path = "../crates/code-search" }
+redchats-code-vcs = { version = "0.1.0", path = "../crates/code-vcs" }
+redchats-config = { version = "0.1.0", path = "../crates/config" }
+redchats-execpolicy-rules = { version = "0.1.0", path = "../crates/execpolicy-rules" }
+redchats-file-search = { version = "0.1.0", path = "../crates/file-search" }
+redchats-git-utils = { version = "0.1.0", path = "../crates/git-utils" }
+redchats-mcp = { version = "0.1.0", path = "../crates/mcp" }
+redchats-model-api = { version = "0.1.0", path = "../crates/model-api" }
+redchats-protocol = { version = "0.1.0", path = "../crates/protocol" }
+redchats-sandboxing = { version = "0.1.0", path = "../crates/sandboxing" }
+redchats-skills = { version = "0.1.0", path = "../crates/skills" }
+redchats-state = { version = "0.1.0", path = "../crates/state" }
+redchats-thread-store = { version = "0.1.0", path = "../crates/thread-store" }
+redchats-tools = { version = "0.1.0", path = "../crates/tools" }
 tauri = { version = "2.13", features = ["unstable"] }
 portable-pty = "0.9"
 url = "2"

@@ -16,5 +16,6 @@ export { FilesPane } from './FilesPane.tsx';
 export type { FilesPaneProps } from './FilesPane.tsx';
 export { CanvasPane } from './CanvasPane.tsx';
 export { PullRequestsPane } from './PullRequestsPane.tsx';
+export { useFilesChangedRefresh } from './useFilesChangedRefresh.ts';
 export { SelectionPill, useSelectionPill } from './selectionPill.tsx';
 export type { SelectionPillProps, SelectionPillState } from './selectionPill.tsx';

@@ -86,3 +86,36 @@ tiers (`cargo deny check`) is the same tool, so the gate never depends
 on CI minutes. Remaining honesty limits: first CI run of the lane is
 unverified until it executes on GitHub; licence allowlist must grow only
 via the inspect-before-adding checklist in `_template.md`.
+
+## Addendum 2026-12-09 — first full local run (cargo-deny 0.22.3)
+
+Installed cargo-deny 0.22.3 (`cargo install cargo-deny --locked`)
+and ran the lane locally for the first time. Findings and the
+coordinator decisions taken (inspect-before-adding for each):
+
+- **Config migration**: cargo-deny >=0.18 removed the
+  `unlicensed`/`default` licence keys (both default to Deny when
+  absent — verified in cargo-deny 0.22.3 source). `deny.toml`
+  migrated: keys removed, fail-closed default unchanged. CI uses
+  unpinned `cargo-deny-action@v1`; it resolves a current CLI and
+  would have hit the same validation error — migration unblocks it.
+- **Advisories**: `serde_json 1.0.154` matched three RustSec
+  errors (RUSTSEC-2026-0649/-0650/-0659, all RawValue/UB class);
+  fixed by `cargo update -p serde_json` (>= 1.0.157). Yanked-version
+  warnings on the serde family remain warnings only.
+- **Licences** (transitive only; no direct dependency added):
+  `clipboard-win`/`error-code` under BSL-1.0 (Boost permissive),
+  `notify` under CC0-1.0 (public-domain dedication),
+  `webpki-root-certs` under CDLA-Permissive-2.0 (permissive).
+  All three SPDX ids added to the allowlist with reasons in
+  `deny.toml`. No copyleft terms introduced.
+- **Bans**: 24 `wildcard` errors = 62 version-less workspace path
+  dependencies. Decision: add `version = "0.1.0"` to every
+  workspace path dependency (all workspace crates are 0.1.0,
+  `publish = false`) rather than relaxing `wildcards = "deny"`.
+- **Platform lane same day**: Windows gnu workspace compile-check
+  PASS; macOS full check blocked by missing Apple SDK on this
+  Linux host (focused `mxc-sandbox`+`code-core` x86_64 checks
+  pass); B-SIGN/B-MAC/B-WIN run-verification unchanged (see
+  `docs/implementation/audits/2026-12-09-live-verification.md`
+  addendum when filed). Compile-checked is not run-verified.

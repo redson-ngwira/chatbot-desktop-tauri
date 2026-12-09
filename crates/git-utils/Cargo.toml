@@ -8,7 +8,7 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
-redchats-code-vcs = { path = "../code-vcs" }
+redchats-code-vcs = { version = "0.1.0", path = "../code-vcs" }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 

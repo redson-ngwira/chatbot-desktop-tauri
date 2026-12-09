@@ -1,8 +1,10 @@
-// File-change event listener (host watcher, `code:files-changed`):
-// the single home of this event name on the bridge side. The host
-// watches the current project root, debounces 300 ms, filters
-// excluded paths host-side, and emits project-relative paths
-// (sorted, deduped, ≤100). Unlisten via the returned function.
+// File-change event listener (`code:files-changed`): the single
+// home of this event name on the bridge side. The host emits it
+// after a settled agent turn that wrote/edited files
+// (`agent/turns/emit.rs`): payload `{paths}` carrying the tool
+// targets of done `Wrote`/`Edited` messages. No root field rides
+// the payload; consumers refresh through loaders that re-resolve
+// the active workspace root. Unlisten via the returned function.
 
 import { listen } from '@tauri-apps/api/event';
 

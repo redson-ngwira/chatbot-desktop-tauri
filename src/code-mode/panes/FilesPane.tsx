@@ -4,6 +4,7 @@ import { FileCode2, FileText, Search, Settings } from 'lucide-react';
 import {
   filterFileRows, resolveProjectRoot, useProjectFiles, type ProjectFileRow,
 } from './projectScope.ts';
+import { useFilesChangedRefresh } from './useFilesChangedRefresh.ts';
 import { isTauriAvailable } from './browserPreview.ts';
 import './panes.css';
 import './panes-extra.css';
@@ -56,7 +57,7 @@ export interface FilesPaneProps {
 export function FilesPane({ onOpenFile }: FilesPaneProps) {
   const [query, setQuery] = useState('');
   const [browseError, setBrowseError] = useState<string | null>(null);
-  const filesState = useProjectFiles();
+  const filesState = useProjectFiles(useFilesChangedRefresh());
   const shown = filterFileRows(
     filesState.status === 'ready' ? filesState.rows : FIXTURE_ROWS, query,
   );
