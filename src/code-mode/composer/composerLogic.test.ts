@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   MODE_PLACEHOLDERS,
+  augmentSendText,
   contextChipLabel,
   cycleMode,
   detectTrigger,
@@ -152,5 +153,32 @@ describe('attachment chips (upload staging)', () => {
     assert.deepEqual(sendableAttachmentIds(mixed), ['u-9']);
     assert.equal(updateAttachment(mixed, 'missing', { status: 'done' }).length, 2);
     assert.deepEqual(withoutAttachment(mixed, 'a1').map((c) => c.id), ['a2']);
+  });
+});
+
+describe('augmentSendText', () => {
+  it('leaves plain code-mode sends untouched', () => {
+    assert.equal(augmentSendText('fix the bug', { mode: 'code' }), 'fix the bug');
+  });
+  it('serialises mode, file references and done attachments into the prompt', () => {
+    const text = augmentSendText('  explain this  ', {
+      mode: 'ask',
+      chips: [
+        { id: 'a', file: 'risk.py', startLine: 12, endLine: 12 },
+        { id: 'b', file: 'engine.py', startLine: 3, endLine: 9 },
+      ],
+      attachments: [{ name: 'spec.pdf', status: 'done', uploadId: 'up-7' }],
+    });
+    assert.equal(text, 'explain this\n\n[mode: ask]\n@risk.py L12\n@engine.py L3-9\nattachment: spec.pdf (up-7)');
+  });
+  it('omits in-flight uploads and marks failed ones', () => {
+    const text = augmentSendText('go', {
+      mode: 'code',
+      attachments: [
+        { name: 'a.png', status: 'uploading' },
+        { name: 'b.png', status: 'error' },
+      ],
+    });
+    assert.equal(text, 'go\n\nattachment: b.png (upload failed: omitted)');
   });
 });

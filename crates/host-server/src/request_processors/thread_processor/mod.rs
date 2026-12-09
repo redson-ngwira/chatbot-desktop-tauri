@@ -20,9 +20,18 @@ pub fn list_result(service: &SessionService) -> Value {
 }
 
 /// `thread/create` result: `{"thread": {...}}` for the new thread.
+/// An optional string `root` param binds the thread to a workspace
+/// folder (sidebar grouping); absent/blank stays rootless. Folder
+/// existence is the caller's concern on this surface (the desktop
+/// host validates via `validate_root_dir` before binding).
 pub fn create_result(service: &mut SessionService, params: &Value) -> Value {
     let title = params.get("title").and_then(Value::as_str).unwrap_or("");
-    let thread = service.create(title, "now");
+    let root = params
+        .get("root")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let thread = service.create(title, "now", root);
     json!({"thread": thread})
 }
 

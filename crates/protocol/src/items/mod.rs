@@ -35,6 +35,11 @@ pub struct SessionItem {
     pub unread: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pinned: bool,
+    /// Canonical workspace root this session belongs to, when it was
+    /// created (or first sent) inside a folder. Absent for legacy /
+    /// rootless ("No Repo") sessions; the sidebar groups by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<String>,
 }
 
 /// One diff row (frontend `DiffLine`).
@@ -250,6 +255,7 @@ mod tests {
             status: None,
             unread: false,
             pinned: false,
+            root: None,
         };
         let json = serde_json::to_string(&item).unwrap();
         assert_eq!(
@@ -257,6 +263,31 @@ mod tests {
             r#"{"id":"s1","title":"New chat","updatedLabel":"now"}"#
         );
         assert_eq!(serde_json::from_str::<SessionItem>(&json).unwrap(), item);
+    }
+
+    #[test]
+    fn session_item_root_serializes_camel_case_and_is_optional() {
+        let mut item = SessionItem {
+            id: "s1".into(),
+            title: "New chat".into(),
+            updated_label: "now".into(),
+            status: None,
+            unread: false,
+            pinned: false,
+            root: Some("/work/cke".into()),
+        };
+        let json = serde_json::to_string(&item).unwrap();
+        assert_eq!(
+            json,
+            r#"{"id":"s1","title":"New chat","updatedLabel":"now","root":"/work/cke"}"#
+        );
+        assert_eq!(serde_json::from_str::<SessionItem>(&json).unwrap(), item);
+        // Pre-root payloads (no `root` key) still parse, as rootless.
+        let legacy: SessionItem =
+            serde_json::from_str(r#"{"id":"old","title":"Old","updatedLabel":"1h"}"#).unwrap();
+        assert_eq!(legacy.root, None);
+        item.root = None;
+        assert_eq!(serde_json::from_str::<SessionItem>(&json).unwrap().root.as_deref(), Some("/work/cke"));
     }
 
     #[test]

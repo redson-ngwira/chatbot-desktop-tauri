@@ -31,7 +31,41 @@ export type PreviewAction =
   | { kind: 'forward' }
   | { kind: 'reload' }
   | { kind: 'focus' }
-  | { kind: 'viewport'; width: number; height: number };
+  | { kind: 'viewport'; width: number; height: number }
+  | { kind: 'setBounds'; x: number; y: number; width: number; height: number; visible: boolean }
+  | { kind: 'clearData' }
+  | { kind: 'xray'; on: boolean }
+  | { kind: 'rulers'; on: boolean };
+
+/** Logical-pixel pane rect relative to the main window client area. */
+export interface PaneBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  visible: boolean;
+}
+
+/**
+ * `code_preview_status` result: live URL/title/loading + history
+ * capability. `canGoForward` is host-reported false (no probe
+ * exists); the pane enables Forward after a local Back.
+ */
+export interface PreviewStatus {
+  id: string;
+  phase: 'loading' | 'loaded' | 'blocked';
+  origin: string;
+  url: string | null;
+  address: string | null;
+  title: string | null;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  historyLength: number;
+  blockedReason: string | null;
+  hostWidth: number | null;
+  hostHeight: number | null;
+}
 
 /** One overflow element as reported by the fixed probe. */
 export interface PreviewOverflow {

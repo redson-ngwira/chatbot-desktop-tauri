@@ -215,3 +215,47 @@ Implemented-but-unverified / remaining limitations (honest):
   remain as tested libraries under the new crates that wrap
   them; deletion waits on parity proof per crate.
 - `target/` deleted after verification (41G free at close).
+
+## Addendum 2026-12-09 — Cursor-parity wiring landed (Linux, local gates)
+
+Research + gap record: `docs/implementation/audits/2026-12-09-cursor-parity-checklist.md`
+(Tavily advanced search + official Cursor docs + the user's
+`docs/ui-references/cursor-user/` screenshots). Landed after the
+mid-refactor working tree could not build from committed files:
+
+- **Turn cancellation (additive command)**: `agent_cancel_turn`
+  flips a per-session `Arc<AtomicBool>` registry flag in
+  `AgentState`; `agent-core` checks it at deterministic seams
+  (`TurnOutcome::Cancelled`, no assistant completion appended).
+  Cooperative only — an in-flight model call/syscall is not
+  preempted. Frontend `cancel()` calls it and surfaces failures
+  through the E1 fault taxonomy (`bridge/faults.ts`).
+- **Checkpoints (additive commands)**: `agent_checkpoint_snapshot/list/restore/delete`
+  over the fenced store in `agent/checkpoints.rs` (manifest writes
+  serialised by a static lock); the turn loop's pre-edit hook
+  snapshots an existing file before the first write/edit of it.
+  Changes-pane section lists/restores/deletes. Restore reverts
+  files only.
+- **Approved-shell binding**: `agent_execute_approved_shell`
+  refuses unless a pending approval record exists whose extracted
+  command exactly matches, resolves cwd via the session-root rule
+  (`turns::cwd::resolve_send_cwd`), and clears the record only
+  after execution.
+- **Frontend honesty pass**: composer mode/@chips/uploads serialise
+  into the prompt via pure `augmentSendText`; PlanCard builds send
+  for real; artifact cards carry url/file targets; feedback votes
+  persist in localStorage; terminal chrome, PR pane, canvas and
+  settings no longer fabricate data (host-note/placeholder where
+  the host cannot supply more).
+- Evidence (this machine, Linux): `cargo test --workspace`
+  1033 passed / 0 failed; clippy 0 warnings; `node --test`
+  code-mode suites 852/852; `tsc --noEmit` clean; `check:sizes`
+  PASS; `npm run build` OK. **Implemented-unverified live**:
+  cancel/checkpoint commands unit-tested below the Tauri seam;
+  no live model/Tauri run in this pass.
+- **B-PLAN unchanged**: the signed-in gateway path still sends no
+  tools/system prompt (backend rejects them); only the env-provider
+  path performs function calling. Not faked host-side.
+- Note: the older "pipe terminal, not a PTY" line above is stale —
+  interactive PTY sessions landed in `agent-terminal` (see the
+  Browser/PTY bullet above).

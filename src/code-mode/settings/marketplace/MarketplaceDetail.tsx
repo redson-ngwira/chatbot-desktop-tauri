@@ -1,33 +1,38 @@
 import { useState } from 'react';
 import {
-  BadgeCheck, Blocks, Briefcase, Check, ChevronDown, ChevronRight, Zap,
+  BadgeCheck, Blocks, Briefcase, Check, Copy, Tag, Zap,
 } from 'lucide-react';
 import { Button } from '../../ui/index.ts';
 import type { MarketplacePlugin } from './marketplaceData.ts';
 
 export interface MarketplaceDetailProps {
   plugin: MarketplacePlugin;
-  added: boolean;
   onBack(): void;
-  onAdd(): void;
 }
 
 const SKILLS_SHOWN = 5;
 
 /**
- * Marketplace plugin detail (screenshot 00_16_17): breadcrumb back to
- * the catalogue, Add-to-Redchats action (which flips to
- * Uninstall/Private/Try in Chat once installed), publisher meta, and
- * the plugin's MCP/skill contents with a View-more tail.
+ * Marketplace plugin detail: breadcrumb back to the catalogue, Local
+ * badge (the host has no install path), publisher/path meta, and the
+ * item's MCP/skill contents. Path copying uses the webview clipboard
+ * when the host provides a real path.
  */
-export default function MarketplaceDetail({
-  plugin, added, onBack, onAdd,
-}: MarketplaceDetailProps) {
+export default function MarketplaceDetail({ plugin, onBack }: MarketplaceDetailProps) {
   const [skillsExpanded, setSkillsExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
   const detail = plugin.detail;
   const skills = detail?.skills ?? [];
   const shownSkills = skillsExpanded ? skills : skills.slice(0, SKILLS_SHOWN);
   const skillsRemaining = (detail?.skillsTotal ?? skills.length) - shownSkills.length;
+
+  const copyPath = () => {
+    if (!plugin.path) return;
+    void navigator.clipboard?.writeText(plugin.path).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    }).catch(() => {});
+  };
 
   return (
     <div className="cm-mp-detail">
@@ -35,7 +40,7 @@ export default function MarketplaceDetail({
         <button type="button" className="cm-plugin-crumb" onClick={onBack}>
           Marketplace
         </button>
-        <ChevronRight size={13} aria-hidden="true" />
+        <span aria-hidden="true">›</span>
         <span className="cm-plugin-crumb-current">{plugin.name}</span>
       </nav>
 
@@ -48,44 +53,7 @@ export default function MarketplaceDetail({
           {plugin.name.charAt(0)}
         </span>
         <h2 className="cm-plugin-name">{plugin.name}</h2>
-        <span className="cm-plugin-actions">
-          {added ? (
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-disabled="true"
-                title="Uninstall isn't available in this preview"
-                onClick={(event) => event.preventDefault()}
-              >
-                Uninstall
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                aria-disabled="true"
-                title="Visibility switching isn't available in this preview"
-                onClick={(event) => event.preventDefault()}
-              >
-                Private
-                <ChevronDown size={13} aria-hidden="true" />
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                aria-disabled="true"
-                title="Try in Chat isn't wired in this preview"
-                onClick={(event) => event.preventDefault()}
-              >
-                Try in Chat
-              </Button>
-            </>
-          ) : (
-            <Button size="sm" className="cm-mp-add-primary" onClick={onAdd}>
-              Add to Redchats
-            </Button>
-          )}
-        </span>
+        <span className="cm-mp-added">Local</span>
       </div>
 
       <p className="cm-plugin-desc">{detail?.description ?? plugin.description}</p>
@@ -99,6 +67,16 @@ export default function MarketplaceDetail({
           </>
         ) : null}
       </p>
+      {plugin.path ? (
+        <p className="cm-plugin-meta">
+          <Tag size={13} aria-hidden="true" />
+          <span>{plugin.path}</span>
+          <Button variant="ghost" size="sm" onClick={copyPath}>
+            {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+            {copied ? 'Copied' : 'Copy path'}
+          </Button>
+        </p>
+      ) : null}
 
       {detail && detail.mcps.length > 0 ? (
         <>
@@ -140,7 +118,7 @@ export default function MarketplaceDetail({
           {skillsExpanded ? (
             <p className="cm-mp-added-note">
               <Check size={13} aria-hidden="true" />
-              Showing all preview rows for this plugin.
+              Showing all discovered skills for this item.
             </p>
           ) : null}
         </>

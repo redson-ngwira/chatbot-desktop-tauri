@@ -3,6 +3,7 @@ import { Volume2, X } from 'lucide-react';
 import {
   GroupCard, SettingRow, SettingText, SettingsSelect, Toggle,
 } from '../controls.tsx';
+import { useStoredSetting } from '../storedSetting.ts';
 import './voice.css';
 
 const CHIMES = [
@@ -12,17 +13,17 @@ const CHIMES = [
   { id: 'error', label: 'Error', desc: 'Plays when an error occurs.' },
 ];
 
-/** Voice settings (screenshot 00_14_11), local preview state. */
+/** Voice settings (screenshot 00_14_11), persisted locally. */
 export default function VoiceSection() {
-  const [voiceChat, setVoiceChat] = useState(true);
-  const [agentVoice, setAgentVoice] = useState('Ara');
-  const [speed, setSpeed] = useState('1x');
-  const [language, setLanguage] = useState('Auto-detect');
-  const [microphone, setMicrophone] = useState('System Default');
-  const [keywords, setKeywords] = useState<string[]>(['submit']);
+  const [voiceChat, setVoiceChat] = useStoredSetting('voice.enabled', true);
+  const [agentVoice, setAgentVoice] = useStoredSetting('voice.agentVoice', 'Ara');
+  const [speed, setSpeed] = useStoredSetting('voice.speed', '1x');
+  const [language, setLanguage] = useStoredSetting('voice.language', 'Auto-detect');
+  const [microphone, setMicrophone] = useStoredSetting('voice.microphone', 'System Default');
+  const [keywords, setKeywords] = useStoredSetting('voice.keywords', ['submit'] as string[]);
   const [keywordDraft, setKeywordDraft] = useState('');
-  const [chimes, setChimes] = useState<Record<string, boolean>>(
-    () => Object.fromEntries(CHIMES.map((c) => [c.id, true])),
+  const [chimes, setChimes] = useStoredSetting<Record<string, boolean>>(
+    'voice.chimes', Object.fromEntries(CHIMES.map((c) => [c.id, true])),
   );
 
   const addKeyword = () => {
@@ -43,25 +44,13 @@ export default function VoiceSection() {
           <Toggle label="Voice chat" checked={voiceChat} onChange={setVoiceChat} />
         </SettingRow>
         <SettingRow>
-          <SettingText label="Agent Voice" desc="Default voice for voice chats. Changing the voice plays a short sample." />
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <SettingsSelect
-              label="Agent Voice"
-              options={['Ara', 'Eve', 'Leo', 'Mia']}
-              value={agentVoice}
-              onChange={setAgentVoice}
-            />
-            <button
-              type="button"
-              className="cm-set-step-btn"
-              aria-label="Play voice sample (not available in this preview)"
-              aria-disabled="true"
-              title="Voice samples aren't available in this preview"
-              onClick={(event) => event.preventDefault()}
-            >
-              <Volume2 size={14} aria-hidden="true" />
-            </button>
-          </span>
+          <SettingText label="Agent Voice" desc="Default voice for voice chats." />
+          <SettingsSelect
+            label="Agent Voice"
+            options={['Ara', 'Eve', 'Leo', 'Mia']}
+            value={agentVoice}
+            onChange={setAgentVoice}
+          />
         </SettingRow>
         <SettingRow>
           <SettingText label="Speed" desc="How quickly the voice speaks in voice chats." />

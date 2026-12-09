@@ -1,50 +1,63 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  DISCOVER_PLUGINS, MARKETPLACE_SECTIONS, filterPlugins, remainingCount,
-  visiblePlugins,
+  filterPlugins, MARKETPLACE_PAGE_SIZE, marketplaceSectionsFromContext,
+  remainingCount, visiblePlugins,
 } from './marketplaceData.ts';
 
-describe('marketplace fixtures', () => {
-  it('carries the screenshot sections with their totals', () => {
+const context = {
+  skills: [
+    { name: 'demo-skill', description: 'Demo skill', path: '/p/.skills/demo' },
+    { name: 'alpha', description: 'Alpha skill', path: '/p/.skills/alpha' },
+    { name: 'beta', description: 'Beta skill', path: '/p/.skills/beta' },
+    { name: 'gamma', description: 'Gamma skill', path: '/p/.skills/gamma' },
+    { name: 'delta', description: 'Delta skill', path: '/p/.skills/delta' },
+  ],
+  mcpServers: [{ name: 'figma' }, { name: 'chrome-devtools' }],
+};
+
+describe('marketplaceSectionsFromContext (real project context)', () => {
+  it('lists discovered skills and MCP servers as Local entries with computed totals', () => {
+    const sections = marketplaceSectionsFromContext(context);
     assert.deepEqual(
-      MARKETPLACE_SECTIONS.map((s) => [s.title, s.total]),
-      [
-        ['Featured', 9], ['Ecc', 1], ['Developer Tools', 38],
-        ['Infrastructure', 30], ['Security', 29], ['Agent Skills & Memory', 21],
-        ['DevOps', 20], ['Databases', 17],
-      ],
+      sections.map((s) => [s.title, s.total]),
+      [['Skills', 5], ['MCP Servers', 2]],
     );
+    const skill = sections[0].plugins[0];
+    assert.equal(skill.id, 'skill:demo-skill');
+    assert.equal(skill.publisher, 'Local');
+    assert.equal(skill.path, '/p/.skills/demo');
+    assert.equal(skill.verified, undefined);
+    const mcp = sections[1].plugins[0];
+    assert.equal(mcp.id, 'mcp:figma');
+    assert.equal(mcp.publisher, 'Local');
+    assert.ok(mcp.description.includes('.cursor/mcp.json'));
+    assert.deepEqual(mcp.detail?.mcps, ['figma']);
   });
 
-  it('Discover is the first three Featured plugins', () => {
+  it('empty context yields honest zero-total sections, never fixture entries', () => {
+    const sections = marketplaceSectionsFromContext({ skills: [], mcpServers: [] });
     assert.deepEqual(
-      DISCOVER_PLUGINS.map((p) => p.name),
-      MARKETPLACE_SECTIONS[0].plugins.slice(0, 3).map((p) => p.name),
+      sections.map((s) => [s.title, s.total, s.plugins.length]),
+      [['Skills', 0, 0], ['MCP Servers', 0, 0]],
     );
-  });
-
-  it('Figma detail advertises 1 MCP and 18 skills', () => {
-    const figma = MARKETPLACE_SECTIONS[0].plugins.find((p) => p.id === 'figma');
-    assert.deepEqual(figma?.detail?.mcps, ['Figma']);
-    assert.equal(figma?.detail?.skillsTotal, 18);
   });
 });
 
 describe('filterPlugins / visiblePlugins / remainingCount', () => {
-  const featured = MARKETPLACE_SECTIONS[0];
+  const skills = marketplaceSectionsFromContext(context)[0];
 
-  it('filters by name and description case-insensitively', () => {
-    assert.deepEqual(filterPlugins(featured.plugins, 'FIGMA').map((p) => p.id), ['figma']);
-    assert.deepEqual(filterPlugins(featured.plugins, 'logs').map((p) => p.id), ['datadog']);
-    assert.equal(filterPlugins(featured.plugins, '').length, featured.plugins.length);
+  it('filters by name, description, and path case-insensitively', () => {
+    assert.deepEqual(filterPlugins(skills.plugins, 'DEMO').map((p) => p.id), ['skill:demo-skill']);
+    assert.deepEqual(filterPlugins(skills.plugins, '.skills/alpha').map((p) => p.id), ['skill:alpha']);
+    assert.equal(filterPlugins(skills.plugins, '').length, skills.plugins.length);
   });
 
-  it('shows four rows collapsed and the sample when expanded', () => {
-    assert.equal(visiblePlugins(featured, '', false).length, 4);
-    assert.equal(visiblePlugins(featured, '', true).length, featured.plugins.length);
-    assert.equal(remainingCount(featured, '', false), 5);
-    assert.equal(remainingCount(featured, '', true), 0);
-    assert.equal(remainingCount(featured, 'figma', false), 0);
+  it('shows four rows collapsed and the full discovered list when expanded', () => {
+    assert.equal(visiblePlugins(skills, '', false).length, MARKETPLACE_PAGE_SIZE);
+    assert.equal(visiblePlugins(skills, '', true).length, 5);
+    assert.equal(remainingCount(skills, '', false), 1);
+    assert.equal(remainingCount(skills, '', true), 0);
+    assert.equal(remainingCount(skills, 'demo', false), 0);
   });
 });

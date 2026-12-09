@@ -2,10 +2,7 @@ use super::*;
 use std::path::{Path, PathBuf};
 
 use redchats_code_core::policy::ApprovalOutcome;
-use redchats_protocol::Message as ProtocolMessage;
 use serde_json::json;
-
-use crate::agent::sessions;
 
 fn temp_root(tag: &str) -> PathBuf {
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -360,70 +357,6 @@ fn prepare_and_begin_validation() {
         execute_tool_inner(&state, &prepared.ticket_id, Some(Decision::Once), None, None).unwrap();
     assert!(!result.ok);
     assert_eq!(result.trace.outcome, ApprovalOutcome::Forbidden);
-
-    let _ = std::fs::remove_file(&store);
-    let _ = std::fs::remove_dir_all(&root);
-}
-
-#[test]
-fn approved_shell_requires_once_and_appends_tool_row() {
-    let root = temp_root("approved");
-    let (state, store) = temp_state("approved");
-    let session = sessions::create_inner(&state, Some("Chat".to_owned())).unwrap();
-    let cwd = root.display().to_string();
-
-    // No decision / automatic decision: refused, nothing runs.
-    for decision in [None, Some(Decision::Automatic), Some(Decision::Always)] {
-        let error =
-            execute_approved_shell_inner(&state, &session.id, "touch marker.txt", &cwd, decision)
-                .unwrap_err();
-        assert!(error.contains("requires decision"), "{error}");
-    }
-    assert!(!root.join("marker.txt").exists());
-
-    let done = execute_approved_shell_inner(
-        &state,
-        &session.id,
-        "touch marker.txt",
-        &cwd,
-        Some(Decision::Once),
-    )
-    .unwrap();
-    assert_eq!(done.status, "done");
-    assert!(root.join("marker.txt").exists());
-
-    let messages = sessions::messages_inner(&state, &session.id).unwrap();
-    let tool = messages
-        .iter()
-        .find(|m| matches!(m, ProtocolMessage::Tool { .. }))
-        .expect("tool row appended");
-    let ProtocolMessage::Tool { stat, target, .. } = tool else {
-        unreachable!()
-    };
-    assert_eq!(stat.as_deref(), Some("done"));
-    assert_eq!(target, "touch marker.txt");
-
-    // Guardian-forbidden commands never run, even approved once.
-    let before = sessions::messages_inner(&state, &session.id).unwrap().len();
-    let error =
-        execute_approved_shell_inner(&state, &session.id, "rm -rf /", &cwd, Some(Decision::Once))
-            .unwrap_err();
-    assert!(error.contains("forbids"), "{error}");
-    assert_eq!(
-        sessions::messages_inner(&state, &session.id).unwrap().len(),
-        before,
-        "forbidden approved shell appends nothing"
-    );
-
-    let missing = execute_approved_shell_inner(
-        &state,
-        "missing-session",
-        "touch x.txt",
-        &cwd,
-        Some(Decision::Once),
-    )
-    .unwrap_err();
-    assert_eq!(missing, "session not found");
 
     let _ = std::fs::remove_file(&store);
     let _ = std::fs::remove_dir_all(&root);

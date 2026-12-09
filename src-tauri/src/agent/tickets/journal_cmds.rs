@@ -153,3 +153,7 @@ pub fn code_forget_edit(
     journal_op_inner(&account, Path::new(&root), &dir, &id, revision, JournalOp::Forget)
 }
 
+
+// Per-hunk staging lives in `journal_hunks` (sibling module, size
+// budget); the DTO is re-exported here for the journal_cmds surface.
+pub use super::journal_hunks::StageHunksResultDto;

@@ -4,6 +4,7 @@
 // Client-only in-memory state; the coordinator wires the real bridge source later.
 
 import { INITIAL_MESSAGES, INITIAL_SESSIONS, MODELS } from './mockFixtures.ts';
+import { getWorkspaceRoot } from './workspaceRoot.ts';
 
 export interface SessionItem {
   id: string;
@@ -14,6 +15,32 @@ export interface SessionItem {
   /** Pinned sessions sit in the sidebar Pinned section (00_42_27). */
 
   pinned?: boolean;
+  /** Canonical workspace root this session belongs to (sidebar grouping
+   * by repository). Absent = rootless ("No Repo"): legacy sessions and
+   * chats started without a folder. */
+  root?: string;
+}
+
+/** Sidebar title derived from a first user message (mirrors the host
+ * rule in `redchats-state`): whitespace collapses, capped at 48 chars
+ * with an ellipsis when truncated. Null for blank messages. */
+export function deriveSessionTitle(text: string): string | null {
+  const collapsed = text.split(/\s+/).filter((w) => w !== '').join(' ');
+  if (collapsed === '') return null;
+  const chars = [...collapsed];
+  if (chars.length <= 48) return collapsed;
+  return `${chars.slice(0, 48).join('')}…`;
+}
+
+/** Optimistic first-send mirror of the host rules (the host stays
+ * authoritative): a default-titled session takes its title from the
+ * message, and a rootless session binds the selected workspace root. */
+export function noteFirstSend(session: SessionItem, text: string, root: string | null): void {
+  if (session.title === 'New chat') {
+    const derived = deriveSessionTitle(text);
+    if (derived !== null) session.title = derived;
+  }
+  if (session.root === undefined && root !== null) session.root = root;
 }
 
 export interface DiffLine {
@@ -53,9 +80,12 @@ export interface CodeDataSource {
   send(sessionId: string, text: string, opts?: SendOptions): void;
   /** True while a host turn for this session is in flight (stop-button state). */
   isSending?(sessionId: string): boolean;
-  /** Best-effort local cancel of the sending state (host has no cancel command). */
+  /** Cancel the session's turn: host `agent_cancel_turn` where available, plus local sending-state clearing. */
   cancel?(sessionId: string): void;
   createSession(): SessionItem;
+  /** Create bound to an explicit root (null = rootless "No Repo" chat),
+   * overriding the current-workspace default `createSession()` uses. */
+  createSessionInRoot?(root: string | null): SessionItem;
   models(): { id: string; label: string; facts?: string; unavailable?: string }[];
   folderName(): string;
   /** Overflow-menu mutations (mock-backed; real seam wires later). */
@@ -80,6 +110,20 @@ export function createMockDataSource(): CodeDataSource {
     return `${prefix}-${messageCounter}-mock`;
   }
 
+  function createInRoot(root: string | null): SessionItem {
+    sessionCounter += 1;
+    const item: SessionItem = {
+      id: `new-chat-${sessionCounter}`,
+      title: 'New chat',
+      updatedLabel: 'now',
+      status: 'done',
+      ...(root !== null && root.trim() !== '' ? { root } : {}),
+    };
+    sessions.unshift(item);
+    messagesBySession.set(item.id, []);
+    return { ...item };
+  }
+
   return {
     sessions(): SessionItem[] {
       return sessions.map((s) => ({ ...s }));
@@ -102,22 +146,23 @@ export function createMockDataSource(): CodeDataSource {
       });
       messagesBySession.set(sessionId, list);
       const session = sessions.find((s) => s.id === sessionId);
-      if (session) session.updatedLabel = 'now';
+      if (session) {
+        session.updatedLabel = 'now';
+        noteFirstSend(session, trimmed, getWorkspaceRoot());
+      }
     },
 
     isSending(): boolean { return false; }, // mock send completes synchronously
 
     createSession(): SessionItem {
-      sessionCounter += 1;
-      const item: SessionItem = {
-        id: `new-chat-${sessionCounter}`,
-        title: 'New chat',
-        updatedLabel: 'now',
-        status: 'done',
-      };
-      sessions.unshift(item);
-      messagesBySession.set(item.id, []);
-      return { ...item };
+      // Bind the currently selected workspace root (store), exactly
+      // like the Tauri source, so every creation path files the new
+      // chat under its folder without call-site changes.
+      return createInRoot(getWorkspaceRoot());
+    },
+
+    createSessionInRoot(root: string | null): SessionItem {
+      return createInRoot(root);
     },
 
     models() {
@@ -154,6 +199,7 @@ export function createMockDataSource(): CodeDataSource {
         title: `Copy of ${source.title}`,
         updatedLabel: 'now',
         status: 'done',
+        ...(source.root !== undefined ? { root: source.root } : {}),
       };
       sessions.unshift(item);
       const copied = (messagesBySession.get(sessionId) ?? []).map((m) => ({ ...m }));

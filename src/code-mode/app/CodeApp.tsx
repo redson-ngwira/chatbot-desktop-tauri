@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createDefaultDataSourceOnce, type CodeDataSource } from './tauriDataSource.ts';
+import { createDefaultDataSourceOnce, type CodeDataSource, type TauriDataSource } from './tauriDataSource.ts';
 import Composer, { type ComposerSendContext } from '../composer/Composer.tsx';
-import { sendableAttachmentIds, withContextChip, withoutContextChip, type ComposerMode, type ContextChip } from '../composer/composerLogic.ts';
+import { augmentSendText, sendableAttachmentIds, withContextChip, withoutContextChip, type ComposerMode, type ContextChip } from '../composer/composerLogic.ts';
+import { planBuildPrompt, type PlanBuildKind, type PlanBuildSource } from '../chat/planBuild.ts';
 import { useMentionFiles } from '../composer/useMentionFiles.ts';
-import SettingsShell from '../settings/page/SettingsShell.tsx';
+import SettingsShell, { useSessionUserLabel } from '../settings/page/SettingsShell.tsx';
+import { configureWorkspaceAccount } from './workspaceRoot.ts';
 import MarketplacePage from '../settings/marketplace/MarketplacePage.tsx';
 import ChatSurface from './ChatSurface.tsx';
 import { useChatSplits } from './useChatSplits.tsx';
@@ -12,6 +14,8 @@ import type { PaneKind } from '../panes/paneModel.ts';
 import type { CustomizeTab } from '../settings/customizeData.ts';
 import PanesHost from './PanesHost.tsx';
 import Appbar from './Appbar.tsx';
+import AutomationsPane from './automations.tsx';
+import { sendWithAutoCreate, type CodeSendOptions } from './sendTarget.ts';
 import { canGoBack, canGoForward, initialHistory, navBack, navForward, navPush } from './historyModel.ts';
 import Sidebar, { type SidebarView } from '../sidebar/Sidebar.tsx';
 import CustomizePage from '../settings/CustomizePage.tsx';
@@ -33,6 +37,8 @@ export interface CodeAppProps {
 
 export default function CodeApp({ data: dataProp, accountId, panes, chat, children }: CodeAppProps) {
   const data = useMemo(() => dataProp ?? createDefaultDataSourceOnce(), [dataProp]);
+  // Approval/editor seams exist only on the Tauri source (mock lacks them).
+  const tauriData = data as TauriDataSource;
   const [view, setView] = useState<SidebarView>('chat');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -40,6 +46,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   const [sessions, setSessions] = useState(() => data.sessions());
   const [activeSessionId, setActiveSessionId] = useState<string | null>(() => data.sessions()[0]?.id ?? null);
   const [, setVersion] = useState(0);
+  const planBuilding = activeSessionId !== null ? data.isSending?.(activeSessionId) : undefined;
   useEffect(() => { // Tauri source hydrates async; refresh once settled.
     const onChanged = (): void => {
       refreshFromSource();
@@ -49,6 +56,8 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
     if ('ready' in data) void (data as { ready(): Promise<void> }).ready().then(onChanged);
     return () => window.removeEventListener('redchats-agent-data-changed', onChanged);
   }, [data]);
+  useEffect(() => { configureWorkspaceAccount(accountId); }, [accountId]);
+  const userName = useSessionUserLabel();
   const [nav, setNav] = useState(() => initialHistory(data.sessions()[0]?.id ?? null));
   const [mainChips, setMainChips] = useState<ContextChip[]>([]);
   const [panesOpen, setPanesOpen] = useState(false);
@@ -62,9 +71,9 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
     initialSessionId: data.sessions()[0]?.id ?? null,
     onSessionCreated: (id) => { setActiveSessionId(id); setNav((n) => navPush(n, id)); },
     onBeforeSplit: () => setPanesOpen(false),
-    onArchiveShortcut: () => archiveActiveSession(),
-    onOpenCanvas: () => openCanvasDemo(),
-    onOpenBrowser: () => openPane('browser'),
+    onArchiveShortcut: () => archiveSessionById(activeSessionId),
+    onOpenCanvas: (file) => file ? openPane('editor', file) : openCanvasDemo(),
+    onOpenBrowser: (url) => openPane('browser', url),
     shortcutsEnabled: editingId === null,
   });
   const { assignFocused, openSplit } = splits;
@@ -72,71 +81,47 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
 
   const activeSession = sessions.find((s) => s.id === activeSessionId);
   const messages = activeSessionId !== null ? data.messages(activeSessionId) : [];
+  const mentionFiles = useMentionFiles();
   const rightPane = panes ?? children ?? (panesOpen ? (
     <PanesHost
       onAddToChat={(chip) => setMainChips((chips) => withContextChip(chips, chip))}
       activateSignal={paneSignal}
       onEmpty={() => setPanesOpen(false)}
-      canvasDemo={canvasDemo} parentLabel={activeSession?.title} accountId={accountId}
+      canvasDemo={canvasDemo} parentLabel={activeSession?.title} accountId={accountId} data={data} mentionFiles={mentionFiles}
+      planSessionId={activeSessionId ?? undefined}
     />
   ) : null);
 
-  function openPane(kind: PaneKind): void {
-    setPanesOpen(true); setPaneSignal((s) => ({ kind, nonce: (s?.nonce ?? 0) + 1 }));
+  function openPane(kind: PaneKind, target?: string): void {
+    setPanesOpen(true); setPaneSignal((s) => ({ kind, target, nonce: (s?.nonce ?? 0) + 1 }));
   }
-
   function openCanvasDemo(): void { setCanvasDemo(true); openPane('canvas'); }
-  const mentionFiles = useMentionFiles();
 
-  function refreshFromSource(): void {
-    setSessions(data.sessions());
-    setVersion((v) => v + 1);
+  function refreshFromSource(): void { setSessions(data.sessions()); setVersion((v) => v + 1); }
+  function activateSession(id: string): void {
+    setActiveSessionId(id); setNav((n) => navPush(n, id)); assignFocused(id); setMainChips([]); setView('chat');
   }
 
-  function handleNewChat(): void {
-    const created = data.createSession();
-    setActiveSessionId(created.id);
-    setNav((n) => navPush(n, created.id));
-    assignFocused(created.id);
-    setMainChips([]);
-    setView('chat');
-    refreshFromSource();
-  }
-
-  function handleSelectSession(sessionId: string): void {
-    setActiveSessionId(sessionId);
-    setNav((n) => navPush(n, sessionId));
-    assignFocused(sessionId);
-    setMainChips([]);
-    setView('chat');
-    setVersion((v) => v + 1);
-  }
+  function handleNewChat(): void { activateSession(data.createSession().id); refreshFromSource(); }
+  function handleSelectSession(sessionId: string): void { activateSession(sessionId); setVersion((v) => v + 1); }
 
   function handleBack(): void {
     const { history, id } = navBack(nav);
     if (id === null) return;
-    setNav(history);
-    setActiveSessionId(id);
-    assignFocused(id);
-    setMainChips([]);
-    setView('chat');
+    setNav(history); setActiveSessionId(id); assignFocused(id); setMainChips([]); setView('chat');
   }
-
   function handleForward(): void {
     const { history, id } = navForward(nav);
     if (id === null) return;
-    setNav(history);
-    setActiveSessionId(id);
-    assignFocused(id);
-    setMainChips([]);
-    setView('chat');
+    setNav(history); setActiveSessionId(id); assignFocused(id); setMainChips([]); setView('chat');
   }
 
-  function archiveActiveSession(): void {
-    if (activeSessionId === null) return;
-    data.archiveSession(activeSessionId);
+  function archiveSessionById(targetId: string | null): void {
+    if (targetId === null) return;
+    data.archiveSession(targetId);
     const remaining = data.sessions();
     refreshFromSource();
+    if (targetId !== activeSessionId) return;
     const nextId = remaining[0]?.id ?? null;
     setActiveSessionId(nextId);
     if (nextId !== null) setNav((n) => navPush(n, nextId));
@@ -148,27 +133,34 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
     if (activeSessionId === null) return;
     const fork = data.forkSession(activeSessionId);
     if (!fork) return;
-    refreshFromSource();
-    setActiveSessionId(fork.id);
-    setNav((n) => navPush(n, fork.id));
-    assignFocused(fork.id);
-    setView('chat');
+    refreshFromSource(); setActiveSessionId(fork.id); setNav((n) => navPush(n, fork.id)); assignFocused(fork.id); setView('chat');
   }
 
   function handleSend(text: string, ctx: ComposerSendContext): void {
-    if (activeSessionId === null) return;
-    data.send(activeSessionId, text, { model: ctx.modelId || undefined, mode: ctx.mode, attachmentIds: sendableAttachmentIds(ctx.attachments) });
+    // The host has no mode/attachment params: serialise them into the
+    // prompt while keeping the typed options for a future structured param.
+    const prompt = augmentSendText(text, { mode: ctx.mode, chips: ctx.chips, attachments: ctx.attachments });
+    const opts: CodeSendOptions = {
+      model: ctx.modelId || undefined, mode: ctx.mode,
+      attachmentIds: sendableAttachmentIds(ctx.attachments),
+      action: ctx.action, chips: ctx.chips, titleText: text,
+    };
+    const targetId = sendWithAutoCreate(data, activeSessionId, prompt, opts);
+    if (targetId !== activeSessionId) activateSession(targetId);
     refreshFromSource();
   }
 
-  function openAutomations(): void { setView('automations'); }
-
-  function mutateActive(fn: (id: string) => void): void {
-    if (activeSessionId !== null) {
-      fn(activeSessionId);
-      refreshFromSource();
-    }
+  function handleBuildPlan(kind: PlanBuildKind, plan: PlanBuildSource): void {
+    const text = planBuildPrompt(plan, kind);
+    const targetId = sendWithAutoCreate(data, activeSessionId, text, { mode: 'code', titleText: text });
+    if (targetId !== activeSessionId) activateSession(targetId);
+    refreshFromSource();
   }
+
+  function runAutomationSession(sessionId: string): void {
+    setActiveSessionId(sessionId); setNav((n) => navPush(n, sessionId)); assignFocused(sessionId); setMainChips([]); setView('chat'); refreshFromSource();
+  }
+  function mutateActive(fn: (id: string) => void): void { if (activeSessionId !== null) { fn(activeSessionId); refreshFromSource(); } }
 
   function renderComposer(locationRow = true) {
     return (
@@ -213,20 +205,18 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
         onRename={() => setEditingId(activeSessionId)}
         onToggleUnread={() => mutateActive((id) => data.setUnread(id, !(activeSession?.unread ?? false)))}
         onFork={forkActiveSession}
-        onArchive={archiveActiveSession}
+        onArchive={() => archiveSessionById(activeSessionId)}
         editingId={editingId}
-        onRenameCommit={(id, title) => {
-          data.renameSession(id, title);
-          setEditingId(null);
-          refreshFromSource();
-        }}
+        onRenameCommit={(id, title) => { data.renameSession(id, title); setEditingId(null); refreshFromSource(); }}
         onRenameCancel={() => setEditingId(null)}
+        workspacePath={tauriData.workspacePath?.()}
+        onOpenInEditor={() => tauriData.openInEditor?.()}
       />
       ) : null}
 
       {view === 'settings' ? (
         <div className="cm-settings-wrap">
-          <SettingsShell onBack={() => setView('chat')} />
+          <SettingsShell onBack={() => setView('chat')} userName={userName} />
         </div>
       ) : (
       <div className={`cm-layout${sidebarOpen ? '' : ' cm-layout--sidebar-closed'}`}>
@@ -236,12 +226,17 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
               sessions={sessions}
               activeSessionId={view === 'chat' ? activeSessionId : null}
               folderName={data.folderName()}
+              accountId={accountId}
+              userName={userName}
+              onToggleSessionPin={(s) => { data.setPinned(s.id, !s.pinned); refreshFromSource(); }}
+              onArchiveSession={(s) => archiveSessionById(s.id)}
               view={view}
               filterOpen={filterOpen}
               onToggleFilter={() => setFilterOpen((open) => !open)}
               onSelectSession={handleSelectSession}
               onNewChat={handleNewChat}
-              onOpenAutomations={openAutomations}
+              onNewChatWithRoot={(root) => { const created = data.createSessionInRoot ? data.createSessionInRoot(root) : data.createSession(); activateSession(created.id); refreshFromSource(); }}
+              onOpenAutomations={() => setView('automations')}
               onOpenCustomize={() => { setCustomizeTabHint('Rules'); setView('customize'); }}
               onOpenSettings={() => setView('settings')}
             />
@@ -260,12 +255,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
               onOpenMarketplace={() => setView('marketplace')}
             />
           ) : view === 'automations' ? (
-            <div className="cm-automations">
-              <h2 className="cm-automations-title">Automations</h2>
-              <p className="cm-automations-text">
-                No automations yet. Automations are not wired in this preview.
-              </p>
-            </div>
+            <AutomationsPane data={data} onRunStarted={runAutomationSession} />
           ) : (
             <div className={`cm-content${rightPane !== undefined && rightPane !== null ? ' cm-content--with-panes' : ''}`}>
               <ChatSurface
@@ -279,12 +269,19 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
                 onSuggestion={(prompt) =>
                   setComposerSeed((s) => ({ ...s, text: prompt, nonce: s.nonce + 1 }))}
                 onReviewChanges={() => openPane('diff')}
-                onOpenCanvas={() => openCanvasDemo()}
+                onOpenCanvas={(file) => file ? openPane('editor', file) : openCanvasDemo()}
                 onBranch={forkActiveSession}
-                onOpenBrowser={() => openPane('browser')}
+                onOpenBrowser={(url) => openPane('browser', url)}
+                onBuildPlan={handleBuildPlan}
+                planBuilding={planBuilding}
                 splitView={splits.splitActive ? splits.renderTree() : null}
                 showRail={!chat && !splits.splitActive && !panesOpen && messages.length > 0}
                 folderName={data.folderName()}
+                activeSessionId={activeSessionId}
+                pendingApproval={activeSessionId !== null ? tauriData.pendingApproval?.(activeSessionId) : undefined}
+                onDecideApproval={(decision) => {
+                  if (activeSessionId !== null) void tauriData.decideApproval?.(activeSessionId, decision);
+                }}
                 onOpenPane={openPane}
               />
               {rightPane !== undefined && rightPane !== null && (

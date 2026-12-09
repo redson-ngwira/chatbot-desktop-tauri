@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { codeListFiles } from '../bridge/ports/projects.ts';
-import { agentCurrentDir } from '../bridge/ports/preview.ts';
 import type { FileEntry } from '../bridge/shapes/project.ts';
+import { resolveWorkspaceRoot, useWorkspaceState } from '../app/workspaceRoot.ts';
 import { isTauriEnvironment } from '../app/tauriEnv.ts';
 import type { MentionFile } from './MentionMenu.tsx';
 
@@ -18,24 +18,37 @@ export function flattenMentionFiles(entries: FileEntry[], cap = 300): MentionFil
 }
 
 /**
- * Real project files for the @-mention menu (`agent_current_dir` +
- * `code_list_files`). Returns undefined until loaded (Composer then
- * keeps its demo fixture) and outside Tauri (browser preview).
+ * Real project files for the @-mention menu (selected workspace
+ * root + `code_list_files`). Inside Tauri this starts at an honest
+ * empty list and settles to the real files (or empty on any
+ * failure) — the Composer demo fixture must never reach the
+ * desktop app. Outside Tauri (browser preview) it stays undefined
+ * so Composer keeps its labelled demo fixture there. Reloads when
+ * the workspace root changes.
  */
 export function useMentionFiles(): MentionFile[] | undefined {
-  const [files, setFiles] = useState<MentionFile[] | undefined>(undefined);
+  const [files, setFiles] = useState<MentionFile[] | undefined>(
+    () => (isTauriEnvironment() ? [] : undefined),
+  );
+  const { root: workspaceRoot } = useWorkspaceState();
   useEffect(() => {
     if (!isTauriEnvironment()) return;
     let live = true;
     void (async (): Promise<void> => {
       try {
-        const root = await agentCurrentDir();
-        if (!root || !live) return;
+        const root = await resolveWorkspaceRoot();
+        if (!live) return;
+        if (!root) {
+          setFiles([]);
+          return;
+        }
         const entries = await codeListFiles({ root });
         if (live) setFiles(flattenMentionFiles(entries ?? []));
-      } catch { /* keep undefined: demo fixture remains */ }
+      } catch {
+        if (live) setFiles([]);
+      }
     })();
     return () => { live = false; };
-  }, []);
+  }, [workspaceRoot]);
   return files;
 }

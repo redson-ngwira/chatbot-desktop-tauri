@@ -1,0 +1,170 @@
+/* Automations pane (automations.tsx): add form + persisted list rows.
+   The shell layout classes (.cm-automations*) were moved here from
+   CodeApp.css when the pane became real CRUD (size budget). */
+
+.cm-automations {
+  padding: 28px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.cm-automations-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.cm-automations-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--cm-muted);
+}
+
+.cm-automations-note {
+  margin: 0 0 18px;
+  font-size: 12.5px;
+  color: var(--cm-faint);
+}
+
+.cm-automations-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 560px;
+  margin-bottom: 22px;
+}
+
+.cm-automations-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--cm-text);
+}
+
+.cm-automations-field input,
+.cm-automations-field textarea {
+  font: inherit;
+  font-size: 13px;
+  color: var(--cm-text);
+  background: var(--cm-surface);
+  border: 1px solid var(--cm-border-strong);
+  border-radius: var(--cm-r-md);
+  padding: 7px 10px;
+  outline: none;
+  resize: vertical;
+}
+
+.cm-automations-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--cm-text);
+  background: var(--cm-surface-2);
+  border: 1px solid var(--cm-border-strong);
+  border-radius: var(--cm-r-md);
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.cm-automations-add:disabled { opacity: 0.5; cursor: not-allowed; }
+.cm-automations-add:hover:not(:disabled) { background: var(--cm-bg); }
+
+.cm-automations-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cm-automation-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-r-md);
+  padding: 10px 12px;
+}
+
+.cm-automation-row.is-disabled { opacity: 0.65; }
+
+.cm-automation-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cm-automation-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cm-text);
+}
+
+.cm-automation-prompt {
+  font-size: 13px;
+  color: var(--cm-muted);
+  overflow-wrap: anywhere;
+}
+
+.cm-automation-meta {
+  font-size: 12px;
+  color: var(--cm-faint);
+}
+
+.cm-automation-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.cm-automation-run {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--cm-text);
+  background: var(--cm-surface-2);
+  border: 1px solid var(--cm-border-strong);
+  border-radius: var(--cm-r-md);
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.cm-automation-run:disabled { opacity: 0.5; cursor: not-allowed; }
+.cm-automation-run:hover:not(:disabled) { background: var(--cm-bg); }
+
+.cm-automation-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--cm-muted);
+  cursor: pointer;
+}
+
+.cm-automation-delete {
+  display: inline-flex;
+  align-items: center;
+  font: inherit;
+  color: var(--cm-muted);
+  background: none;
+  border: 0;
+  padding: 4px;
+  border-radius: var(--cm-r-md);
+  cursor: pointer;
+}
+
+.cm-automation-delete:hover { color: var(--cm-text); background: var(--cm-surface-2); }

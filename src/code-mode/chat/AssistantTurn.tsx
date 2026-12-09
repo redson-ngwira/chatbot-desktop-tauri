@@ -3,6 +3,7 @@ import { Check, ChevronDown, Copy, GitFork, ThumbsDown, ThumbsUp } from 'lucide-
 import type { ChatMessage } from '../app/data.ts';
 import ThoughtRow from './ThoughtRow.tsx';
 import MarkdownText from './MarkdownText.tsx';
+import { castVote, defaultVoteStorage, loadVote, type FeedbackVote } from './feedbackStore.ts';
 
 type AssistantMessage = Extract<ChatMessage, { kind: 'assistant' }>;
 
@@ -32,15 +33,18 @@ async function copyText(text: string): Promise<boolean> {
 
 export default function AssistantTurn({
   message,
+  sessionId,
   timeLabel,
   onOpenCanvas,
   onBranch,
   variant = 'default',
 }: {
   message: AssistantMessage;
+  /** Session key for the locally persisted vote (absent = in-memory only). */
+  sessionId?: string | null;
   timeLabel?: string;
-  /** Opens the Canvas pane from a `canvas:` markdown link, when wired. */
-  onOpenCanvas?: () => void;
+  /** Opens the Canvas pane from a `canvas:` markdown link with its target. */
+  onOpenCanvas?: (file?: string) => void;
   /** Branches the conversation (host session fork), when wired. */
   onBranch?: () => void;
   /**
@@ -49,10 +53,15 @@ export default function AssistantTurn({
    */
   variant?: 'default' | 'sidechat';
 }) {
-  const [vote, setVote] = useState<'up' | 'down' | null>(null);
+  const [vote, setVote] = useState<FeedbackVote | null>(() =>
+    sessionId ? loadVote(defaultVoteStorage(), sessionId, message.id) : null);
   const [copied, setCopied] = useState(false);
   const [workedOpen, setWorkedOpen] = useState(false);
 
+  const onVote = (next: FeedbackVote): void => {
+    setVote(vote === next ? null : next);
+    if (sessionId) castVote(defaultVoteStorage(), sessionId, message.id, next);
+  };
   const onCopy = () => {
     void copyText(message.text).then((ok) => {
       if (ok) {
@@ -95,7 +104,7 @@ export default function AssistantTurn({
           type="button"
           aria-label="Good response"
           aria-pressed={vote === 'up'}
-          onClick={() => setVote(vote === 'up' ? null : 'up')}
+          onClick={() => onVote('up')}
         >
           <ThumbsUp size={14} aria-hidden />
         </button>
@@ -103,7 +112,7 @@ export default function AssistantTurn({
           type="button"
           aria-label="Bad response"
           aria-pressed={vote === 'down'}
-          onClick={() => setVote(vote === 'down' ? null : 'down')}
+          onClick={() => onVote('down')}
         >
           <ThumbsDown size={14} aria-hidden />
         </button>

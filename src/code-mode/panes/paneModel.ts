@@ -81,20 +81,13 @@ export function selectionRefFromLines(
   return { file, startLine: sorted[0], endLine: sorted[sorted.length - 1] };
 }
 
-/** Changes-review scopes (Cursor screenshot 00_08_24, verbatim labels). */
-export interface ChangeScope {
-  id: 'turn' | 'uncommitted' | 'staged' | 'unstaged' | 'commits';
-  label: string;
-  stat?: string;
-}
-
-export const CHANGE_SCOPES: ChangeScope[] = [
-  { id: 'turn', label: 'Last Agent Turn', stat: '+1552' },
-  { id: 'uncommitted', label: 'Uncommitted' },
-  { id: 'staged', label: 'Staged' },
-  { id: 'unstaged', label: 'Unstaged' },
-  { id: 'commits', label: 'Commits' },
-];
+/**
+ * The host's `code_changes` payload is one net view per path with no
+ * scope dimension (no staged/unstaged/commits labels), so the old
+ * scope selector only relabelled the same list and carried a
+ * fabricated diff-size stat. It was removed from the pane; see
+ * DiffReviewPane.tsx.
+ */
 
 /** One file section inside the Changes review view. */
 export interface ChangeFile {
@@ -248,7 +241,8 @@ export interface TermLine {
 }
 
 export const TERMINAL_PROMPT = '$';
-export const TERMINAL_CWD = '~/Desktop/tests/nsnx';
+/** Fixture-shell `pwd` never prints a made-up absolute user path. */
+export const TERMINAL_FIXTURE_PWD = 'unknown (fixture shell; no host cwd)';
 
 function nextTermId(lines: TermLine[]): number {
   return lines.reduce((m, l) => Math.max(m, l.id), 0) + 1;
@@ -272,7 +266,7 @@ export function runTerminalCommand(lines: TermLine[], raw: string): TermLine[] {
   if (cmd === 'echo' || cmd.startsWith('echo ')) {
     text = cmd.slice(4).trim();
   } else if (cmd === 'pwd') {
-    text = '/home/vincent/Desktop/tests/nsnx';
+    text = TERMINAL_FIXTURE_PWD;
   } else if (cmd === 'ls') {
     text = 'README.md  pytest.ini  src  tests';
   } else {

@@ -260,19 +260,15 @@ pub(super) fn execute_tool_inner(
     ))
 }
 
-/// Mirror of `turns.rs` `resolve_cwd`.
-fn resolve_cwd(cwd: &str) -> PathBuf {
-    if cwd.trim().is_empty() {
-        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
-    } else {
-        PathBuf::from(cwd)
-    }
-}
-
 /// Execute one user-approved shell command for a chat session and
 /// append its tool row. Continues nothing: the model sees the row
 /// when the UI next calls `agent_send_message` with the session
-/// history. `decision` must be `once`.
+/// history. `decision` must be `once`, and a pending approval for
+/// this session whose command exactly matches `command` must exist
+/// (checked before anything executes; the record is cleared only
+/// after the command has executed and its tool row is appended).
+/// The working directory is the session's bound root when it has
+/// one (`turns::cwd::resolve_send_cwd`), never a guessed cwd.
 pub(super) fn execute_approved_shell_inner(
     state: &AgentState,
     session_id: &str,
@@ -286,14 +282,23 @@ pub(super) fn execute_approved_shell_inner(
     if command.trim().is_empty() {
         return Err("command must not be empty".to_owned());
     }
+    // Session-root resolution first: unknown session and invalid
+    // roots are honest errors here ("session not found" included).
+    let (cwd_path, _) = crate::agent::turns::cwd::resolve_send_cwd(state, session_id, cwd)?;
     {
-        let sessions = state.lock_sessions()?;
-        if sessions.engine().get(session_id).is_none() {
-            return Err("session not found".to_owned());
+        let pending = state.lock_pending_approvals()?;
+        let matched = pending
+            .get(session_id)
+            .and_then(|record| record.command.as_deref())
+            == Some(command);
+        if !matched {
+            return Err(
+                "no pending approval matches this command for this session".to_owned(),
+            );
         }
     }
     let handlers =
-        ToolHandlers::try_sandboxed_from_config(resolve_cwd(cwd), &AgentConfig::default(), &[])
+        ToolHandlers::try_sandboxed_from_config(cwd_path, &AgentConfig::default(), &[])
             .map_err(|error| error.to_string())?;
     let guardian = guardian_default();
     if guardian.decide(command) == GuardianDecision::Forbidden {
@@ -336,8 +341,20 @@ pub(super) fn execute_approved_shell_inner(
         }
     }
     state.persist()?;
+    // Only now — command executed, tool row appended and persisted —
+    // does the pending approval resolve. Every refusal above (no
+    // exact pending match, guardian-forbidden, sandbox unavailable,
+    // needs-approval) returns earlier and leaves the record intact.
+    if let Ok(mut pending) = state.lock_pending_approvals()
+        && pending.get(session_id).and_then(|r| r.command.as_deref()) == Some(command)
+    {
+        pending.remove(session_id);
+    }
     Ok(ApprovedShellResult {
         status: stat.to_owned(),
         output: flattened,
     })
 }
+
+#[cfg(test)]
+mod tests;

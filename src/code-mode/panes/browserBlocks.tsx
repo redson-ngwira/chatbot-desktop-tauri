@@ -1,34 +1,10 @@
-import type { FormEvent, RefObject } from 'react';
-import { Check, ChevronDown, Eye, Plus, Ruler, Send } from 'lucide-react';
+import type { FormEvent, MouseEvent, RefObject } from 'react';
+import { Check, ChevronDown, Eye, MousePointer2, Plus, Ruler, Send } from 'lucide-react';
 import {
   DEVICE_DIMENSIONS, DEVICE_LABEL, FIT_OPTIONS,
-  type AnnotateBlock, type FitMode,
+  pointLabel,
+  type BrowserAnnotation, type FitMode,
 } from './browserModel.ts';
-
-const SKELETON_LINES: Record<AnnotateBlock['kind'], string[]> = {
-  search: [],
-  bar: ['brw-skel--w40', 'brw-skel--w55', 'brw-skel--w40'],
-  result: ['brw-skel--w40', 'brw-skel--w85', 'brw-skel--w100', 'brw-skel--w55'],
-  results: ['brw-skel--w55', 'brw-skel--w100', 'brw-skel--w85', 'brw-skel--w100', 'brw-skel--w70'],
-  video: ['brw-skel--w85', 'brw-skel--w70', 'brw-skel--w40'],
-};
-
-/* Grey skeleton bars per block (no faked page content). */
-export function BlockSkeleton({ kind }: { kind: AnnotateBlock['kind'] }) {
-  const lines = (cls: string[]) =>
-    cls.map((c, i) => <span key={`${c}-${i}`} className={`brw-skel ${c}`} />);
-  if (kind === 'search') return <span className="brw-skel brw-skel--search brw-skel--w100" />;
-  if (kind === 'video') {
-    return (
-      <div className="brw-skel-row">
-        <span className="brw-skel brw-skel--thumb" />
-        <div className="brw-skel-grow">{lines(SKELETON_LINES.video)}</div>
-      </div>
-    );
-  }
-  if (kind === 'bar') return <div className="brw-skel-row">{lines(SKELETON_LINES.bar)}</div>;
-  return <>{lines(SKELETON_LINES[kind])}</>;
-}
 
 /**
  * Describe-the-change prompt chip (screenshots 02_07_34+): element tag,
@@ -50,7 +26,7 @@ export function AnnotatePrompt({
   };
   return (
     <form
-      className="brw-prompt-chip"
+      className="brw-prompt-chip brw-prompt-chip--static"
       onClick={(e) => e.stopPropagation()}
       onSubmit={submit}
     >
@@ -95,6 +71,100 @@ export function AnnotatePrompt({
         </button>
       </span>
     </form>
+  );
+}
+
+export interface AnnotatePoint { xPct: number; yPct: number }
+export interface AnnotateShot { dataUrl?: string; text: string; error?: boolean }
+
+/**
+ * Screenshot-based annotate surface. A native child webview eats
+ * pointer events, so annotate cannot overlay-pick the live page;
+ * instead the pane captures a real page screenshot (headless
+ * capture path), displays it, and records the clicked point
+ * (% of image) as the annotation anchor. No skeleton fixtures.
+ */
+export function AnnotateStage({
+  shot, capturing, point, onPick, onCapture,
+  promptText, onPromptText, batchOn, onToggleBatch, onSubmit,
+  annotations,
+}: {
+  shot: AnnotateShot | null;
+  capturing: boolean;
+  point: AnnotatePoint | null;
+  onPick(point: AnnotatePoint | null): void;
+  onCapture(): void;
+  promptText: string;
+  onPromptText(text: string): void;
+  batchOn: boolean;
+  onToggleBatch(): void;
+  onSubmit(): void;
+  annotations: BrowserAnnotation[];
+}) {
+  const pick = (e: MouseEvent<HTMLImageElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return;
+    onPick({
+      xPct: ((e.clientX - rect.left) / rect.width) * 100,
+      yPct: ((e.clientY - rect.top) / rect.height) * 100,
+    });
+  };
+  return (
+    <div className="brw-stage brw-annotate-stage">
+      {shot?.dataUrl ? (
+        <>
+          <div className="brw-annotate-shot-wrap">
+            <img
+              className="brw-annotate-shot"
+              alt="Captured page screenshot — click a point to annotate"
+              src={shot.dataUrl}
+              onClick={pick}
+            />
+            {point ? (
+              <span
+                className="brw-annotate-marker"
+                style={{ left: `${point.xPct}%`, top: `${point.yPct}%` }}
+                aria-hidden
+              />
+            ) : null}
+          </div>
+          <p className="brw-annotate-hint">
+            {point
+              ? `Selected ${pointLabel(point.xPct, point.yPct)} — describe the change.`
+              : 'Click a point on the screenshot to annotate it.'}
+          </p>
+          {point ? (
+            <AnnotatePrompt
+              tag="point"
+              text={promptText}
+              onText={onPromptText}
+              batchOn={batchOn}
+              onToggleBatch={onToggleBatch}
+              onSubmit={onSubmit}
+            />
+          ) : null}
+        </>
+      ) : (
+        <div className="brw-annotate-empty">
+          <p role={shot?.error ? 'alert' : undefined}>
+            {capturing
+              ? 'Capturing page screenshot…'
+              : (shot?.text ?? 'Annotate uses a captured screenshot of the real page.')}
+          </p>
+          <button type="button" onClick={onCapture} disabled={capturing}>
+            {capturing ? 'Capturing…' : 'Capture screenshot'}
+          </button>
+        </div>
+      )}
+      {annotations.length > 0 ? (
+        <div className="brw-annotations" aria-label="Annotations">
+          {annotations.map((note, i) => (
+            <span key={`${note.label}-${i}`} className="brw-annotation-chip">
+              <MousePointer2 aria-hidden /> <strong>{note.label}</strong> {note.text}</span>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

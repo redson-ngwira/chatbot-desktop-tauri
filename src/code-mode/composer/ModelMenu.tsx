@@ -14,7 +14,7 @@ export const DEMO_MODELS: ModelOption[] = [
   { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', fact: 'High' },
   { id: 'muse-wonder', name: 'Muse Wonder', fact: 'High' },
   { id: 'claude-sonnet-5', name: 'Claude Sonnet 5', fact: 'High' },
-  { id: 'auto-best-free', name: 'auto/best-free' },
+  { id: 'auto/best-free', name: 'auto/best-free' },
 ];
 
 export default function ModelMenu({
@@ -33,6 +33,18 @@ export default function ModelMenu({
   const [query, setQuery] = useState('');
   const filtered = filterModels(models, query);
   const selected = models.find((m) => m.id === selectedId) ?? models[0];
+  // Honest empty state (desktop app with no catalog yet): never
+  // dress an empty list up as the "Auto" picker entry.
+  if (models.length === 0) {
+    return (
+      <div className="cm-composer-wrap">
+        <button type="button" className="cm-chip-btn" disabled
+          aria-label="Model: no models available" title="No models available">
+          <span>No models</span>
+        </button>
+      </div>
+    );
+  }
   // Chip label matches Cursor: the auto entry reads just "Auto", and a
   // fact already carried in the model name is not repeated.
   const chipIsAuto = !selected || selected.id === 'auto/best-free';
@@ -78,7 +90,7 @@ export default function ModelMenu({
                 className="cm-menu-row"
                 role="menuitemradio"
                 aria-checked={isSelected}
-                aria-disabled={model.unavailable ? true : undefined}
+                disabled={model.unavailable ? true : undefined}
                 onClick={() => {
                   onModelChange(model);
                   onOpenChange(false);
@@ -95,16 +107,6 @@ export default function ModelMenu({
           {filtered.length === 0 ? (
             <div className="cm-menu-group-label">No models match “{query}”</div>
           ) : null}
-          <div className="cm-menu-divider" aria-hidden="true" />
-          <button
-            type="button"
-            className="cm-menu-row"
-            aria-disabled="true"
-            title="More models aren't available in this preview"
-            onClick={(event) => event.preventDefault()}
-          >
-            <span className="cm-menu-sub">More Models</span>
-          </button>
         </div>
       ) : null}
     </div>

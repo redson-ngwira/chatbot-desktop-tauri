@@ -157,9 +157,10 @@
   border: 0;
   padding: 4px 6px;
   border-radius: var(--cm-r-md);
-  cursor: not-allowed;
+  cursor: pointer;
 }
-.cm-ide-btn:hover { background: var(--cm-surface-2); }
+.cm-ide-btn:hover:not(:disabled) { background: var(--cm-surface-2); }
+.cm-ide-btn:disabled { cursor: not-allowed; opacity: 0.65; }
 
 .cm-layout {
   display: grid;
@@ -250,21 +251,6 @@
   flex-direction: column;
 }
 
-.cm-automations {
-  padding: 28px;
-}
-
-.cm-automations-title {
-  margin: 0 0 6px;
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.cm-automations-text {
-  margin: 0;
-  font-size: 13px;
-  color: var(--cm-muted);
-}
 
 /* New-messages pill (screenshot 01_03_49) */
 .cm-newmsg-row {

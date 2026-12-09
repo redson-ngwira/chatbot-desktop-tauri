@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowUp, AudioLines, ChevronDown, Mic, Monitor, X } from 'lucide-react';
 import type { CodeDataSource } from '../app/data.ts';
 import AttachButton from './AttachButton.tsx';
@@ -17,6 +17,11 @@ import {
 import {
   speechRecognitionAvailable, startDictation,
 } from './composerSupport.ts';
+import { useComposerEffects } from './useComposerEffects.ts';
+import { isTauriEnvironment } from '../app/tauriEnv.ts';
+import {
+  canPickWorkspaceFolder, pickWorkspaceFolder, useWorkspaceState,
+} from '../app/workspaceRoot.ts';
 import './composer.css';
 
 type OpenMenu = 'mode' | 'model' | 'mention' | 'slash' | 'mcp' | null;
@@ -32,7 +37,7 @@ export interface ComposerSendContext {
 }
 
 export default function Composer({
-  data, externalSending, files = DEMO_FILES, models: modelsProp,
+  data, externalSending, files: filesProp, models: modelsProp,
   initialMode = 'code', initialModelId, initialText = '', chips = [], onRemoveChip, locationRow = true, onOpenMcpManage, onSend, onStop, onModeChange, onModelChange, onOpenCanvas,
 }: {
   data?: CodeDataSource;
@@ -60,10 +65,17 @@ export default function Composer({
 }) {
   const [text, setText] = useState(initialText);
   const [mode, setMode] = useState<ComposerMode>(initialMode);
-  // Real catalog: CodeDataSource.models() ({id,label,facts}); DEMO_MODELS otherwise.
+  const inTauri = isTauriEnvironment();
+  // Demo fixtures exist only for the outside-Tauri browser preview.
+  // Inside Tauri an absent files/models source resolves to an honest
+  // empty list — a demo list must never reach the desktop app.
+  const files: MentionFile[] = filesProp ?? (inTauri ? [] : DEMO_FILES);
+  // Real catalog: CodeDataSource.models() ({id,label,facts}).
   const models: ModelOption[] = modelsProp ?? (data
     ? data.models().map((m) => ({ id: m.id, name: m.label, fact: m.unavailable ?? m.facts, unavailable: m.unavailable }))
-    : DEMO_MODELS);
+    : inTauri ? [] : DEMO_MODELS);
+  const workspace = useWorkspaceState();
+  const canPickFolder = canPickWorkspaceFolder();
   const [modelId, setModelId] = useState(
     initialModelId ?? models.find((m) => m.id === 'auto/best-free')?.id ?? models[0]?.id ?? '');
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
@@ -95,9 +107,13 @@ export default function Composer({
   const doSend = (action: ComposerSendContext['action']) => {
     const value = text.trim();
     if (!value) return;
-    onSend?.(value, { mode, modelId, action, chips, attachments });
+    // `/canvas …` is a pane command, not chat text: open the Canvas
+    // pane instead of sending the prompt to the model.
     if (value.startsWith('/canvas')) onOpenCanvas?.();
-    setSending(true);
+    else {
+      onSend?.(value, { mode, modelId, action, chips, attachments });
+      setSending(true);
+    }
     setAttachments([]);
     setText('');
     closeMenus();
@@ -165,17 +181,7 @@ export default function Composer({
     }
   };
 
-  useEffect(() => {
-    const ta = textareaRef.current;
-    if (!ta) return;
-    ta.style.height = 'auto';
-    ta.style.height = `${Math.min(ta.scrollHeight, 180)}px`;
-  }, [text]);
-
-  // Async model catalog: adopt the first model once it arrives.
-  useEffect(() => {
-    if (modelId === '' && models[0]) setModelId(models[0].id);
-  }, [modelId, models]);
+  useComposerEffects(textareaRef, text, modelId, models, setModelId);
 
   const toggleDictation = () => {
     startDictation((spoken) => {
@@ -213,19 +219,9 @@ export default function Composer({
         {openMenu === 'mcp' ? (
           <McpPanel onBack={() => setOpenMenu('mode')} onManage={onOpenMcpManage} />
         ) : null}
-        {mode !== 'code' ? (
-          <div className="cm-resume-row">
-            <button
-              type="button"
-              className="cm-resume-pill"
-              aria-disabled="true"
-              title="Resume isn't available in this preview"
-              onClick={(event) => event.preventDefault()}
-            >
-              Resume
-            </button>
-          </div>
-        ) : null}
+        {/* No Resume pill: session resume is picking that session in
+            the sidebar; there is no separate stopped-run to resume
+            from the composer (plan/multitask modes start fresh). */}
         <input ref={fileInputRef} type="file" multiple hidden aria-label="Attach files"
           onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
         <div className="cm-composer-card">
@@ -286,10 +282,14 @@ export default function Composer({
       </div>
       {locationRow ? (
         <div className="cm-location-row">
-          <button type="button" className="cm-location-btn" aria-disabled="true"
-            title="Environment picker isn't available in this preview"
-            onClick={(event) => event.preventDefault()}>
-            <Monitor size={13} aria-hidden /> This Computer <ChevronDown size={13} aria-hidden />
+          <button type="button" className="cm-location-btn"
+            disabled={!canPickFolder}
+            title={canPickFolder
+              ? 'Choose workspace folder'
+              : 'Workspace folder selection needs the desktop app with an account'}
+            onClick={() => { void pickWorkspaceFolder(); }}>
+            <Monitor size={13} aria-hidden /> {workspace.leaf ?? 'This Computer'}
+            {canPickFolder ? <ChevronDown size={13} aria-hidden /> : null}
           </button>
         </div>
       ) : null}

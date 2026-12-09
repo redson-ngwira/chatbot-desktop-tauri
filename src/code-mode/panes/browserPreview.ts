@@ -1,20 +1,89 @@
 // Live-preview wiring for BrowserPane over the registered host
-// preview commands (code_open_preview/control/inspect/close in
-// bridge/ports/preview.ts). The host preview is a real webview
-// WINDOW owned Rust-side (1200x800, origin-locked); this hook
-// opens/controls/inspects/closes it and mirrors status into
-// React state. Outside Tauri (browser dev) launch is a no-op and
-// the pane keeps its simulated placeholder text, honestly.
+// preview commands (code_open_preview/control/inspect/status/close
+// in bridge/ports/preview.ts). The host preview is a real embedded
+// child webview inside the main window, sized/positioned by the
+// pane stage rect (logical px); this hook opens/navigates it,
+// emits deduplicated bounds, polls status (current URL/title/
+// loading/history) into React state, and closes on unmount.
+// Outside Tauri (browser dev) launch is a no-op and the pane
+// keeps its simulated placeholder text, honestly.
 import { useEffect, useRef, useState } from 'react';
 import {
   agentCurrentDir, codeClosePreview, codeControlPreview,
-  codeInspectPreview, codeOpenPreview,
+  codeInspectPreview, codeOpenPreview, codePreviewStatus,
 } from '../bridge/ports/preview.ts';
-import type { PreviewAction, PreviewOpened } from '../bridge/shapes/preview.ts';
+import type { PaneBounds, PreviewAction, PreviewOpened, PreviewStatus } from '../bridge/shapes/preview.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
+import type { FitMode } from './browserModel.ts';
 
 export interface LivePreviewScope { owner: string; project: string }
 export interface LivePreviewState { text: string; error?: boolean }
+
+/** Stage rect as measured in the pane (CSS px == logical px). */
+export interface StageRect { left: number; top: number; width: number; height: number }
+
+/** Device-bar 100% width (logical px), centered in the stage. */
+export const DEVICE_WIDTH = 412;
+
+/**
+ * Child-webview bounds for a stage rect: Fit fills the stage;
+ * 100% uses the device width centered horizontally, full stage
+ * height. Invisible when the stage is collapsed or hidden.
+ */
+export function boundsForStage(
+  rect: StageRect, visible: boolean, fitMode: FitMode,
+): PaneBounds {
+  const { left, top, width, height } = rect;
+  const w = fitMode === '100%' ? Math.min(DEVICE_WIDTH, width) : width;
+  const x = left + (width - w) / 2;
+  return {
+    x: Math.round(x),
+    y: Math.round(top),
+    width: Math.round(w),
+    height: Math.round(height),
+    visible: visible && width >= 1 && height >= 1,
+  };
+}
+
+/** Epsilon compare (1 logical px) incl. visibility, for emit dedupe. */
+export function boundsChanged(a: PaneBounds | null, b: PaneBounds): boolean {
+  if (!a) return true;
+  return a.visible !== b.visible
+    || Math.abs(a.x - b.x) > 1 || Math.abs(a.y - b.y) > 1
+    || Math.abs(a.width - b.width) > 1 || Math.abs(a.height - b.height) > 1;
+}
+
+/** Nav-chrome state derived from a host status poll. */
+export interface NavStatus {
+  url: string | null;
+  title: string | null;
+  loading: boolean;
+  loaded: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  blocked: boolean;
+}
+
+export function navStatusFrom(status: PreviewStatus | null, wentBack: boolean): NavStatus {
+  if (!status) {
+    return {
+      url: null, title: null, loading: false, loaded: false,
+      canGoBack: false, canGoForward: false, blocked: false,
+    };
+  }
+  const loaded = status.phase === 'loaded';
+  return {
+    url: status.url,
+    title: status.title,
+    loading: status.loading,
+    loaded,
+    canGoBack: status.canGoBack,
+    // Host cannot probe forward entries; once the user went back
+    // in this session, Forward is enabled (history.forward()).
+    canGoForward: status.canGoForward || wentBack,
+    blocked: status.phase === 'blocked' || status.blockedReason != null,
+  };
+}
 
 let scopePromise: Promise<LivePreviewScope> | null = null;
 
@@ -40,11 +109,11 @@ export function mintPreviewId(): string {
 }
 
 export async function openLivePreview(
-  address: string, invoke?: BridgeInvoke,
+  address: string, invoke?: BridgeInvoke, bounds?: PaneBounds,
 ): Promise<{ scope: LivePreviewScope; opened: PreviewOpened }> {
   const scope = await resolvePreviewScope(invoke);
   const opened = await codeOpenPreview(
-    { owner: scope.owner, project: scope.project, id: mintPreviewId(), address }, invoke);
+    { owner: scope.owner, project: scope.project, id: mintPreviewId(), address, bounds }, invoke);
   return { scope, opened };
 }
 
@@ -52,6 +121,12 @@ export async function controlLivePreview(
   scope: LivePreviewScope, action: PreviewAction, invoke?: BridgeInvoke,
 ): Promise<void> {
   await codeControlPreview({ owner: scope.owner, project: scope.project, action }, invoke);
+}
+
+export async function statusLivePreview(
+  scope: LivePreviewScope, invoke?: BridgeInvoke,
+): Promise<PreviewStatus | null> {
+  return codePreviewStatus({ owner: scope.owner, project: scope.project }, invoke);
 }
 
 export async function inspectLivePreview(
@@ -75,23 +150,74 @@ function errText(e: unknown): string {
 export function useLivePreview() {
   const [state, setState] = useState<LivePreviewState | null>(null);
   const [live, setLive] = useState(false);
+  const [status, setStatus] = useState<PreviewStatus | null>(null);
+  const [wentBack, setWentBack] = useState(false);
   const scopeRef = useRef<LivePreviewScope | null>(null);
+  const boundsRef = useRef<PaneBounds | null>(null);
+  // Bounds measured before the preview scope exists (stage mounts
+  // and measures on the first rAF, while openPreview's two IPC
+  // round-trips are still in flight). They must NOT be consumed by
+  // the dedupe ref here: dropping them left the child webview
+  // parked hidden forever (blank white pane, live title) until a
+  // resize happened to re-emit. Held pending and flushed on launch.
+  const pendingBoundsRef = useRef<PaneBounds | null>(null);
   useEffect(() => () => {
     if (scopeRef.current) void closeLivePreview(scopeRef.current);
   }, []);
-  const launch = (address: string): void => {
+  // Status poll while live: address-bar URL/title/loading/history.
+  useEffect(() => {
+    if (!live || !scopeRef.current) return;
+    let cancelled = false;
+    const scope = scopeRef.current;
+    const poll = () => {
+      void statusLivePreview(scope)
+        .then((s) => { if (!cancelled) setStatus(s); })
+        .catch((e: unknown) => {
+          if (!cancelled) setState({ text: errText(e), error: true });
+        });
+    };
+    poll();
+    const timer = window.setInterval(poll, 1500);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [live]);
+  const launch = (address: string, bounds?: PaneBounds): void => {
     if (!isTauriAvailable()) return;
-    void openLivePreview(address)
+    boundsRef.current = bounds ?? null;
+    if (bounds) pendingBoundsRef.current = bounds;
+    void openLivePreview(address, undefined, bounds)
       .then(({ scope, opened }) => {
-        scopeRef.current = scope; setLive(true);
+        scopeRef.current = scope; setLive(true); setWentBack(false);
         setState({ text: `Live preview opened — ${opened.origin}` });
+        // Flush bounds measured while opening (see pendingBoundsRef).
+        const pending = pendingBoundsRef.current;
+        pendingBoundsRef.current = null;
+        if (pending && boundsChanged(bounds ?? null, pending)) {
+          boundsRef.current = pending;
+          void controlLivePreview(scope, { kind: 'setBounds', ...pending })
+            .catch((e: unknown) => setState({ text: errText(e), error: true }));
+        }
       })
       .catch((e: unknown) => setState({ text: errText(e), error: true }));
   };
   const control = async (action: PreviewAction): Promise<void> => {
     if (!scopeRef.current) return;
+    if (action.kind === 'back') setWentBack(true);
+    if (action.kind === 'navigate') setWentBack(false);
     try { await controlLivePreview(scopeRef.current, action); }
     catch (e) { setState({ text: errText(e), error: true }); }
+  };
+  /** Emit child bounds when they actually changed (dedupe ref). */
+  const setBounds = (bounds: PaneBounds): void => {
+    if (!scopeRef.current) {
+      // No scope yet: park as pending for the launch flush instead
+      // of consuming the dedupe ref (see pendingBoundsRef).
+      pendingBoundsRef.current = bounds;
+      return;
+    }
+    if (!boundsChanged(boundsRef.current, bounds)) return;
+    boundsRef.current = bounds;
+    void controlLivePreview(scopeRef.current, { kind: 'setBounds', ...bounds })
+      .catch((e: unknown) => setState({ text: errText(e), error: true }));
   };
   const inspect = async (): Promise<void> => {
     if (!scopeRef.current) return;
@@ -100,7 +226,9 @@ export function useLivePreview() {
   };
   const close = (): void => {
     if (scopeRef.current) void closeLivePreview(scopeRef.current);
-    scopeRef.current = null; setLive(false); setState(null);
+    scopeRef.current = null; boundsRef.current = null; pendingBoundsRef.current = null;
+    setLive(false); setStatus(null); setWentBack(false); setState(null);
   };
-  return { state, live, launch, control, inspect, close };
+  const nav = navStatusFrom(status, wentBack);
+  return { state, live, launch, control, inspect, close, status, nav, setBounds };
 }

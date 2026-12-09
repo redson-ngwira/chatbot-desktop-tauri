@@ -34,7 +34,7 @@ redchats-skills = { path = "../crates/skills" }
 redchats-state = { path = "../crates/state" }
 redchats-thread-store = { path = "../crates/thread-store" }
 redchats-tools = { path = "../crates/tools" }
-tauri = { version = "2.13", features = [] }
+tauri = { version = "2.13", features = ["unstable"] }
 portable-pty = "0.9"
 url = "2"
 base64 = "0.22"

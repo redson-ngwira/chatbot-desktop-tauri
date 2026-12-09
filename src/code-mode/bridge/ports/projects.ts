@@ -49,6 +49,13 @@ export function codeReopenProject(
   return invoke('code_reopen_project', { account: args.account, root: args.root });
 }
 
+export function codeForgetProject(
+  args: { account: string; root: string },
+  invoke: BridgeInvoke = defaultInvoke,
+): Promise<ProjectInfo[]> {
+  return invoke('code_forget_project', { account: args.account, root: args.root });
+}
+
 export function codeListFiles(
   args: { root: string; path?: string },
   invoke: BridgeInvoke = defaultInvoke,

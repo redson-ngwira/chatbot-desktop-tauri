@@ -14,6 +14,7 @@ use crate::tools::handlers::{ToolHandlers, temp_root};
 
 use super::{TurnEvent, TurnOutcome, run_turn};
 
+mod cancel;
 mod delta;
 
 struct Fixture {
@@ -27,7 +28,7 @@ struct Fixture {
 
 fn fixture(tag: &str, allowlist: &[&str]) -> Fixture {
     let mut service = SessionService::new();
-    let session = service.create("Chat", "now");
+    let session = service.create("Chat", "now", None);
     let root = temp_root(tag);
     let ctx = service.begin_turn(
         &session.id,

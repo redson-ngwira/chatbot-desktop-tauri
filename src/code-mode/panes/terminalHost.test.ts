@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   appendOutputText, clampTerminalSize, describeTerminalPoll, isTauriAvailable,
-  resolveTerminalScope, startTerminalSession, terminalSizeForElement,
+  resetTerminalScopeCache, resolveTerminalScope, startTerminalSession, terminalSizeForElement,
 } from './terminalHost.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
+import { resetWorkspaceRootForTest } from '../app/workspaceRoot.ts';
 
 interface Call { command: string; args?: Record<string, unknown> }
 
@@ -56,6 +57,8 @@ describe('terminalHost lifecycle', () => {
   });
 
   it('starts one session with the terminal-pane scope at 80x24, scope cached', async () => {
+    resetWorkspaceRootForTest();
+    resetTerminalScopeCache();
     const calls: Call[] = [];
     const handle = must(await startTerminalSession({ invoke: fakeInvoke(calls), isTauri: true }));
     assert.equal(handle.sessionId, 'term-1-abc');
@@ -157,5 +160,8 @@ describe('terminalHost pure helpers', () => {
     assert.equal(second.rest, 'next');
     const ansi = appendOutputText([], '', '\x1b[1m\x1b[32mcolored\x1b[0m plain\r\n');
     assert.deepEqual(ansi.lines, ['colored plain']);
+    // PTY redraws: only the segment after the last \r is displayed.
+    const redraw = appendOutputText([], '', 'draft\rreadl\rready\n');
+    assert.deepEqual(redraw.lines, ['ready']);
   });
 });

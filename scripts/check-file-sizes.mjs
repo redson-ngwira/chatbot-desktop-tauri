@@ -6,7 +6,7 @@
 //   src/runtime/**/*.{ts,tsx,css}, src/host/**/*.{ts,tsx,css} (P6, Folder 16b)
 //   src-tauri/src/api/**/*.rs (P6, Folder 16b)
 //   (src/code-next retired 2026-12-07: walk + its EXCEPTIONS removed, tree gone)
-//   src-tauri/src/code/**/*.rs
+//   src-tauri/src/agent/**/*.rs (agent rebuild 2026-12-08; was src/code)
 //   src-tauri/src/terminal/**/*.rs, src-tauri/src/preview/**/*.rs
 //   crates/*/src/**/*.rs
 //
@@ -51,7 +51,13 @@ const BUDGETS = {
 // max 334 (Rust 450). No pre-existing platform file was over budget, so no
 // 2026-12-07 baselines were added — adding one would have raised nothing and
 // grandfathered nothing that exists.
-const EXCEPTIONS = {};
+// 2026-12-08 (agent rebuild walk fix): two pre-existing agent test suites
+// exceed the 450 Rust budget; shrink-only baselines at their measured size
+// (split by topic when next touched). All production agent files <= 450.
+const EXCEPTIONS = {
+  'src-tauri/src/agent/tickets/tests.rs': { lines: 813, date: '2026-12-08', reason: 'ticket/turn test suite predates agent walk; split by topic when next touched' },
+  'src-tauri/src/agent/turns/tests.rs': { lines: 466, date: '2026-12-08', reason: 'turn-loop test suite predates agent walk; split by topic when next touched' },
+};
 
 const SKIP_DIRS = new Set(['node_modules', '.git']);
 
@@ -100,7 +106,7 @@ function collectFiles() {
   walk(join(repoRoot, 'src/runtime'), ['.ts', '.tsx', '.css'], files);
   walk(join(repoRoot, 'src/host'), ['.ts', '.tsx', '.css'], files);
   walk(join(repoRoot, 'src-tauri/src/api'), ['.rs'], files);
-  walk(join(repoRoot, 'src-tauri/src/code'), ['.rs'], files);
+  walk(join(repoRoot, 'src-tauri/src/agent'), ['.rs'], files);
   walk(join(repoRoot, 'src-tauri/src/terminal'), ['.rs'], files);
   walk(join(repoRoot, 'src-tauri/src/preview'), ['.rs'], files);
   const crates = [];

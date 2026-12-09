@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Columns2, ExternalLink, FileCode2, FileDiff, FileText, GitPullRequest,
   Globe, ListChecks, MessageCircle, MoreHorizontal, Palette, Plus, Search,
-  SquareArrowOutUpRight, Terminal, X,
+  Terminal, X,
 } from 'lucide-react';
 import type { PaneKind, PaneTab } from './paneModel.ts';
 import './panes.css';
@@ -160,15 +160,9 @@ export function PaneTabs({
       </div>
 
       <div className="rp-tabs-actions">
-        <button
-          type="button"
-          className="rp-icon-btn"
-          aria-label="Pop out pane"
-          title="Pop-out isn't available yet"
-          disabled
-        >
-          <SquareArrowOutUpRight aria-hidden />
-        </button>
+        {/* No pop-out button: moving a pane to its own window is not
+            built; the external-window action below (when wired) is
+            the honest affordance. */}
         <button type="button" className="rp-icon-btn" aria-label="Split pane" title="Split pane" onClick={onSplit} disabled={!onSplit}>
           <Columns2 aria-hidden />
         </button>

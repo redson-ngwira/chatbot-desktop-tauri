@@ -32,6 +32,7 @@ mod tests {
             status: Some("done".into()),
             unread: false,
             pinned: false,
+            root: None,
         };
         let json = serde_json::to_string(&summary).unwrap();
         assert_eq!(serde_json::from_str::<SessionItem>(&json).unwrap(), summary);

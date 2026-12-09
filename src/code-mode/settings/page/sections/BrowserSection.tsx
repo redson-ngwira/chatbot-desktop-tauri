@@ -1,15 +1,15 @@
-import { useState } from 'react';
 import {
   GroupCard, SettingRow, SettingText, SettingsSelect, Toggle,
 } from '../controls.tsx';
+import { useStoredSetting } from '../storedSetting.ts';
 
-/** Browser & Network settings (screenshots 00_13_48+), local state. */
+/** Browser & Network settings (screenshots 00_13_48+), persisted locally. */
 export default function BrowserSection() {
-  const [automation, setAutomation] = useState('Browser Tab');
-  const [protection, setProtection] = useState(false);
-  const [localLinks, setLocalLinks] = useState(true);
-  const [webLinks, setWebLinks] = useState(false);
-  const [httpMode, setHttpMode] = useState('HTTP/2');
+  const [automation, setAutomation] = useStoredSetting('browser.automation', 'Browser Tab');
+  const [protection, setProtection] = useStoredSetting('browser.protection', false);
+  const [localLinks, setLocalLinks] = useStoredSetting('browser.localLinks', true);
+  const [webLinks, setWebLinks] = useStoredSetting('browser.webLinks', false);
+  const [httpMode, setHttpMode] = useStoredSetting('browser.httpMode', 'HTTP/2');
 
   return (
     <>
@@ -55,38 +55,6 @@ export default function BrowserSection() {
             label="Required Domains"
             desc="These domains must be accessible for Redchats to function. Add them to your firewall or proxy allowlist."
           />
-          <span style={{ display: 'inline-flex', gap: 26, flex: 'none' }}>
-            <button
-              type="button"
-              className="cm-set-expand-btn"
-              aria-disabled="true"
-              title="Required domains aren't listed in this preview"
-              onClick={(event) => event.preventDefault()}
-            >
-              Copy Domains
-            </button>
-            <button
-              type="button"
-              className="cm-set-expand-btn"
-              aria-disabled="true"
-              title="Required domains aren't listed in this preview"
-              onClick={(event) => event.preventDefault()}
-            >
-              Show
-            </button>
-          </span>
-        </SettingRow>
-        <SettingRow>
-          <SettingText label="Network Diagnostics" desc="Check network connectivity to all Redchats services" />
-          <button
-            type="button"
-            className="cm-set-expand-btn"
-            aria-disabled="true"
-            title="Network diagnostics aren't available in this preview"
-            onClick={(event) => event.preventDefault()}
-          >
-            Run Diagnostic
-          </button>
         </SettingRow>
       </GroupCard>
     </>

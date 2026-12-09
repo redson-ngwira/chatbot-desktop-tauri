@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createMockDataSource, mockDataSource } from './data.ts';
+import { createMockDataSource, deriveSessionTitle, mockDataSource } from './data.ts';
+import { resetWorkspaceRootForTest, setWorkspaceRoot } from './workspaceRoot.ts';
 
 describe('mock data source: sessions (screenshot fixtures)', () => {
   it('leads with General chat, 1m, running', () => {
@@ -183,6 +184,45 @@ describe('overflow-menu mutations (pin/rename/unread/fork/archive)', () => {
     assert.equal(fork.title, 'Copy of General chat');
     assert.equal(source.messages(fork.id).length, source.messages('general-chat').length);
     assert.equal(source.forkSession('missing'), null);
+  });
+
+  it('create binds the workspace root, forks inherit it, explicit null stays rootless', () => {
+    resetWorkspaceRootForTest();
+    const source = createMockDataSource();
+    const rootless = source.createSession();
+    assert.equal(rootless.root, undefined);
+    setWorkspaceRoot('/work/cke');
+    const bound = source.createSession();
+    assert.equal(bound.root, '/work/cke');
+    const fork = source.forkSession(bound.id);
+    assert.equal(fork?.root, '/work/cke');
+    assert.equal(typeof source.createSessionInRoot, 'function');
+    const explicit = source.createSessionInRoot?.(null);
+    assert.equal(explicit?.root, undefined);
+    resetWorkspaceRootForTest();
+  });
+
+  it('first send derives the title and binds the root; named sessions keep titles', () => {
+    resetWorkspaceRootForTest();
+    setWorkspaceRoot('/work/nsx');
+    const source = createMockDataSource();
+    const fresh = source.createSessionInRoot!(null);
+    assert.equal(fresh.root, undefined);
+    source.send(fresh.id, '  fix   the sidebar  ');
+    const after = source.sessions().find((s) => s.id === fresh.id);
+    assert.equal(after?.title, 'fix the sidebar');
+    assert.equal(after?.root, '/work/nsx');
+    source.send('general-chat', 'a follow-up message');
+    assert.equal(source.sessions().find((s) => s.id === 'general-chat')?.title, 'General chat');
+    resetWorkspaceRootForTest();
+  });
+
+  it('deriveSessionTitle collapses whitespace and caps at 48 chars', () => {
+    assert.equal(deriveSessionTitle('  a   b\n c '), 'a b c');
+    assert.equal(deriveSessionTitle('   '), null);
+    const long = deriveSessionTitle('x'.repeat(60));
+    assert.equal(long && [...long].length, 49);
+    assert.ok(long?.endsWith('…'));
   });
 
   it('archiveSession removes the session and its messages', () => {

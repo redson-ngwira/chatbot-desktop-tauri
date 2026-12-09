@@ -3,11 +3,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  filterPrRows, loadPullRequestContext, openPullRequestUrl,
-  prContextRows, prDisabledText,
+  PR_CONTEXT_NO_MATCH, PR_LIST_HOST_NOTE, filterPrRows, loadPullRequestContext,
+  openPullRequestUrl, prContextRows, prDisabledText,
 } from './prHost.ts';
 import type { PullRequestContext } from './prHost.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
+import { resetWorkspaceRootForTest } from '../app/workspaceRoot.ts';
 
 interface Call { command: string; args?: Record<string, unknown> }
 
@@ -24,6 +25,7 @@ const CTX: PullRequestContext = {
 };
 
 function fakeInvoke(calls: Call[]): BridgeInvoke {
+  resetWorkspaceRootForTest(); // fresh workspace store per test (shared singleton)
   return async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
     calls.push({ command, args });
     switch (command) {
@@ -61,6 +63,7 @@ describe('prHost delegation', () => {
   });
 
   it('propagates host rejections from load and open', async () => {
+    resetWorkspaceRootForTest();
     const failing: BridgeInvoke = async <T>(command: string): Promise<T> => {
       if (command === 'agent_current_dir') return '/nope' as T;
       throw new Error('git status --branch failed');
@@ -79,6 +82,13 @@ describe('prHost delegation', () => {
 });
 
 describe('prHost mapping', () => {
+  it('states honestly that the host has no PR list', () => {
+    assert.match(PR_LIST_HOST_NOTE, /not an agent pull-request list/i);
+    assert.equal(/by this agent yet/i.test(PR_LIST_HOST_NOTE), false);
+    assert.equal(PR_CONTEXT_NO_MATCH, 'No pull request context fields match your search.');
+    assert.equal(/by this agent yet/i.test(PR_CONTEXT_NO_MATCH), false);
+  });
+
   it('rows render only present fields, remote as host/owner/repo', () => {
     assert.deepEqual(prContextRows(CTX), [
       { label: 'Branch', value: 'feature/x' },

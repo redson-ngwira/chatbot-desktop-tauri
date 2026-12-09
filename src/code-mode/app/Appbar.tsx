@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, ExternalLink, Monitor, PanelLeft, Search,
 } from 'lucide-react';
@@ -32,13 +33,24 @@ export interface AppbarProps {
   editingId: string | null;
   onRenameCommit(sessionId: string, title: string): void;
   onRenameCancel(): void;
+  /**
+   * Absolute workspace path for the IDE handoff (from
+   * `agent_current_dir`); undefined outside Tauri or before the data
+   * source resolves it — the button is then honestly disabled.
+   */
+  workspacePath?: string;
+  /** Open the workspace in the user's editor (host fires it; rejections surface here). */
+  onOpenInEditor?(): Promise<unknown>;
 }
 
 /**
  * Top appbar (Cursor agents window): sidebar toggle + session search +
  * back/forward navigation history on the left, session tabs (or the
  * Customize/Automations title) in the centre, IDE handoff + chat
- * overflow menu on the right. The IDE handoff is honestly disabled.
+ * overflow menu on the right. The IDE handoff ("Open in editor")
+ * invokes the host with the absolute workspace path; outside Tauri it
+ * is honestly disabled, and invoke failures surface in the button
+ * title — never a fabricated success.
  */
 export default function Appbar({
   sidebarOpen, onToggleSidebar, filterOpen, onToggleFilter,
@@ -46,7 +58,32 @@ export default function Appbar({
   view, sessions, activeSessionId, onSelectSession, onNewChat,
   menuSession, onSplit, onTogglePin, onRename, onToggleUnread, onFork, onArchive,
   editingId, onRenameCommit, onRenameCancel,
+  workspacePath, onOpenInEditor,
 }: AppbarProps) {
+  const [ideBusy, setIdeBusy] = useState(false);
+  const [ideError, setIdeError] = useState<string | null>(null);
+  useEffect(() => {
+    setIdeError(null);
+    setIdeBusy(false);
+  }, [workspacePath]);
+  const ideDisabled = ideBusy || onOpenInEditor === undefined || !workspacePath;
+  const ideTitle = ideError !== null
+    ? `Open in editor failed: ${ideError}`
+    : onOpenInEditor === undefined || !workspacePath
+      ? 'Open in editor is only available in the desktop app'
+      : `Open ${workspacePath} in editor`;
+  const handleOpenInEditor = (): void => {
+    if (ideDisabled || onOpenInEditor === undefined) return;
+    setIdeBusy(true);
+    setIdeError(null);
+    void onOpenInEditor().then(
+      () => setIdeBusy(false),
+      (err: unknown) => {
+        setIdeBusy(false);
+        setIdeError(err instanceof Error ? err.message : String(err));
+      },
+    );
+  };
   return (
     <header className={`cm-appbar${sidebarOpen ? '' : ' cm-appbar--sidebar-closed'}`}>
       <span className="cm-appbar-left">
@@ -121,16 +158,17 @@ export default function Appbar({
       </span>
 
       <span className="cm-appbar-right">
-        <Tooltip label="Open in IDE (not wired in this preview)">
+        <Tooltip label={ideDisabled ? ideTitle : 'Open in editor'}>
           <button
             type="button"
             className="cm-ide-btn"
-            aria-label="Open in IDE (not available in this preview)"
-            aria-disabled="true"
-            title="IDE handoff is not wired in this preview"
-            onClick={(event) => event.preventDefault()}
+            aria-label={ideTitle}
+            aria-disabled={ideDisabled}
+            disabled={ideDisabled}
+            title={ideTitle}
+            onClick={handleOpenInEditor}
           >
-            IDE
+            {ideBusy ? 'Opening…' : 'Open in editor'}
             <ExternalLink size={12} />
           </button>
         </Tooltip>

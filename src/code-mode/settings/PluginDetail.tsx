@@ -1,5 +1,4 @@
-import { Briefcase, ChevronDown, ChevronRight, Command, Package, Tag } from 'lucide-react';
-import { Button } from '../ui/index.ts';
+import { Briefcase, ChevronRight, Command, Package, Tag } from 'lucide-react';
 import type { PluginDetailFixture } from './customizeFixtures.ts';
 import './plugin-detail.css';
 
@@ -10,10 +9,9 @@ export interface PluginDetailProps {
 }
 
 /**
- * Plugin detail page (Cursor screenshot 00_07_00): breadcrumb back to
- * the Customize list, Imported chip, Uninstall / Private / Try in Chat
- * actions (visual-only in this preview wave — each says so on hover),
- * publisher/version meta, and the plugin's command list.
+ * Plugin detail page: breadcrumb back to the Customize list, Local
+ * badge (the host has no plugin install/uninstall path, so no fake
+ * actions are offered), publisher/version/path meta, and commands.
  */
 export default function PluginDetail({ name, detail, onBack }: PluginDetailProps) {
   return (
@@ -32,36 +30,7 @@ export default function PluginDetail({ name, detail, onBack }: PluginDetailProps
         </span>
         <h2 className="cm-plugin-name">{name}</h2>
         {detail.imported ? <span className="cm-plugin-imported">Imported</span> : null}
-        <span className="cm-plugin-actions">
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-disabled="true"
-            title="Uninstall isn't available in this preview"
-            onClick={(event) => event.preventDefault()}
-          >
-            Uninstall
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            aria-disabled="true"
-            title="Visibility switching isn't available in this preview"
-            onClick={(event) => event.preventDefault()}
-          >
-            Private
-            <ChevronDown size={13} aria-hidden="true" />
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-disabled="true"
-            title="Try in Chat isn't wired in this preview"
-            onClick={(event) => event.preventDefault()}
-          >
-            Try in Chat
-          </Button>
-        </span>
+        <span className="cm-plugin-imported">Local</span>
       </div>
 
       <p className="cm-plugin-desc">{detail.description}</p>
@@ -70,6 +39,12 @@ export default function PluginDetail({ name, detail, onBack }: PluginDetailProps
         <span>{detail.publisher}</span>
         <Tag size={13} aria-hidden="true" />
         <span>{detail.version}</span>
+        {detail.path ? (
+          <>
+            <Tag size={13} aria-hidden="true" />
+            <span>{detail.path}</span>
+          </>
+        ) : null}
       </p>
 
       {detail.commands.length > 0 ? (

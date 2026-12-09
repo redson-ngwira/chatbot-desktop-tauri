@@ -1,8 +1,9 @@
 import { createElement } from 'react';
+import { canvasLinkTarget } from './artifactTarget.ts';
 import { parseInline, parseMarkdown, safeImageSrc, safeLinkHref, type MdInline } from './markdown.ts';
 import './markdown.css';
 
-function Inline({ text, onOpenCanvas }: { text: string; onOpenCanvas?: () => void }) {
+function Inline({ text, onOpenCanvas }: { text: string; onOpenCanvas?: (file?: string) => void }) {
   return (
     <>
       {parseInline(text).map((part, i) => renderPart(part, i, onOpenCanvas))}
@@ -10,7 +11,7 @@ function Inline({ text, onOpenCanvas }: { text: string; onOpenCanvas?: () => voi
   );
 }
 
-function renderPart(part: MdInline, key: number, onOpenCanvas?: () => void) {
+function renderPart(part: MdInline, key: number, onOpenCanvas?: (file?: string) => void) {
   if (part.code) {
     return (
       <code key={key} className="cm-md-code-inline">
@@ -25,12 +26,13 @@ function renderPart(part: MdInline, key: number, onOpenCanvas?: () => void) {
   }
   if (part.link) {
     if (part.link.startsWith('canvas:')) {
+      const target = canvasLinkTarget(part.link);
       return (
         <button
           key={key}
           type="button"
           className="cm-md-link"
-          onClick={onOpenCanvas}
+          onClick={() => onOpenCanvas?.(target ?? undefined)}
           title={onOpenCanvas ? undefined : 'Canvas pane is not wired yet'}
         >
           {part.text}
@@ -63,14 +65,15 @@ function renderPart(part: MdInline, key: number, onOpenCanvas?: () => void) {
  * fenced code, blockquotes, tables, images, links. All model text
  * reaches the DOM as React text nodes (never innerHTML), and link/
  * image URLs are scheme-sanitised in markdown.ts helpers. `canvas:`
- * links render as buttons that open the Canvas pane.
+ * links render as buttons that open the named canvas/file target in the
+ * Canvas/Editor pane.
  */
 export default function MarkdownText({
   text,
   onOpenCanvas,
 }: {
   text: string;
-  onOpenCanvas?: () => void;
+  onOpenCanvas?: (file?: string) => void;
 }) {
   return (
     <div className="cm-assistant-text">

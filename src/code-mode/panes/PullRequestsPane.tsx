@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ExternalLink, Search } from 'lucide-react';
 import {
-  filterPrRows, prContextRows, prDisabledText, usePullRequestHost,
+  PR_CONTEXT_NO_MATCH, PR_LIST_HOST_NOTE, filterPrRows, prContextRows, prDisabledText,
+  usePullRequestHost,
 } from './prHost.ts';
 import './panes.css';
 import './browser.css';
@@ -15,9 +16,11 @@ import './browser.css';
  * (branch / head / upstream / remote via `code_pull_request_context`,
  * prHost.ts) and offers the opener (`code_open_pull_request` returns
  * only the URL; the host never spawns a browser, so the pane opens
- * it with `window.open`). Outside Tauri it keeps the capture's
- * centred fixture empty line, swapped for a search variant while
- * the query is non-empty.
+ * it with `window.open`). The host has no PR-list command, so the
+ * pane always states that limitation instead of inventing rows or
+ * claiming an empty agent PR list; the search box only filters the
+ * context rows. Outside Tauri no context is loaded and the same
+ * honest note is shown.
  */
 export function PullRequestsPane() {
   const [query, setQuery] = useState('');
@@ -34,8 +37,8 @@ export function PullRequestsPane() {
             className="brw-search-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by title, number, branch, or thread"
-            aria-label="Search by title, number, branch, or thread"
+            placeholder={live ? 'Search pull request context…' : 'Search by title, number, branch, or thread'}
+            aria-label={live ? 'Search pull request context' : 'Search by title, number, branch, or thread'}
             autoComplete="off"
             spellCheck={false}
           />
@@ -56,7 +59,7 @@ export function PullRequestsPane() {
               </div>
             ))}
             {query.trim() && rows.length === 0 ? (
-              <p className="brw-pr-empty">No pull requests match your search.</p>
+              <p className="brw-pr-empty">{PR_CONTEXT_NO_MATCH}</p>
             ) : null}
             <button
               type="button"
@@ -70,16 +73,12 @@ export function PullRequestsPane() {
             </button>
             {disabledText ? <p className="brw-pr-empty">{disabledText}</p> : null}
             {openError ? <p className="brw-pr-empty" role="alert">{openError}</p> : null}
-            {!query.trim() ? (
-              <p className="brw-pr-empty">No pull requests by this agent yet.</p>
-            ) : null}
+            <p className="brw-pr-empty">{PR_LIST_HOST_NOTE}</p>
           </div>
         ) : null
       ) : (
         <p className="brw-pr-empty">
-          {query.trim()
-            ? 'No pull requests match your search.'
-            : 'No pull requests by this agent yet.'}
+          {query.trim() ? PR_CONTEXT_NO_MATCH : PR_LIST_HOST_NOTE}
         </p>
       )}
     </div>

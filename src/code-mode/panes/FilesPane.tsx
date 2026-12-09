@@ -1,6 +1,10 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowRight, FileCode2, FilePlus2, FileText, Search, Settings } from 'lucide-react';
-import { filterFileRows, useProjectFiles, type ProjectFileRow } from './projectScope.ts';
+import { invoke } from '@tauri-apps/api/core';
+import { FileCode2, FileText, Search, Settings } from 'lucide-react';
+import {
+  filterFileRows, resolveProjectRoot, useProjectFiles, type ProjectFileRow,
+} from './projectScope.ts';
+import { isTauriAvailable } from './browserPreview.ts';
 import './panes.css';
 import './panes-extra.css';
 
@@ -43,27 +47,40 @@ export interface FilesPaneProps {
  * recents list, with Browse Files / New File actions. Inside Tauri the
  * list is the real project tree (`code_list_files` under the cached
  * cwd scope); outside Tauri the fixture recents render unchanged.
- * Browse Files / New File stay honestly disabled in both modes.
+ * Browse Files opens the native file picker (`code_open_file`) and
+ * opens the pick when it sits inside the workspace. There is no
+ * New File action (no host write seam is exposed to this pane) and
+ * no back/forward history for a flat file list; both stubs were
+ * removed instead of left disabled.
  */
 export function FilesPane({ onOpenFile }: FilesPaneProps) {
   const [query, setQuery] = useState('');
+  const [browseError, setBrowseError] = useState<string | null>(null);
   const filesState = useProjectFiles();
   const shown = filterFileRows(
     filesState.status === 'ready' ? filesState.rows : FIXTURE_ROWS, query,
   );
+  const inTauri = isTauriAvailable();
+
+  const browse = async () => {
+    setBrowseError(null);
+    try {
+      const picked = await invoke<string | null>('code_open_file', {});
+      if (!picked) return;
+      const root = (await resolveProjectRoot()).replace(/[\\/]+$/, '');
+      const rel = picked.startsWith(`${root}/`) ? picked.slice(root.length + 1) : null;
+      if (!rel) {
+        setBrowseError('That file is outside the workspace — open it from a project folder first.');
+        return;
+      }
+      onOpenFile?.(rel);
+    } catch (e) {
+      setBrowseError(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   return (
     <div className="rp rp-files" aria-label="Files">
-      <div className="rp-crumbs" aria-label="Files navigation">
-        <button type="button" className="rp-icon-btn" aria-label="Files back"
-          title="Files history isn't available in this preview" disabled>
-          <ArrowLeft aria-hidden />
-        </button>
-        <button type="button" className="rp-icon-btn" aria-label="Files forward"
-          title="Files history isn't available in this preview" disabled>
-          <ArrowRight aria-hidden />
-        </button>
-      </div>
       <div className="rp-files-body">
       <div className="rp-files-search">
         <Search size={14} className="rp-files-search-icon" aria-hidden="true" />
@@ -79,24 +96,17 @@ export function FilesPane({ onOpenFile }: FilesPaneProps) {
         <button
           type="button"
           className="rp-files-action"
-          aria-disabled="true"
-          title="File browser isn't available in this preview"
-          onClick={(event) => event.preventDefault()}
+          disabled={!inTauri}
+          title={inTauri ? 'Browse for a file to open' : 'File browsing needs the desktop app'}
+          onClick={() => void browse()}
         >
           <FileText size={15} aria-hidden="true" />
           Browse Files
         </button>
-        <button
-          type="button"
-          className="rp-files-action"
-          aria-disabled="true"
-          title="Creating files isn't available in this preview"
-          onClick={(event) => event.preventDefault()}
-        >
-          <FilePlus2 size={15} aria-hidden="true" />
-          New File
-        </button>
       </div>
+      {browseError ? (
+        <p className="rp-files-empty" role="alert">{browseError}</p>
+      ) : null}
       <p className="rp-files-label">{filesState.status === 'fixture' ? 'Recents' : 'Files'}</p>
       <ul className="rp-files-recents">
         {filesState.status === 'loading' ? (

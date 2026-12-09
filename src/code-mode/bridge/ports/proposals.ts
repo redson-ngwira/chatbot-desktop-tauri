@@ -72,6 +72,31 @@ export function codeForgetEdit(
   });
 }
 
+/** `code_stage_hunks` result: the (possibly new) staged record identity. */
+export interface StageHunksResult {
+  id: string;
+  revision: number;
+}
+
+/**
+ * Stage partial content for one journal record containing only the
+ * kept hunks (`keepHunks` = 0-based indices into the record diff's
+ * hunks) of its current diff. Whole-record accept/reject stay with
+ * `codeReview`/`codeForgetEdit`/`codeUndo`.
+ */
+export function codeStageHunks(
+  args: { account: string; root: string; id: string; revision: number; keepHunks: number[] },
+  invoke: BridgeInvoke = defaultInvoke,
+): Promise<StageHunksResult> {
+  return invoke('code_stage_hunks', {
+    account: args.account,
+    root: args.root,
+    id: args.id,
+    revision: args.revision,
+    keepHunks: args.keepHunks,
+  });
+}
+
 export function codeProjectContext(
   args: { root: string },
   invoke: BridgeInvoke = defaultInvoke,

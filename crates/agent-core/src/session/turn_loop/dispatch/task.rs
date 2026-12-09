@@ -6,7 +6,9 @@ use redchats_execpolicy_rules::Policy;
 
 use crate::client::ModelClientFactory;
 use crate::guardian::Guardian;
-use crate::session::turn_loop::{TurnEvent, TurnOutcome, run_turn_ext};
+use crate::session::turn_loop::{
+    BeforeEditHook, TurnCancel, TurnEvent, TurnOutcome, run_turn_ext_hooked,
+};
 use crate::session::{SessionService, TurnContext};
 use crate::tools::handlers::{ToolError, ToolHandlers};
 
@@ -27,6 +29,8 @@ pub(crate) fn dispatch_task(
     factory: Option<&ModelClientFactory>,
     depth: u8,
     events: &mut Vec<TurnEvent>,
+    cancel: &TurnCancel,
+    before_edit: Option<&BeforeEditHook>,
 ) -> DispatchOutcome {
     let invalid =
         |detail: String| DispatchOutcome::Error(ToolError::InvalidArgs { detail }.to_string());
@@ -51,9 +55,9 @@ pub(crate) fn dispatch_task(
     let title = string_field(args, "description")
         .filter(|d| !d.trim().is_empty())
         .unwrap_or_else(|| "Subagent".to_owned());
-    let child = service.create(&title, "now");
+    let child = service.create(&title, "now", ctx.cwd.to_str());
     let child_ctx = service.begin_turn(&child.id, &ctx.model, ctx.approval_mode, ctx.cwd.clone());
-    match run_turn_ext(
+    match run_turn_ext_hooked(
         service,
         &child_ctx,
         &prompt,
@@ -65,6 +69,8 @@ pub(crate) fn dispatch_task(
         events,
         Some(factory),
         depth + 1,
+        cancel,
+        before_edit,
     ) {
         Ok(TurnOutcome::Completed { text }) => {
             DispatchOutcome::Done(format!("subagent {} completed: {text}", child.id))
@@ -81,6 +87,10 @@ pub(crate) fn dispatch_task(
         }
         Ok(TurnOutcome::MaxStepsExceeded) => DispatchOutcome::Error(format!(
             "subagent {} exceeded its step limit",
+            child.id
+        )),
+        Ok(TurnOutcome::Cancelled) => DispatchOutcome::Error(format!(
+            "subagent {} stopped: cancelled",
             child.id
         )),
         Err(source) => DispatchOutcome::Error(format!("subagent {} failed: {source}", child.id)),

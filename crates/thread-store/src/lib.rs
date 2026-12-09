@@ -9,7 +9,7 @@
 //! crate lands, the coordinator can repoint these records at it; nothing
 //! here depends on that crate yet, by design.
 //!
-//! Missing optional fields on read default (`status` -> `None`,
+//! Missing optional fields on read default (`status`/`root` -> `None`,
 //! `unread`/`pinned` -> `false`, `messages` -> empty), so files written
 //! before a field existed still load.
 
@@ -64,6 +64,11 @@ pub struct ThreadRecord {
     pub unread: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pinned: bool,
+    /// Canonical workspace root this thread belongs to. Absent on
+    /// stores written before sessions were folder-bound (those load
+    /// as rootless / "No Repo").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<String>,
     #[serde(default)]
     pub messages: Vec<MessageRecord>,
 }
@@ -82,6 +87,7 @@ impl ThreadRecord {
             status: None,
             unread: false,
             pinned: false,
+            root: None,
             messages: Vec::new(),
         }
     }
@@ -106,6 +112,8 @@ pub struct SessionSummary {
     pub unread: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pinned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<String>,
 }
 
 impl From<&ThreadRecord> for SessionSummary {
@@ -117,6 +125,7 @@ impl From<&ThreadRecord> for SessionSummary {
             status: thread.status.clone(),
             unread: thread.unread,
             pinned: thread.pinned,
+            root: thread.root.clone(),
         }
     }
 }

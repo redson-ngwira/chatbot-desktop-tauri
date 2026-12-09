@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  closeLivePreview, controlLivePreview, inspectLivePreview,
-  mintPreviewId, openLivePreview, resolvePreviewScope,
+  boundsChanged, boundsForStage, closeLivePreview, controlLivePreview, inspectLivePreview,
+  mintPreviewId, navStatusFrom, openLivePreview, resolvePreviewScope, statusLivePreview,
 } from './browserPreview.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
 
@@ -17,6 +17,14 @@ function fakeInvoke(calls: Call[]): BridgeInvoke {
       case 'agent_current_dir': return '/tmp/proj' as T;
       case 'code_open_preview':
         return { id: 'main', origin: 'https://example.com', address: 'https://example.com' } as T;
+      case 'code_preview_status':
+        return {
+          id: 'pv', phase: 'loaded', origin: 'https://www.google.com',
+          url: 'https://www.google.com/search?q=hhhh', address: 'https://www.google.com/search?q=hhhh',
+          title: 'hhhh - Google Search', loading: false,
+          canGoBack: true, canGoForward: false, historyLength: 2,
+          blockedReason: null, hostWidth: 800, hostHeight: 600,
+        } as T;
       case 'code_inspect_preview':
         return {
           origin: 'https://example.com', path: '/', width: 800, height: 600,
@@ -65,5 +73,59 @@ describe('browserPreview scope + open', () => {
     assert.deepEqual(calls.map((c) => c.command), [
       'code_control_preview', 'code_inspect_preview', 'code_close_preview',
     ]);
+  });
+
+  it('open passes pane bounds through; status delegates scoped', async () => {
+    const calls: Call[] = [];
+    const invoke = fakeInvoke(calls);
+    const bounds = { x: 120, y: 88, width: 800, height: 600, visible: true };
+    await openLivePreview('https://www.google.com/search?q=hhhh', invoke, bounds);
+    const openArgs = calls.find((c) => c.command === 'code_open_preview')?.args ?? {};
+    assert.equal(openArgs.x, 120);
+    assert.equal(openArgs.y, 88);
+    assert.equal(openArgs.width, 800);
+    assert.equal(openArgs.visible, true);
+    const status = await statusLivePreview({ owner: 'browser-pane', project: '/tmp/proj' }, invoke);
+    assert.equal(status?.url, 'https://www.google.com/search?q=hhhh');
+    assert.equal(status?.title, 'hhhh - Google Search');
+    const statusCall = calls.find((c) => c.command === 'code_preview_status');
+    assert.deepEqual(statusCall?.args, { owner: 'browser-pane', project: '/tmp/proj' });
+  });
+});
+
+describe('boundsForStage / boundsChanged / navStatusFrom', () => {
+  const stage = { left: 100, top: 50, width: 900, height: 700 };
+  it('Fit fills the stage; 100% centers the 412px device width', () => {
+    assert.deepEqual(boundsForStage(stage, true, 'Fit'),
+      { x: 100, y: 50, width: 900, height: 700, visible: true });
+    assert.deepEqual(boundsForStage(stage, true, '100%'),
+      { x: 344, y: 50, width: 412, height: 700, visible: true });
+    assert.equal(boundsForStage(stage, false, 'Fit').visible, false);
+    assert.equal(boundsForStage({ ...stage, width: 0 }, true, 'Fit').visible, false);
+  });
+
+  it('dedupes within 1px but emits on visibility flips', () => {
+    const a = boundsForStage(stage, true, 'Fit');
+    assert.equal(boundsChanged(a, { ...a, x: a.x + 0.5 }), false);
+    assert.equal(boundsChanged(a, { ...a, width: a.width + 2 }), true);
+    assert.equal(boundsChanged(a, { ...a, visible: false }), true);
+    assert.equal(boundsChanged(null, a), true);
+  });
+
+  it('maps status to nav chrome; Forward only after a local Back', () => {
+    const status = {
+      id: 'pv', phase: 'loaded' as const, origin: 'https://www.google.com',
+      url: 'https://www.google.com/search?q=hhhh', address: null, title: 't',
+      loading: false, canGoBack: true, canGoForward: false, historyLength: 2,
+      blockedReason: null, hostWidth: 800, hostHeight: 600,
+    };
+    assert.deepEqual(navStatusFrom(null, false), {
+      url: null, title: null, loading: false, loaded: false,
+      canGoBack: false, canGoForward: false, blocked: false,
+    });
+    assert.equal(navStatusFrom(status, false).canGoForward, false);
+    assert.equal(navStatusFrom(status, true).canGoForward, true);
+    assert.equal(navStatusFrom(status, false).loaded, true);
+    assert.equal(navStatusFrom({ ...status, phase: 'blocked' }, false).blocked, true);
   });
 });

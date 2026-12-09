@@ -1,25 +1,30 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Blocks, Info, Search } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Blocks, Search } from 'lucide-react';
+import type { McpServerDescriptor } from '../bridge/shapes/extensions.ts';
+import { mcpServerLabel } from '../settings/McpSections.tsx';
+import { useProjectContext } from '../settings/useProjectContext.ts';
+import { isTauriAvailable } from '../panes/browserPreview.ts';
 import './modePanel.css';
 
-interface McpRow {
+interface McpFixtureRow {
   id: string;
   name: string;
-  /** Shown muted/red beside the name (authentication / error states). */
-  status?: string;
-  statusKind?: 'auth' | 'error';
   initiallyOn?: boolean;
-  signIn?: boolean;
-  showOutput?: boolean;
 }
 
-/** MCP rows from screenshot 00_43_50 (names adapted to Redchats). */
-const MCP_ROWS: McpRow[] = [
+/**
+ * Browser-preview fixture rows ONLY (outside Tauri). Inside Tauri the
+ * panel lists the real servers from `code_project_context`
+ * (.cursor/mcp.json descriptors): names only, no auth/error claims and
+ * no enable toggles, because the host exposes no MCP sign-in, output,
+ * or enable/disable command — those Cursor affordances do not render.
+ */
+const MCP_FIXTURE_ROWS: McpFixtureRow[] = [
   { id: 'origin', name: 'Origin', initiallyOn: true },
   { id: 'subscriptions', name: 'Redchats Subscriptions', initiallyOn: true },
-  { id: 'context7', name: 'Context7', status: 'Needs Authentication', statusKind: 'auth', signIn: true },
+  { id: 'context7', name: 'Context7' },
   { id: 'playwright', name: 'Playwright', initiallyOn: true },
-  { id: 'telegram', name: 'Telegram', status: 'Error', statusKind: 'error', showOutput: true },
+  { id: 'telegram', name: 'Telegram' },
   { id: 'chrome-devtools', name: 'Chrome Devtools', initiallyOn: true },
 ];
 
@@ -28,24 +33,32 @@ export interface McpPanelProps {
   onBack(): void;
   /** Manage opens the Customize MCPs view when wired by the host. */
   onManage?: () => void;
+  /** Real servers when the host already fetched them; absent = fetch in Tauri. */
+  servers?: McpServerDescriptor[];
 }
 
 /**
- * MCP server panel opened from the mode panel's MCP row
- * (screenshot 00_43_50): searchable server rows with enable toggles,
- * Sign In for auth-needed servers, and Show Output for errored ones.
- * Toggles are preview-local state.
+ * MCP server panel opened from the mode panel's MCP row: searchable
+ * real server rows in Tauri; preview fixture rows (local toggles)
+ * outside it. Manage renders only when the host wires it.
  */
-export default function McpPanel({ onBack, onManage }: McpPanelProps) {
+export default function McpPanel({ onBack, onManage, servers }: McpPanelProps) {
   const [query, setQuery] = useState('');
   const [enabled, setEnabled] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(
-      MCP_ROWS.map((row) => [row.id, row.initiallyOn ?? false]),
+      MCP_FIXTURE_ROWS.map((row) => [row.id, row.initiallyOn ?? false]),
     ),
   );
+  const live = isTauriAvailable();
+  const contextState = useProjectContext();
+  const realServers: McpServerDescriptor[] | null = servers
+    ?? (live && contextState.status === 'ready' ? contextState.context.mcpServers : null);
   const needle = query.trim().toLowerCase();
-  const rows = MCP_ROWS.filter(
+  const fixtureRows = MCP_FIXTURE_ROWS.filter(
     (row) => needle === '' || row.name.toLowerCase().includes(needle),
+  );
+  const realRows = (realServers ?? []).filter(
+    (server) => needle === '' || server.name.toLowerCase().includes(needle),
   );
 
   return (
@@ -69,63 +82,48 @@ export default function McpPanel({ onBack, onManage }: McpPanelProps) {
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <button
-          type="button"
-          className="cm-mcp-manage"
-          aria-disabled={!onManage || undefined}
-          title={onManage ? 'Manage MCP servers in Customize' : "MCP management isn't available in this preview"}
-          onClick={() => onManage?.()}
-        >
-          Manage
-          <ArrowUpRight size={13} aria-hidden />
-        </button>
+        {onManage ? (
+          <button
+            type="button"
+            className="cm-mcp-manage"
+            title="Manage MCP servers in Customize"
+            onClick={onManage}
+          >
+            Manage
+            <ArrowUpRight size={13} aria-hidden />
+          </button>
+        ) : null}
       </div>
-      {rows.map((row) => (
-        <div key={row.id} className="cm-menu-row cm-mcp-row-flex" role="menuitem">
-          <Blocks size={14} className="cm-mode-icon--muted" aria-hidden />
-          <span className="cm-mode-row-label">{row.name}</span>
-          {row.status ? (
-            <span
-              className={`cm-mcp-status cm-mcp-status--${row.statusKind ?? 'auth'}`}
-            >
-              {row.status}
-            </span>
+      {live && servers === undefined && contextState.status === 'loading' ? (
+        <div className="cm-menu-group-label" role="status">Loading MCP servers…</div>
+      ) : live && servers === undefined && contextState.status === 'error' ? (
+        <div className="cm-menu-group-label" role="alert">
+          Couldn’t load MCP servers: {contextState.error}
+        </div>
+      ) : realServers !== null ? (
+        <>
+          {realRows.map((server) => (
+            <div key={server.id} className="cm-menu-row cm-mcp-row-flex" role="menuitem">
+              <Blocks size={14} className="cm-mode-icon--muted" aria-hidden />
+              <span className="cm-mode-row-label">{server.name}</span>
+              <span className="cm-menu-fact">{mcpServerLabel(server)}</span>
+            </div>
+          ))}
+          {realRows.length === 0 ? (
+            <div className="cm-menu-group-label">
+              {realServers.length === 0
+                ? 'No MCP servers were discovered in .cursor/mcp.json for this project.'
+                : `No MCP servers match “${query}”`}
+            </div>
           ) : null}
-          <span className="cm-mcp-row-actions">
-            {row.signIn ? (
-              <button
-                type="button"
-                className="cm-mcp-link"
-                aria-disabled="true"
-                title="Sign-in isn't wired in this preview"
-                onClick={(event) => event.preventDefault()}
-              >
-                Sign In
-              </button>
-            ) : null}
-            {row.showOutput ? (
-              <button
-                type="button"
-                className="cm-mcp-link"
-                aria-disabled="true"
-                title="Server output isn't available in this preview"
-                onClick={(event) => event.preventDefault()}
-              >
-                Show Output
-              </button>
-            ) : null}
-            {!row.signIn && !row.showOutput ? (
-              <>
-                <button
-                  type="button"
-                  className="cm-mcp-info"
-                  aria-label={`About ${row.name} (not available in this preview)`}
-                  aria-disabled="true"
-                  title="Server details aren't available in this preview"
-                  onClick={(event) => event.preventDefault()}
-                >
-                  <Info size={14} aria-hidden />
-                </button>
+        </>
+      ) : (
+        <>
+          {fixtureRows.map((row) => (
+            <div key={row.id} className="cm-menu-row cm-mcp-row-flex" role="menuitem">
+              <Blocks size={14} className="cm-mode-icon--muted" aria-hidden />
+              <span className="cm-mode-row-label">{row.name}</span>
+              <span className="cm-mcp-row-actions">
                 <button
                   type="button"
                   role="switch"
@@ -137,16 +135,14 @@ export default function McpPanel({ onBack, onManage }: McpPanelProps) {
                 >
                   <span className="cm-mcp-toggle-knob" aria-hidden="true" />
                 </button>
-              </>
-            ) : (
-              <Info size={14} className="cm-mode-icon--muted" aria-hidden />
-            )}
-          </span>
-        </div>
-      ))}
-      {rows.length === 0 ? (
-        <div className="cm-menu-group-label">No MCP servers match “{query}”</div>
-      ) : null}
+              </span>
+            </div>
+          ))}
+          {fixtureRows.length === 0 ? (
+            <div className="cm-menu-group-label">No MCP servers match “{query}”</div>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

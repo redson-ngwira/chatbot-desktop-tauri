@@ -1,11 +1,18 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  Blocks, CircleDashed, Filter, FolderOpen, FolderPlus, Github, Home, ListFilter, Settings, Sparkles, Workflow,
+  Blocks, Filter, FolderOpen, FolderPlus, Home, ListFilter, Plus, Settings, Workflow,
 } from 'lucide-react';
 import type { SessionItem } from '../app/data.ts';
-import { Button, Input, ScrollArea } from '../ui/index.ts';
+import type { ProjectInfo } from '../bridge/shapes/project.ts';
+import { agentOpenInEditor } from '../bridge/ports/ide.ts';
 import {
-  buildSidebarModel, filterSessions, pinnedSessions, repoSessions, userInitials,
+  canPickWorkspaceFolder, forgetWorkspaceProject, loadRememberedProjects, pickWorkspaceFolder,
+  selectWorkspaceProject, useWorkspaceState,
+} from '../app/workspaceRoot.ts';
+import { Button, Input, ScrollArea } from '../ui/index.ts';
+import { NavRow, RepoGroupSection, SessionRow } from './SidebarRows.tsx';
+import {
+  buildSidebarModel, filterSessions, groupSessionsByRepo, userInitials,
 } from './model.ts';
 import './sidebar.css';
 
@@ -15,89 +22,119 @@ export interface SidebarProps {
   sessions: SessionItem[];
   activeSessionId: string | null;
   folderName: string;
+  /** Host account id for the project commands; absent = picker unavailable. */
+  accountId?: string | null;
   userName?: string;
+  /** Session hover actions (real host ops); absent = no action buttons. */
+  onToggleSessionPin?(session: SessionItem): void;
+  onArchiveSession?(session: SessionItem): void;
   view: SidebarView;
   /** Session filter input visibility (appbar search + section filter button). */
   filterOpen: boolean;
   onToggleFilter(): void;
   onSelectSession(sessionId: string): void;
   onNewChat(): void;
+  /** New chat bound to an explicit root (null = No Repo); when absent,
+   * per-repo "+" falls back to selecting that workspace then onNewChat. */
+  onNewChatWithRoot?(root: string | null): void;
   onOpenAutomations(): void;
   onOpenCustomize(): void;
   onOpenSettings(): void;
-}
-
-function NavRow({
-  icon, label, active, onClick,
-}: {
-  icon: ReactNode;
-  label: string;
-  active: boolean;
-  onClick(): void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`cm-nav-row${active ? ' cm-nav-row--active' : ''}`}
-      aria-current={active ? 'page' : undefined}
-      onClick={onClick}
-    >
-      <span className="cm-nav-row-icon" aria-hidden="true">{icon}</span>
-      <span className="cm-nav-row-label">{label}</span>
-    </button>
-  );
-}
-
-function SessionStatusGlyph({ session }: { session: SessionItem }) {
-  // Screenshot glyphs (23_04_00 / 00_13_06): a running agent carries the
-  // sparkle mark; idle sessions carry a small hollow circle. Unread is
-  // the separate orange dot rendered beside the title.
-  if (session.status === 'running') {
-    return <Sparkles size={12} className="cm-session-glyph" aria-hidden="true" />;
-  }
-  return <span className="cm-session-dot" aria-hidden="true" />;
 }
 
 export default function Sidebar({
   sessions,
   activeSessionId,
   folderName,
-  userName = 'tipeze ndalama3',
+  accountId,
+  userName = 'Account',
   view,
   filterOpen,
   onToggleFilter,
   onSelectSession,
   onNewChat,
+  onNewChatWithRoot,
   onOpenAutomations,
   onOpenCustomize,
   onOpenSettings,
+  onToggleSessionPin,
+  onArchiveSession,
 }: SidebarProps) {
   const [query, setQuery] = useState('');
   const model = buildSidebarModel(folderName);
-  const visiblePinned = filterSessions(pinnedSessions(sessions), query);
-  const visibleSessions = filterSessions(repoSessions(sessions), query);
+  const workspace = useWorkspaceState();
+  // Folder-bound grouping: sessions file under their own root's repo
+  // row (remembered projects first, synthesised rows for forgotten
+  // roots, rootless chats under No Repo). The selected workspace is
+  // only a highlight + the default root for NEW chats; it never
+  // re-buckets existing sessions.
+  const grouped = groupSessionsByRepo(filterSessions(sessions, query), workspace.projects);
+  const visiblePinned = grouped.pinned;
+  const totalVisible =
+    visiblePinned.length +
+    grouped.groups.reduce((count, group) => count + group.sessions.length, 0) +
+    grouped.noRepo.length;
+  const canPick = canPickWorkspaceFolder(accountId);
+  const accountArg = accountId ?? undefined;
+
+  // Remembered projects (host `code_projects`, most-recent-first).
+  useEffect(() => {
+    if (!canPick) return;
+    void loadRememberedProjects(undefined, accountArg).catch(() => undefined);
+  }, [accountArg, canPick]);
+
+  function handleAddRepository(): void {
+    // Cancelled picker resolves null: no-op, root untouched, no toast.
+    void pickWorkspaceFolder(undefined, accountArg)
+      .then((info) => { if (info !== null) onNewChat(); })
+      .catch(() => undefined);
+  }
+
+  function handleSelectProject(project: ProjectInfo): void {
+    void selectWorkspaceProject(project, undefined, accountArg).catch(() => undefined);
+  }
+
+  function handleNewChatInProject(project: ProjectInfo): void {
+    if (onNewChatWithRoot !== undefined) {
+      // Highlight follows the click; the explicit root binds the new
+      // chat to this repo immediately (no select-then-create race).
+      void selectWorkspaceProject(project, undefined, accountArg).catch(() => undefined);
+      onNewChatWithRoot(project.path);
+      return;
+    }
+    void selectWorkspaceProject(project, undefined, accountArg)
+      .then(() => onNewChat())
+      .catch(() => undefined);
+  }
+
+  function handleNewChatNoRepo(): void {
+    if (onNewChatWithRoot !== undefined) onNewChatWithRoot(null);
+    else onNewChat();
+  }
+
+  function handleNewChatInGroup(path: string): void {
+    if (onNewChatWithRoot !== undefined) onNewChatWithRoot(path);
+    else onNewChat();
+  }
+
+  function handleForgetProject(project: ProjectInfo): void {
+    void forgetWorkspaceProject(project, undefined, accountArg).catch(() => undefined);
+  }
+
+  function handleOpenProjectInEditor(project: ProjectInfo): void {
+    void agentOpenInEditor(project.path).catch(() => undefined);
+  }
 
   function renderSessionRow(session: SessionItem) {
-    const active = session.id === activeSessionId;
     return (
-      <button
+      <SessionRow
         key={session.id}
-        type="button"
-        className={`cm-session-row${active ? ' cm-session-row--active' : ''}`}
-        aria-current={active ? 'true' : undefined}
-        aria-label={session.unread ? `${session.title} (unread)` : session.title}
-        onClick={() => onSelectSession(session.id)}
-      >
-        <SessionStatusGlyph session={session} />
-        <span className="cm-session-title">{session.title}</span>
-        {session.unread && (
-          <>
-            <span className="cm-unread-dot" aria-hidden="true" />
-            <span className="cm-sr-only">(unread)</span>
-          </>
-        )}
-        <span className="cm-session-time">{session.updatedLabel}</span>
-      </button>
+        session={session}
+        active={session.id === activeSessionId}
+        onSelect={() => onSelectSession(session.id)}
+        onTogglePin={onToggleSessionPin ? () => onToggleSessionPin(session) : undefined}
+        onArchive={onArchiveSession ? () => onArchiveSession(session) : undefined}
+      />
     );
   }
 
@@ -142,10 +179,10 @@ export default function Sidebar({
             variant="ghost"
             size="icon"
             className="cm-sidebar-icon-btn"
-            aria-label="Add repository (not available in this preview)"
-            aria-disabled="true"
-            title="Repository selection is not wired in this preview"
-            onClick={(event) => event.preventDefault()}
+            aria-label="Add repository"
+            disabled={!canPick}
+            title={canPick ? 'Add repository — choose a folder' : 'Folder picker is only available in the desktop app'}
+            onClick={handleAddRepository}
           >
             <FolderPlus size={14} />
           </Button>
@@ -174,53 +211,61 @@ export default function Sidebar({
             </>
           ) : null}
 
-          {model.showRepoRow && model.folderLabel !== null && (
-            <div className="cm-repo-row">
+          {grouped.groups.map((group) => (
+            // While filtering, empty sections disappear; unfiltered,
+            // remembered repos always show their row (see RepoGroupSection).
+            query.trim() !== '' && group.sessions.length === 0 ? null : (
+              <RepoGroupSection
+                key={group.path}
+                group={group}
+                selected={workspace.root === group.path}
+                canOpen={canPick}
+                queryBlank={query.trim() === ''}
+                onSelectProject={handleSelectProject}
+                onNewChatInProject={handleNewChatInProject}
+                onForgetProject={handleForgetProject}
+                onOpenInEditor={handleOpenProjectInEditor}
+                onNewChatInGroup={handleNewChatInGroup}
+                renderSession={renderSessionRow}
+              />
+            )
+          ))}
+
+          {grouped.groups.length === 0 && model.showRepoRow && model.folderLabel !== null ? (
+            <div className="cm-repo-row" title={workspace.root ?? undefined}>
               <FolderOpen size={14} aria-hidden="true" />
               <span className="cm-repo-row-label">{model.folderLabel}</span>
             </div>
-          )}
+          ) : null}
 
-          {visibleSessions.map(renderSessionRow)}
-
-          {visibleSessions.length === 0 && (
+          {totalVisible === 0 && (query.trim() !== '' || grouped.groups.length === 0) ? (
             <p className="cm-sidebar-empty">
-              {query.trim() !== ''
-                ? 'No matching sessions.'
-                : sessions.length === 0
-                  ? 'No sessions yet.'
-                  : 'No agents yet.'}
+              {query.trim() !== '' ? 'No matching sessions.' : 'No sessions yet.'}
             </p>
-          )}
+          ) : null}
 
           {model.showNoRepoRow && (
-            <div className="cm-repo-row cm-repo-row--empty" aria-label="No repository">
-              <Home size={14} aria-hidden="true" />
-              <span className="cm-repo-row-label">No Repo</span>
-            </div>
+            <>
+              <div className="cm-repo-row cm-repo-row--empty" aria-label="No repository">
+                <Home size={14} aria-hidden="true" />
+                <span className="cm-repo-row-label">No Repo</span>
+                <span style={{ flex: 1 }} />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="cm-sidebar-icon-btn"
+                  aria-label="New chat with no repository"
+                  title="New chat"
+                  onClick={handleNewChatNoRepo}
+                >
+                  <Plus size={14} />
+                </Button>
+              </div>
+              {grouped.noRepo.map(renderSessionRow)}
+            </>
           )}
         </div>
       </ScrollArea>
-
-      <div className="cm-getting-started">
-        <div className="cm-gs-head">
-          <span className="cm-gs-title">Getting Started</span>
-          <span className="cm-gs-progress">
-            1/3
-            <CircleDashed size={13} className="cm-gs-ring" aria-hidden="true" />
-          </span>
-        </div>
-        <Button
-          variant="secondary"
-          className="cm-gs-btn"
-          aria-disabled="true"
-          title="GitHub connection isn't available in this preview"
-          onClick={(event) => event.preventDefault()}
-        >
-          <Github size={13} aria-hidden="true" />
-          Connect GitHub
-        </Button>
-      </div>
 
       <div className="cm-user-chip">
         <span className="cm-user-avatar" aria-hidden="true">{userInitials(userName)}</span>

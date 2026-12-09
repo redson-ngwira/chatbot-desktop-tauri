@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   BRIDGE_ERROR_CODES,
   formatTransportError,
+  fromCommandError,
   normalizeBridgeErrorCode,
   toBridgeFault,
 } from './faults.ts';
@@ -85,5 +86,26 @@ describe('faults.ts E1 mirror (B-E1)', () => {
       assert.equal(normalizeBridgeErrorCode(local), 'unknown', local);
       assert.ok(!(BRIDGE_ERROR_CODES as readonly string[]).includes(local), local);
     }
+  });
+});
+
+describe('fromCommandError', () => {
+  it('maps command prose into E1 without leaking it into user text', () => {
+    const fault = fromCommandError(new Error('sandbox denied by policy'));
+    assert.equal(fault.code, 'sandbox');
+    assert.equal(fault.phase, 'connect');
+    assert.equal(fault.willRetry, false);
+    assert.notEqual(fault.message, 'sandbox denied by policy');
+    assert.equal(fault.wireMessage, 'sandbox denied by policy');
+  });
+  it('classifies capability, auth, timeout and cancellation failures', () => {
+    assert.equal(fromCommandError('capability-denied: no grant').code, 'capability-denied');
+    assert.equal(fromCommandError('auth-denied: sign in required').code, 'auth-denied');
+    assert.equal(fromCommandError('request timed out').code, 'timeout');
+    assert.equal(fromCommandError(new Error('cancelled by user')).code, 'cancelled');
+  });
+  it('falls back to unknown for unclassified prose', () => {
+    assert.equal(fromCommandError('session not found').code, 'unknown');
+    assert.equal(fromCommandError(undefined).code, 'unknown');
   });
 });

@@ -1,9 +1,10 @@
 use super::INSPECT_SCRIPT;
-use super::state::{PreviewEvent, PreviewStatusDto, PreviewStore};
+use super::console::HISTORY_PROBE_SCRIPT;
+use super::state::{PreviewEvent, PreviewPhase, PreviewStatusDto, PreviewStore};
 use super::window::window_error;
 use crate::preview::{
-    BlockedReason, InspectReport, MAX_REPORT_BYTES, PreviewError, RawPageReport,
-    classify_navigation, enrich_with_host_size, path_pin, validate_report,
+    InspectReport, MAX_REPORT_BYTES, PreviewError, RawPageReport, classify_manual_navigation,
+    enrich_with_host_size, origin_of, path_pin, validate_report,
 };
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -16,16 +17,40 @@ use tauri::WindowEvent;
 
 const INSPECT_TIMEOUT: Duration = Duration::from_secs(4);
 
-fn host_logical_size(window: &tauri::WebviewWindow) -> (Option<f64>, Option<f64>) {
-    let physical = window.inner_size().ok();
-    let scale = window.scale_factor().ok().filter(|s| *s > 0.0);
-    match (physical, scale) {
-        (Some(size), Some(scale)) => (
-            Some(f64::from(size.width) / scale),
-            Some(f64::from(size.height) / scale),
-        ),
-        _ => (None, None),
+/// Logical size of the embedded child from its current bounds
+/// (physical sizes pass through as-is; the mismatch diagnostic in
+/// the report flags any scale divergence).
+fn host_logical_size(webview: &tauri::Webview) -> (Option<f64>, Option<f64>) {
+    match webview.bounds() {
+        Ok(rect) => match rect.size {
+            tauri::Size::Logical(size) => (Some(size.width), Some(size.height)),
+            tauri::Size::Physical(size) => (
+                Some(f64::from(size.width)),
+                Some(f64::from(size.height)),
+            ),
+        },
+        Err(_) => (None, None),
     }
+}
+
+/// Best-effort history probe for `code_preview_status`. Short
+/// timeout: status polls must never stall the pane. On timeout the
+/// caller falls back to phase-based capability.
+#[derive(serde::Deserialize)]
+struct HistoryProbe {
+    back: bool,
+    entries: u32,
+}
+
+fn probe_history(webview: &tauri::Webview) -> Option<HistoryProbe> {
+    let (sender, receiver) = mpsc::channel::<String>();
+    webview
+        .eval_with_callback(HISTORY_PROBE_SCRIPT, move |r| {
+            let _ = sender.send(r);
+        })
+        .ok()?;
+    let raw = receiver.recv_timeout(Duration::from_millis(350)).ok()?;
+    serde_json::from_str(&raw).ok()
 }
 static INSPECT_NONCE: AtomicU64 = AtomicU64::new(0);
 
@@ -51,7 +76,7 @@ fn inspect_via_beacon(
         .map_err(|e| PreviewError::Window(format!("inspect beacon mode: {e}")))?;
     let mut url = pinned_url.clone();
     url.set_fragment(Some(&format!("inspect={nonce}.{port}")));
-    session.window.navigate(url).map_err(window_error)?;
+    session.webview.navigate(url).map_err(window_error)?;
     let deadline = Instant::now() + Duration::from_secs(8);
     loop {
         match listener.accept() {
@@ -132,10 +157,11 @@ pub fn inspect_preview(
     project: &Path,
 ) -> Result<InspectReport, PreviewError> {
     let session = store.session_for(owner, project)?;
-    let pinned_url = session.window.url().map_err(window_error)?;
-    if classify_navigation(&session.origin, &pinned_url).is_err() {
-        return Err(PreviewError::Blocked(BlockedReason::OffOrigin));
-    }
+    let pinned_url = session.webview.url().map_err(window_error)?;
+    classify_manual_navigation(&pinned_url).map_err(PreviewError::Blocked)?;
+    // Manual browsing is not origin-locked: pin to the CURRENT
+    // origin for this inspection (re-pinned below after the probe).
+    let pinned_origin = origin_of(&pinned_url);
     let pinned_path = path_pin(&pinned_url);
     // Occluded/background webviews defer eval execution (WebKit
     // throttling): the callback may not fire until the window is
@@ -144,17 +170,16 @@ pub fn inspect_preview(
     // the navigation-triggered beacon probe, whose page-load JS
     // runs regardless of visibility. A deferred script from a
     // timed-out attempt fires into a dropped receiver — harmless.
-    let raise = |window: &tauri::WebviewWindow| {
-        let _ = window.show();
-        let _ = window.set_focus();
-        let _ = window.set_always_on_top(true);
+    let raise = |webview: &tauri::Webview| {
+        let _ = webview.show();
+        let _ = webview.set_focus();
     };
-    raise(&session.window);
+    raise(&session.webview);
     let mut result = None;
     for attempt in 0..2 {
         let (sender, receiver) = mpsc::channel::<String>();
         session
-            .window
+            .webview
             .eval_with_callback(INSPECT_SCRIPT, move |r| {
                 let _ = sender.send(r);
             })
@@ -164,7 +189,7 @@ pub fn inspect_preview(
                 result = Some(r);
                 break;
             }
-            Err(_) if attempt < 1 => raise(&session.window),
+            Err(_) if attempt < 1 => raise(&session.webview),
             Err(_) => {}
         }
     }
@@ -172,14 +197,13 @@ pub fn inspect_preview(
         Some(r) => r,
         None => inspect_via_beacon(&session, &pinned_url)?,
     };
-    let _ = session.window.set_always_on_top(false);
     if result.len() > MAX_REPORT_BYTES {
         return Err(PreviewError::Oversize(result.len()));
     }
     let raw: RawPageReport = serde_json::from_str(&result)
         .map_err(|_| PreviewError::InvalidReport("report is unparseable"))?;
-    let page = validate_report(&raw, &session.origin, &pinned_path)?;
-    let mut repinned = session.window.url().map_err(window_error)?;
+    let page = validate_report(&raw, &pinned_origin, &pinned_path)?;
+    let mut repinned = session.webview.url().map_err(window_error)?;
     let mut pinned_cmp = pinned_url.clone();
     // The beacon fallback navigates with an #inspect= fragment;
     // fragments never reach the server, so compare without them.
@@ -197,9 +221,9 @@ pub fn inspect_preview(
             "preview changed during inspection",
         ));
     }
-    let (host_width, host_height) = host_logical_size(&session.window);
+    let (host_width, host_height) = host_logical_size(&session.webview);
     Ok(enrich_with_host_size(
-        &session.origin,
+        &pinned_origin,
         &pinned_path,
         page,
         host_width,
@@ -223,7 +247,7 @@ pub fn close_preview(
         let mut guard = session.state.lock().expect("preview state lock poisoned");
         guard.push(PreviewEvent::Closed);
     }
-    session.window.close().map_err(window_error)?;
+    session.webview.close().map_err(window_error)?;
     Ok(true)
 }
 /// RP-F10 host seam (sibling wires `on_window_event` Destroyed):
@@ -231,13 +255,16 @@ pub fn close_preview(
 pub fn close_when_main_closes(store: &PreviewStore) -> bool {
     match store.take() {
         Some(session) => {
-            let _ = session.window.close();
+            let _ = session.webview.close();
             true
         }
         None => false,
     }
 }
-/// Pane status poll (phase/address/title/blocked reason/host size).
+/// Pane status poll (`code_preview_status`): current URL (live from
+/// the webview, falling back to the last loaded address), title,
+/// loading phase, history capability (350 ms probe, phase-based
+/// fallback), blocked reason, and host bounds size.
 pub fn status(
     store: &PreviewStore,
     owner: &str,
@@ -248,15 +275,41 @@ pub fn status(
         Err(PreviewError::NoSession) => return Ok(None),
         Err(error) => return Err(error),
     };
-    let (host_width, host_height) = host_logical_size(&session.window);
-    let guard = session.state.lock().expect("preview state lock poisoned");
+    let (host_width, host_height) = host_logical_size(&session.webview);
+    let live_url = session.webview.url().ok().map(|u| u.to_string());
+    let (phase, address, current_url, title, blocked_reason) = {
+        let guard = session.state.lock().expect("preview state lock poisoned");
+        (
+            guard.phase.clone(),
+            guard.address.clone(),
+            guard.current_url.clone(),
+            guard.title.clone(),
+            guard.blocked_reason,
+        )
+    };
+    let loaded = phase == PreviewPhase::Loaded;
+    let (can_go_back, history_length) = match probe_history(&session.webview) {
+        Some(probe) => (probe.back, probe.entries),
+        None => (loaded, 0),
+    };
+    {
+        let mut guard = session.state.lock().expect("preview state lock poisoned");
+        if history_length > 0 {
+            guard.history_length = history_length;
+        }
+    }
     Ok(Some(PreviewStatusDto {
         id: session.id.clone(),
-        phase: guard.phase.clone(),
+        phase: phase.clone(),
         origin: session.origin.clone(),
-        address: guard.address.clone(),
-        title: guard.title.clone(),
-        blocked_reason: guard.blocked_reason,
+        url: live_url.or(current_url).or(address.clone()),
+        address,
+        title,
+        loading: phase == PreviewPhase::Loading,
+        can_go_back,
+        can_go_forward: false,
+        history_length,
+        blocked_reason,
         host_width,
         host_height,
     }))

@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, Globe, Terminal, X } from 'lucide-react';
+import { ArrowDown, Globe, ShieldAlert, X } from 'lucide-react';
 import type { ChatMessage } from './data.ts';
+import { planBuildSource, type PlanBuildKind, type PlanBuildSource } from '../chat/planBuild.ts';
+import type {
+  AgentPendingApproval,
+  PendingApprovalDecision,
+} from './tauriApproval.ts';
+import './approval.css';
 import MessageList from '../chat/MessageList.tsx';
 import EmptyChat from '../chat/EmptyChat.tsx';
 import PlanCard from '../chat/PlanCard.tsx';
@@ -19,17 +25,27 @@ export interface ChatSurfaceProps {
   onPlanNewIdea(): void;
   onSuggestion(prompt: string): void;
   onReviewChanges(): void;
-  /** Opens the Canvas pane (canvas cards/links, /canvas sends). */
-  onOpenCanvas?: () => void;
-  /** Opens the Browser pane (browser-artifact cards). */
-  onOpenBrowser?: () => void;
+  /** Opens the named file/canvas from a card or `canvas:` link, when wired. */
+  onOpenCanvas?: (file?: string) => void;
+  /** Opens the Browser pane at an artifact card's url, when wired. */
+  onOpenBrowser?: (url?: string) => void;
   /** Branches from an assistant message (host session fork). */
   onBranch?: () => void;
+  /** Real host send for a PlanCard Build action. */
+  onBuildPlan?: (kind: PlanBuildKind, plan: PlanBuildSource) => void;
+  /** Host sending state for the active session (drives Build busy state). */
+  planBuilding?: boolean;
   /** Split grid rendered instead of the single thread when active. */
   splitView: ReactNode | null;
   showRail: boolean;
   folderName: string;
-  onOpenPane(kind: PaneKind): void;
+  onOpenPane(kind: PaneKind, target?: string): void;
+  /** Active session id (approval keying, feedback votes, plan/build send). */
+  activeSessionId?: string | null;
+  /** Pending needs-approval call for the active session, when one waits. */
+  pendingApproval?: AgentPendingApproval | null;
+  /** Wire a decision (`once` executes; `decline` clears the host approval); may return a promise. */
+  onDecideApproval?(decision: PendingApprovalDecision): void | Promise<void>;
 }
 
 /**
@@ -42,7 +58,9 @@ export default function ChatSurface({
   chatOverride, messages, activeTitle,
   composerEmpty, composerThread,
   onPlanNewIdea, onSuggestion, onReviewChanges, onOpenCanvas, onOpenBrowser, onBranch,
+  onBuildPlan, planBuilding,
   splitView, showRail, folderName, onOpenPane,
+  activeSessionId, pendingApproval, onDecideApproval,
 }: ChatSurfaceProps) {
   const threadScrollRef = useRef<HTMLDivElement | null>(null);
   const atBottomRef = useRef(true);
@@ -55,6 +73,10 @@ export default function ChatSurface({
   // message (screenshots 23_07_49+); mid-thread plans render inline only.
   const lastMessage = messages[messages.length - 1];
   const lastPlan = lastMessage?.kind === 'plan' ? lastMessage : null;
+  // Real context chip only: the latest browser artifact's own url (never a
+  // generic/unconditional chip); absent artifact = no chip at all.
+  const lastBrowser = [...messages].reverse().find((m) => m.kind === 'browser-artifact');
+  const lastBrowserUrl = lastBrowser?.kind === 'browser-artifact' ? lastBrowser.url : undefined;
 
   const scrollToBottom = () => {
     threadScrollRef.current?.scrollTo({
@@ -97,10 +119,13 @@ export default function ChatSurface({
           >
             <MessageList
               messages={messages}
+              sessionId={activeSessionId}
               onReviewChanges={onReviewChanges}
               onOpenCanvas={onOpenCanvas}
               onOpenBrowser={onOpenBrowser}
               onBranch={onBranch}
+              onBuildPlan={onBuildPlan}
+              planBuilding={planBuilding}
             />
           </div>
           {newMsgCount > 0 ? (
@@ -138,26 +163,29 @@ export default function ChatSurface({
             </div>
           ) : null}
           <div className="cm-composer-zone">
+            {pendingApproval ? (
+              <ApprovalCard
+                key={`${activeSessionId ?? ''}:${pendingApproval.callId}`}
+                approval={pendingApproval}
+                onDecide={(decision) => onDecideApproval?.(decision)}
+              />
+            ) : null}
             {lastPlan && lastPlan.kind === 'plan' ? (
               <div className="cm-plan-foot">
-                <PlanCard message={lastPlan} defaultOpen />
+                <PlanCard
+                  message={lastPlan}
+                  defaultOpen
+                  onBuild={onBuildPlan ? (kind) => onBuildPlan(kind, planBuildSource(lastPlan)) : undefined}
+                  building={planBuilding}
+                />
               </div>
             ) : null}
-            {messages.some((m) => m.kind === 'browser-artifact') ? (
+            {lastBrowserUrl !== undefined ? (
               <div className="cm-ctx-chips">
                 <button
                   type="button"
                   className="cm-ctx-chip"
-                  title="Open terminals (1)"
-                  onClick={() => onOpenPane('terminal')}
-                >
-                  <Terminal size={12} aria-hidden="true" />
-                  1 Terminal
-                </button>
-                <button
-                  type="button"
-                  className="cm-ctx-chip"
-                  onClick={() => onOpenPane('browser')}
+                  onClick={() => onOpenPane('browser', lastBrowserUrl)}
                 >
                   <Globe size={12} aria-hidden="true" />
                   Browser
@@ -173,5 +201,77 @@ export default function ChatSurface({
         <OnRepoRail folderName={folderName} onOpen={onOpenPane} />
       ) : null}
     </section>
+  );
+}
+
+/**
+ * Needs-approval card for the active session's pending tool call:
+ * the host prompt + detail (exact command for shell calls), with
+ * Approve once (host `agent_execute_approved_shell`, decision
+ * `once`) and Reject (host `agent_clear_pending_approval`).
+ * Renders
+ * nothing when no approval is pending.
+ */
+function ApprovalCard({
+  approval,
+  onDecide,
+}: {
+  approval: AgentPendingApproval;
+  onDecide(decision: PendingApprovalDecision): void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const decide = (decision: PendingApprovalDecision): void => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result: unknown = onDecide(decision);
+      if (result instanceof Promise) {
+        void result.then(
+          () => setBusy(false),
+          (err: unknown) => {
+            setBusy(false);
+            setError(err instanceof Error ? err.message : String(err));
+          },
+        );
+      } else {
+        setBusy(false);
+      }
+    } catch (err) {
+      setBusy(false);
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  return (
+    <div className="cm-approval-card" role="alert">
+      <div className="cm-approval-head">
+        <ShieldAlert size={14} aria-hidden="true" />
+        <span className="cm-approval-prompt">{approval.prompt}</span>
+        <span className="cm-approval-tool">{approval.tool}</span>
+      </div>
+      <div className="cm-approval-detail">{approval.detail}</div>
+      {error !== null ? (
+        <div className="cm-approval-error">Could not apply decision: {error}</div>
+      ) : null}
+      <div className="cm-approval-actions">
+        <button
+          type="button"
+          className="cm-approval-approve"
+          disabled={busy}
+          onClick={() => decide('once')}
+        >
+          Approve once
+        </button>
+        <button
+          type="button"
+          className="cm-approval-reject"
+          disabled={busy}
+          onClick={() => decide('decline')}
+        >
+          Reject
+        </button>
+      </div>
+    </div>
   );
 }

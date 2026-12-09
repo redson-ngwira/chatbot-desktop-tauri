@@ -1,19 +1,18 @@
-import { useState } from 'react';
-import { ExternalLink } from 'lucide-react';
-import { Button, Input } from '../../../ui/index.ts';
+import { Input } from '../../../ui/index.ts';
 import {
   GroupCard, SettingRow, SettingText, SettingsSelect, Stepper, Toggle,
 } from '../controls.tsx';
+import { useStoredSetting } from '../storedSetting.ts';
 
-/** Source Control settings (screenshot 00_14_06), local preview state. */
+/** Source Control settings (screenshot 00_14_06), persisted locally. */
 export default function SourceControlSection() {
-  const [provider, setProvider] = useState('GitHub');
-  const [destination, setDestination] = useState('Inside Redchats');
-  const [commitAttribution, setCommitAttribution] = useState(true);
-  const [prAttribution, setPrAttribution] = useState(true);
-  const [branchPrefix, setBranchPrefix] = useState('');
-  const [maxWorktrees, setMaxWorktrees] = useState(25);
-  const [maxSize, setMaxSize] = useState(50);
+  const [provider, setProvider] = useStoredSetting('sourceControl.provider', 'GitHub');
+  const [destination, setDestination] = useStoredSetting('sourceControl.destination', 'Inside Redchats');
+  const [commitAttribution, setCommitAttribution] = useStoredSetting('sourceControl.commitAttribution', true);
+  const [prAttribution, setPrAttribution] = useStoredSetting('sourceControl.prAttribution', true);
+  const [branchPrefix, setBranchPrefix] = useStoredSetting('sourceControl.branchPrefix', '');
+  const [maxWorktrees, setMaxWorktrees] = useStoredSetting('sourceControl.maxWorktrees', 25);
+  const [maxSize, setMaxSize] = useStoredSetting('sourceControl.maxSize', 50);
 
   return (
     <>
@@ -38,19 +37,6 @@ export default function SourceControlSection() {
             value={destination}
             onChange={setDestination}
           />
-        </SettingRow>
-        <SettingRow>
-          <span className="cm-set-label">Manage Redchats Settings</span>
-          <Button
-            variant="outline"
-            size="sm"
-            aria-disabled="true"
-            title="Redchats settings aren't available in this preview"
-            onClick={(event) => event.preventDefault()}
-          >
-            Open
-            <ExternalLink size={12} aria-hidden="true" />
-          </Button>
         </SettingRow>
       </GroupCard>
 

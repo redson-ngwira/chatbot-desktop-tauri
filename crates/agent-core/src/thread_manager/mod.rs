@@ -50,8 +50,13 @@ impl ThreadManager {
     }
 
     /// Create a thread; see [`SessionService::create`].
-    pub fn create(&mut self, title: &str, now_label: &str) -> SessionItem {
-        self.session_service.create(title, now_label)
+    pub fn create(
+        &mut self,
+        title: &str,
+        now_label: &str,
+        root: Option<&str>,
+    ) -> SessionItem {
+        self.session_service.create(title, now_label, root)
     }
 
     /// All threads, newest-first; see [`SessionService::list`].
@@ -84,7 +89,7 @@ mod tests {
     fn create_list_fork_archive_delegate_to_the_session_service() {
         let mut manager = ThreadManager::new();
 
-        let source = manager.create("Design doc", "now");
+        let source = manager.create("Design doc", "now", Some("/work/nsx"));
         assert_eq!(source.id, "new-chat-1");
         assert!(
             manager
@@ -99,6 +104,7 @@ mod tests {
         // fork() through the manager lands in the same store, first.
         let forked = manager.fork(&source.id).expect("known thread forks");
         assert_eq!(forked.title, "Copy of Design doc");
+        assert_eq!(forked.root.as_deref(), Some("/work/nsx"));
         assert_eq!(manager.list()[0].id, forked.id);
         assert_eq!(manager.messages(&forked.id), manager.messages(&source.id));
         assert!(manager.fork("missing").is_none());
@@ -120,7 +126,7 @@ mod tests {
     #[test]
     fn from_and_into_session_service_preserve_the_threads() {
         let mut service = SessionService::new();
-        let existing = service.create("Carried over", "now");
+        let existing = service.create("Carried over", "now", None);
         assert!(service.append_user(&existing.id, "kept", "now"));
 
         let manager = ThreadManager::from_session_service(service);

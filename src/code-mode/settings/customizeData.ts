@@ -1,11 +1,8 @@
-// Customize page fixtures + pure derivations.
-// The Rules list mirrors screenshot 22_55_47 exactly (User 15, in order).
-// Other tabs carry small fixtures so every pill tab renders honestly as
-// preview content; the coordinator wires real catalogs in a later wave.
-// Component meanings follow Cursor's Customize docs (Plugins bundle
-// rules/skills/subagents/commands/MCP servers/hooks; Skills are SKILL.md
-// capabilities; Subagents are delegated assistants with their own
-// context; Hooks are lifecycle scripts).
+// Customize page data + pure derivations. The fixture seed below is
+// retained ONLY as an untitled-name test oracle (see
+// customizeData.test.ts); rendered tabs feed from the real
+// `code_project_context` DTO via `sectionsFromContext` — no fixture
+// rows or totals are presented as host data.
 
 export type CustomizeTab =
   | 'Plugins' | 'MCPs' | 'Skills' | 'Subagents' | 'Rules' | 'Commands' | 'Hooks';
@@ -18,6 +15,8 @@ export interface CustomizeItem {
   name: string;
   description: string;
   body: string;
+  /** Real host path when the DTO provides one (skill/instruction source). */
+  path?: string;
 }
 
 const RULE_NAMES = [
@@ -147,71 +146,109 @@ export function filterCustomizeItems(items: CustomizeItem[], query: string): Cus
   return items.filter(
     (item) =>
       item.name.toLowerCase().includes(needle)
-      || item.description.toLowerCase().includes(needle),
+      || item.description.toLowerCase().includes(needle)
+      || (item.path ?? '').toLowerCase().includes(needle),
   );
 }
 
-// ---- sectioned lists (screenshots 00_07_29+: User/Plugins groups with
-// totals and collapsed tails). MCPs render from customizeFixtures
-// instead, so sectionsForTab('MCPs') is empty by design. ----
-
-import {
-  COMMANDS_PLUGINS, HOOK_SECTIONS, SKILLS_PLUGINS, SKILLS_USER, SUBAGENTS_PLUGINS,
-} from './customizeFixtures.ts';
+// ---- sectioned lists derived from the real project context ----
 
 export type CustomizeScope = 'All' | 'User' | 'Plugins';
 
 export interface ItemSection {
   id: string;
   title: string;
-  /** Fixture total including the collapsed tail (may exceed items). */
+  /** Computed from the fetched array — never a fixture total. */
   total: number;
   items: CustomizeItem[];
-  /** Section head shows the "+ New" button (User sections in Cursor). */
   showNew: boolean;
 }
 
-export function sectionsForTab(tab: CustomizeTab): ItemSection[] {
+export interface ContextCounts {
+  skills: number;
+  rules: number;
+}
+
+export function skillItem(skill: {
+  name: string;
+  description: string;
+  path?: string;
+}): CustomizeItem {
+  return {
+    name: skill.name,
+    description: skill.description,
+    body: skill.description,
+    path: skill.path,
+  };
+}
+
+export function ruleItemsFromSources(
+  sources: readonly { path: string; text: string }[],
+): CustomizeItem[] {
+  return sources.map((source) => ({
+    name: source.path.split('/').filter(Boolean).pop() ?? source.path,
+    description: '',
+    body: source.text,
+    path: source.path,
+  }));
+}
+
+/** Sections for one tab from the fetched context; totals are computed. */
+export function sectionsFromContext(
+  tab: CustomizeTab,
+  context: { skills: readonly { name: string; description: string; path?: string }[]; sources: readonly { path: string; text: string }[] },
+): ItemSection[] {
   switch (tab) {
     case 'Plugins':
-      return [{ id: 'plugins-user', title: 'User', total: CUSTOMIZE_FIXTURES.Plugins.length, items: CUSTOMIZE_FIXTURES.Plugins, showNew: true }];
+      return [];
     case 'MCPs':
       return [];
-    case 'Skills':
-      return [
-        { id: 'skills-user', title: 'User', total: 78, items: SKILLS_USER, showNew: true },
-        { id: 'skills-plugins', title: 'Plugins', total: 303, items: SKILLS_PLUGINS, showNew: false },
-      ];
+    case 'Skills': {
+      const items = context.skills.map(skillItem);
+      return [{ id: 'skills-user', title: 'User', total: items.length, items, showNew: false }];
+    }
     case 'Subagents':
-      return [
-        { id: 'subagents-user', title: 'User', total: 1, items: CUSTOMIZE_FIXTURES.Subagents.slice(0, 1), showNew: true },
-        { id: 'subagents-plugins', title: 'Plugins', total: 68, items: SUBAGENTS_PLUGINS, showNew: false },
-      ];
-    case 'Rules':
-      return [{ id: 'rules-user', title: 'User', total: CUSTOMIZE_FIXTURES.Rules.length, items: CUSTOMIZE_FIXTURES.Rules, showNew: true }];
+      return [];
+    case 'Rules': {
+      const items = ruleItemsFromSources(context.sources);
+      return [{ id: 'rules-user', title: 'User', total: items.length, items, showNew: false }];
+    }
     case 'Commands':
-      return [
-        { id: 'commands-user', title: 'User', total: 0, items: [], showNew: true },
-        { id: 'commands-plugins', title: 'Plugins', total: COMMANDS_PLUGINS.length, items: COMMANDS_PLUGINS, showNew: false },
-      ];
+      return [];
     case 'Hooks':
-      return HOOK_SECTIONS.map((s, i) => ({
-        id: `hooks-${i}`,
-        title: s.title,
-        total: s.total,
-        items: s.items,
-        showNew: false,
-      }));
+      return [];
     default:
       return [];
   }
 }
 
-/** Scope pill filter: All shows every section; User/Plugins narrow to theirs. */
+/** Honest empty-state copy per tab when the host returns no items. */
+export function customizeEmptyText(tab: CustomizeTab): string {
+  switch (tab) {
+    case 'Plugins':
+      return 'No plugins were discovered for this project.';
+    case 'MCPs':
+      return 'No MCP servers were discovered in .cursor/mcp.json for this project.';
+    case 'Skills':
+      return 'No skills were discovered for this project.';
+    case 'Subagents':
+      return 'No subagents were discovered for this project.';
+    case 'Rules':
+      return 'No instruction sources were discovered for this project.';
+    case 'Commands':
+      return 'No commands were discovered for this project.';
+    case 'Hooks':
+      return 'No hooks were discovered for this project.';
+    default:
+      return 'Nothing discovered for this project.';
+  }
+}
+
+/** Scope pill filter: every real section is a local (User) discovery. */
 export function sectionMatchesScope(section: ItemSection, scope: CustomizeScope): boolean {
   if (scope === 'All') return true;
-  if (scope === 'User') return section.title === 'User' || section.title === 'Claude User';
-  return section.title === 'Plugins';
+  if (scope === 'User') return section.title === 'User';
+  return false;
 }
 
 /** Rows hidden behind a section's "Show N more" footer. */

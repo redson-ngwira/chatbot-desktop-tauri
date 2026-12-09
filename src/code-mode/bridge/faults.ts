@@ -110,3 +110,29 @@ export function toBridgeFault(wire: BridgeFaultWire, willRetry: boolean): Bridge
     wireMessage: capMessage(wire.message ?? ''),
   };
 }
+
+/**
+ * Classify a rejected Tauri command error. Agent/code commands return
+ * `Err(String)` prose rather than the E1 wire payload, so callers need a
+ * single place that maps that prose into the same taxonomy without
+ * leaking it into user-facing text (the prose stays in `wireMessage`).
+ * This is a presentation-side classification, not a second taxonomy.
+ */
+export function fromCommandError(error: unknown): BridgeFault {
+  const raw = error instanceof Error ? error.message : String(error);
+  const lower = raw.toLowerCase();
+  let code: BridgeErrorCode = 'unknown';
+  if (lower.includes('cancel')) code = 'cancelled';
+  else if (lower.includes('sandbox') || lower.includes('forbidden') || lower.includes('policy')) code = 'sandbox';
+  else if (lower.includes('capability') || lower.includes('permission') || lower.includes('not allowed')) code = 'capability-denied';
+  else if (lower.includes('auth') || lower.includes('unauthor') || lower.includes('sign in')) code = 'auth-denied';
+  else if (lower.includes('timed out') || lower.includes('timeout')) code = 'timeout';
+  else if (lower.includes('connect') || lower.includes('network') || lower.includes('unreachable')) code = 'connect';
+  return {
+    code,
+    phase: 'connect',
+    willRetry: false,
+    message: formatTransportError(code),
+    wireMessage: capMessage(raw),
+  };
+}

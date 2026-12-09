@@ -147,6 +147,39 @@ export function withoutContextChip(chips: ContextChip[], id: string): ContextChi
 }
 
 /**
+ * Serialise composer context into the text sent to the model. The host
+ * `agent_send_message` command has no mode/attachment arguments, so the
+ * only way a reference or upload reaches the model today is in the
+ * prompt. Keeping this pure makes the wire format testable; the
+ * original typed context is still passed as SendOptions for a future
+ * structured host param.
+ *
+ * Format: a short `[mode: x]` directive (non-code modes only), then
+ * `@path:Lx-Ly` reference lines, then `attachment: name (id)` lines.
+ * Never include upload ids that are not done (uploads still in flight).
+ */
+export function augmentSendText(
+  text: string,
+  context: {
+    mode: ComposerMode;
+    chips?: ContextChip[];
+    attachments?: Pick<AttachmentChip, 'name' | 'status' | 'uploadId'>[];
+  },
+): string {
+  const lines: string[] = [];
+  if (context.mode !== 'code') lines.push(`[mode: ${context.mode}]`);
+  for (const chip of context.chips ?? []) lines.push(`@${contextChipLabel(chip)}`);
+  for (const attachment of context.attachments ?? []) {
+    if (attachment.status === 'done') {
+      lines.push(`attachment: ${attachment.name}${attachment.uploadId ? ` (${attachment.uploadId})` : ''}`);
+    } else if (attachment.status === 'error') {
+      lines.push(`attachment: ${attachment.name} (upload failed: omitted)`);
+    }
+  }
+  return lines.length === 0 ? text : `${text.trim()}\n\n${lines.join('\n')}`;
+}
+
+/**
  * A file attachment chip in the composer card. `done` carries the
  * upload id returned by the upload port; only done chips are sendable.
  */

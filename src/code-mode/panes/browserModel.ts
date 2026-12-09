@@ -51,14 +51,28 @@ export function urlFromQuery(query: string, submittedUrl: string | null): string
 }
 
 /**
- * Destination for a submitted address/search: URL-likes pass through,
- * anything else becomes a Google search URL. Empty input stays empty.
+ * Destination for a submitted address/search: absolute URL (scheme
+ * added for bare hosts — https, except loopback/dev binds which keep
+ * http) or a Google search URL for plain phrases. Empty stays empty.
+ * Rust re-validates, so a schemeless value would still work, but the
+ * pane and the headless capture both need absolute URLs.
  */
 export function searchUrlFor(query: string): string {
   const q = query.trim();
   if (!q) return '';
-  if (isUrlLike(q)) return q;
-  return `google.com/search?q=${encodeURIComponent(q)}`;
+  if (!isUrlLike(q)) return `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+  if (/:\/\//.test(q)) return q;
+  if (/^localhost(:\d+)?(\/|$)/i.test(q) || /^(https?:\/\/)?(\d{1,3}\.){3}\d{1,3}(:\d+)?(\/|$)/.test(q)
+    || /^(https?:\/\/)?\[::1\]/i.test(q)) {
+    return `http://${q}`;
+  }
+  return `https://${q}`;
+}
+
+/** Screenshot-annotate point label, e.g. 'point 42%/17%' (percent of image). */
+export function pointLabel(xPct: number, yPct: number): string {
+  const clamp = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
+  return `point ${clamp(xPct)}%/${clamp(yPct)}%`;
 }
 
 /** Device-bar dimensions shown while annotating (screenshot 01_19_37). */
@@ -90,6 +104,109 @@ export const ANNOTATE_BLOCKS: AnnotateBlock[] = [
 export interface BrowserAnnotation {
   label: string;
   text: string;
+}
+
+// ---- real recents history (persisted; fixtures above are preview-only) ----
+
+/** localStorage key for the real submitted-URL history. */
+export const RECENTS_STORAGE_KEY = 'redchats.browser.recents.v1';
+/** Newest-first history cap. */
+export const RECENT_LIMIT = 20;
+
+/** Minimal storage seam (localStorage-shaped; tests pass a fake). */
+export interface RecentsStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+function defaultRecentsStorage(): RecentsStorage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null; // storage access can throw in locked-down webviews
+  }
+}
+
+/** Parse stored recents JSON; anything malformed reads as empty. */
+export function parseRecents(raw: string | null): RecentPage[] {
+  if (!raw) return [];
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(value)) return [];
+  const out: RecentPage[] = [];
+  for (const item of value) {
+    if (typeof item !== 'object' || item === null) continue;
+    const { title, url } = item as { title?: unknown; url?: unknown };
+    if (typeof url !== 'string' || url.trim() === '') continue;
+    out.push({ title: typeof title === 'string' ? title : url, url });
+    if (out.length >= RECENT_LIMIT) break;
+  }
+  return out;
+}
+
+/**
+ * Prepend a submitted page (newest-first), deduped by URL and capped.
+ * A blank URL changes nothing.
+ */
+export function withRecent(
+  recents: RecentPage[],
+  entry: RecentPage,
+  limit: number = RECENT_LIMIT,
+): RecentPage[] {
+  const url = entry.url.trim();
+  if (!url) return recents;
+  const clean: RecentPage = { title: entry.title.trim() || url, url };
+  return [clean, ...recents.filter((r) => r.url !== url)].slice(0, limit);
+}
+
+/** Stored history, newest-first; empty when storage is absent/unreadable. */
+export function loadStoredRecents(storage: RecentsStorage | null = defaultRecentsStorage()): RecentPage[] {
+  if (!storage) return [];
+  try {
+    return parseRecents(storage.getItem(RECENTS_STORAGE_KEY));
+  } catch {
+    return [];
+  }
+}
+
+/** Persist history; storage failures are swallowed (pane keeps in-memory state). */
+export function storeRecents(
+  recents: RecentPage[],
+  storage: RecentsStorage | null = defaultRecentsStorage(),
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(RECENTS_STORAGE_KEY, JSON.stringify(recents.slice(0, RECENT_LIMIT)));
+  } catch { /* quota / locked storage: history stays session-local */ }
+}
+
+/** Forget stored history (Clear Browsing History). */
+export function clearStoredRecents(storage: RecentsStorage | null = defaultRecentsStorage()): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(RECENTS_STORAGE_KEY);
+  } catch { /* see storeRecents */ }
+}
+
+/**
+ * One agent message composed from annotate-mode notes: the submitted
+ * address/query as context, then one `- label: text` line per note.
+ * Empty annotations compose to '' (nothing to send).
+ */
+export function composeAnnotationMessage(
+  annotations: BrowserAnnotation[],
+  context: { url?: string | null; query?: string } = {},
+): string {
+  if (annotations.length === 0) return '';
+  const where = context.url?.trim() || context.query?.trim() || '';
+  const header = where ? `Browser annotations for ${where}:` : 'Browser annotations:';
+  const lines = annotations.map((note) => `- ${note.label}: ${note.text}`);
+  return [header, ...lines].join('\n');
 }
 
 /** Append a trimmed note; blank text adds nothing. */

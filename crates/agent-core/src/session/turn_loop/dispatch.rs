@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::client::{ModelClientFactory, ToolCallReq};
 use crate::guardian::{Guardian, GuardianDecision};
-use crate::session::turn_loop::TurnEvent;
+use crate::session::turn_loop::{BeforeEditHook, TurnCancel, TurnEvent};
 use crate::session::{SessionService, TurnContext};
 use crate::tools::handlers::{ShellOutcome, ToolError, ToolHandlers};
 
@@ -44,6 +44,8 @@ pub(crate) fn dispatch_tool(
     factory: Option<&ModelClientFactory>,
     depth: u8,
     events: &mut Vec<TurnEvent>,
+    cancel: &TurnCancel,
+    before_edit: Option<&BeforeEditHook>,
 ) -> DispatchOutcome {
     if let Err(source) = registry.validate_args(&call.name, &call.args_json) {
         return DispatchOutcome::Error(source.to_string());
@@ -66,7 +68,8 @@ pub(crate) fn dispatch_tool(
     }
     match call.name.as_str() {
         "task" => dispatch_task(
-            &args, service, ctx, handlers, guardian, policy, factory, depth, events,
+            &args, service, ctx, handlers, guardian, policy, factory, depth, events, cancel,
+            before_edit,
         ),
         "read_file" => dispatch_read_file(&args, handlers),
         "write_file" => {
@@ -75,6 +78,9 @@ pub(crate) fn dispatch_tool(
             else {
                 return invalid("write_file requires string \"path\" and \"content\"".to_owned());
             };
+            if let Some(detail) = before_edit_hook(before_edit, &path) {
+                return invalid(detail);
+            }
             let bytes = content.len();
             match handlers.write_file(&path, &content) {
                 Ok(()) => DispatchOutcome::Done(format!("wrote {path} ({bytes} bytes)")),
@@ -91,6 +97,9 @@ pub(crate) fn dispatch_tool(
                     "edit_file requires string \"path\", \"find\", and \"replace\"".to_owned(),
                 );
             };
+            if let Some(detail) = before_edit_hook(before_edit, &path) {
+                return invalid(detail);
+            }
             match handlers.edit_file(&path, &find, &replace) {
                 Ok(()) => DispatchOutcome::Done(format!("edited {path}")),
                 Err(source) => DispatchOutcome::Error(source.to_string()),
@@ -285,6 +294,14 @@ fn dispatch_shell(
     }
 }
 
+/// Run the host pre-edit hook (checkpoint snapshot) before a write.
+/// `Some(detail)` refuses the edit; `None` means the hook accepted
+/// it (or none was configured). The hook receives the project-
+/// relative path exactly as the model supplied it.
+fn before_edit_hook(before_edit: Option<&BeforeEditHook>, path: &str) -> Option<String> {
+    before_edit.and_then(|hook| hook(path).err())
+}
+
 pub(crate) fn string_field(args: &Value, field: &str) -> Option<String> {
     args.get(field).and_then(Value::as_str).map(str::to_owned)
 }
@@ -344,12 +361,12 @@ mod tests {
             args_json: args_json.to_owned(),
         };
         let mut service = SessionService::new();
-        let session = service.create("t", "now");
+        let session = service.create("t", "now", None);
         let ctx = service.begin_turn(&session.id, "m", redchats_config::ApprovalMode::default(), root.clone());
         let mut run = |c: &ToolCallReq| {
             dispatch_tool(
                 c, &handlers, &guardian, &policy, &registry, &mut service, &ctx, None, 0,
-                &mut Vec::new(),
+                &mut Vec::new(), &TurnCancel::default(), None,
             )
         };
 

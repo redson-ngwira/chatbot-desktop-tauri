@@ -132,6 +132,7 @@ pub fn summary_to_session_item(summary: &SessionSummary) -> SessionItem {
         status: summary.status.clone(),
         unread: summary.unread,
         pinned: summary.pinned,
+        root: summary.root.clone(),
     }
 }
 
@@ -145,6 +146,7 @@ pub fn thread_to_session_item(thread: &ThreadRecord) -> SessionItem {
         status: thread.status.clone(),
         unread: thread.unread,
         pinned: thread.pinned,
+        root: thread.root.clone(),
     }
 }
 
@@ -323,6 +325,7 @@ mod tests {
         thread.status = Some("running".into());
         thread.unread = true;
         thread.pinned = true;
+        thread.root = Some("/work/nsx".into());
         thread.messages = vec![MessageRecord::User {
             id: "u1".into(),
             text: "kept out of the summary".into(),
@@ -335,6 +338,7 @@ mod tests {
             status: Some("running".into()),
             unread: true,
             pinned: true,
+            root: Some("/work/nsx".into()),
         };
         assert_eq!(thread_to_session_item(&thread), expected);
         assert_eq!(summary_to_session_item(&thread.summary()), expected);

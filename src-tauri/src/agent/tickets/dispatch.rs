@@ -19,7 +19,11 @@ use redchats_file_search::GrepMatch;
 use redchats_code_review::{JournalHandle, StageOutcome};
 use redchats_protocol::Decision;
 
-use super::{check_command, guardian_default, string_field};
+mod shell_gate;
+
+use shell_gate::dispatch_shell_command;
+
+use super::{check_command, string_field};
 use crate::agent::catalog;
 use crate::agent::files;
 use crate::agent::git;
@@ -36,7 +40,7 @@ pub(super) struct DispatchResult {
     pub(super) outcome: Option<ApprovalOutcome>,
 }
 
-fn ok_text(text: String) -> DispatchResult {
+pub(super) fn ok_text(text: String) -> DispatchResult {
     DispatchResult {
         ok: true,
         output: Some(Value::String(text)),
@@ -45,7 +49,7 @@ fn ok_text(text: String) -> DispatchResult {
     }
 }
 
-fn err_text(error: String) -> DispatchResult {
+pub(super) fn err_text(error: String) -> DispatchResult {
     DispatchResult {
         ok: false,
         output: None,
@@ -54,7 +58,7 @@ fn err_text(error: String) -> DispatchResult {
     }
 }
 
-fn invalid_args(detail: String) -> DispatchResult {
+pub(super) fn invalid_args(detail: String) -> DispatchResult {
     err_text(ToolError::InvalidArgs { detail }.to_string())
 }
 
@@ -105,59 +109,6 @@ pub(super) fn run_shell(
         handlers.shell_tool(command, &guardian.policy, |words: &[String]| {
             guardian.classifier_decision(words)
         })
-    }
-}
-
-/// Shared `shell` / `run_project_command` execution: guardian
-/// policy gate inside [`run_shell`], flattened outcome shape
-/// (`{stdout, stderr, code}` output, formatted error on failure).
-fn dispatch_shell_command(
-    handlers: &ToolHandlers,
-    command: &str,
-    decision: Option<Decision>,
-) -> DispatchResult {
-    let approved = matches!(decision, Some(Decision::Once | Decision::Always));
-    match run_shell(handlers, command, &guardian_default(), approved) {
-        ShellOutcome::Executed {
-            stdout,
-            stderr,
-            code,
-        } => {
-            let ok = code == Some(0);
-            DispatchResult {
-                ok,
-                output: Some(json!({
-                    "stdout": stdout,
-                    "stderr": stderr,
-                    "code": code,
-                })),
-                error: if ok {
-                    None
-                } else {
-                    Some(format_executed(&stdout, &stderr, code))
-                },
-                outcome: None,
-            }
-        }
-        ShellOutcome::NeedsApproval { reason, .. } => DispatchResult {
-            ok: false,
-            output: None,
-            error: Some(reason),
-            outcome: Some(ApprovalOutcome::Declined),
-        },
-        ShellOutcome::Forbidden { reason, .. } => DispatchResult {
-            ok: false,
-            output: None,
-            error: Some(format!("forbidden: {reason}")),
-            outcome: Some(ApprovalOutcome::Forbidden),
-        },
-        // Nothing ran (no direct-host fallback); fail closed.
-        ShellOutcome::SandboxUnavailable { reason } => DispatchResult {
-            ok: false,
-            output: None,
-            error: Some(format!("sandbox unavailable: {reason}")),
-            outcome: Some(ApprovalOutcome::Forbidden),
-        },
     }
 }
 

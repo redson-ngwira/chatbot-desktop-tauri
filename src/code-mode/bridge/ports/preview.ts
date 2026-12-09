@@ -11,17 +11,21 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import type {
   InspectReport,
+  PaneBounds,
   PreviewAction,
   PreviewClose,
   PreviewControl,
   PreviewOpened,
+  PreviewStatus,
 } from '../shapes/preview.ts';
 
 export type BridgeInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 const defaultInvoke: BridgeInvoke = tauriInvoke;
 
 export function codeOpenPreview(
-  args: { owner: string; project: string; id: string; address: string },
+  args: {
+    owner: string; project: string; id: string; address: string; bounds?: PaneBounds;
+  },
   invoke: BridgeInvoke = defaultInvoke,
 ): Promise<PreviewOpened> {
   return invoke('code_open_preview', {
@@ -29,6 +33,18 @@ export function codeOpenPreview(
     project: args.project,
     id: args.id,
     address: args.address,
+    ...(args.bounds ? args.bounds : {}),
+  });
+}
+
+/** Live pane status (current URL/title/loading/history capability). */
+export function codePreviewStatus(
+  args: { owner: string; project: string },
+  invoke: BridgeInvoke = defaultInvoke,
+): Promise<PreviewStatus | null> {
+  return invoke('code_preview_status', {
+    owner: args.owner,
+    project: args.project,
   });
 }
 

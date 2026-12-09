@@ -5,6 +5,7 @@ import MessageList from '../chat/MessageList.tsx';
 import EmptyChat from '../chat/EmptyChat.tsx';
 import Composer, { type ComposerSendContext } from '../composer/Composer.tsx';
 import type { ComposerMode } from '../composer/composerLogic.ts';
+import type { PlanBuildKind, PlanBuildSource } from '../chat/planBuild.ts';
 import './AppbarMenu.css';
 import './split.css';
 
@@ -21,10 +22,14 @@ export interface SplitPaneProps {
   onSend(text: string, ctx: ComposerSendContext): void;
   /** Leaf session id for host sending-state (stop button). */
   sessionId?: string | null;
-  /** /canvas sends open the Canvas pane (host-wired). */
-  onOpenCanvas?: () => void;
-  /** Browser-artifact cards open the Browser pane (host-wired). */
-  onOpenBrowser?: () => void;
+  /** /canvas sends and canvas artifacts open the named target (host-wired). */
+  onOpenCanvas?: (file?: string) => void;
+  /** Browser-artifact cards open the Browser pane at their url (host-wired). */
+  onOpenBrowser?: (url?: string) => void;
+  /** Real host send for a PlanCard Build action in this leaf. */
+  onBuildPlan?: (kind: PlanBuildKind, plan: PlanBuildSource) => void;
+  /** Host sending state for this leaf's session (Build busy state). */
+  planBuilding?: boolean;
 }
 
 function paneShortcuts(): { splitCol: string; splitRow: string; close: string } {
@@ -42,7 +47,7 @@ function paneShortcuts(): { splitCol: string; splitRow: string; close: string } 
  */
 export default function SplitPane({
   data, title, hasSession, messages, folderName, canClose,
-  onFocus, onSplit, onClose, onSend, onOpenCanvas, onOpenBrowser, sessionId,
+  onFocus, onSplit, onClose, onSend, onOpenCanvas, onOpenBrowser, onBuildPlan, planBuilding, sessionId,
 }: SplitPaneProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [seed, setSeed] = useState<{ text: string; mode: ComposerMode; nonce: number }>(
@@ -145,7 +150,7 @@ export default function SplitPane({
       ) : (
         <>
           <div className="cm-thread-scroll">
-            <MessageList messages={messages} onOpenCanvas={onOpenCanvas} onOpenBrowser={onOpenBrowser} />
+            <MessageList messages={messages} sessionId={sessionId} onOpenCanvas={onOpenCanvas} onOpenBrowser={onOpenBrowser} onBuildPlan={onBuildPlan} planBuilding={planBuilding} />
           </div>
           <div className="cm-composer-zone">{composer}</div>
         </>

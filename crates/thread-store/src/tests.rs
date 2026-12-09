@@ -17,6 +17,7 @@ fn sample_file() -> ThreadStoreFile {
     let mut thread = ThreadRecord::new("s1", "General chat", "now");
     thread.status = Some("done".to_owned());
     thread.pinned = true;
+    thread.root = Some("/work/nsx".to_owned());
     thread.messages = vec![
         MessageRecord::User {
             id: "m1".into(),
@@ -90,6 +91,7 @@ fn save_load_roundtrip_preserves_records_and_shape() {
 
     let raw = std::fs::read_to_string(&path).unwrap();
     assert!(raw.contains("\"updatedLabel\": \"now\""), "{raw}");
+    assert!(raw.contains("\"root\": \"/work/nsx\""), "{raw}");
     assert!(raw.contains("\"kind\": \"files-changed\""), "{raw}");
     assert!(raw.contains("\"kind\": \"canvas-artifact\""), "{raw}");
     assert!(raw.contains("\"kind\": \"browser-artifact\""), "{raw}");
@@ -151,6 +153,7 @@ fn summary_drops_messages_and_defaults_fill_missing_fields() {
     assert_eq!(summary.status.as_deref(), Some("done"));
     assert!(summary.pinned);
     assert!(!summary.unread);
+    assert_eq!(summary.root.as_deref(), Some("/work/nsx"));
     assert_eq!(SessionSummary::from(&file.threads[0]), summary);
 
     // Older/hand-written JSON without the optional fields still loads.
@@ -158,5 +161,28 @@ fn summary_drops_messages_and_defaults_fill_missing_fields() {
         serde_json::from_str(r#"{"id":"s2","title":"Old","updatedLabel":"2h"}"#).unwrap();
     assert_eq!(minimal.status, None);
     assert!(!minimal.unread && !minimal.pinned);
+    assert_eq!(minimal.root, None);
     assert!(minimal.messages.is_empty());
+    // A summary parsed from pre-root JSON is rootless too.
+    let minimal_summary: SessionSummary =
+        serde_json::from_str(r#"{"id":"s3","title":"Old","updatedLabel":"2h"}"#).unwrap();
+    assert_eq!(minimal_summary.root, None);
+}
+
+#[test]
+fn old_store_without_root_field_loads() {
+    // A threads.json written before sessions carried a root: no
+    // `root` key anywhere. It must load (rootless), not error.
+    let dir = temp_dir("legacy-root");
+    let path = dir.join("threads.json");
+    std::fs::write(
+        &path,
+        r#"{"version": 1, "threads": [{"id": "s1", "title": "Old chat", "updatedLabel": "3h", "messages": [{"id": "m1", "kind": "user", "text": "hi"}]}]}"#,
+    )
+    .unwrap();
+    let loaded = load(&path).unwrap();
+    assert_eq!(loaded.threads.len(), 1);
+    assert_eq!(loaded.threads[0].root, None);
+    assert_eq!(loaded.threads[0].summary().root, None);
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -1,24 +1,24 @@
-import { useState } from 'react';
 import { HelpCircle } from 'lucide-react';
 import { Input } from '../../../ui/index.ts';
 import {
   GroupCard, SettingRow, SettingText, Toggle,
 } from '../controls.tsx';
+import { useStoredSetting } from '../storedSetting.ts';
 
-/** Code Intelligence settings (screenshots 00_13_39+), local state. */
+/** Code Intelligence settings (screenshots 00_13_39+), persisted locally. */
 export default function CodeIntelligenceSection() {
-  const [tabSuggestions, setTabSuggestions] = useState(true);
-  const [partialAccepts, setPartialAccepts] = useState(false);
-  const [commentSuggestions, setCommentSuggestions] = useState(true);
-  const [whitespaceOnly, setWhitespaceOnly] = useState(false);
-  const [ignoredFiles, setIgnoredFiles] = useState('');
-  const [indexing, setIndexing] = useState(true);
-  const [hierarchicalIgnore, setHierarchicalIgnore] = useState(false);
-  const [ignoreSymlinks, setIgnoreSymlinks] = useState(false);
-  const [lsps, setLsps] = useState(true);
-  const [lspWorktrees, setLspWorktrees] = useState(false);
-  const [maxLocal, setMaxLocal] = useState('3');
-  const [maxRemote, setMaxRemote] = useState('3');
+  const [tabSuggestions, setTabSuggestions] = useStoredSetting('codeIntel.tabSuggestions', true);
+  const [partialAccepts, setPartialAccepts] = useStoredSetting('codeIntel.partialAccepts', false);
+  const [commentSuggestions, setCommentSuggestions] = useStoredSetting('codeIntel.commentSuggestions', true);
+  const [whitespaceOnly, setWhitespaceOnly] = useStoredSetting('codeIntel.whitespaceOnly', false);
+  const [ignoredFiles, setIgnoredFiles] = useStoredSetting('codeIntel.ignoredFiles', '');
+  const [indexing, setIndexing] = useStoredSetting('codeIntel.indexing', true);
+  const [hierarchicalIgnore, setHierarchicalIgnore] = useStoredSetting('codeIntel.hierarchicalIgnore', false);
+  const [ignoreSymlinks, setIgnoreSymlinks] = useStoredSetting('codeIntel.ignoreSymlinks', false);
+  const [lsps, setLsps] = useStoredSetting('codeIntel.lsps', true);
+  const [lspWorktrees, setLspWorktrees] = useStoredSetting('codeIntel.lspWorktrees', false);
+  const [maxLocal, setMaxLocal] = useStoredSetting('codeIntel.maxLocal', '3');
+  const [maxRemote, setMaxRemote] = useStoredSetting('codeIntel.maxRemote', '3');
 
   return (
     <>

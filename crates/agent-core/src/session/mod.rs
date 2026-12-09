@@ -104,8 +104,16 @@ impl SessionService {
     /// rebuild recomputes the session counter from live ids — the
     /// same semantics as loading a persisted store — until the
     /// state layer grows a label setter and this shim can go.
-    pub fn create(&mut self, title: &str, now_label: &str) -> SessionItem {
-        let record = self.engine.create_session(title);
+    /// `root` binds the session to a workspace folder for sidebar
+    /// grouping; `None` stays rootless until a host binds it on the
+    /// first send inside a folder (see `bind_root_if_absent`).
+    pub fn create(
+        &mut self,
+        title: &str,
+        now_label: &str,
+        root: Option<&str>,
+    ) -> SessionItem {
+        let record = self.engine.create_session(title, root);
         if record.updated_label == now_label {
             return convert::thread_to_session_item(&record);
         }
@@ -232,6 +240,21 @@ impl SessionService {
             .fork(thread_id)
             .as_ref()
             .map(convert::thread_to_session_item)
+    }
+
+    /// The workspace root a session is bound to, if any (`None` for
+    /// an unknown or rootless session).
+    pub fn session_root(&self, thread_id: &str) -> Option<String> {
+        self.engine
+            .get(thread_id)
+            .and_then(|thread| thread.root.clone())
+    }
+
+    /// Bind a workspace root to a still-rootless session (the host's
+    /// first-send-in-a-folder rule). `true` only when this call bound
+    /// it; an already-bound session keeps its root.
+    pub fn bind_root_if_absent(&mut self, thread_id: &str, root: &str) -> bool {
+        self.engine.bind_root_if_absent(thread_id, root)
     }
 
     /// Begin a turn: allocate the next monotonic turn id and

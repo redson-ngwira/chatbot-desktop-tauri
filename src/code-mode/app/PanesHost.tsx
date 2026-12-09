@@ -12,19 +12,48 @@ import {
 import {
   withContextChip, withoutContextChip, type ContextChip,
 } from '../composer/composerLogic.ts';
+import type { CodeDataSource } from './data.ts';
+import type { MentionFile } from '../composer/MentionMenu.tsx';
+import { isTauriAvailable } from '../panes/browserPreview.ts';
 
 const DIFF_TAB: PaneTab = { id: 'tab-diff', label: 'Changes', kind: 'diff' };
 const SIDECHAT_TAB: PaneTab = { id: 'tab-sidechat', label: 'New Side Chat', kind: 'sidechat' };
 
-const INITIAL_TABS: TabState = {
-  tabs: [DEFAULT_TABS[0], DIFF_TAB, ...DEFAULT_TABS.slice(1)].filter(
-    (t): t is PaneTab => t != null,
-  ),
-  activeId: DEFAULT_TABS[0]?.id ?? null,
-};
+/**
+ * Boot tabs. Outside Tauri (browser preview) the fixture default set
+ * renders unchanged. Inside Tauri the boot set must not claim fixture
+ * files/plans: the editor tab is a generic "Editor" (its pane shows
+ * "Select a file" until a real file opens and relabels the tab), and
+ * the terminal/plan tabs carry generic labels, never fixture names.
+ */
+function initialTabs(): TabState {
+  if (!isTauriAvailable()) {
+    return {
+      tabs: [DEFAULT_TABS[0], DIFF_TAB, ...DEFAULT_TABS.slice(1)].filter(
+        (t): t is PaneTab => t != null,
+      ),
+      activeId: DEFAULT_TABS[0]?.id ?? null,
+    };
+  }
+  const tabs: PaneTab[] = [
+    { id: 'tab-editor', label: 'Editor', kind: 'editor' },
+    DIFF_TAB,
+    { id: 'tab-terminal', label: 'Terminal', kind: 'terminal' },
+    { id: 'tab-plan', label: 'Plan', kind: 'plan' },
+    { id: 'tab-browser', label: 'Browser', kind: 'browser' },
+  ];
+  return { tabs, activeId: tabs[0].id };
+}
 
-/** Tabs created on demand when a rail/signal asks for their kind. */
+/** Tabs created on demand when a rail/signal asks for their kind. Boot kinds
+ * are included so an artifact target still opens its pane after the boot
+ * tab was closed; an existing tab of the kind always wins (find-first). */
 const CREATABLE_TABS: Partial<Record<PaneKind, PaneTab>> = {
+  editor: { id: 'tab-editor', label: 'Editor', kind: 'editor' },
+  diff: DIFF_TAB,
+  terminal: { id: 'tab-terminal', label: 'Terminal', kind: 'terminal' },
+  plan: { id: 'tab-plan', label: 'Plan', kind: 'plan' },
+  browser: { id: 'tab-browser', label: 'Browser', kind: 'browser' },
   files: { id: 'tab-files', label: 'Files', kind: 'files' },
   canvas: { id: 'tab-canvas', label: 'Canvas', kind: 'canvas' },
   pulls: { id: 'tab-pulls', label: 'Pull Requests', kind: 'pulls' },
@@ -34,8 +63,9 @@ const CREATABLE_TABS: Partial<Record<PaneKind, PaneTab>> = {
 export interface PanesHostProps {
   /** Editor selection -> main composer reference chip (owned by CodeApp). */
   onAddToChat?: (chip: ContextChip) => void;
-  /** External request to activate a pane kind (e.g. chat "Review" -> Changes). */
-  activateSignal?: { kind: PaneKind; nonce: number } | null;
+  /** External request to activate a pane kind, with an optional real target:
+   * browser url, or project-relative file path for the editor. */
+  activateSignal?: { kind: PaneKind; nonce: number; target?: string } | null;
   /** Fired when the last tab closes so the parent can show the rail again. */
   onEmpty?: () => void;
   /** Open Canvas actions land on the created canvas, not the empty state. */
@@ -50,6 +80,38 @@ export interface PanesHostProps {
   accountId?: string | null;
   /** Side-chat tab title once known (follows the first side-chat message). */
   sideChatTitle?: string;
+  /** Shared CodeDataSource for SideChatPane (real send/models); absent = preview-only. */
+  data?: CodeDataSource;
+  /**
+   * Plan document key (agent_plan_get/save). CodeApp threads the active
+   * session id so real plans key to that session; when omitted, a stable
+   * pane-local id is used (browser preview/tests).
+   */
+  planSessionId?: string;
+  /** Real @-mention files for the side-chat composer; absent keeps Composer's fallback. */
+  mentionFiles?: MentionFile[];
+}
+
+const PLAN_SESSION_STORAGE_KEY = 'redchats.plan.sessionId';
+
+/**
+ * Stable pane-local fallback plan key (browser preview/tests only).
+ * Inside the desktop app CodeApp supplies the active session id, which
+ * takes precedence at render time.
+ */
+function stablePlanSessionId(): string {
+  try {
+    const existing = localStorage.getItem(PLAN_SESSION_STORAGE_KEY);
+    if (existing) return existing;
+    const hex = (n: number) =>
+      Array.from(crypto.getRandomValues(new Uint8Array(n)))
+        .map((b) => b.toString(16).padStart(2, '0')).join('');
+    const id = `plan-pane-${hex(8)}`;
+    localStorage.setItem(PLAN_SESSION_STORAGE_KEY, id);
+    return id;
+  } catch {
+    return 'plan-pane';
+  }
 }
 
 function chipFromSelection(ref: SelectionRef): ContextChip {
@@ -67,11 +129,14 @@ function chipFromSelection(ref: SelectionRef): ContextChip {
  * tab with that selection attached as a reference chip. Pane bodies
  * are bridge-backed inside Tauri (fixture state outside it).
  */
-export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, parentLabel, sideChatTitle, accountId }: PanesHostProps) {
-  const [tabState, setTabState] = useState<TabState>(INITIAL_TABS);
+export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, parentLabel, sideChatTitle, accountId, data, mentionFiles, planSessionId: planSessionIdProp }: PanesHostProps) {
+  const [tabState, setTabState] = useState<TabState>(initialTabs);
   const [sideChips, setSideChips] = useState<ContextChip[]>([]);
   const [sideChatFirstText, setSideChatFirstText] = useState<string | null>(null);
   const [openFilePath, setOpenFilePath] = useState<string | null>(null);
+  const [browserUrl, setBrowserUrl] = useState<string | null>(null);
+  const [panePlanId] = useState(stablePlanSessionId);
+  const planSessionId = planSessionIdProp ?? panePlanId;
   const seenNonce = useRef(0);
 
   const active = tabState.tabs.find((t) => t.id === tabState.activeId) ?? tabState.tabs[0];
@@ -79,6 +144,9 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
   useEffect(() => {
     if (!activateSignal || activateSignal.nonce === seenNonce.current) return;
     seenNonce.current = activateSignal.nonce;
+    // Artifact targets are real state, not generic pane opens.
+    if (activateSignal.kind === 'browser' && activateSignal.target) setBrowserUrl(activateSignal.target);
+    if (activateSignal.kind === 'editor' && activateSignal.target) setOpenFilePath(activateSignal.target);
     setTabState((s) => {
       const tab = s.tabs.find((t) => t.kind === activateSignal.kind);
       if (tab) return { ...s, activeId: tab.id };
@@ -105,6 +173,20 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
       const tabs = [...s.tabs];
       tabs.splice(idx < 0 ? tabs.length : idx + 1, 0, SIDECHAT_TAB);
       return { tabs, activeId: SIDECHAT_TAB.id };
+    });
+  }
+
+  /** Open a real file in the editor tab (files pane + artifact targets). */
+  function openFileInEditor(path: string): void {
+    setOpenFilePath(path);
+    setTabState((s) => {
+      const editor = s.tabs.find((t) => t.kind === 'editor');
+      if (!editor) return s;
+      return {
+        ...s,
+        tabs: s.tabs.map((t) => (t.id === editor.id ? { ...t, label: fileBaseName(path) } : t)),
+        activeId: editor.id,
+      };
     });
   }
 
@@ -143,35 +225,45 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
           />
         );
       case 'terminal': return <TerminalPane />;
-      case 'browser': return <BrowserPane />;
-      case 'plan': return <PlanDocPane />;
+      case 'browser': return (
+        <BrowserPane
+          key={browserUrl ?? 'browser'}
+          initialUrl={browserUrl ?? undefined}
+          onSendAnnotations={data ? (text) => {
+            const session = data.createSession();
+            data.send(session.id, text);
+          } : undefined}
+        />
+      );
+      case 'plan': return (
+        <PlanDocPane
+          sessionId={planSessionId}
+          onBuild={data ? (text) => {
+            // Build into the plan's own session when it is a real
+            // session; a pane-local fallback id has no session yet,
+            // so a fresh one is created (same as BrowserPane sends).
+            const existing = data.sessions().find((s) => s.id === planSessionId);
+            data.send(existing?.id ?? data.createSession().id, text);
+          } : undefined}
+        />
+      );
       case 'files':
         return (
-          <FilesPane
-            onOpenFile={(path) => {
-              setOpenFilePath(path);
-              setTabState((s) => {
-                const editor = s.tabs.find((t) => t.kind === 'editor');
-                if (!editor) return s;
-                return {
-                  ...s,
-                  tabs: s.tabs.map((t) => (t.id === editor.id ? { ...t, label: fileBaseName(path) } : t)),
-                  activeId: editor.id,
-                };
-              });
-            }}
-          />
+          <FilesPane onOpenFile={openFileInEditor} />
         );
       case 'canvas': return <CanvasPane initialStarted={canvasDemo} />;
       case 'pulls': return <PullRequestsPane />;
       case 'sidechat':
         return (
           <SideChatPane
+            data={data}
+            files={mentionFiles}
             chips={sideChips}
             onRemoveChip={(id) => setSideChips((chips) => withoutContextChip(chips, id))}
             onConsumeChips={() => setSideChips([])}
             parentLabel={parentLabel}
             onFirstMessage={(text) => setSideChatFirstText(text)}
+            onOpenCanvas={(file) => (file ? openFileInEditor(file) : activateOrCreate('canvas'))}
           />
         );
       default: return null;

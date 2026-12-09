@@ -84,8 +84,8 @@ export const HOOK_SECTIONS: HookSection[] = [
     title: 'Claude User',
     total: 2,
     items: [
-      hook('sessionStart', "'/home/vincent/.local/bin/jcode' setup-hotkey --notify-cli-launch claude"),
-      hook('sessionStart', "bash '/home/vincent/.claude/hooks/herdr-agent-state.sh' session"),
+      hook('sessionStart', "'/home/user/.local/bin/jcode' setup-hotkey --notify-cli-launch claude"),
+      hook('sessionStart', "bash '/home/user/.claude/hooks/herdr-agent-state.sh' session"),
     ],
   },
   {
@@ -96,7 +96,7 @@ export const HOOK_SECTIONS: HookSection[] = [
   {
     title: 'ralph-loop',
     total: 1,
-    items: [hook('stop', 'bash "/home/vincent/.claude/plugins/cache/claude-plugins-official/ralph-loop/1.0.1/hooks/stop-hook.sh"')],
+    items: [hook('stop', 'bash "/home/user/.claude/plugins/cache/claude-plugins-official/ralph-loop/1.0.1/hooks/stop-hook.sh"')],
   },
   {
     title: 'ecc',
@@ -114,6 +114,8 @@ export interface PluginDetailFixture {
   publisher: string;
   version: string;
   imported?: boolean;
+  /** Real host path when the DTO provides one. */
+  path?: string;
   commands: { name: string; description: string }[];
 }
 

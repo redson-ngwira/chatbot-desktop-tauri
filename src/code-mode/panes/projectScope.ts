@@ -1,15 +1,20 @@
 // Shared project scope + live loaders for FilesPane / EditorPane /
-// DiffReviewPane, mirroring browserPreview.ts: the project root is the
-// process cwd (`agent_current_dir`, cached module-wide) and every live
-// read is skipped outside Tauri, where the panes keep their fixture
+// DiffReviewPane: the project root comes from the workspace store
+// (`app/workspaceRoot.ts`: host `code_root` when set, else the
+// `agent_current_dir` initial default) and every live read is
+// skipped outside Tauri, where the panes keep their fixture
 // rendering. Unlike the preview scope this helper never invents a
-// fallback root — a failed cwd lookup rejects (and is not cached) so
-// panes can show an honest error instead of reading the wrong tree.
+// fallback root — a failed root lookup rejects (and is not cached)
+// so panes can show an honest error instead of reading the wrong
+// tree. Loaders re-resolve on every call and the hooks reload when
+// the selected workspace changes.
 import { useEffect, useState } from 'react';
 import { codeListFiles, codeReadFile } from '../bridge/ports/projects.ts';
 import { codeChanges } from '../bridge/ports/proposals.ts';
-import { agentCurrentDir } from '../bridge/ports/preview.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
+import {
+  resetWorkspaceRootForTest, resolveWorkspaceRoot, useWorkspaceState,
+} from '../app/workspaceRoot.ts';
 import type { FileEntry } from '../bridge/shapes/project.ts';
 import type { ChangeView, RecordView } from '../bridge/shapes/proposal.ts';
 import type { ChangeFile, EditorLine, HunkLine } from './paneModel.ts';
@@ -26,20 +31,14 @@ import { diffContentLines, splitContentLines } from './diffLines.ts';
  */
 export const AGENT_PANE_ACCOUNT = 'agent-pane';
 
-let rootPromise: Promise<string> | null = null;
-
-/** Project root = process cwd, resolved once and cached. */
+/** Project root = selected workspace (store-cached; see workspaceRoot.ts). */
 export function resolveProjectRoot(invoke?: BridgeInvoke): Promise<string> {
-  rootPromise ??= agentCurrentDir(invoke).catch((e: unknown) => {
-    rootPromise = null;
-    throw e;
-  });
-  return rootPromise;
+  return resolveWorkspaceRoot(invoke);
 }
 
 /** Test seam: forget the cached root so the next resolve re-invokes. */
 export function resetProjectRootCache(): void {
-  rootPromise = null;
+  resetWorkspaceRootForTest();
 }
 
 function errText(e: unknown): string {
@@ -197,14 +196,16 @@ export function useProjectFiles(): ProjectFilesState {
   const [state, setState] = useState<ProjectFilesState>(
     () => (isTauriAvailable() ? { status: 'loading' } : { status: 'fixture' }),
   );
+  const { root: workspaceRoot } = useWorkspaceState();
   useEffect(() => {
     if (!isTauriAvailable()) return;
     let cancelled = false;
+    setState({ status: 'loading' });
     loadProjectFiles()
       .then((rows) => { if (!cancelled) setState({ status: 'ready', rows }); })
       .catch((e: unknown) => { if (!cancelled) setState({ status: 'error', error: errText(e) }); });
     return () => { cancelled = true; };
-  }, []);
+  }, [workspaceRoot]);
   return state;
 }
 
@@ -218,6 +219,7 @@ export function useProjectFile(path: string | null): ProjectFileState {
   const [state, setState] = useState<ProjectFileState>(() => (
     path !== null && isTauriAvailable() ? { status: 'loading', path } : { status: 'fixture' }
   ));
+  const { root: workspaceRoot } = useWorkspaceState();
   useEffect(() => {
     if (path === null || !isTauriAvailable()) {
       setState({ status: 'fixture' });
@@ -231,7 +233,7 @@ export function useProjectFile(path: string | null): ProjectFileState {
         if (!cancelled) setState({ status: 'error', path, error: errText(e) });
       });
     return () => { cancelled = true; };
-  }, [path]);
+  }, [path, workspaceRoot]);
   return state;
 }
 
@@ -247,15 +249,17 @@ export function useProjectChanges(
   const [state, setState] = useState<ProjectChangesState>(
     () => (isTauriAvailable() ? { status: 'loading' } : { status: 'fixture' }),
   );
+  const { root: workspaceRoot } = useWorkspaceState();
   useEffect(() => {
     if (!isTauriAvailable()) return;
     let cancelled = false;
+    setState({ status: 'loading' });
     loadProjectChangesPayload(undefined, account)
       .then(({ files, records }) => {
         if (!cancelled) setState({ status: 'ready', files, records });
       })
       .catch((e: unknown) => { if (!cancelled) setState({ status: 'error', error: errText(e) }); });
     return () => { cancelled = true; };
-  }, [account, reloadNonce]);
+  }, [account, reloadNonce, workspaceRoot]);
   return state;
 }

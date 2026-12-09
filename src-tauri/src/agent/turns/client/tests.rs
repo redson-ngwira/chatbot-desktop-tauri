@@ -1,4 +1,6 @@
 use super::*;
+use redchats_agent_core::client::ToolCallReq;
+use serde_json::json;
 use redchats_protocol::ChangedFile;
 
 #[test]
@@ -9,9 +11,9 @@ fn chooser_prefers_env_only_with_a_nonblank_key() {
     );
     assert_eq!(
         client_kind_for_key(Some("  ")),
-        ClientKind::GatewayEphemeral
+        ClientKind::GatewayConversation
     );
-    assert_eq!(client_kind_for_key(None), ClientKind::GatewayEphemeral);
+    assert_eq!(client_kind_for_key(None), ClientKind::GatewayConversation);
 }
 
 #[test]

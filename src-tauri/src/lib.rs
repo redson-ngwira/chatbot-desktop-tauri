@@ -145,16 +145,48 @@ mod host_commands {
 
     // --- Preview registration bodies (delegate to sibling fns) ---
 
+    /// Async: `Window::add_child` must not run in a sync command
+    /// (Tauri multiwebview docs). Bounds are logical pixels rel. to
+    /// the main window client area; omitted parks the child hidden.
     #[tauri::command]
-    pub fn code_open_preview(
+    #[allow(clippy::too_many_arguments)] // Tauri command arg surface
+    pub async fn code_open_preview(
         app: AppHandle,
         state: State<'_, crate::preview::PreviewStore>,
         owner: String,
         project: String,
         id: String,
         address: String,
+        x: Option<f64>,
+        y: Option<f64>,
+        width: Option<f64>,
+        height: Option<f64>,
+        visible: Option<bool>,
     ) -> Result<crate::preview::PreviewOpenedDto, String> {
-        crate::preview::code_open_preview(&app, &state, &owner, Path::new(&project), &id, &address)
+        let bounds = match (x, y, width, height) {
+            (Some(x), Some(y), Some(width), Some(height)) => {
+                Some((x, y, width, height, visible.unwrap_or(true)))
+            }
+            _ => None,
+        };
+        crate::preview::code_open_preview(
+            &app,
+            &state,
+            &owner,
+            Path::new(&project),
+            &id,
+            &address,
+            bounds,
+        )
+    }
+
+    #[tauri::command]
+    pub fn code_preview_status(
+        state: State<'_, crate::preview::PreviewStore>,
+        owner: String,
+        project: String,
+    ) -> Result<Option<crate::preview::PreviewStatusDto>, String> {
+        crate::preview::code_preview_status(&state, &owner, Path::new(&project))
     }
 
     #[tauri::command]
@@ -200,19 +232,20 @@ mod host_commands {
 pub fn window_close_drain_or_force(
     terminal: &terminal::TerminalRegistry,
     preview: &preview::PreviewStore,
+    agent: &crate::agent::state::AgentState,
     close_requested: &std::sync::atomic::AtomicBool,
 ) -> bool {
     use std::sync::atomic::Ordering;
-    if let Ok(Some(run_id)) =
-        crate::agent::state::active_run_id()
-    {
-        let _ = crate::agent::state::end_run(&run_id);
+    if let Ok(Some(run_id)) = crate::agent::state::active_run_id(agent) {
+        let _ = crate::agent::state::end_run(agent, &run_id);
     }
     if close_requested.swap(true, Ordering::SeqCst) {
+        agent::observability::record("window close: forced shutdown");
         terminal.force_shutdown();
         let _ = preview::webview::close_when_main_closes(preview);
         false
     } else {
+        agent::observability::record("window close: drain requested");
         terminal.begin_shutdown();
         let _ = preview::webview::close_when_main_closes(preview);
         true
@@ -220,9 +253,10 @@ pub fn window_close_drain_or_force(
 }
 
 pub fn run() {
-    // RP-U15: bounded redacting tracing subscriber (in-memory ring,
-    // 512 records / 256 KiB, no network). Idempotent; failure is
-    // non-fatal (logging must never block startup).
+    // Bounded in-memory diagnostics ring only (512 records, each
+    // truncated to 512 chars; no network, no tracing subscriber,
+    // no redaction — see `agent::observability`). Idempotent and
+    // infallible, so it can never block startup.
     agent::observability::init();
     let commands: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         api::commands::api_request,
@@ -243,6 +277,7 @@ pub fn run() {
         host_commands::code_open_preview,
         host_commands::code_control_preview,
         host_commands::code_inspect_preview,
+        host_commands::code_preview_status,
         host_commands::code_close_preview,
         // Terminal additive pins (5, sibling-owned delegates).
         host_commands::terminal_start,
@@ -262,6 +297,11 @@ pub fn run() {
         agent::sessions::agent_archive_session,
         agent::sessions::agent_models,
         agent::turns::agent_send_message,
+        agent::turns::agent_cancel_turn,
+        agent::checkpoints::agent_checkpoint_snapshot,
+        agent::checkpoints::agent_checkpoint_list,
+        agent::checkpoints::agent_checkpoint_restore,
+        agent::checkpoints::agent_checkpoint_delete,
         agent::files::code_list_files,
         agent::files::code_read_file,
         agent::files::code_read_document,
@@ -279,6 +319,9 @@ pub fn run() {
         agent::host::code_projects,
         agent::host::code_reopen_project,
         agent::host::code_open_folder,
+        agent::host::code_open_file,
+        agent::host::code_select_project,
+        agent::host::code_forget_project,
         agent::catalog::code_project_context,
         agent::catalog::code_execution_capabilities,
         agent::tickets::code_begin_run,
@@ -291,9 +334,15 @@ pub fn run() {
         agent::browser::agent_browser_screenshot,
         agent::browser::agent_browser_pick,
         agent::tickets::journal_cmds::code_stage_document,
+        agent::tickets::journal_hunks::code_stage_hunks,
         agent::tickets::journal_cmds::code_review,
         agent::tickets::journal_cmds::code_undo,
         agent::tickets::journal_cmds::code_forget_edit,
+        agent::plans::agent_plan_get,
+        agent::plans::agent_plan_save,
+        agent::approvals::agent_pending_approval,
+        agent::approvals::agent_clear_pending_approval,
+        agent::ide::agent_open_in_editor,
         agent::host::agent_current_dir,
         agent::worktree_create::code_worktree_create,
         agent::canvas::agent_canvas_list,
@@ -316,6 +365,7 @@ pub fn run() {
                         let prevent_close = window_close_drain_or_force(
                             window.state::<terminal::TerminalRegistry>().inner(),
                             window.state::<preview::PreviewStore>().inner(),
+                            window.state::<agent::state::AgentState>().inner(),
                             &close_requested,
                         );
                         if prevent_close {
@@ -332,7 +382,15 @@ pub fn run() {
             }
         })
         .manage(api::AppState::new())
-        .manage(agent::state::AgentState::new())
+        .setup(|app| {
+            use tauri::Manager;
+            // Durable agent state by default: sessions and Always
+            // grants live under the app-data dir unless the env vars
+            // override them (see `AgentState::with_data_dir`).
+            let data_dir = app.path().app_data_dir()?;
+            app.manage(agent::state::AgentState::with_data_dir(data_dir));
+            Ok(())
+        })
         .manage(terminal::TerminalRegistry::new())
         .manage(preview::PreviewStore::new())
         .invoke_handler(move |invoke: tauri::ipc::Invoke<tauri::Wry>| {

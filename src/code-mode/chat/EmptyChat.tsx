@@ -1,7 +1,16 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
-  Bug, ChevronDown, ListOrdered, Monitor, Package, Sparkles, Triangle, Zap,
+  Bug, ChevronDown, FolderOpen, ListOrdered, Monitor, Triangle, Zap,
 } from 'lucide-react';
+import {
+  canPickWorkspaceFolder, pickWorkspaceFolder, selectWorkspaceProject, useWorkspaceState,
+} from '../app/workspaceRoot.ts';
+
+const startMenuItemStyle = {
+  display: 'flex', alignItems: 'center', gap: 7, font: 'inherit', fontSize: 12.5,
+  color: 'inherit', background: 'transparent', border: 0, borderRadius: 6,
+  padding: '6px 8px', cursor: 'pointer', textAlign: 'left' as const, whiteSpace: 'nowrap',
+} as const;
 
 export interface StarterSuggestion {
   id: string;
@@ -60,17 +69,38 @@ export interface EmptyChatProps {
   variant?: 'default' | 'split';
   folderName?: string;
   onMultitask?: () => void;
+  /** Explicit workspace pick handler; absent = the workspace store picker. */
+  onPickFolder?: () => void;
+  /** Explicit picker availability; absent = store/Tauri availability. */
+  canPickFolder?: boolean;
 }
 
 /**
  * Empty conversation state (screenshot 00_13_06): environment selectors
- * above the composer, the "Plan New Idea" mode chip below it, starter
- * suggestion rows, and the conversation-import footer. Selectors and
- * import are honestly disabled in this preview wave.
+ * above the composer, the "Plan New Idea" mode chip below it, and starter
+ * suggestion rows. There is no Claude Code conversation importer on any
+ * host path, so the Cursor-style import footer does not render. The
+ * selectors open the real workspace folder picker in the desktop app
+ * (label = selected root leaf, title = full path) and are honestly
+ * disabled outside it; a cancelled picker changes nothing.
  */
 export default function EmptyChat({
   children, onPlanNewIdea, onSuggestion, variant = 'default', folderName, onMultitask,
+  onPickFolder, canPickFolder,
 }: EmptyChatProps) {
+  const workspace = useWorkspaceState();
+  const [startMenuOpen, setStartMenuOpen] = useState(false);
+  const canPick = canPickFolder ?? canPickWorkspaceFolder();
+  const leaf = workspace.leaf ?? (folderName && folderName.trim() !== '' ? folderName : null);
+  const pickerTitle = workspace.root
+    ?? (canPick ? 'Choose a folder' : 'Folder picker is only available in the desktop app');
+  const selectorStyle = { cursor: canPick ? 'pointer' as const : 'not-allowed' as const };
+
+  function handlePickFolder(): void {
+    if (!canPick) return;
+    if (onPickFolder) { onPickFolder(); return; }
+    void pickWorkspaceFolder().catch(() => undefined);
+  }
   return (
     <div className="cm-empty-wrap">
       <div className="cm-empty-main">
@@ -79,34 +109,78 @@ export default function EmptyChat({
             <button
               type="button"
               className="cm-empty-selector"
-              aria-disabled="true"
-              title="Repository picker isn't available in this preview"
-              onClick={(event) => event.preventDefault()}
+              style={selectorStyle}
+              aria-disabled={!canPick || undefined}
+              title={pickerTitle}
+              onClick={handlePickFolder}
             >
-              {folderName || 'Repository'}
+              {leaf ?? 'Repository'}
               <ChevronDown size={13} aria-hidden="true" />
             </button>
           ) : (
-            <button
-              type="button"
-              className="cm-empty-selector"
-              aria-disabled="true"
-              title="Start mode isn't available in this preview"
-              onClick={(event) => event.preventDefault()}
-            >
-              Start from scratch
-              <ChevronDown size={13} aria-hidden="true" />
-            </button>
+            <span style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="cm-empty-selector"
+                style={selectorStyle}
+                aria-disabled={!canPick || undefined}
+                aria-haspopup="menu"
+                aria-expanded={startMenuOpen}
+                title={canPick ? 'Start mode' : 'Folder picker is only available in the desktop app'}
+                onClick={() => { if (canPick) setStartMenuOpen((open) => !open); }}
+              >
+                Start from scratch
+                <ChevronDown size={13} aria-hidden="true" />
+              </button>
+              {canPick && startMenuOpen ? (
+                <span
+                  role="menu"
+                  aria-label="Start mode"
+                  style={{
+                    position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 30,
+                    display: 'flex', flexDirection: 'column', minWidth: 210,
+                    background: 'var(--cm-surface)', border: '1px solid var(--cm-border)',
+                    borderRadius: 8, padding: 4, boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+                  }}
+                >
+                  <button type="button" role="menuitem" style={startMenuItemStyle}
+                    onClick={() => setStartMenuOpen(false)}>
+                    Start from scratch
+                  </button>
+                  <button type="button" role="menuitem" style={startMenuItemStyle}
+                    onClick={() => { setStartMenuOpen(false); handlePickFolder(); }}>
+                    <FolderOpen size={13} aria-hidden="true" /> Open folder…
+                  </button>
+                  {workspace.projects.map((project) => (
+                    <button
+                      key={project.path}
+                      type="button"
+                      role="menuitem"
+                      style={startMenuItemStyle}
+                      title={project.path}
+                      onClick={() => {
+                        setStartMenuOpen(false);
+                        if (onPickFolder) { onPickFolder(); return; }
+                        void selectWorkspaceProject(project).catch(() => undefined);
+                      }}
+                    >
+                      <FolderOpen size={13} aria-hidden="true" /> {project.name}
+                    </button>
+                  ))}
+                </span>
+              ) : null}
+            </span>
           )}
           <button
             type="button"
             className="cm-empty-selector"
-            aria-disabled="true"
-            title="Environment picker isn't available in this preview"
-            onClick={(event) => event.preventDefault()}
+            style={selectorStyle}
+            aria-disabled={!canPick || undefined}
+            title={pickerTitle}
+            onClick={handlePickFolder}
           >
             <Monitor size={13} aria-hidden="true" />
-            This Computer
+            {leaf ?? 'This Computer'}
             <ChevronDown size={13} aria-hidden="true" />
           </button>
         </div>
@@ -146,27 +220,6 @@ export default function EmptyChat({
           })}
         </div>
       </div>
-
-      <button
-        type="button"
-        className="cm-import-footer"
-        aria-label="Import conversations (not available in this preview)"
-        aria-disabled="true"
-        title="Import isn't available in this preview"
-        onClick={(event) => event.preventDefault()}
-      >
-        <span className="cm-import-tile cm-import-tile--claude" aria-hidden="true">
-          <Sparkles size={13} />
-        </span>
-        <span className="cm-import-dots" aria-hidden="true">···</span>
-        <span className="cm-import-tile cm-import-tile--bot" aria-hidden="true">
-          <Package size={13} />
-        </span>
-        <span className="cm-import-text">
-          <span className="cm-import-title">Import your Claude Code conversations</span>
-          <span className="cm-import-sub">Sync your chats and continue them in Redchats</span>
-        </span>
-      </button>
     </div>
   );
 }

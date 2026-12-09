@@ -291,3 +291,41 @@
 .code-mode-root .brw-prompt-input:focus-visible { outline: none; }
 .brw-preview-controls { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
 .brw-preview-controls button { border: 1px solid var(--border, #ddd); border-radius: 999px; padding: 4px 12px; background: transparent; cursor: pointer; font-size: 12px; }
+
+/* ---- embedded native stage (child webview sits exactly here) ---- */
+.brw-stage-native {
+  flex: 1; min-height: 0; position: relative;
+  background: var(--surface, #fff);
+}
+.brw-stage-placeholder {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 24px; text-align: center;
+  font-size: 12.5px; color: var(--faint, #8a8a8a);
+}
+.brw-page-title {
+  flex: 0 1 180px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; color: var(--muted, #555555);
+}
+@keyframes brw-spin { to { transform: rotate(360deg); } }
+.brw-spin { animation: brw-spin 0.9s linear infinite; }
+
+/* ---- screenshot annotate ---- */
+.brw-annotate-stage { padding: 14px; overflow-y: auto; }
+.brw-annotate-shot-wrap { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
+.brw-annotate-shot {
+  display: block; max-width: 100%; max-height: 62vh; object-fit: contain;
+  border: 1px solid var(--border, #e8e8e8); border-radius: 8px; cursor: crosshair;
+}
+.brw-annotate-marker {
+  position: absolute; width: 14px; height: 14px; border-radius: 50%;
+  transform: translate(-50%, -50%); pointer-events: none;
+  background: var(--brw-blue); border: 2px solid #fff; box-shadow: 0 1px 6px rgb(0 0 0 / 35%);
+}
+.brw-annotate-hint { text-align: center; font-size: 12.5px; color: var(--muted, #555555); margin: 10px 0; }
+.brw-annotate-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 48px 24px; text-align: center; font-size: 12.5px; color: var(--muted, #555555);
+}
+.brw-prompt-chip--static { position: relative; left: auto; right: auto; bottom: auto; margin: 0 auto 12px; max-width: 560px; }
+.brw-stage.is-rulers .brw-annotate-shot-wrap { outline: 1px dashed var(--brw-blue); outline-offset: 6px; }

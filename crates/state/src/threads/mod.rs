@@ -13,7 +13,11 @@
 //! - archive removes the session together with its messages;
 //! - appending a message sets the session's `updated_label` — supplied
 //!   explicitly by the caller (`now_label`) so this logic never reads a
-//!   wall clock and stays deterministic in tests.
+//!   wall clock and stays deterministic in tests;
+//! - a session may carry the canonical workspace `root` it was created
+//!   (or first sent) in; forks inherit it, and the first user message
+//!   in a still-default-titled (`New chat`) session derives its title
+//!   from that message (see [`derive_title`]).
 //!
 //! Record shapes live in `redchats-thread-store`; this module owns the
 //! live, mutable collection.
@@ -74,17 +78,25 @@ impl EngineState {
     /// Create a session with a generated `new-chat-{n}` id (shared
     /// monotonic counter). A blank title falls back to `New chat`,
     /// mirroring the mock's `createSession`. Newest-first: the session
-    /// becomes `list_sessions()[0]`.
-    pub fn create_session(&mut self, title: &str) -> ThreadRecord {
+    /// becomes `list_sessions()[0]`. `root` is the canonical workspace
+    /// folder the session belongs to; a blank root is stored as
+    /// rootless (`None`, the sidebar's No Repo bucket). Validating
+    /// that the folder exists is the host's job, not this layer's.
+    pub fn create_session(&mut self, title: &str, root: Option<&str>) -> ThreadRecord {
         let id = self.next_id("new-chat");
-        self.create_session_with_id(&id, title)
+        self.create_session_with_id(&id, title, root)
     }
 
     /// Create a session with a caller-supplied id, at the front of the
     /// list. The caller is responsible for id uniqueness; the shared
     /// counter is advanced past numeric `new-chat-`/`fork-` suffixes so
     /// later generated ids do not collide with this one.
-    pub fn create_session_with_id(&mut self, id: &str, title: &str) -> ThreadRecord {
+    pub fn create_session_with_id(
+        &mut self,
+        id: &str,
+        title: &str,
+        root: Option<&str>,
+    ) -> ThreadRecord {
         self.bump_counter_for_id(id);
         let record = ThreadRecord {
             id: id.to_owned(),
@@ -93,10 +105,43 @@ impl EngineState {
             status: Some("done".to_owned()),
             unread: false,
             pinned: false,
+            root: normalized_root(root),
             messages: Vec::new(),
         };
         self.threads.insert(0, record.clone());
         record
+    }
+
+    /// Set (overwrite) a session's workspace root. `false` for an
+    /// unknown session or a blank root.
+    pub fn set_root(&mut self, id: &str, root: &str) -> bool {
+        let Some(root) = normalized_root(Some(root)) else {
+            return false;
+        };
+        match self.thread_mut(id) {
+            Some(thread) => {
+                thread.root = Some(root);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Bind a workspace root only when the session is still rootless
+    /// (the host's first-send-in-a-folder rule). Returns `true` only
+    /// when this call bound the root; an already-bound session keeps
+    /// its original root and returns `false`.
+    pub fn bind_root_if_absent(&mut self, id: &str, root: &str) -> bool {
+        let Some(root) = normalized_root(Some(root)) else {
+            return false;
+        };
+        match self.thread_mut(id) {
+            Some(thread) if thread.root.is_none() => {
+                thread.root = Some(root);
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Session summaries (no messages), newest-first.
@@ -121,8 +166,21 @@ impl EngineState {
     /// does). Returns `false` for an unknown session; the message is
     /// dropped in that case.
     pub fn append_message(&mut self, id: &str, msg: MessageRecord, now_label: &str) -> bool {
+        // Title derivation: the first user message in a session still
+        // carrying the default title names the session (the sidebar
+        // otherwise fills with identical "New chat" rows). Explicit
+        // titles and fork titles ("Copy of …") are never touched.
+        let derived = match &msg {
+            MessageRecord::User { text, .. } => derive_title(text),
+            _ => None,
+        };
         match self.thread_mut(id) {
             Some(thread) => {
+                if thread.title == DEFAULT_TITLE
+                    && let Some(title) = derived
+                {
+                    thread.title = title;
+                }
                 thread.messages.push(msg);
                 thread.updated_label = now_label.to_owned();
                 true
@@ -172,9 +230,14 @@ impl EngineState {
     /// id from the shared counter (`fork-{n}`), `now`/`done`, flags
     /// reset, inserted newest-first. `None` for an unknown session.
     pub fn fork(&mut self, id: &str) -> Option<ThreadRecord> {
-        let source = self.get(id)?;
-        let title = format!("Copy of {}", source.title);
-        let messages = source.messages.clone();
+        let (title, messages, root) = {
+            let source = self.get(id)?;
+            (
+                format!("Copy of {}", source.title),
+                source.messages.clone(),
+                source.root.clone(),
+            )
+        };
         let new_id = self.next_id("fork");
         let record = ThreadRecord {
             id: new_id,
@@ -183,6 +246,7 @@ impl EngineState {
             status: Some("done".to_owned()),
             unread: false,
             pinned: false,
+            root,
             messages,
         };
         self.threads.insert(0, record.clone());
@@ -232,15 +296,42 @@ impl EngineState {
     }
 }
 
+/// The default title every fresh session starts with; the first user
+/// message replaces it (see `append_message`).
+const DEFAULT_TITLE: &str = "New chat";
+
 /// Mock default: `createSession` always titles the session `New chat`;
 /// a caller-supplied blank title here falls back to the same.
 fn normalized_title(title: &str) -> String {
     let title = title.trim();
     if title.is_empty() {
-        "New chat".to_owned()
+        DEFAULT_TITLE.to_owned()
     } else {
         title.to_owned()
     }
+}
+
+/// Trim a caller-supplied root; blank means rootless.
+fn normalized_root(root: Option<&str>) -> Option<String> {
+    root.map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+}
+
+/// Sidebar title derived from a first user message: whitespace runs
+/// collapse to single spaces, the result is capped at 48 chars (with
+/// an ellipsis when truncated). `None` for blank messages.
+fn derive_title(text: &str) -> Option<String> {
+    const MAX_CHARS: usize = 48;
+    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty() {
+        return None;
+    }
+    if collapsed.chars().count() <= MAX_CHARS {
+        return Some(collapsed);
+    }
+    let truncated: String = collapsed.chars().take(MAX_CHARS).collect();
+    Some(format!("{truncated}…"))
 }
 
 fn counter_suffix(id: &str) -> u64 {
@@ -250,166 +341,5 @@ fn counter_suffix(id: &str) -> u64 {
         .and_then(|rest| rest.parse().ok())
         .unwrap_or(0)
 }
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn user(text: &str) -> MessageRecord {
-        MessageRecord::User {
-            id: format!("u-{text}"),
-            text: text.to_owned(),
-        }
-    }
-
-    #[test]
-    fn create_is_newest_first_with_sequential_ids_and_defaults() {
-        let mut state = EngineState::new();
-        let alpha = state.create_session("Alpha");
-        let beta = state.create_session("Beta");
-
-        assert_eq!(alpha.id, "new-chat-1");
-        assert_eq!(beta.id, "new-chat-2");
-        assert_eq!(beta.updated_label, "now");
-        assert_eq!(beta.status.as_deref(), Some("done"));
-        assert!(!beta.unread && !beta.pinned);
-        assert!(beta.messages.is_empty());
-
-        let sessions = state.list_sessions();
-        assert_eq!(
-            sessions
-                .iter()
-                .map(|s| s.title.as_str())
-                .collect::<Vec<_>>(),
-            ["Beta", "Alpha"]
-        );
-        assert_eq!(state.len(), 2);
-        assert!(!state.is_empty());
-    }
-
-    #[test]
-    fn create_trims_title_blank_falls_back_and_with_id_bumps_counter() {
-        let mut state = EngineState::new();
-        assert_eq!(state.create_session("  ").title, "New chat");
-        assert_eq!(state.create_session("  Spaced  ").title, "Spaced");
-
-        // A caller-supplied new-chat-N id must not collide later.
-        state.create_session_with_id("new-chat-99", "Seeded");
-        let next = state.create_session("Next");
-        assert_eq!(next.id, "new-chat-100");
-        assert_eq!(state.list_sessions()[0].id, "new-chat-100");
-    }
-
-    #[test]
-    fn rename_ignores_blank_and_trims() {
-        let mut state = EngineState::new();
-        let session = state.create_session("Draft");
-        assert!(!state.rename(&session.id, "   "));
-        assert_eq!(state.get(&session.id).unwrap().title, "Draft");
-        assert!(state.rename(&session.id, "  Final  "));
-        assert_eq!(state.get(&session.id).unwrap().title, "Final");
-        assert!(!state.rename("missing", "Nope"));
-        // The mock's rename does not touch updatedLabel.
-        assert_eq!(state.get(&session.id).unwrap().updated_label, "now");
-    }
-
-    #[test]
-    fn append_sets_updated_label_and_unknown_session_is_false() {
-        let mut state = EngineState::new();
-        let session = state.create_session("Chat");
-        assert!(state.append_message(&session.id, user("hello"), "5m"));
-        let stored = state.get(&session.id).unwrap();
-        assert_eq!(stored.updated_label, "5m");
-        assert_eq!(stored.messages, vec![user("hello")]);
-        assert_eq!(state.messages(&session.id), vec![user("hello")]);
-
-        assert!(!state.append_message("missing", user("lost"), "now"));
-        assert!(state.messages("missing").is_empty());
-    }
-
-    #[test]
-    fn fork_copies_messages_title_and_inserts_first() {
-        let mut state = EngineState::new();
-        let source = state.create_session("Design doc");
-        state.append_message(&source.id, user("one"), "now");
-        state.append_message(&source.id, user("two"), "now");
-        state.set_pinned(&source.id, true);
-
-        let forked = state.fork(&source.id).unwrap();
-        // Shared counter: one create consumed 1, so the fork is fork-2.
-        assert_eq!(forked.id, "fork-2");
-        assert_eq!(forked.title, "Copy of Design doc");
-        assert_eq!(forked.status.as_deref(), Some("done"));
-        assert!(!forked.pinned && !forked.unread);
-        assert_eq!(forked.messages, state.messages(&source.id));
-
-        assert_eq!(state.list_sessions()[0].id, forked.id);
-        // Deep copy: appending to the fork leaves the source untouched.
-        state.append_message(&forked.id, user("three"), "now");
-        assert_eq!(state.messages(&source.id).len(), 2);
-        assert_eq!(state.messages(&forked.id).len(), 3);
-
-        assert_eq!(state.fork("missing"), None);
-    }
-
-    #[test]
-    fn archive_removes_session_and_messages() {
-        let mut state = EngineState::new();
-        let keep = state.create_session("Keep");
-        let gone = state.create_session("Gone");
-        state.append_message(&gone.id, user("bye"), "now");
-
-        assert!(state.archive(&gone.id));
-        assert!(state.get(&gone.id).is_none());
-        assert!(state.messages(&gone.id).is_empty());
-        assert_eq!(
-            state
-                .list_sessions()
-                .iter()
-                .map(|s| s.id.as_str())
-                .collect::<Vec<_>>(),
-            [keep.id.as_str()]
-        );
-        assert!(!state.archive(&gone.id));
-    }
-
-    #[test]
-    fn pin_and_unread_toggle() {
-        let mut state = EngineState::new();
-        let session = state.create_session("Chat");
-        assert!(state.set_pinned(&session.id, true));
-        assert!(state.set_unread(&session.id, true));
-        let summary = &state.list_sessions()[0];
-        assert!(summary.pinned && summary.unread);
-
-        assert!(state.set_pinned(&session.id, false));
-        assert!(state.set_unread(&session.id, false));
-        let summary = &state.list_sessions()[0];
-        assert!(!summary.pinned && !summary.unread);
-        assert!(!state.set_pinned("missing", true));
-        assert!(!state.set_unread("missing", true));
-    }
-
-    #[test]
-    fn from_store_continues_counter_and_roundtrips_threads() {
-        let mut seeded = ThreadRecord::new("new-chat-7", "Seeded", "2h");
-        seeded.messages = vec![user("old")];
-        let file = ThreadStoreFile {
-            version: redchats_thread_store::STORE_VERSION,
-            threads: vec![seeded],
-        };
-
-        let mut state = EngineState::from_thread_store(file.clone());
-        assert_eq!(state.create_session("Fresh").id, "new-chat-8");
-        assert_eq!(state.messages("new-chat-7"), vec![user("old")]);
-
-        let saved = state.to_thread_store_file();
-        assert_eq!(saved.version, redchats_thread_store::STORE_VERSION);
-        assert_eq!(saved.threads[1].id, "new-chat-7");
-        assert_eq!(
-            EngineState::from_thread_store(saved.clone()).to_thread_store_file(),
-            saved
-        );
-        assert_eq!(state.into_thread_store(), saved);
-    }
-}
+mod tests;

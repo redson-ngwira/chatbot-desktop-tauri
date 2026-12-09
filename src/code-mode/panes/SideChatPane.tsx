@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MessageCircle, Monitor } from 'lucide-react';
-import type { ChatMessage } from '../app/data.ts';
+import type { ChatMessage, CodeDataSource } from '../app/data.ts';
+import { DATA_CHANGED_EVENT } from '../app/agentWire.ts';
 import AssistantTurn from '../chat/AssistantTurn.tsx';
 import UserBubble from '../chat/UserBubble.tsx';
-import Composer from '../composer/Composer.tsx';
-import type { ContextChip } from '../composer/composerLogic.ts';
+import Composer, { type ComposerSendContext } from '../composer/Composer.tsx';
+import { augmentSendText, sendableAttachmentIds, type ContextChip } from '../composer/composerLogic.ts';
+import type { MentionFile } from '../composer/MentionMenu.tsx';
 import './panes.css';
 
 export interface SideChatPaneProps {
@@ -17,34 +19,82 @@ export interface SideChatPaneProps {
   parentLabel?: string;
   /** First user message renames the tab (screenshot 01_17_52). */
   onFirstMessage?: (text: string) => void;
+  /**
+   * Shared CodeDataSource (threaded CodeApp -> PanesHost -> here): sends go
+   * through agent_send_message and models are the backend catalog. Absent
+   * (isolated mounts/tests) the pane is preview-only, labelled as such below,
+   * and sends nothing — no reply is ever fabricated locally.
+   */
+  data?: CodeDataSource;
+  /** Real @-mention files (CodeApp useMentionFiles); absent keeps Composer's fallback. */
+  files?: MentionFile[];
+  /** Assistant `canvas:` links open their real target (host-wired in PanesHost). */
+  onOpenCanvas?: (file?: string) => void;
 }
 
 /**
  * Side chat (Cursor screenshots 23_54_33+): a secondary conversation in
- * the right pane with its own composer. Editor selections arrive as
- * reference chips; sending is local preview state until the bridge
- * source wires real side conversations in a later wave.
+ * the right pane with its own composer and its own session (created on
+ * first send). Editor selections arrive as reference chips. With a data
+ * source the thread renders from it (agent://event updates arrive via
+ * DATA_CHANGED_EVENT, including the pending->server session-id swap);
+ * without one the pane is honestly labelled preview-only.
  */
 export function SideChatPane({
-  chips, onRemoveChip, onConsumeChips, parentLabel = 'General chat', onFirstMessage,
+  chips, onRemoveChip, onConsumeChips, parentLabel = 'General chat', onFirstMessage, data, files, onOpenCanvas,
 }: SideChatPaneProps) {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const counter = useRef(0);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [, setVersion] = useState(0);
+  const sessionRef = useRef<string | null>(null);
+  const pendingIndexRef = useRef<number | null>(null);
+  const sentRef = useRef(false);
 
-  const handleSend = (text: string) => {
-    if (messages.length === 0) onFirstMessage?.(text.trim());
-    counter.current += 1;
-    const n = counter.current;
-    setMessages((prev) => [
-      ...prev,
-      { kind: 'user', id: `side-user-${n}`, text },
-      {
-        kind: 'assistant',
-        id: `side-assistant-${n}`,
-        text: 'Got it — I will work on that in this side chat preview.',
-        thoughtLabel: 'Thought briefly',
-      },
-    ]);
+  useEffect(() => {
+    if (!data || typeof window === 'undefined') return;
+    const onChanged = (): void => {
+      const current = sessionRef.current;
+      if (current?.startsWith('pending-')) {
+        const list = data.sessions();
+        const idx = list.findIndex((s) => s.id === current);
+        if (idx >= 0) pendingIndexRef.current = idx;
+        else {
+          // reconcileSessionId replaces the pending entry in place.
+          const adopted = pendingIndexRef.current !== null ? list[pendingIndexRef.current] : undefined;
+          if (adopted && !adopted.id.startsWith('pending-')) {
+            sessionRef.current = adopted.id;
+            setSessionId(adopted.id);
+          }
+        }
+      }
+      setVersion((v) => v + 1);
+    };
+    window.addEventListener(DATA_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(DATA_CHANGED_EVENT, onChanged);
+  }, [data]);
+
+  const messages: ChatMessage[] = data && sessionId ? data.messages(sessionId) : [];
+
+  const handleSend = (text: string, ctx?: ComposerSendContext) => {
+    if (!data) return; // Preview-only (labelled in UI): never fake-send.
+    if (!sentRef.current) { onFirstMessage?.(text.trim()); sentRef.current = true; }
+    let id = sessionRef.current;
+    if (id === null) {
+      const created = data.createSession();
+      id = created.id;
+      sessionRef.current = id;
+      pendingIndexRef.current = data.sessions().findIndex((s) => s.id === id);
+      setSessionId(id);
+    }
+    // Same send seam as the main column: mode/@chips/done uploads are
+    // serialised into the prompt (the host has no structured params).
+    const prompt = ctx
+      ? augmentSendText(text, { mode: ctx.mode, chips: ctx.chips, attachments: ctx.attachments })
+      : text;
+    data.send(id, prompt, {
+      model: ctx?.modelId || undefined, mode: ctx?.mode,
+      attachmentIds: ctx ? sendableAttachmentIds(ctx.attachments) : undefined,
+    });
+    setVersion((v) => v + 1);
     onConsumeChips();
   };
 
@@ -62,10 +112,12 @@ export function SideChatPane({
                   !messages.slice(idx + 1).some((m) => m.kind === 'assistant');
                 return (
                   <AssistantTurn
-                    key={message.id}
+                    key={`${sessionId ?? ''}:${message.id}`}
                     message={message}
+                    sessionId={sessionId}
                     variant="sidechat"
                     timeLabel={isLastAssistant ? 'Just now' : undefined}
+                    onOpenCanvas={onOpenCanvas}
                   />
                 );
               }
@@ -75,10 +127,19 @@ export function SideChatPane({
         </div>
       </div>
       <div className="rp-sidechat-composer">
+        {!data ? (
+          <div className="rp-sidechat-foot" role="note">
+            Preview only — not connected. Messages are not sent.
+          </div>
+        ) : null}
         <Composer
+          data={data}
+          files={files}
           chips={chips}
           onRemoveChip={onRemoveChip}
-          onSend={(text) => handleSend(text)}
+          externalSending={data && sessionId ? data.isSending?.(sessionId) : undefined}
+          onStop={() => { if (data && sessionRef.current) data.cancel?.(sessionRef.current); }}
+          onSend={(text, ctx) => handleSend(text, ctx)}
         />
       </div>
       <div className="rp-sidechat-foot">

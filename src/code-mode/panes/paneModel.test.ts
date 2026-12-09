@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  CHANGE_SCOPES, acceptAll, closeOtherTabs, closeTab, decisionFor, fileBaseName, fileStats,
+  TERMINAL_FIXTURE_PWD, acceptAll, closeOtherTabs, closeTab, decisionFor, fileBaseName, fileStats,
   hunkStats, pendingHunks, rejectAll, resolvedLines, runTerminalCommand,
   selectionPillPlacement, selectionRefFromLines, selectionShortcuts, withDecision,
   withPathDecisions,
@@ -130,6 +130,12 @@ describe('fixture terminal', () => {
     assert.equal(runTerminalCommand(lines, '  ').length, lines.length);
     assert.equal(runTerminalCommand(lines, 'clear').length, 0);
   });
+
+  it('pwd in the fixture shell never prints a fabricated user path', () => {
+    const lines = runTerminalCommand(start, 'pwd');
+    assert.equal(lines[1]?.text, TERMINAL_FIXTURE_PWD);
+    assert.equal(/\/home\//.test(lines[1]?.text ?? ''), false);
+  });
 });
 
 describe('selection references', () => {
@@ -138,16 +144,6 @@ describe('selection references', () => {
       file: 'risk.py', startLine: 127, endLine: 130,
     });
     assert.equal(selectionRefFromLines('risk.py', []), null);
-  });
-});
-
-describe('change scopes', () => {
-  it('carries the five screenshot scope labels with the turn stat', () => {
-    assert.deepEqual(
-      CHANGE_SCOPES.map((s) => s.label),
-      ['Last Agent Turn', 'Uncommitted', 'Staged', 'Unstaged', 'Commits'],
-    );
-    assert.equal(CHANGE_SCOPES[0].stat, '+1552');
   });
 });
 

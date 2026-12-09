@@ -1,20 +1,20 @@
 import { useMemo, useState } from 'react';
 import {
   Blocks, Check, ChevronDown, FileText, Filter, Globe, List, ListFilter,
-  Package, Search, Trash2, Zap,
+  Package, Search, Zap,
 } from 'lucide-react';
 import { Button, Input } from '../ui/index.ts';
 import {
-  CUSTOMIZE_TABS, filterCustomizeItems, makeUntitledItem, nextUntitledName,
-  sectionMatchesScope, sectionsForTab,
-  type CustomizeItem, type CustomizeScope, type CustomizeTab, type ItemSection,
+  CUSTOMIZE_TABS, customizeEmptyText, sectionMatchesScope, sectionsFromContext,
+  type CustomizeScope, type CustomizeTab,
 } from './customizeData.ts';
-import { HOOK_EXECUTION_LOG_TOTAL, PLUGIN_DETAILS } from './customizeFixtures.ts';
 import McpSections from './McpSections.tsx';
 import PropertiesRail from './PropertiesRail.tsx';
 import ItemSectionBlock, { type SelectedItem } from './ItemSectionBlock.tsx';
 import PromoBanner from './PromoBanner.tsx';
 import PluginDetail from './PluginDetail.tsx';
+import { useProjectContext } from './useProjectContext.ts';
+import { useStoredSetting } from './page/storedSetting.ts';
 import './settings.css';
 
 const TAB_ICON: Record<CustomizeTab, typeof List> = {
@@ -22,16 +22,13 @@ const TAB_ICON: Record<CustomizeTab, typeof List> = {
   Rules: List, Commands: Zap, Hooks: FileText,
 };
 
-const EMPTY_ADDITIONS: Record<CustomizeTab, CustomizeItem[]> = {
-  Plugins: [], MCPs: [], Skills: [], Subagents: [], Rules: [], Commands: [], Hooks: [],
-};
-
 /**
- * Customize page (Cursor sidebar -> Customize; screenshots 00_07_29+):
- * centred sectioned lists (User / Plugins groups with totals and
- * "Show N more" tails), scope pill, MCP status groups, Hooks execution
- * log, and full plugin detail pages. Route-local preview state; the
- * Marketplace and row-overflow actions stay honestly disabled.
+ * Customize page fed by the real project context
+ * (`agent_current_dir` + `code_project_context`): Skills from the
+ * discovered skills catalogue, Rules from instruction sources, MCPs
+ * from `.cursor/mcp.json` descriptors. Counts are computed from the
+ * fetched arrays. Outside Tauri (browser preview) an honest
+ * unavailable state shows instead of fixture data.
  */
 export default function CustomizePage({
   initialTab = 'Rules',
@@ -42,24 +39,23 @@ export default function CustomizePage({
   /** Opens the Marketplace browse page; without it the button stays disabled. */
   onOpenMarketplace?: () => void;
 } = {}) {
-  const [tab, setTab] = useState<CustomizeTab>(initialTab);
+  // Tab/scope are user preferences persisted locally; search text,
+  // menus and selections are transient and stay in React state.
+  const [tab, setTab] = useStoredSetting<CustomizeTab>('customize.tab', initialTab);
   const [query, setQuery] = useState('');
-  const [scope, setScope] = useState<CustomizeScope>('All');
+  const [scope, setScope] = useStoredSetting<CustomizeScope>('customize.scope', 'All');
   const [scopeOpen, setScopeOpen] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [additions, setAdditions] = useState(EMPTY_ADDITIONS);
-  // No initial selection: the list sits full-width (screenshots
-  // 00_07_41+) until a row is clicked and the Properties rail opens.
   const [selected, setSelected] = useState<SelectedItem | null>(null);
-  const [pluginItem, setPluginItem] = useState<CustomizeItem | null>(null);
-  const [execLogCount, setExecLogCount] = useState(HOOK_EXECUTION_LOG_TOTAL);
+  const [pluginItem, setPluginItem] = useState<{ name: string; description: string; path?: string } | null>(null);
+  const contextState = useProjectContext();
 
-  const sections = useMemo<ItemSection[]>(() => {
-    const base = sectionsForTab(tab).filter((s) => sectionMatchesScope(s, scope));
-    return base.map((section, idx) => (idx === 0 && additions[tab].length > 0
-      ? { ...section, items: [...section.items, ...additions[tab]], total: section.total + additions[tab].length }
-      : section));
-  }, [tab, scope, additions]);
+  const context = contextState.status === 'ready' ? contextState.context : null;
+
+  const sections = useMemo(() => {
+    if (!context) return [];
+    return sectionsFromContext(tab, context).filter((s) => sectionMatchesScope(s, scope));
+  }, [tab, scope, context]);
 
   function selectTab(next: CustomizeTab): void {
     setTab(next);
@@ -67,20 +63,7 @@ export default function CustomizePage({
     setSelected(null);
   }
 
-  function handleNew(): void {
-    const all = sections.flatMap((s) => s.items);
-    const item = makeUntitledItem(nextUntitledName(all));
-    setAdditions((prev) => ({ ...prev, [tab]: [...prev[tab], item] }));
-    setQuery('');
-    setSelected({ sectionId: sections[0]?.id ?? '', item });
-  }
-
-  function openPlugin(item: CustomizeItem): void {
-    setPluginItem(item);
-  }
-
   const TabIcon = TAB_ICON[tab];
-  const detail = PLUGIN_DETAILS[pluginItem?.name ?? ''];
 
   return (
     <div className="cm-customize">
@@ -95,10 +78,11 @@ export default function CustomizePage({
           <div className="cm-customize-inner">
             <PluginDetail
               name={pluginItem.name}
-              detail={detail ?? {
+              detail={{
                 description: pluginItem.description,
-                publisher: 'User',
+                publisher: 'Local',
                 version: '—',
+                path: pluginItem.path,
                 commands: [],
               }}
               onBack={() => setPluginItem(null)}
@@ -186,8 +170,20 @@ export default function CustomizePage({
               </Button>
             </div>
 
-            {tab === 'MCPs' ? (
-              <McpSections query={query} />
+            {contextState.status === 'unavailable' ? (
+              <p className="cm-customize-empty" role="status">
+                Customize isn’t available outside the desktop app.
+              </p>
+            ) : contextState.status === 'loading' ? (
+              <p className="cm-customize-empty" role="status">Loading project context…</p>
+            ) : contextState.status === 'error' ? (
+              <p className="cm-customize-empty" role="alert">
+                Couldn’t load project context: {contextState.error}
+              </p>
+            ) : tab === 'MCPs' ? (
+              <McpSections servers={context?.mcpServers ?? []} query={query} />
+            ) : sections.length === 0 ? (
+              <p className="cm-customize-empty">{customizeEmptyText(tab)}</p>
             ) : (
               sections.map((section) => (
                 <ItemSectionBlock
@@ -200,31 +196,13 @@ export default function CustomizePage({
                   TabIcon={TabIcon}
                   onToggleExpand={() =>
                     setExpanded((prev) => ({ ...prev, [section.id]: !prev[section.id] }))}
-                  onNew={section.showNew ? handleNew : undefined}
                   onSelect={(item) => {
-                    if (tab === 'Plugins') openPlugin(item);
+                    if (tab === 'Plugins') setPluginItem(item);
                     else setSelected({ sectionId: section.id, item });
                   }}
                 />
               ))
             )}
-
-            {tab === 'Hooks' ? (
-              <div className="cm-exec-log">
-                <span className="cm-exec-log-label">
-                  Execution Log <span className="cm-customize-count">{execLogCount}</span>
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={execLogCount === 0}
-                  onClick={() => setExecLogCount(0)}
-                >
-                  <Trash2 size={13} aria-hidden="true" />
-                  Clear log
-                </Button>
-              </div>
-            ) : null}
           </div>
         )}
       </div>
@@ -235,4 +213,3 @@ export default function CustomizePage({
     </div>
   );
 }
-

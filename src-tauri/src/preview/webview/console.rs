@@ -1,6 +1,8 @@
-/// Fixed console-capture ring installed before page scripts, only on
-/// the locked origin (eng-12a improvement 1: errors only, truncated,
-/// pulled by the probe — never streamed to the host).
+/// Fixed console-capture ring installed before page scripts on every
+/// page the manual pane visits (eng-12a improvement 1: errors only,
+/// truncated, pulled by the probe — never streamed to the host).
+/// Manual browsing is unrestricted, so there is no origin gate; the
+/// `__redchatsLockedOrigin` global is informational only.
 pub fn console_init_script(locked_origin: &str) -> String {
     let origin_json = serde_json::to_string(locked_origin).unwrap_or_else(|_| "\"\"".into());
     format!(
@@ -16,7 +18,6 @@ pub fn console_init_script(locked_origin: &str) -> String {
 /// eval-with-callback), so this path works headless/occluded.
 const INSPECT_RESPONDER_JS: &str = r#"
 (() => {
-  if (window.location.origin !== window.__redchatsLockedOrigin) return;
   const run = () => {
     const h = window.location.hash;
     if (!h.startsWith('#inspect=')) return;
@@ -39,7 +40,6 @@ const INSPECT_RESPONDER_JS: &str = r#"
 "#;
 const CONSOLE_RING_JS: &str = r#"
 (() => {
-  if (window.location.origin !== window.__redchatsLockedOrigin) return;
   if (window.__redchatsConsoleCapture) return;
   const MAX = 50, MAX_MSG = 256, entries = [];
   let total = 0, dropped = 0;
@@ -50,6 +50,49 @@ const CONSOLE_RING_JS: &str = r#"
   console.error = (...args) => { push("error", args.map((a) => { try { return typeof a === "string" ? a : String(a); } catch { return ""; } }).join(" ")); originalError(...args); };
   window.__redchatsConsoleCapture = { entries, get total() { return total; }, get dropped() { return dropped; } };
 })();
+"#;
+
+/// Host-fixed overlay scripts for the DeviceBar toggles (no caller
+/// interpolation — the action carries only the on/off boolean).
+pub const XRAY_ON_SCRIPT: &str = r#"
+(() => {
+  if (document.getElementById('__redchats_xray')) return;
+  const s = document.createElement('style');
+  s.id = '__redchats_xray';
+  s.textContent = '*{outline:1px solid rgba(9,105,218,.45)!important}';
+  (document.head || document.documentElement).appendChild(s);
+})()
+"#;
+pub const XRAY_OFF_SCRIPT: &str = r#"
+(() => { document.getElementById('__redchats_xray')?.remove(); })()
+"#;
+pub const RULERS_ON_SCRIPT: &str = r#"
+(() => {
+  if (document.getElementById('__redchats_rulers')) return;
+  const d = document.createElement('div');
+  d.id = '__redchats_rulers';
+  d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none;' +
+    'background:' +
+    'repeating-linear-gradient(to right,rgba(9,105,218,.35) 0 1px,transparent 1px 10px),' +
+    'repeating-linear-gradient(to bottom,rgba(9,105,218,.35) 0 1px,transparent 1px 10px);' +
+    'background-size:100% 16px,16px 100%;background-position:top left,top left;background-repeat:no-repeat;';
+  document.documentElement.appendChild(d);
+})()
+"#;
+pub const RULERS_OFF_SCRIPT: &str = r#"
+(() => { document.getElementById('__redchats_rulers')?.remove(); })()
+"#;
+
+/// History capability probe for `code_preview_status`: returns
+/// `{back, entries}` — `back` is true when the history stack holds
+/// more than the current entry. Forward availability has no
+/// standards-based probe and stays host-reported false.
+pub const HISTORY_PROBE_SCRIPT: &str = r#"
+(() => {
+  try {
+    return { back: window.history.length > 1, entries: window.history.length };
+  } catch { return { back: false, entries: 0 }; }
+})()
 "#;
 
 /// RP-U27 picker injection seam (F11): fixed script, result validated
@@ -79,11 +122,14 @@ mod tests {
     use crate::preview::{BlockedReason, PreviewError, RawPick, validate_pick_payload};
 
     #[test]
-    fn console_init_is_origin_gated() {
-        let script = console_init_script("http://localhost:5173");
-        assert!(script.contains("http://localhost:5173"));
+    fn console_init_is_origin_agnostic_for_manual_browsing() {
+        let script = console_init_script("https://www.google.com");
         assert!(script.contains("__redchatsConsoleCapture"));
-        assert!(script.contains("window.location.origin !== window.__redchatsLockedOrigin"));
+        assert!(!script.contains("window.location.origin !=="));
+        assert!(HISTORY_PROBE_SCRIPT.contains("history.length"));
+        assert!(XRAY_ON_SCRIPT.contains("__redchats_xray"));
+        assert!(RULERS_ON_SCRIPT.contains("__redchats_rulers"));
+        assert!(RULERS_OFF_SCRIPT.contains("remove()"));
     }
     #[test]
     fn picker_script_is_fixed_and_bounded() {

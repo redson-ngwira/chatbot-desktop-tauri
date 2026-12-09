@@ -14,8 +14,8 @@ export default function CanvasCard({
 }: {
   title: string;
   file: string;
-  /** Opens the Canvas pane; absent = button disabled with honest title. */
-  onOpenCanvas?: () => void;
+  /** Opens this card's file in the Canvas/Editor pane; absent = disabled. */
+  onOpenCanvas?: (file?: string) => void;
 }) {
   return (
     <div className="cm-canvas-wrap">
@@ -43,7 +43,7 @@ export default function CanvasCard({
       <button
         type="button"
         className="cm-canvas-open"
-        onClick={onOpenCanvas}
+        onClick={() => onOpenCanvas?.(file)}
         disabled={!onOpenCanvas}
         title={onOpenCanvas ? undefined : 'Canvas pane is not wired yet'}
       >

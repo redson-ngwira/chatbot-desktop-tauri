@@ -10,6 +10,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use redchats_agent_browser::capture::ChromiumDriver;
@@ -68,8 +69,27 @@ pub(crate) struct GrantRecord {
     pub(crate) args_prefix: Vec<String>,
 }
 
-/// Managed Tauri state root (sessions; runs/checkpoints live in their
-/// own modules and are not persisted through this store).
+/// One needs-approval call a finished turn left pending, keyed by
+/// session id (single recoverable pending approval per session).
+/// In-memory only: `call_id` is minted host-side here (the turn
+/// loop exposes tool name + exact args, not its tool-row id) and
+/// `args_json` is the exact tool-call argument text. Checkpoints
+/// are not state: they live in the `checkpoints` module store.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PendingApprovalRecord {
+    pub(crate) session_id: String,
+    pub(crate) call_id: String,
+    pub(crate) tool: String,
+    /// Tool-kind wire spelling (`read` | `edit` | `check`).
+    pub(crate) kind: String,
+    pub(crate) args_json: String,
+    /// Extracted command for shell-shaped calls, when present.
+    pub(crate) command: Option<String>,
+}
+
+/// Managed Tauri state root (sessions, remembered projects and
+/// grants are persisted; runs/tickets/pending approvals are
+/// in-memory — see the fields below).
 #[derive(Clone)]
 pub struct AgentState {
     pub(crate) sessions: Arc<Mutex<SessionService>>,
@@ -87,7 +107,24 @@ pub struct AgentState {
     /// In-memory only: one driver per process, serialized by this
     /// mutex, and its page state persists across commands.
     pub(crate) browser: Arc<Mutex<Option<ChromiumDriver>>>,
+    /// Remembered project roots, most-recent-first (see `host`).
+    /// Persisted best-effort to `projects_path` on change.
+    pub(crate) projects: Arc<Mutex<Vec<super::host::ProjectInfo>>>,
+    /// Pending needs-approval calls by session id, in-memory only.
+    pub(crate) pending_approvals: Arc<Mutex<HashMap<String, PendingApprovalRecord>>>,
+    /// Live cooperative cancel flags by session id, in-memory only.
+    /// One turn per session holds a flag; `agent_cancel_turn` flips
+    /// it and the turn loop reads it at deterministic seams. The
+    /// flag is removed when the turn settles, so a stale cancel
+    /// cannot leak into a later turn.
+    pub(crate) cancellations: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    /// Saved plan documents by session id (see `plans`); loaded from
+    /// `plans_path` at construction (corrupt/unreadable → empty) and
+    /// rewritten best-effort on save.
+    pub(crate) plans: Arc<Mutex<HashMap<String, super::plans::PlanDto>>>,
     pub(crate) grants_path: Option<PathBuf>,
+    pub(crate) projects_path: Option<PathBuf>,
+    pub(crate) plans_path: Option<PathBuf>,
     pub(crate) store_path: Option<PathBuf>,
 }
 
@@ -114,7 +151,47 @@ impl AgentState {
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty())
             .map(PathBuf::from);
-        Self::from_store_path(store_path, grants_path)
+        // Projects and plans ride beside the store when one is
+        // named; no store path -> in-memory only (like grants above).
+        let projects_path = store_path
+            .as_deref()
+            .and_then(|path| path.parent())
+            .map(|dir| dir.join("projects.json"));
+        let plans_path = store_path
+            .as_deref()
+            .and_then(|path| path.parent())
+            .map(|dir| dir.join("plans.json"));
+        Self::from_store_path(store_path, grants_path, projects_path, plans_path)
+    }
+
+    /// State backed by the app-data directory with durable defaults:
+    /// `agent/threads.json` for sessions, `agent/grants.json` for
+    /// Always grants, `agent/projects.json` for remembered project
+    /// roots and `agent/plans.json` for saved plan documents. The
+    /// `REDCHATS_AGENT_STORE` /
+    /// `REDCHATS_AGENT_GRANTS` env vars override either path when set
+    /// to a non-empty value (see [`AgentState::new`]).
+    pub fn with_data_dir(data_dir: PathBuf) -> Self {
+        let env_path = |name: &str| {
+            std::env::var(name)
+                .ok()
+                .map(|value| value.trim().to_owned())
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from)
+        };
+        let agent_dir = data_dir.join("agent");
+        let store_path =
+            env_path("REDCHATS_AGENT_STORE").unwrap_or_else(|| agent_dir.join("threads.json"));
+        let grants_path =
+            env_path("REDCHATS_AGENT_GRANTS").unwrap_or_else(|| agent_dir.join("grants.json"));
+        let projects_path = agent_dir.join("projects.json");
+        let plans_path = agent_dir.join("plans.json");
+        Self::from_store_path(
+            Some(store_path),
+            Some(grants_path),
+            Some(projects_path),
+            Some(plans_path),
+        )
     }
 
     /// State backed by `path` (loaded when it exists). For tests and
@@ -124,10 +201,17 @@ impl AgentState {
     /// store reloads the same grants.
     pub fn with_store_path(path: PathBuf) -> Self {
         let grants_path = path.parent().map(|dir| dir.join("grants.json"));
-        Self::from_store_path(Some(path), grants_path)
+        let projects_path = path.parent().map(|dir| dir.join("projects.json"));
+        let plans_path = path.parent().map(|dir| dir.join("plans.json"));
+        Self::from_store_path(Some(path), grants_path, projects_path, plans_path)
     }
 
-    fn from_store_path(store_path: Option<PathBuf>, grants_path: Option<PathBuf>) -> Self {
+    fn from_store_path(
+        store_path: Option<PathBuf>,
+        grants_path: Option<PathBuf>,
+        projects_path: Option<PathBuf>,
+        plans_path: Option<PathBuf>,
+    ) -> Self {
         let sessions = store_path
             .as_deref()
             .filter(|path| path.exists())
@@ -139,13 +223,33 @@ impl AgentState {
             .and_then(|path| std::fs::read_to_string(path).ok())
             .and_then(|text| serde_json::from_str::<Vec<GrantRecord>>(&text).ok())
             .unwrap_or_default();
+        let projects = projects_path
+            .as_deref()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .and_then(|text| {
+                serde_json::from_str::<Vec<super::host::ProjectInfo>>(&text).ok()
+            })
+            .unwrap_or_default();
+        let plans = plans_path
+            .as_deref()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .and_then(|text| {
+                serde_json::from_str::<HashMap<String, super::plans::PlanDto>>(&text).ok()
+            })
+            .unwrap_or_default();
         Self {
             sessions: Arc::new(Mutex::new(sessions)),
             runs: Arc::new(Mutex::new(HashMap::new())),
             tickets: Arc::new(Mutex::new(HashMap::new())),
             grants: Arc::new(Mutex::new(grants)),
             browser: Arc::new(Mutex::new(None)),
+            projects: Arc::new(Mutex::new(projects)),
+            pending_approvals: Arc::new(Mutex::new(HashMap::new())),
+            cancellations: Arc::new(Mutex::new(HashMap::new())),
+            plans: Arc::new(Mutex::new(plans)),
             grants_path,
+            projects_path,
+            plans_path,
             store_path,
         }
     }
@@ -183,6 +287,64 @@ impl AgentState {
         self.grants
             .lock()
             .map_err(|error| format!("agent grants lock poisoned: {error}"))
+    }
+
+    /// Lock pending approvals (same poison policy as
+    /// [`AgentState::lock_sessions`]).
+    pub(crate) fn lock_pending_approvals(
+        &self,
+    ) -> Result<MutexGuard<'_, HashMap<String, PendingApprovalRecord>>, String> {
+        self.pending_approvals
+            .lock()
+            .map_err(|error| format!("agent pending approvals lock poisoned: {error}"))
+    }
+
+    /// Lock saved plan documents (same poison policy as
+    /// [`AgentState::lock_sessions`]).
+    pub(crate) fn lock_plans(
+        &self,
+    ) -> Result<MutexGuard<'_, HashMap<String, super::plans::PlanDto>>, String> {
+        self.plans
+            .lock()
+            .map_err(|error| format!("agent plans lock poisoned: {error}"))
+    }
+
+    /// Install a fresh cancel flag for `session_id`, replacing any
+    /// flag left by a previous, already-settled turn. The returned
+    /// handle is cloned into the blocking turn; the registry keeps
+    /// another clone for `cancel_turn`.
+    pub(crate) fn begin_cancellation(&self, session_id: &str) -> Result<Arc<AtomicBool>, String> {
+        let flag = Arc::new(AtomicBool::new(false));
+        self.lock_cancellations()?.insert(session_id.to_owned(), Arc::clone(&flag));
+        Ok(flag)
+    }
+
+    /// Request cancellation for a live session turn. Returns
+    /// `true` only when a turn was actually in flight; a repeated
+    /// or late cancel is a harmless no-op (`false`), so the command
+    /// is safe to retry.
+    pub(crate) fn cancel_turn(&self, session_id: &str) -> Result<bool, String> {
+        let Some(flag) = self.lock_cancellations()?.get(session_id).cloned() else {
+            return Ok(false);
+        };
+        flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        Ok(true)
+    }
+
+    /// Drop the cancellation registry entry once the turn settles.
+    pub(crate) fn end_cancellation(&self, session_id: &str) {
+        if let Ok(mut flags) = self.lock_cancellations() {
+            flags.remove(session_id);
+        }
+    }
+
+    /// Lock the cancel registry (same poison policy as sessions).
+    fn lock_cancellations(
+        &self,
+    ) -> Result<MutexGuard<'_, HashMap<String, Arc<AtomicBool>>>, String> {
+        self.cancellations
+            .lock()
+            .map_err(|error| format!("agent cancellations lock poisoned: {error}"))
     }
 
     /// Record one Always grant: deduped in memory, then persisted
@@ -254,108 +416,25 @@ impl Default for AgentState {
 
 /// Run id of the currently executing agent run, if any (window-close seam).
 ///
-/// Seam preserved for `lib.rs` window-close draining. Run tracking
-/// itself is a later wave; until then this honestly reports no run.
-pub fn active_run_id() -> Result<Option<String>, String> {
-    Ok(None)
+/// Reads the live run registry: the run with the highest begin
+/// sequence wins (the same "latest run" rule `code_prepare_tool`
+/// binds tickets by). `None` when no run is active.
+pub fn active_run_id(state: &AgentState) -> Result<Option<String>, String> {
+    let runs = state.lock_runs()?;
+    Ok(runs
+        .iter()
+        .max_by_key(|(_, run)| run.seq)
+        .map(|(id, _)| id.clone()))
 }
 
-/// End the run with this id (window-close drain seam).
-pub fn end_run(_run_id: &str) -> Result<(), String> {
+/// End the run with this id (window-close drain seam): drops the run
+/// and its prepared tickets, mirroring `code_end_run`'s cleanup.
+pub fn end_run(state: &AgentState, run_id: &str) -> Result<(), String> {
+    state.lock_runs()?.remove(run_id);
+    state
+        .lock_tickets()?
+        .retain(|_, ticket| ticket.run_id != run_id);
     Ok(())
 }
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn temp_store(tag: &str) -> PathBuf {
-        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        std::env::temp_dir().join(format!(
-            "redchats-agent-state-{tag}-{}-{n}.json",
-            std::process::id()
-        ))
-    }
-
-    #[test]
-    fn persist_roundtrip_reloads_sessions() {
-        let path = temp_store("roundtrip");
-        let _ = std::fs::remove_file(&path);
-
-        let created_id = {
-            let state = AgentState::with_store_path(path.clone());
-            let session = {
-                let mut sessions = state.lock_sessions().unwrap();
-                sessions.create("Roundtrip chat", "now")
-            };
-            state.persist().unwrap();
-            session.id
-        };
-
-        let reloaded = AgentState::with_store_path(path.clone());
-        let listed = reloaded.lock_sessions().unwrap().list();
-        assert_eq!(listed.len(), 1);
-        assert_eq!(listed[0].id, created_id);
-        assert_eq!(listed[0].title, "Roundtrip chat");
-
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn with_store_path_missing_file_starts_empty_and_persist_creates_it() {
-        let path = temp_store("missing");
-        let _ = std::fs::remove_file(&path);
-
-        let state = AgentState::with_store_path(path.clone());
-        assert!(state.lock_sessions().unwrap().list().is_empty());
-        state.persist().unwrap();
-        assert!(path.exists());
-
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn grants_persist_dedupe_and_corrupt_file_loads_empty() {
-        // Isolated subdir so the derived grants.json stays test-local.
-        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "redchats-agent-grants-{}-{}",
-            std::process::id(),
-            N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("mkdir");
-        let store = dir.join("store.json");
-        let grants_path = dir.join("grants.json");
-        std::fs::write(&grants_path, "{corrupt").expect("write corrupt grants");
-
-        let state = AgentState::with_store_path(store.clone());
-        assert!(state.lock_grants().unwrap().is_empty(), "corrupt -> empty");
-        let grant = GrantRecord {
-            kind: "edit".to_owned(),
-            path: Some("src/a.ts".to_owned()),
-            program: None,
-            args_prefix: Vec::new(),
-        };
-        state.record_grant(grant.clone());
-        state.record_grant(grant);
-        assert_eq!(state.lock_grants().unwrap().len(), 1, "deduped");
-        let text = std::fs::read_to_string(&grants_path).expect("grants written");
-        assert!(text.contains("src/a.ts"), "{text}");
-
-        let reloaded = AgentState::with_store_path(store);
-        assert_eq!(reloaded.lock_grants().unwrap().len(), 1);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn with_store_path_exposes_the_path() {
-        // `new()` reads REDCHATS_AGENT_STORE, but mutating the
-        // process env here would race other tests; the env-backed
-        // path is the same `from_store_path` constructor the
-        // `with_store_path` tests above cover.
-        let state = AgentState::with_store_path(temp_store("unused"));
-        assert!(state.store_path().is_some());
-    }
-}
+mod tests;

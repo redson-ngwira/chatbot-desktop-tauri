@@ -1,52 +1,61 @@
 //! Agent turn command: one user message through the turn loop.
 //!
 //! [`agent_send_message`] validates the session and workspace root,
-//! picks a model client ([`client`]: direct env-configured provider
-//! when `REDCHATS_AGENT_API_KEY` is set, otherwise the Redchats
-//! gateway ephemeral client with the Rust session cookie), and runs
-//! `redchats-agent-core`'s `run_turn` on a blocking thread against
-//! the shared session service. The final assistant message id is
-//! reserved on the session service before streaming starts, so a
-//! drain thread can emit [`AgentEvent::AssistantDelta`]s socket-live
-//! during the turn under that id (see [`DeltaTapClient`]); afterwards
-//! it emits one host [`AgentEvent::Message`]/
-//! [`AgentEvent::ToolUpdate`] per newly appended message on
-//! [`AGENT_EVENT`] (the final assistant `Message` upserts the same
-//! id the deltas used), a terminal done/error event, and persists
-//! the store.
+//! picks a model client ([`client`]: env provider when
+//! `REDCHATS_AGENT_API_KEY` is set, else the gateway client with the
+//! Rust session cookie), and runs `run_turn_ext_hooked` on a blocking
+//! thread against the shared session service. The final assistant id
+//! is reserved before streaming, so a drain thread emits
+//! [`AgentEvent::AssistantDelta`]s socket-live under that id (see
+//! [`DeltaTapClient`]); afterwards one host `Message`/`ToolUpdate`
+//! per newly appended message goes to [`AGENT_EVENT`], plus a
+//! terminal done/error event, and the store persists. Cancellation
+//! is cooperative via the state flag registry (`agent_cancel_turn`);
+//! the pre-edit hook snapshots an existing file to the checkpoint
+//! store before the turn writes it.
 //!
 //! Outcome honesty: a shell call the guardian cannot approve ends
 //! the turn as `needs_approval` with nothing executed — that status
-//! *is* the result (the frontend refresh shows the tool row).
-//! Approval *resume* is a later wave: `redchats-protocol` already
-//! carries `PendingApproval` shapes and the tool row records the
-//! pending command in its detail, but persisting/resuming a pending
-//! approval across commands is deliberately not faked here.
+//! *is* the result. The pending call (session, tool, exact
+//! `args_json`, extracted command) is persisted in [`AgentState`]
+//! pending approvals (in-memory only, one per session, host-minted
+//! call id) and surfaced as [`SendResult::pending_approval`];
+//! `agent_execute_approved_shell` refuses without an exact pending
+//! match and clears the record only after the command executes.
+//! Full resume-by-id is not claimed: `TurnOutcome::NeedsApproval`
+//! does not expose the tool-row id, the approved-shell command
+//! takes the raw command string, and a restart drops pending
+//! approvals (runs/tickets likewise).
 
 pub mod client;
+pub(crate) mod cwd;
+mod deltas;
+mod dto;
+mod resolve;
 
-use std::path::PathBuf;
+use resolve::resolve_ctx_model;
+
+use cwd::resolve_send_cwd;
+
+use deltas::DeltaTapClient;
+use dto::{event_for_message, kind_wire};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
-use redchats_agent_core::client::{ModelClient, ModelClientFactory, ModelReply};
+use redchats_agent_core::client::{ModelClient, ModelClientFactory};
 use redchats_agent_core::guardian::Guardian;
 use redchats_agent_core::session::turn_loop::{
-    TurnError, TurnEvent, TurnOutcome, run_turn_ext,
+    BeforeEditHook, TurnCancel, TurnError, TurnEvent, TurnOutcome, run_turn_ext_hooked,
 };
 use redchats_agent_core::tools::handlers::ToolHandlers;
 use redchats_config::AgentConfig;
 use redchats_execpolicy_rules::Policy;
-use redchats_protocol::Message;
-use redchats_tools::ToolSpec;
+use redchats_protocol::{Message, PendingApproval};
 
-use super::protocol::{
-    AGENT_EVENT, FILES_CHANGED_EVENT, AgentEvent as HostAgentEvent, ChangedFileDto, DiffLineDto,
-    DiffLineKind as HostDiffLineKind, MessageDto,
-};
+use super::protocol::{AGENT_EVENT, FILES_CHANGED_EVENT, AgentEvent as HostAgentEvent};
 use super::sessions;
-use super::state::AgentState;
+use super::state::{AgentState, PendingApprovalRecord};
 
 /// Model rounds per turn (tool batches the model may request).
 pub const MAX_STEPS: usize = 8;
@@ -55,12 +64,19 @@ pub const MAX_STEPS: usize = 8;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SendResult {
-    /// `completed` | `needs_approval` | `max_steps` | `error`.
+    /// `completed` | `needs_approval` | `max_steps` | `cancelled` | `error`.
     pub status: String,
     /// Final assistant text, or the model error detail for `error`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// The pending approval this turn ended on, when
+    /// `status == "needs_approval"` (also persisted in
+    /// `AgentState` pending approvals for the session).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_approval: Option<PendingApproval>,
 }
+
+static NEXT_PENDING_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// What one turn produced, for the command wrapper to emit/persist.
 #[derive(Debug)]
@@ -71,79 +87,6 @@ pub(crate) struct TurnRun {
     /// Turn-loop events (kept for the later streaming wave).
     #[allow(dead_code)]
     pub events: Vec<TurnEvent>,
-}
-
-/// Tap wrapper around the chosen model client: every delta the inner
-/// client reports during `complete_streaming` is forwarded both to
-/// the turn loop's own callback (which records it as a
-/// [`TurnEvent::AssistantDelta`]) and onto a channel a drain thread
-/// emits live as [`AgentEvent::AssistantDelta`]s during the turn.
-///
-/// The assistant id is minted before streaming starts
-/// (`SessionService::reserve_assistant_id` in `agent_send_message`)
-/// and `complete_assistant` consumes that exact reservation, so the
-/// live deltas and the final assistant `Message` event upsert the
-/// same row with no duplicates. The tap carries its stream identity
-/// (`session_id`/`message_id`) for correlation; the drain thread
-/// holds its own clones of the same ids because it outlives the
-/// channel the tap forwards text on (hence `dead_code` allowance —
-/// the tap itself only forwards delta text).
-#[allow(dead_code)]
-pub(crate) struct DeltaTapClient {
-    inner: Box<dyn ModelClient + Send>,
-    tx: std::sync::mpsc::Sender<String>,
-    session_id: String,
-    message_id: String,
-}
-
-impl ModelClient for DeltaTapClient {
-    fn complete(&mut self, history: &[Message], tools: &[ToolSpec]) -> Result<ModelReply, String> {
-        self.inner.complete(history, tools)
-    }
-
-    fn complete_streaming(
-        &mut self,
-        history: &[Message],
-        tools: &[ToolSpec],
-        on_delta: &mut dyn FnMut(String),
-    ) -> Result<ModelReply, String> {
-        let tx = self.tx.clone();
-        self.inner.complete_streaming(history, tools, &mut |delta| {
-            let _ = tx.send(delta.clone());
-            on_delta(delta);
-        })
-    }
-}
-
-/// Model string stamped on the [`TurnContext`](redchats_agent_core::session::TurnContext):
-/// the caller's override, else (env-provider turns only)
-/// `REDCHATS_AGENT_MODEL`, else the provider default. Gateway turns
-/// without an explicit model stamp empty and let the backend decide.
-fn resolve_ctx_model(model: Option<String>, env_provider: bool) -> String {
-    if let Some(model) = model.filter(|value| !value.trim().is_empty()) {
-        return model;
-    }
-    if env_provider {
-        return std::env::var("REDCHATS_AGENT_MODEL")
-            .ok()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| "gpt-4o-mini".to_owned());
-    }
-    String::new()
-}
-
-/// Run one turn against `state`. Blocking (model HTTP + tools), so
-/// callers run it via `spawn_blocking`. The session lock is held for
-/// the turn — `run_turn` needs `&mut SessionService` throughout —
-/// which serializes session commands behind an in-flight turn.
-/// Empty/blank cwd (the sync TS data source carries no cwd) resolves
-/// to the process working directory; anything else is used verbatim.
-fn resolve_cwd(cwd: &str) -> PathBuf {
-    if cwd.trim().is_empty() {
-        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
-    } else {
-        PathBuf::from(cwd)
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -157,7 +100,9 @@ pub(crate) fn run_turn_inner(
     spill_dir: Option<std::path::PathBuf>,
     factory: Option<&ModelClientFactory>,
 ) -> Result<TurnRun, String> {
-    let cwd_path = resolve_cwd(cwd);
+    // Session-root rule (see `resolve_send_cwd`); a fresh bind is
+    // persisted by the `state.persist()` at the end of this fn.
+    let (cwd_path, _) = resolve_send_cwd(state, session_id, cwd)?;
     let config = AgentConfig {
         model: Some(model.to_owned()).filter(|value| !value.trim().is_empty()),
         ..AgentConfig::default()
@@ -166,11 +111,31 @@ pub(crate) fn run_turn_inner(
     // a missing backend fails closed in the shell tool, never direct.
     let mut handlers = ToolHandlers::try_sandboxed_from_config(cwd_path.clone(), &config, &[])
         .map_err(|error| error.to_string())?;
+    // Checkpoint dir is the spill dir's sibling (app-data derived).
+    let checkpoint_dir = spill_dir
+        .as_ref()
+        .and_then(|dir| dir.parent().map(|app_data| app_data.join("checkpoints")));
     if let Some(dir) = spill_dir {
         handlers = handlers.with_spiller(crate::agent::spill::spill_writer(dir));
     }
     let guardian = Guardian::from_config(&config);
     let policy: Policy = guardian.policy.clone();
+    // Cooperative cancel flag in the state registry (cleared on settle).
+
+    let cancel_flag = state.begin_cancellation(session_id)?;
+    let cancel = TurnCancel::from_flag(cancel_flag);
+    // Pre-edit hook: snapshot an existing file before writing it;
+    // a failed snapshot refuses the edit (no write without rollback).
+    let before_edit: Option<BeforeEditHook> = checkpoint_dir.map(|checkpoint_dir| {
+            let root = cwd_path.clone();
+            let hook: BeforeEditHook = std::sync::Arc::new(move |path: &str| {
+                if !root.join(path).is_file() {
+                    return Ok(());
+                }
+                crate::agent::checkpoints::snapshot(&root, &checkpoint_dir, path).map(|_| ())
+            });
+            hook
+        });
 
     let (result, new_messages, events) = {
         let mut sessions = state.lock_sessions()?;
@@ -178,12 +143,14 @@ pub(crate) fn run_turn_inner(
             // Turn ends without an assistant message: drop any
             // reserved id so it cannot leak into a later turn.
             sessions.clear_reserved_assistant();
+            drop(sessions);
+            state.end_cancellation(session_id);
             return Err("session not found".to_owned());
         }
         let before = sessions.messages(session_id).len();
         let ctx = sessions.begin_turn(session_id, model, config.approval_mode, cwd_path);
         let mut events = Vec::new();
-        let outcome = run_turn_ext(
+        let outcome = run_turn_ext_hooked(
             &mut sessions,
             &ctx,
             text,
@@ -195,22 +162,66 @@ pub(crate) fn run_turn_inner(
             &mut events,
             factory,
             0,
+            &cancel,
+            before_edit.as_ref(),
         );
         let result = match outcome {
-            Ok(TurnOutcome::Completed { text }) => SendResult {
-                status: "completed".to_owned(),
-                text: Some(text),
-            },
-            Ok(TurnOutcome::NeedsApproval { .. }) => SendResult {
-                status: "needs_approval".to_owned(),
-                text: None,
-            },
+            Ok(TurnOutcome::Completed { text }) => {
+                // The turn moved past any earlier pending approval.
+                if let Ok(mut pending) = state.lock_pending_approvals() {
+                    pending.remove(session_id);
+                }
+                SendResult {
+                    status: "completed".to_owned(),
+                    text: Some(text),
+                    pending_approval: None,
+                }
+            }
+            Ok(TurnOutcome::NeedsApproval { call }) => {
+                let seq = NEXT_PENDING_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                let call_id = format!("pending-approval-{seq}");
+                let command = serde_json::from_str::<serde_json::Value>(&call.args_json)
+                    .ok()
+                    .and_then(|value| crate::agent::tickets::check_command(&value));
+                let detail = command.clone().unwrap_or_else(|| call.args_json.clone());
+                let record = PendingApprovalRecord {
+                    session_id: session_id.to_owned(),
+                    call_id: call_id.clone(),
+                    tool: call.name.clone(),
+                    kind: kind_wire(&call.name).to_owned(),
+                    args_json: call.args_json.clone(),
+                    command,
+                };
+                if let Ok(mut pending) = state.lock_pending_approvals() {
+                    pending.insert(session_id.to_owned(), record);
+                }
+                SendResult {
+                    status: "needs_approval".to_owned(),
+                    text: None,
+                    pending_approval: Some(PendingApproval {
+                        call_id,
+                        prompt: format!("Run {}?", call.name),
+                        detail,
+                        tool: call.name.clone(),
+                        kind: kind_wire(&call.name).to_owned(),
+                    }),
+                }
+            }
             Ok(TurnOutcome::MaxStepsExceeded) => SendResult {
                 status: "max_steps".to_owned(),
                 text: None,
+                pending_approval: None,
+            },
+            Ok(TurnOutcome::Cancelled) => SendResult {
+                // No completion appended for the cancellation itself.
+                status: "cancelled".to_owned(),
+                text: None,
+                pending_approval: None,
             },
             Err(TurnError::UnknownThread(_)) => {
                 sessions.clear_reserved_assistant();
+                drop(sessions);
+                state.end_cancellation(session_id);
                 return Err("session not found".to_owned());
             }
             Err(TurnError::Model(message)) => {
@@ -226,13 +237,11 @@ pub(crate) fn run_turn_inner(
                 SendResult {
                     status: "error".to_owned(),
                     text: Some(message),
+                    pending_approval: None,
                 }
             }
         };
-        // Completed/error outcomes consumed the reservation via
-        // `complete_assistant`; needs-approval/max-steps never call
-        // it, so clear unconditionally to drop a still-pending
-        // reservation (a no-op when already consumed).
+        // Drop any still-pending reservation (no-op if consumed).
         sessions.clear_reserved_assistant();
         let after = sessions.messages(session_id);
         let new_messages = if after.len() > before {
@@ -242,6 +251,7 @@ pub(crate) fn run_turn_inner(
         };
         (result, new_messages, events)
     };
+    state.end_cancellation(session_id);
     state.persist()?;
     Ok(TurnRun {
         result,
@@ -250,98 +260,10 @@ pub(crate) fn run_turn_inner(
     })
 }
 
-/// Convert a protocol message to the host DTO vocabulary (the two
-/// mirror each other field-for-field; see `protocol.rs`).
-fn message_to_dto(message: &Message) -> MessageDto {
-    match message.clone() {
-        Message::User { id, text } => MessageDto::User { id, text },
-        Message::Assistant {
-            id,
-            text,
-            thought_label,
-            thought_body,
-            worked_label,
-        } => MessageDto::Assistant {
-            id,
-            text,
-            thought_label,
-            thought_body,
-            worked_label,
-        },
-        Message::Tool {
-            id,
-            verb,
-            target,
-            stat,
-            detail,
-            diff,
-            files,
-        } => MessageDto::Tool {
-            id,
-            verb,
-            target,
-            stat,
-            detail,
-            diff: diff.map(|lines| {
-                lines
-                    .into_iter()
-                    .map(|line| DiffLineDto {
-                        kind: match line.kind {
-                            redchats_protocol::DiffLineKind::Add => HostDiffLineKind::Add,
-                            redchats_protocol::DiffLineKind::Del => HostDiffLineKind::Del,
-                            redchats_protocol::DiffLineKind::Ctx => HostDiffLineKind::Ctx,
-                        },
-                        text: line.text,
-                        old_no: line.old_no,
-                        new_no: line.new_no,
-                    })
-                    .collect()
-            }),
-            files,
-        },
-        Message::Plan { id, title, summary } => MessageDto::Plan { id, title, summary },
-        Message::FilesChanged { id, files } => MessageDto::FilesChanged {
-            id,
-            files: files
-                .into_iter()
-                .map(|file| ChangedFileDto {
-                    path: file.path,
-                    stat: file.stat,
-                })
-                .collect(),
-        },
-        Message::CanvasArtifact { id, title, file } => {
-            MessageDto::CanvasArtifact { id, title, file }
-        }
-        Message::BrowserArtifact { id, title, url } => {
-            MessageDto::BrowserArtifact { id, title, url }
-        }
-    }
-}
-
-fn event_for_message(session_id: &str, message: &Message) -> HostAgentEvent {
-    let dto = message_to_dto(message);
-    if matches!(message, Message::Tool { .. }) {
-        HostAgentEvent::ToolUpdate {
-            session_id: session_id.to_owned(),
-            message: dto,
-        }
-    } else {
-        HostAgentEvent::Message {
-            session_id: session_id.to_owned(),
-            message: dto,
-        }
-    }
-}
-
-/// Send one user message and run the turn to completion.
-///
-/// Validates that the session exists and `cwd` is an existing
-/// directory before any model call, chooses the model client (env
-/// provider when `REDCHATS_AGENT_API_KEY` is set, else the gateway
-/// ephemeral client with the session cookie fetched here, on the
-/// async side, where the cookie jar can be awaited), then runs the
-/// turn on a blocking thread.
+/// Send one user message and run the turn to completion. Validates
+/// the session/`cwd` before any model call, chooses the client
+/// (env provider, else gateway with the cookie fetched here on the
+/// async side), then runs the turn on a blocking thread.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn agent_send_message(
@@ -353,14 +275,14 @@ pub async fn agent_send_message(
     model: Option<String>,
     cwd: String,
 ) -> Result<SendResult, String> {
-    // Fail fast on a missing workspace root (run_turn_inner checks
-    // again inside the blocking closure).
-    ToolHandlers::new(resolve_cwd(&cwd)).map_err(|error| error.to_string())?;
-    // Mint the final assistant message id BEFORE streaming starts:
-    // `complete_assistant` will consume this exact reservation, so
-    // deltas emitted live during the turn and the final `Message`
-    // event upsert the same row. Reserve only after the session
-    // existence check, inside the same brief lock.
+    // Fail fast on a missing root; a fresh session bind persists
+    // now so it survives even if the turn later fails to start.
+    let (_, newly_bound) = resolve_send_cwd(agent_state.inner(), &session_id, &cwd)?;
+    if newly_bound {
+        agent_state.persist()?;
+    }
+    // Reserve the final assistant id before streaming; deltas and
+    // the final `Message` upsert the same row under this id.
     let reserved_id = {
         let mut sessions = agent_state.lock_sessions()?;
         if sessions.engine().get(&session_id).is_none() {
@@ -379,21 +301,15 @@ pub async fn agent_send_message(
         (String::new(), None)
     } else {
         let cookie =
-            sessions::session_cookie_header(api_state.inner(), Some(&app), "/api/chat/ephemeral")
+            sessions::session_cookie_header(api_state.inner(), Some(&app), "/api/conversations")
                 .await;
         (api_state.inner().backend.clone(), cookie)
     };
     // Build the blocking HTTP client INSIDE spawn_blocking: building a
     // reqwest blocking client on a Tokio runtime worker deadlocks.
     let (delta_tx, delta_rx) = std::sync::mpsc::channel::<String>();
-    // Live path: a drain thread owns the receiver, an `AppHandle`
-    // clone and the session/reserved ids, emitting each tapped delta
-    // as an `AssistantDelta` event the moment it arrives during the
-    // turn (not after it). The tap is dropped when the blocking
-    // closure ends, closing the channel so the loop exits; the
-    // thread is joined after `spawn_blocking` completes — before
-    // the final `Message` events below — so ordering stays: live
-    // deltas first, then the final upsert under the same id.
+    // Drain thread emits each tapped delta live; joined after the
+    // blocking closure (before final `Message`s) so ordering holds.
     let drain_app = app.clone();
     let drain_session_id = session_id.clone();
     let tap_message_id = reserved_id.clone();
@@ -421,10 +337,18 @@ pub async fn agent_send_message(
         let model = model.clone();
         let backend = backend.clone();
         let cookie_header = cookie_header.clone();
-        move || client::build_client(model.clone(), backend.clone(), cookie_header.clone())
+        let cwd = cwd.clone();
+        move || {
+            client::build_client(
+                model.clone(),
+                backend.clone(),
+                cookie_header.clone(),
+                Some(cwd.clone()),
+            )
+        }
     };
     let joined = tauri::async_runtime::spawn_blocking(move || {
-        let client_box = client::build_client(model, backend, cookie_header)?;
+        let client_box = client::build_client(model, backend, cookie_header, Some(cwd.clone()))?;
         let mut tap_client = DeltaTapClient {
             inner: client_box,
             tx: delta_tx,
@@ -444,9 +368,7 @@ pub async fn agent_send_message(
     })
     .await
     .map_err(|error| format!("turn task failed to join: {error}"));
-    // The tap dropped with the blocking closure, closing the channel;
-    // joining the drain thread guarantees every live delta was
-    // emitted before the final Message upserts below.
+    // Join guarantees every live delta preceded the final upserts.
     let _ = drain_handle.join();
     // Two `?`s: unwrap the join result, then the turn result.
     let run = joined??;
@@ -454,9 +376,14 @@ pub async fn agent_send_message(
     for message in &run.new_messages {
         let _ = app.emit(AGENT_EVENT, event_for_message(&session_for_event, message));
     }
-    // Workspace mutations from this turn notify file panes (M2:
-    // `code:files-changed` with `{paths}`; external edits are not
-    // watched in this slice).
+    // Title/root changes during the turn: frontend re-lists sessions.
+    let _ = app.emit(
+        AGENT_EVENT,
+        HostAgentEvent::SessionUpdated {
+            session_id: session_for_event.clone(),
+        },
+    );
+    // Workspace mutations notify file panes (`code:files-changed`).
     let changed_paths: Vec<String> = run
         .new_messages
         .iter()
@@ -496,6 +423,19 @@ pub async fn agent_send_message(
         );
     }
     Ok(run.result)
+}
+
+/// Request cooperative cancellation of a session's live turn.
+/// Returns `true` when a turn was in flight (its flag is now set;
+/// the loop stops at the next deterministic seam — an in-flight
+/// model call or syscall is not preempted). A repeated or late
+/// cancel is a harmless `false`.
+#[tauri::command]
+pub fn agent_cancel_turn(
+    agent_state: State<'_, AgentState>,
+    session_id: String,
+) -> Result<bool, String> {
+    agent_state.cancel_turn(&session_id)
 }
 
 #[cfg(test)]

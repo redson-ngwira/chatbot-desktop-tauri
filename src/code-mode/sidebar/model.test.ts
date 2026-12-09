@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { SessionItem } from '../app/data.ts';
 import {
-  buildSidebarModel, filterSessions, pinnedSessions, repoSessions, userInitials,
+  buildSidebarModel, filterSessions, groupSessionsByRepo, nextRootAfterForget, pinnedSessions,
+  repoLeaf, repoSessions, userInitials,
 } from './model.ts';
 
 const SESSIONS: SessionItem[] = [
@@ -30,6 +31,23 @@ describe('buildSidebarModel', () => {
       assert.equal(model.showRepoRow, false);
       assert.equal(model.showNoRepoRow, true);
     }
+  });
+});
+
+describe('nextRootAfterForget', () => {
+  const remaining = [{ path: '/work/b', name: 'b' }, { path: '/work/c', name: 'c' }];
+
+  it('keeps the current root when a different project is forgotten', () => {
+    assert.equal(nextRootAfterForget(remaining, '/work/b', '/work/a'), '/work/a');
+    assert.equal(nextRootAfterForget(remaining, '/work/b', null), null);
+  });
+
+  it('falls to the most-recent remaining project when current is forgotten', () => {
+    assert.equal(nextRootAfterForget(remaining, '/work/a', '/work/a'), '/work/b');
+  });
+
+  it('clears the root when no projects remain', () => {
+    assert.equal(nextRootAfterForget([], '/work/a', '/work/a'), null);
   });
 });
 
@@ -71,5 +89,63 @@ describe('pinned / repo session split', () => {
   it('pinned holds only pinned sessions; repo holds the rest', () => {
     assert.deepEqual(pinnedSessions(mixed).map((s) => s.id), ['p']);
     assert.deepEqual(repoSessions(mixed).map((s) => s.id), ['r', 'u']);
+  });
+});
+
+describe('groupSessionsByRepo (folder binding)', () => {
+  const projects = [
+    { path: '/work/cke', name: 'cke' },
+    { path: '/work/nsx', name: 'nsx' },
+    { path: '/work/empty', name: 'empty' },
+  ];
+  const sessions: SessionItem[] = [
+    { id: 'pin-a', title: 'Pinned in cke', updatedLabel: '1m', pinned: true, root: '/work/cke' },
+    { id: 'a1', title: 'Cke chat one', updatedLabel: '2m', root: '/work/cke' },
+    { id: 'b1', title: 'Nsx chat', updatedLabel: '3m', root: '/work/nsx/' },
+    { id: 'ghost', title: 'Forgotten folder chat', updatedLabel: '4m', root: '/old/moved-repo' },
+    { id: 'legacy', title: 'Legacy rootless', updatedLabel: '5m' },
+    { id: 'a2', title: 'Cke chat two', updatedLabel: '6m', root: '/work/cke' },
+  ];
+
+  it('files each session under its own folder, never the selected one', () => {
+    const grouped = groupSessionsByRepo(sessions, projects);
+    assert.deepEqual(grouped.pinned.map((s) => s.id), ['pin-a']);
+    assert.deepEqual(
+      grouped.groups.map((g) => [g.path, g.name, g.remembered, g.sessions.map((s) => s.id)]),
+      [
+        ['/work/cke', 'cke', true, ['a1', 'a2']],
+        ['/work/nsx', 'nsx', true, ['b1']],
+        ['/work/empty', 'empty', true, []],
+        ['/old/moved-repo', 'moved-repo', false, ['ghost']],
+      ],
+    );
+    assert.deepEqual(grouped.noRepo.map((s) => s.id), ['legacy']);
+  });
+
+  it('keeps an empty remembered repo as a (empty) group', () => {
+    const grouped = groupSessionsByRepo([], projects);
+    assert.equal(grouped.groups.length, 3);
+    assert.ok(grouped.groups.every((g) => g.sessions.length === 0));
+    assert.deepEqual(grouped.noRepo, []);
+  });
+
+  it('rootless sessions stay rootless with no projects; roots synthesise rows', () => {
+    const grouped = groupSessionsByRepo(
+      [
+        { id: 'x', title: 'X', updatedLabel: '1m', root: '/somewhere/deep/repo' },
+        { id: 'y', title: 'Y', updatedLabel: '1m' },
+        { id: 'z', title: 'Z', updatedLabel: '1m', root: '   ' },
+      ],
+      [],
+    );
+    assert.deepEqual(grouped.groups.map((g) => [g.name, g.remembered]), [['repo', false]]);
+    assert.deepEqual(grouped.noRepo.map((s) => s.id), ['y', 'z']);
+  });
+
+  it('repoLeaf takes the last path segment', () => {
+    assert.equal(repoLeaf('/a/b/cke'), 'cke');
+    assert.equal(repoLeaf('/a/b/cke/'), 'cke');
+    assert.equal(repoLeaf('C:\\work\\nsx'), 'nsx');
+    assert.equal(repoLeaf('/'), '/');
   });
 });

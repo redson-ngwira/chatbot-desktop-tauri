@@ -12,8 +12,8 @@ export default function BrowserCard({
 }: {
   title: string;
   url: string;
-  /** Opens the Browser pane; absent = button disabled with honest title. */
-  onOpenBrowser?: () => void;
+  /** Opens the Browser pane at this card's url; absent = disabled with honest title. */
+  onOpenBrowser?: (url?: string) => void;
 }) {
   return (
     <div className="cm-browser-card" aria-label={`Browser: ${title}`}>
@@ -34,7 +34,7 @@ export default function BrowserCard({
       <button
         type="button"
         className="cm-browser-open"
-        onClick={onOpenBrowser}
+        onClick={() => onOpenBrowser?.(url)}
         disabled={!onOpenBrowser}
         title={onOpenBrowser ? undefined : 'Browser pane is not wired yet'}
       >

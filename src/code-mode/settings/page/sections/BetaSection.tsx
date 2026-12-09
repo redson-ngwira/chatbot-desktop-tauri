@@ -1,12 +1,12 @@
-import { useState } from 'react';
 import {
   GroupCard, SettingRow, SettingText, SettingsSelect,
 } from '../controls.tsx';
+import { useStoredSetting } from '../storedSetting.ts';
 
-/** Beta settings (screenshot 00_13_24), local preview state. */
+/** Beta settings (screenshot 00_13_24), persisted locally. */
 export default function BetaSection() {
-  const [updateAccess, setUpdateAccess] = useState('Default');
-  const [windowType, setWindowType] = useState('Default');
+  const [updateAccess, setUpdateAccess] = useStoredSetting('beta.updateAccess', 'Default');
+  const [windowType, setWindowType] = useStoredSetting('beta.windowType', 'Default');
 
   return (
     <GroupCard>

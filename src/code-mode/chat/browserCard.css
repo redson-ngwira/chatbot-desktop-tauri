@@ -82,7 +82,7 @@
 
 .cm-browser-open:disabled { opacity: 0.45; cursor: default; }
 
-/* Context chips above the composer (1 Terminal / Browser) */
+/* Context chips above the composer (real context only, e.g. Browser) */
 .cm-ctx-chips {
   display: flex;
   gap: 8px;

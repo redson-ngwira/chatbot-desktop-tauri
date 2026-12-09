@@ -14,7 +14,12 @@ export interface ChangeFileSectionProps {
   onDecision: (hunkId: string, decision: Decision) => void;
 }
 
-/** One file's stacked hunks with per-hunk accept/reject (DiffReviewPane). */
+/**
+ * One file's stacked hunks with per-hunk accept/reject toggles
+ * (DiffReviewPane). Decisions are local until the pane's action bar
+ * applies them: whole-record Accept/Reject all, or "Apply selected
+ * hunks" staging only the accepted subset (`code_stage_hunks`).
+ */
 export function ChangeFileSection({ file, decisions, onDecision }: ChangeFileSectionProps) {
   const stats = fileStats(file.hunks);
   return (

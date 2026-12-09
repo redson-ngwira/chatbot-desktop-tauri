@@ -1,5 +1,3 @@
-import { Check } from 'lucide-react';
-import { Button } from '../../ui/index.ts';
 import type { MarketplacePlugin } from './marketplaceData.ts';
 
 /** Brand-colour initial tile standing in for a plugin logo mark. */
@@ -20,31 +18,8 @@ export function PluginTile({
   );
 }
 
-/** Row Add action: opens the install dialog until installed. */
-export function AddButton({
-  plugin, added, onAdd,
-}: {
-  plugin: MarketplacePlugin;
-  added: boolean;
-  onAdd(plugin: MarketplacePlugin): void;
-}) {
-  if (added) {
-    return (
-      <Button variant="ghost" size="sm" className="cm-mp-added" disabled>
-        <Check size={13} aria-hidden="true" />
-        Added
-      </Button>
-    );
-  }
-  return (
-    <Button
-      variant="secondary"
-      size="sm"
-      className="cm-mp-add-btn"
-      aria-label={`Add ${plugin.name}`}
-      onClick={() => onAdd(plugin)}
-    >
-      Add
-    </Button>
-  );
+/** Local badge: the host has no install path, so no Add action is offered. */
+export function AddButton({ plugin }: { plugin: MarketplacePlugin }) {
+  void plugin;
+  return <span className="cm-mp-added">Local</span>;
 }

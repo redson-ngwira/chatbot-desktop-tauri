@@ -7,26 +7,36 @@ import PlanCard from './PlanCard.tsx';
 import ToolRow from './ToolRow.tsx';
 import UserBubble from './UserBubble.tsx';
 import { lastAssistantIndex } from './messageListModel.ts';
+import { planBuildSource, type PlanBuildKind, type PlanBuildSource } from './planBuild.ts';
 import './chat.css';
 
 export default function MessageList({
   messages,
   timeLabel,
+  sessionId,
   onReviewChanges,
   onOpenCanvas,
   onOpenBrowser,
   onBranch,
+  onBuildPlan,
+  planBuilding,
 }: {
   messages: ChatMessage[];
   timeLabel?: string;
+  /** Session key for persisted assistant feedback votes. */
+  sessionId?: string | null;
   /** Opens the Changes review pane from a files-changed card, when wired. */
   onReviewChanges?: () => void;
-  /** Opens the Canvas pane from an artifact card or canvas: link, when wired. */
-  onOpenCanvas?: () => void;
-  /** Opens the Browser pane from a browser-artifact card, when wired. */
-  onOpenBrowser?: () => void;
+  /** Opens the named canvas/file from an artifact card or `canvas:` link. */
+  onOpenCanvas?: (file?: string) => void;
+  /** Opens the Browser pane at an artifact card's url, when wired. */
+  onOpenBrowser?: (url?: string) => void;
   /** Branches from an assistant message (host session fork), when wired. */
   onBranch?: () => void;
+  /** Real host send for a PlanCard Build action. */
+  onBuildPlan?: (kind: PlanBuildKind, plan: PlanBuildSource) => void;
+  /** Host sending state for the active session. */
+  planBuilding?: boolean;
 }) {
   // Empty state is owned by EmptyChat (CodeApp renders it instead of
   // the thread) — MessageList renders nothing until first message.
@@ -46,8 +56,9 @@ export default function MessageList({
             case 'assistant':
               return (
                 <AssistantTurn
-                  key={message.id}
+                  key={`${sessionId ?? ''}:${message.id}`}
                   message={message}
+                  sessionId={sessionId}
                   timeLabel={index === lastAssistant ? (timeLabel ?? 'Just now') : undefined}
                   onOpenCanvas={onOpenCanvas}
                   onBranch={onBranch}
@@ -74,7 +85,14 @@ export default function MessageList({
             case 'tool':
               return <ToolRow key={message.id} message={message} />;
             case 'plan':
-              return <PlanCard key={message.id} message={message} />;
+              return (
+                <PlanCard
+                  key={message.id}
+                  message={message}
+                  onBuild={onBuildPlan ? (kind) => onBuildPlan(kind, planBuildSource(message)) : undefined}
+                  building={planBuilding}
+                />
+              );
             case 'files-changed':
               return (
                 <FilesChangedCard

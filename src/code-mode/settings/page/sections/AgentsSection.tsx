@@ -1,31 +1,64 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import {
   GroupCard, SettingRow, SettingText, SettingsSelect, Toggle,
 } from '../controls.tsx';
+import { useStoredSetting } from '../storedSetting.ts';
+import { agentModels, modelLabels } from '../../../bridge/ports/models.ts';
+import type { AgentModel } from '../../../bridge/ports/models.ts';
+import { isTauriAvailable } from '../../../panes/browserPreview.ts';
 import './agents.css';
 
-/** Agents settings (screenshots 00_14_22+), local preview state. */
+/**
+ * Agents settings (screenshots 00_14_22+). Choices are persisted in
+ * localStorage only (no host write is claimed); the Default Model
+ * options come from the host `agent_models` list (plus the existing
+ * 'Redchats Default' pseudo-option) — never a fabricated list.
+ * Outside Tauri the options fall back to that pseudo-option alone,
+ * labelled honestly. Transient fetch/expansion state stays local.
+ */
 export default function AgentsSection() {
-  const [submitCtrlEnter, setSubmitCtrlEnter] = useState(false);
-  const [environment, setEnvironment] = useState('Last Used');
-  const [defaultModel, setDefaultModel] = useState('Redchats Default');
-  const [newMessages, setNewMessages] = useState('Queue');
-  const [fromQueue, setFromQueue] = useState('Interrupt');
-  const [autoApprove, setAutoApprove] = useState(false);
-  const [includeThirdParty, setIncludeThirdParty] = useState(true);
-  const [importClaude, setImportClaude] = useState(false);
-  const [webSearch, setWebSearch] = useState(true);
-  const [autoAcceptSearch, setAutoAcceptSearch] = useState(false);
-  const [webFetch, setWebFetch] = useState(true);
-  const [waitMcpAuth, setWaitMcpAuth] = useState(true);
-  const [syncSkills, setSyncSkills] = useState(true);
-  const [runMode, setRunMode] = useState('Auto-Review (with Sandbox)');
-  const [readAccess, setReadAccess] = useState('System');
-  const [deletionProtection, setDeletionProtection] = useState(false);
-  const [externalProtection, setExternalProtection] = useState(true);
+  const [submitCtrlEnter, setSubmitCtrlEnter] = useStoredSetting('agents.submitCtrlEnter', false);
+  const [environment, setEnvironment] = useStoredSetting('agents.environment', 'Last Used');
+  const [defaultModel, setDefaultModel] = useStoredSetting('agents.defaultModel', 'Redchats Default');
+  const [newMessages, setNewMessages] = useStoredSetting('agents.newMessages', 'Queue');
+  const [fromQueue, setFromQueue] = useStoredSetting('agents.fromQueue', 'Interrupt');
+  const [autoApprove, setAutoApprove] = useStoredSetting('agents.autoApprove', false);
+  const [webSearch, setWebSearch] = useStoredSetting('agents.webSearch', true);
+  const [autoAcceptSearch, setAutoAcceptSearch] = useStoredSetting('agents.autoAcceptSearch', false);
+  const [webFetch, setWebFetch] = useStoredSetting('agents.webFetch', true);
+  const [waitMcpAuth, setWaitMcpAuth] = useStoredSetting('agents.waitMcpAuth', true);
+  const [syncSkills, setSyncSkills] = useStoredSetting('agents.syncSkills', true);
+  const [runMode, setRunMode] = useStoredSetting('agents.runMode', 'Auto-Review (with Sandbox)');
+  const [readAccess, setReadAccess] = useStoredSetting('agents.readAccess', 'System');
+  const [deletionProtection, setDeletionProtection] = useStoredSetting('agents.deletionProtection', false);
+  const [externalProtection, setExternalProtection] = useStoredSetting('agents.externalProtection', true);
   const [allowlistOpen, setAllowlistOpen] = useState(false);
-  const [legacyTerminal, setLegacyTerminal] = useState(false);
+  const [legacyTerminal, setLegacyTerminal] = useStoredSetting('agents.legacyTerminal', false);
+  const [realModels, setRealModels] = useState<AgentModel[]>([]);
+  const [modelsNote, setModelsNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isTauriAvailable()) {
+      setModelsNote("Model list isn't available outside the desktop app.");
+      return;
+    }
+    let cancelled = false;
+    agentModels()
+      .then((models) => {
+        if (!cancelled) setRealModels(models ?? []);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) {
+          setModelsNote(`Couldn’t load models: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  const defaultModelDesc = modelsNote
+    ? `What model new agents use by default. ${modelsNote}`
+    : 'What model new agents use by default';
 
   return (
     <>
@@ -47,10 +80,10 @@ export default function AgentsSection() {
           />
         </SettingRow>
         <SettingRow>
-          <SettingText label="Default Model" desc="What model new agents use by default" />
+          <SettingText label="Default Model" desc={defaultModelDesc} />
           <SettingsSelect
             label="Default Model"
-            options={['Redchats Default', 'auto/best-free', 'GPT-5.5 Medium']}
+            options={['Redchats Default', ...modelLabels(realModels)]}
             value={defaultModel}
             onChange={setDefaultModel}
           />
@@ -79,20 +112,6 @@ export default function AgentsSection() {
             desc="Allow agent to switch to modes like Plan or Debug without asking. When off, Redchats asks first, but skips if unanswered within 15 seconds."
           />
           <Toggle label="Auto-Approve Mode Transitions" checked={autoApprove} onChange={setAutoApprove} />
-        </SettingRow>
-      </GroupCard>
-
-      <GroupCard label="Third-Party Imports">
-        <SettingRow>
-          <SettingText
-            label="Include Third-Party Plugins, Skills, and Other Configs"
-            desc="Automatically import agent configs from other tools"
-          />
-          <Toggle label="Include Third-Party Plugins, Skills, and Other Configs" checked={includeThirdParty} onChange={setIncludeThirdParty} />
-        </SettingRow>
-        <SettingRow>
-          <SettingText label="Import Claude Code Conversations" desc="Sync chats and continue them in Redchats" />
-          <Toggle label="Import Claude Code Conversations" checked={importClaude} onChange={setImportClaude} />
         </SettingRow>
       </GroupCard>
 
@@ -135,15 +154,6 @@ export default function AgentsSection() {
               will run for the actions that cannot run in the sandbox. Allowlists are still
               respected.
             </span>
-            <button
-              type="button"
-              className="cm-set-link-btn cm-agents-learnmore"
-              aria-disabled="true"
-              title="Run Mode documentation isn't available in this preview"
-              onClick={(event) => event.preventDefault()}
-            >
-              Learn more
-            </button>
           </span>
           <SettingsSelect
             label="Run Mode"

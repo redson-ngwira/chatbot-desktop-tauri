@@ -3,6 +3,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import {
   GroupCard, SettingRow, SettingText, SettingsSelect, SliderRow, Stepper, Toggle,
 } from '../controls.tsx';
+import { useStoredSetting } from '../storedSetting.ts';
 import './fontPreview.css';
 
 const FONT_OPTIONS = [
@@ -96,24 +97,24 @@ function FontSelect({
   );
 }
 
-/** Appearance settings (screenshots 00_14_47+), local preview state. */
+/** Appearance settings (screenshots 00_14_47+), persisted locally. */
 export default function AppearanceSection() {
-  const [theme, setTheme] = useState('System');
-  const [density, setDensity] = useState(0);
-  const [chatWidth, setChatWidth] = useState(780);
-  const [wordWrap, setWordWrap] = useState(false);
-  const [themedDiff, setThemedDiff] = useState(true);
-  const [hue, setHue] = useState(62);
-  const [intensity, setIntensity] = useState(0);
-  const [reduceTransparency, setReduceTransparency] = useState(false);
-  const [zoom, setZoom] = useState(100);
-  const [fontSize, setFontSize] = useState(12);
-  const [uiFont, setUiFont] = useState('System font');
-  const [codeFont, setCodeFont] = useState('System monospace');
-  const [followContrast, setFollowContrast] = useState(true);
-  const [reduceMotion, setReduceMotion] = useState('System');
-  const [confetti, setConfetti] = useState(false);
-  const [hideEmail, setHideEmail] = useState(false);
+  const [theme, setTheme] = useStoredSetting('appearance.theme', 'System');
+  const [density, setDensity] = useStoredSetting('appearance.toolDensity', 0);
+  const [chatWidth, setChatWidth] = useStoredSetting('appearance.chatWidth', 780);
+  const [wordWrap, setWordWrap] = useStoredSetting('appearance.wordWrap', false);
+  const [themedDiff, setThemedDiff] = useStoredSetting('appearance.themedDiff', true);
+  const [hue, setHue] = useStoredSetting('appearance.hue', 62);
+  const [intensity, setIntensity] = useStoredSetting('appearance.intensity', 0);
+  const [reduceTransparency, setReduceTransparency] = useStoredSetting('appearance.reduceTransparency', false);
+  const [zoom, setZoom] = useStoredSetting('appearance.zoom', 100);
+  const [fontSize, setFontSize] = useStoredSetting('appearance.fontSize', 12);
+  const [uiFont, setUiFont] = useStoredSetting('appearance.uiFont', 'System font');
+  const [codeFont, setCodeFont] = useStoredSetting('appearance.codeFont', 'System monospace');
+  const [followContrast, setFollowContrast] = useStoredSetting('appearance.followContrast', true);
+  const [reduceMotion, setReduceMotion] = useStoredSetting('appearance.reduceMotion', 'System');
+  const [confetti, setConfetti] = useStoredSetting('appearance.confetti', false);
+  const [hideEmail, setHideEmail] = useStoredSetting('appearance.hideEmail', false);
 
   return (
     <>

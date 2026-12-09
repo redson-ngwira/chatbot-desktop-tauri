@@ -18,18 +18,16 @@ describe('stepValue', () => {
 });
 
 describe('settings nav', () => {
-  it('keeps screenshot order with Docs/Cloud Agents external', () => {
+  it('keeps screenshot order without dead external entries', () => {
+    // Cloud Agents / Docs omitted: no such surface or destination
+    // exists in this build, so the rows must not render as dead buttons.
     assert.deepEqual(
       SETTINGS_NAV.map((item) => item.label),
       [
-        'General', 'Appearance', 'Plan & Usage', 'Agents', 'Cloud Agents',
+        'General', 'Appearance', 'Plan & Usage', 'Agents',
         'Models', 'Voice', 'Source Control', 'Browser & Network',
-        'Code Intelligence', 'Beta', 'Docs',
+        'Code Intelligence', 'Beta',
       ],
-    );
-    assert.deepEqual(
-      SETTINGS_NAV.filter((i) => i.external).map((i) => i.id),
-      ['cloud-agents', 'docs'],
     );
   });
 

@@ -58,16 +58,15 @@ use serde_json::Value;
 use tauri::{AppHandle, State};
 
 
-use redchats_agent_core::guardian::{Guardian, GuardianDecision};
-use redchats_code_core::policy::{
-    AgentMode, Permissions, Preset, Requirement, ToolKind, preset_bundle,
-    requirement as policy_requirement,
-};
+use redchats_agent_core::guardian::Guardian;
+use redchats_code_core::policy::{AgentMode, Permissions, Requirement, ToolKind};
 use redchats_config::AgentConfig;
 use redchats_protocol::Decision;
-use redchats_tools::{ToolRegistry, builtin_specs};
+use redchats_tools::ToolRegistry;
 
+use super::approvals;
 use super::files;
+use super::tools;
 use super::state::{AgentState, GrantRecord, RunRecord, TicketRecord};
 
 use execute::{execute_approved_shell_inner, execute_tool_inner};
@@ -87,21 +86,10 @@ pub(crate) fn guardian_default() -> Guardian {
 
 fn registry() -> ToolRegistry {
     let mut registry = ToolRegistry::new();
-    for spec in builtin_specs() {
+    for spec in tools::catalogue() {
         let _ = registry.register(spec);
     }
     registry
-}
-
-/// Kind partition for the built-in catalogue (post-validation only).
-/// Reads: every read tool; edits: `write_file`/`edit_file`/
-/// `stage_document`; checks: `shell`/`run_project_command`.
-fn kind_for(tool: &str) -> ToolKind {
-    match tool {
-        "write_file" | "edit_file" | "stage_document" => ToolKind::Edit,
-        "shell" | "run_project_command" => ToolKind::Check,
-        _ => ToolKind::Read,
-    }
 }
 
 pub(crate) fn string_field(args: &Value, field: &str) -> Option<String> {
@@ -211,18 +199,11 @@ fn grant_matches(key: &GrantKeyDto, record: &GrantRecord) -> bool {
     }
 }
 
-/// Core matrix, guardian-refined for `shell`/`run_project_command`.
+/// Core matrix, guardian-refined for `shell`/`run_project_command`
+/// (delegates to the `approvals` seam, which calls the same core
+/// policy + shared Guardian).
 fn requirement_for(run: &RunRecord, tool: &str, kind: ToolKind, args: &Value) -> Requirement {
-    let base = policy_requirement(run.mode, run.permissions, kind);
-    if !matches!(tool, "shell" | "run_project_command") || base == Requirement::Forbidden {
-        return base;
-    }
-    let command = check_command(args).unwrap_or_default();
-    match guardian_default().decide(&command) {
-        GuardianDecision::Allow => Requirement::Automatic,
-        GuardianDecision::NeedsApproval => Requirement::NeedsApproval,
-        GuardianDecision::Forbidden => Requirement::Forbidden,
-    }
+    approvals::requirement_for(run.mode, run.permissions, tool, kind, args)
 }
 
 // --- inner helpers (testable without Tauri) ---
@@ -247,16 +228,7 @@ pub(crate) fn begin_run_inner(
         }
         Ok(_) => {}
     }
-    let permissions = permissions
-        .or_else(|| {
-            preset_bundle(match mode {
-                AgentMode::Ask => Preset::Ask,
-                AgentMode::Plan => Preset::Plan,
-                AgentMode::Build => Preset::Build,
-            })
-            .map(|(_, permissions)| permissions)
-        })
-        .unwrap_or_default();
+    let permissions = approvals::permissions_for_mode(mode, permissions);
     let seq = NEXT_RUN_SEQ.fetch_add(1, Ordering::Relaxed) + 1;
     let run_id = format!("run-{seq}");
     state.lock_runs()?.insert(
@@ -299,7 +271,7 @@ pub(crate) fn prepare_tool_inner(
     let Some((run_id, run_record)) = run else {
         return Err("no active run".to_owned());
     };
-    let kind = kind_for(&name);
+    let kind = tools::kind_for(&name);
     let mut requirement = requirement_for(&run_record, &name, kind, &arguments);
     let grant_key = grant_key_for(kind, &arguments);
     // Persisted Always grant: a matching record satisfies a
@@ -424,6 +396,7 @@ pub async fn agent_execute_approved_shell(
 }
 
 pub mod journal_cmds;
+pub mod journal_hunks;
 pub use journal_cmds::{code_forget_edit, code_review, code_stage_document, code_undo};
 
 #[cfg(test)]

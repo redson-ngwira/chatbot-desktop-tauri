@@ -1,5 +1,6 @@
-// Pull Requests pane host glue: resolves the project root via
-// `agent_current_dir`, loads the real PR context via
+// Pull Requests pane host glue: resolves the project root via the
+// workspace store (`app/workspaceRoot.ts`), loads the real PR
+// context via
 // `code_pull_request_context`, and opens the assembled PR URL via
 // `code_open_pull_request` + `window.open` (the host only assembles
 // the URL, it never spawns a browser). Outside Tauri the pane
@@ -10,27 +11,38 @@ import {
   codeOpenPullRequest, codePullRequestContext,
 } from '../bridge/ports/versioning.ts';
 import type { PullRequestContext } from '../bridge/shapes/versioning.ts';
-import { agentCurrentDir } from '../bridge/ports/preview.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
+import { resolveWorkspaceRoot, useWorkspaceState } from '../app/workspaceRoot.ts';
 import { isTauriAvailable } from './browserPreview.ts';
 
 export type { PullRequestContext };
 
-/** Root (process cwd) → pinned branch/head/remote PR context. */
+/** Root (selected workspace) → pinned branch/head/remote PR context. */
 export async function loadPullRequestContext(
   invoke?: BridgeInvoke,
 ): Promise<{ root: string; context: PullRequestContext }> {
-  const root = await agentCurrentDir(invoke);
+  const root = await resolveWorkspaceRoot(invoke);
   const context = await codePullRequestContext({ root }, invoke);
   return { root, context };
 }
 
-/** Root (process cwd) → assembled open/archive PR URL (no browser spawn host-side). */
+/** Root (selected workspace) → assembled open/archive PR URL (no browser spawn host-side). */
 export async function openPullRequestUrl(invoke?: BridgeInvoke): Promise<string> {
-  const root = await agentCurrentDir(invoke);
+  const root = await resolveWorkspaceRoot(invoke);
   const result = await codeOpenPullRequest({ root }, invoke);
   return result.url;
 }
+
+/**
+ * The host supplies branch/head/upstream/remote context and an opener
+ * URL, but no list of an agent's pull requests. The pane says so
+ * instead of claiming an empty PR list (which would be fabricated).
+ */
+export const PR_LIST_HOST_NOTE =
+  'The desktop host provides pull request context for this checkout, not an agent pull-request list.';
+
+/** Search filters the context rows above (label/value), not a PR list. */
+export const PR_CONTEXT_NO_MATCH = 'No pull request context fields match your search.';
 
 export interface PrContextRow {
   label: string;
@@ -93,10 +105,13 @@ export function usePullRequestHost(): PullRequestHostState {
   const [context, setContext] = useState<PullRequestContext | null>(null);
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
+  const { root: workspaceRoot } = useWorkspaceState();
 
   useEffect(() => {
     if (!live) return;
     let cancelled = false;
+    setLoading(true);
+    setError(null);
     loadPullRequestContext()
       .then(({ context: ctx }) => {
         if (!cancelled) { setContext(ctx); setLoading(false); }
@@ -108,7 +123,7 @@ export function usePullRequestHost(): PullRequestHostState {
         }
       });
     return () => { cancelled = true; };
-  }, [live]);
+  }, [live, workspaceRoot]);
 
   const openPr = useCallback(() => {
     if (opening) return;

@@ -24,10 +24,35 @@ pub(crate) fn list_inner(state: &AgentState) -> CmdResult<Vec<SessionItem>> {
     Ok(state.lock_sessions()?.list())
 }
 
-pub(crate) fn create_inner(state: &AgentState, title: Option<String>) -> CmdResult<SessionItem> {
+/// Validate an optional create `root` and return its canonical form.
+/// Blank means rootless (`None`); a non-blank root that is not an
+/// existing directory is an honest error — never silently dropped
+/// to the process cwd, which would file the session under the wrong
+/// repo in the sidebar.
+fn validated_create_root(root: Option<String>) -> CmdResult<Option<String>> {
+    let Some(root) = root else {
+        return Ok(None);
+    };
+    if root.trim().is_empty() {
+        return Ok(None);
+    }
+    let canonical = super::host::validate_root_dir(std::path::Path::new(root.trim()))?;
+    Ok(Some(canonical.to_string_lossy().into_owned()))
+}
+
+pub(crate) fn create_inner(
+    state: &AgentState,
+    title: Option<String>,
+    root: Option<String>,
+) -> CmdResult<SessionItem> {
+    let root = validated_create_root(root)?;
     let item = {
         let mut sessions = state.lock_sessions()?;
-        sessions.create(title.as_deref().unwrap_or("New chat"), "now")
+        sessions.create(
+            title.as_deref().unwrap_or("New chat"),
+            "now",
+            root.as_deref(),
+        )
     };
     state.persist()?;
     Ok(item)
@@ -238,30 +263,43 @@ pub(crate) fn models_from_env_list(value: Option<&str>) -> Vec<ModelInfo> {
     out
 }
 
+/// One `GET /api/session` attempt with `cookie`; `Some` only for a
+/// successful response carrying a non-empty model list. The cookie
+/// is sent to the backend only and never logged or returned.
+async fn fetch_models_once(
+    app_state: &crate::api::AppState,
+    cookie: &str,
+) -> Option<Vec<ModelInfo>> {
+    let header = reqwest::header::HeaderValue::from_str(cookie).ok()?;
+    let url = format!("{}/api/session", app_state.backend.trim_end_matches('/'));
+    let response = app_state
+        .client
+        .get(url)
+        .header(reqwest::header::COOKIE, header)
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let models = models_from_session_value(&response.json::<Value>().await.ok()?);
+    (!models.is_empty()).then_some(models)
+}
+
 /// Models for the picker: gateway `GET /api/session` with the Rust
-/// session cookie when the API session is initialized, else the
-/// `REDCHATS_AGENT_MODELS` env fallback, else empty. Gateway and
-/// parse failures fall through to the env list rather than erroring
-/// the picker; the cookie is never logged or returned.
-pub(crate) async fn models_inner(app_state: &crate::api::AppState) -> Vec<ModelInfo> {
-    if let Some(cookie) = session_cookie_header(app_state, None, "/api/session").await
-        && let Ok(header) = reqwest::header::HeaderValue::from_str(&cookie)
-    {
-        let backend = app_state.backend.trim_end_matches('/');
-        let fetched = app_state
-            .client
-            .get(format!("{backend}/api/session"))
-            .header(reqwest::header::COOKIE, header)
-            .send()
-            .await;
-        if let Ok(response) = fetched
-            && response.status().is_success()
-            && let Ok(value) = response.json::<Value>().await
-        {
-            let models = models_from_session_value(&value);
-            if !models.is_empty() {
-                return models;
-            }
+/// session cookie, retried once on empty/error (the cookie jar may
+/// have just initialised), else the `REDCHATS_AGENT_MODELS` env
+/// fallback, else empty — never an error to the picker.
+pub(crate) async fn models_inner(
+    app_state: &crate::api::AppState,
+    app: Option<&AppHandle>,
+) -> Vec<ModelInfo> {
+    for _ in 0..2 {
+        let Some(cookie) = session_cookie_header(app_state, app, "/api/session").await else {
+            break;
+        };
+        if let Some(models) = fetch_models_once(app_state, &cookie).await {
+            return models;
         }
     }
     models_from_env_list(std::env::var("REDCHATS_AGENT_MODELS").ok().as_deref())
@@ -278,8 +316,9 @@ pub fn agent_list_sessions(state: State<'_, AgentState>) -> CmdResult<Vec<Sessio
 pub fn agent_create_session(
     state: State<'_, AgentState>,
     title: Option<String>,
+    root: Option<String>,
 ) -> CmdResult<SessionItem> {
-    create_inner(state.inner(), title)
+    create_inner(state.inner(), title, root)
 }
 
 #[tauri::command]
@@ -331,116 +370,11 @@ pub fn agent_archive_session(state: State<'_, AgentState>, session_id: String) -
 }
 
 #[tauri::command]
-pub async fn agent_models(app_state: State<'_, crate::api::AppState>) -> CmdResult<Vec<ModelInfo>> {
-    Ok(models_inner(app_state.inner()).await)
+pub async fn agent_models(
+    app: AppHandle,
+    app_state: State<'_, crate::api::AppState>,
+) -> CmdResult<Vec<ModelInfo>> {
+    Ok(models_inner(app_state.inner(), Some(&app)).await)
 }
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn test_state(tag: &str) -> (AgentState, std::path::PathBuf) {
-        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "redchats-agent-sessions-{tag}-{}-{n}.json",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_file(&path);
-        (AgentState::with_store_path(path.clone()), path)
-    }
-
-    #[test]
-    fn create_list_messages_and_unknown_session() {
-        let (state, path) = test_state("crud");
-        assert_eq!(
-            messages_inner(&state, "missing"),
-            Err("session not found".into())
-        );
-
-        let created = create_inner(&state, None).unwrap();
-        assert_eq!(created.title, "New chat");
-        let named = create_inner(&state, Some("  Alpha  ".into())).unwrap();
-        assert_eq!(named.title, "Alpha");
-
-        let listed = list_inner(&state).unwrap();
-        assert_eq!(
-            listed.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(),
-            ["Alpha", "New chat"]
-        );
-        assert!(messages_inner(&state, &created.id).unwrap().is_empty());
-
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn rename_pin_unread_fork_archive_roundtrip_and_persist() {
-        let (state, path) = test_state("mutations");
-        let created = create_inner(&state, Some("Doc".into())).unwrap();
-
-        assert!(rename_inner(&state, &created.id, "  Final  ").unwrap());
-        assert!(!rename_inner(&state, &created.id, "   ").unwrap());
-        assert!(!rename_inner(&state, "missing", "Nope").unwrap());
-        assert!(set_pinned_inner(&state, &created.id, true).unwrap());
-        assert!(set_unread_inner(&state, &created.id, true).unwrap());
-
-        let forked = fork_inner(&state, &created.id).unwrap().expect("fork");
-        assert_eq!(forked.title, "Copy of Final");
-        assert!(!forked.pinned && !forked.unread);
-        assert!(fork_inner(&state, "missing").unwrap().is_none());
-
-        // Mutations reached disk.
-        let reloaded = AgentState::with_store_path(path.clone());
-        let listed = list_inner(&reloaded).unwrap();
-        assert_eq!(listed[0].title, "Copy of Final");
-        assert_eq!(listed[1].title, "Final");
-        assert!(listed[1].pinned && listed[1].unread);
-
-        assert!(archive_inner(&state, &created.id).unwrap());
-        assert!(!archive_inner(&state, &created.id).unwrap());
-        assert_eq!(list_inner(&state).unwrap().len(), 1);
-
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn models_from_session_value_prefers_catalog() {
-        let value = json!({
-            "models": ["plain-id"],
-            "modelCatalog": [
-                {"id": "m1", "label": "Model One", "configured": true, "description": "fast"},
-                {"id": "m2", "label": "Model Two", "configured": false, "unavailableReason": "no key"},
-                {"id": "m1", "label": "Duplicate"}
-            ]
-        });
-        let models = models_from_session_value(&value);
-        assert_eq!(models.len(), 2);
-        assert_eq!(models[0].label, "Model One");
-        assert_eq!(models[0].facts.as_deref(), Some("fast"));
-        assert_eq!(models[0].unavailable, None);
-        assert_eq!(models[1].unavailable.as_deref(), Some("no key"));
-    }
-
-    #[test]
-    fn models_from_session_value_falls_back_to_id_list() {
-        let value = json!({"models": ["a", "b", "a", 42]});
-        let models = models_from_session_value(&value);
-        assert_eq!(
-            models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
-            ["a", "b"]
-        );
-        assert!(models.iter().all(|m| m.label == m.id));
-    }
-
-    #[test]
-    fn models_from_env_list_trims_and_dedupes() {
-        let models = models_from_env_list(Some(" gpt-x , , gpt-y,gpt-x "));
-        assert_eq!(
-            models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
-            ["gpt-x", "gpt-y"]
-        );
-        assert!(models_from_env_list(None).is_empty());
-        assert!(models_from_env_list(Some("")).is_empty());
-    }
-}
+mod tests;

@@ -1,39 +1,64 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { HelpCircle, RefreshCw, Search } from 'lucide-react';
 import { Input } from '../../../ui/index.ts';
 import {
   GroupCard, SettingRow, SettingText, SettingsSelect, Toggle,
 } from '../controls.tsx';
+import { useStoredSetting } from '../storedSetting.ts';
+import { agentModels, modelLabels } from '../../../bridge/ports/models.ts';
+import type { AgentModel } from '../../../bridge/ports/models.ts';
+import { isTauriAvailable } from '../../../panes/browserPreview.ts';
 import './models.css';
 
-const MODELS = [
-  'Grok 4.7',
-  'Grok 4.6',
-  'Composer 2.5',
-  'Claude Opus 5.5',
-  'Claude Opus 5',
-  'Claude Opus 4.8',
-  'Gemini 4 Neon',
-  'GPT-6.2 Sol',
-  'GPT-6.1 Sol',
-  'GPT-6 Sol',
-  'Gemini 4 Carbon',
-  'GPT-5.6 Sol',
-  'GPT-5.5',
-  'Claude Fable 5.2',
-];
+type ModelsState =
+  | { status: 'unavailable' }
+  | { status: 'loading' }
+  | { status: 'ready'; models: AgentModel[] }
+  | { status: 'error'; error: string };
 
-/** Models settings (screenshot 00_14_18): picker visibility toggles. */
+function errText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/**
+ * Models settings (screenshot 00_14_18): picker visibility toggles
+ * persist in localStorage; the model list itself comes from the host
+ * `agent_models` command — never a fabricated fallback. Outside Tauri
+ * (browser preview) an honest unavailable state shows instead of a
+ * fictional list.
+ */
 export default function ModelsSection() {
-  const [visible, setVisible] = useState<Record<string, boolean>>(
-    () => Object.fromEntries(MODELS.map((m) => [m, true])),
-  );
+  const [visible, setVisible] = useStoredSetting<Record<string, boolean>>('models.visible', {});
   const [query, setQuery] = useState('');
-  const [exploreModel, setExploreModel] = useState('Default');
-  const [effort, setEffort] = useState('Low');
+  const [exploreModel, setExploreModel] = useStoredSetting('models.exploreModel', 'Default');
+  const [effort, setEffort] = useStoredSetting('models.effort', 'Low');
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [state, setState] = useState<ModelsState>(
+    () => (isTauriAvailable() ? { status: 'loading' } : { status: 'unavailable' }),
+  );
 
-  const shown = MODELS.filter(
-    (m) => m.toLowerCase().includes(query.trim().toLowerCase()),
+  useEffect(() => {
+    if (!isTauriAvailable()) {
+      setState({ status: 'unavailable' });
+      return;
+    }
+    let cancelled = false;
+    setState({ status: 'loading' });
+    agentModels()
+      .then((models) => {
+        if (!cancelled) setState({ status: 'ready', models: models ?? [] });
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setState({ status: 'error', error: errText(e) });
+      });
+    return () => { cancelled = true; };
+  }, [reloadNonce]);
+
+  const models = state.status === 'ready' ? state.models : [];
+  const labels = modelLabels(models);
+  const needle = query.trim().toLowerCase();
+  const shown = models.filter(
+    (m) => !needle || `${m.label} ${m.id}`.toLowerCase().includes(needle),
   );
 
   return (
@@ -51,7 +76,7 @@ export default function ModelsSection() {
           />
           <SettingsSelect
             label="Explore Subagent Model"
-            options={['Default', ...MODELS.slice(0, 4)]}
+            options={['Default', ...labels.slice(0, 4)]}
             value={exploreModel}
             onChange={setExploreModel}
           />
@@ -87,28 +112,44 @@ export default function ModelsSection() {
           <button
             type="button"
             className="cm-set-step-btn"
-            aria-label="Refresh model list (not available in this preview)"
-            aria-disabled="true"
-            title="Model list refresh isn't available in this preview"
-            onClick={(event) => event.preventDefault()}
+            aria-label="Refresh model list"
+            disabled={state.status === 'loading' || state.status === 'unavailable'}
+            title={state.status === 'unavailable'
+              ? "Model list isn't available outside the desktop app"
+              : 'Refresh model list'}
+            onClick={() => setReloadNonce((n) => n + 1)}
           >
             <RefreshCw size={14} aria-hidden="true" />
           </button>
         </div>
-        {shown.map((model) => (
-          <SettingRow key={model} >
-            <span className="cm-set-label">{model}</span>
-            <Toggle
-              label={model}
-              checked={Boolean(visible[model])}
-              onChange={(checked) =>
-                setVisible((prev) => ({ ...prev, [model]: checked }))}
-            />
-          </SettingRow>
-        ))}
-        {shown.length === 0 ? (
+        {state.status === 'loading' ? (
+          <p className="cm-set-empty-card">Loading models…</p>
+        ) : state.status === 'unavailable' ? (
+          <p className="cm-set-empty-card">Model list isn’t available outside the desktop app.</p>
+        ) : state.status === 'error' ? (
+          <p className="cm-set-empty-card" role="alert">Couldn’t load models: {state.error}</p>
+        ) : models.length === 0 ? (
+          <p className="cm-set-empty-card">No models returned by the backend.</p>
+        ) : shown.length === 0 ? (
           <p className="cm-set-empty-card">No models match “{query}”.</p>
         ) : null}
+        {shown.map((model) => {
+          const name = model.label?.trim() ? model.label : model.id;
+          return (
+            <SettingRow key={model.id}>
+              <span className="cm-set-label">
+                {name}
+                {model.unavailable ? ` — unavailable: ${model.unavailable}` : ''}
+              </span>
+              <Toggle
+                label={name}
+                checked={visible[model.id] ?? true}
+                onChange={(checked) =>
+                  setVisible((prev) => ({ ...prev, [model.id]: checked }))}
+              />
+            </SettingRow>
+          );
+        })}
       </div>
     </>
   );

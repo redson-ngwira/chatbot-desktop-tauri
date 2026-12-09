@@ -1,14 +1,14 @@
 import { useRef, useState } from 'react';
-import { BadgeCheck, ChevronRight, MoreHorizontal, Plus, Search } from 'lucide-react';
+import { ChevronRight, Search } from 'lucide-react';
 import { Button, Input } from '../../ui/index.ts';
-import PromoBanner from '../PromoBanner.tsx';
 import {
-  DISCOVER_PLUGINS, MARKETPLACE_SECTIONS, remainingCount, visiblePlugins,
+  MARKETPLACE_PAGE_SIZE, marketplaceSectionsFromContext, remainingCount, visiblePlugins,
   type MarketplacePlugin,
 } from './marketplaceData.ts';
 import MarketplaceDetail from './MarketplaceDetail.tsx';
 import { AddButton, PluginTile } from './PluginBits.tsx';
-import InstallDialog from './InstallDialog.tsx';
+import { useProjectContext } from '../useProjectContext.ts';
+import '../settings.css';
 import './marketplace.css';
 
 type Scope = 'all' | 'marketplace' | 'personal';
@@ -19,39 +19,37 @@ export interface MarketplacePageProps {
   onManage(): void;
 }
 
+function discoverPlugins(plugins: MarketplacePlugin[]): MarketplacePlugin[] {
+  return plugins.slice(0, 3);
+}
+
 /**
- * Marketplace browse (screenshots 00_15_41+): scope pills, Discover
- * cards, category sections with Add actions and Show-more tails, full
- * plugin detail pages, and the install-scope dialog. Preview-local
- * state only; "installed" flips page state, it installs nothing.
+ * Marketplace browse fed by the real project context: discovered
+ * skills and MCP servers listed as Local entries. The host has no
+ * install path, so no Add/install action is offered (Local badges
+ * only). Outside Tauri (browser preview) an honest unavailable state
+ * shows instead of fixture data.
  */
 export default function MarketplacePage({ folderName, onManage }: MarketplacePageProps) {
+  void folderName;
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<Scope>('all');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [addedIds, setAddedIds] = useState<string[]>([]);
   const [selected, setSelected] = useState<MarketplacePlugin | null>(null);
-  const [installFor, setInstallFor] = useState<MarketplacePlugin | null>(null);
   const discoverRef = useRef<HTMLDivElement>(null);
+  const contextState = useProjectContext();
 
-  const markInstalled = (id: string) => {
-    setAddedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    setInstallFor(null);
-  };
+  const context = contextState.status === 'ready' ? contextState.context : null;
+  const sections = context ? marketplaceSectionsFromContext(context) : [];
+  const discover = sections.length > 0 ? discoverPlugins(sections[0].plugins) : [];
 
   return (
     <div className="cm-marketplace">
       <div className="cm-marketplace-inner">
         {selected ? (
-          <MarketplaceDetail
-            plugin={selected}
-            added={addedIds.includes(selected.id)}
-            onBack={() => setSelected(null)}
-            onAdd={() => setInstallFor(selected)}
-          />
+          <MarketplaceDetail plugin={selected} onBack={() => setSelected(null)} />
         ) : (
           <>
-            <PromoBanner />
             <div className="cm-customize-head">
               <span className="cm-customize-search">
                 <Search size={14} className="cm-customize-search-icon" aria-hidden="true" />
@@ -90,104 +88,94 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
               >
                 Personal
               </button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="cm-mp-add-scope"
-                aria-disabled="true"
-                title="Adding marketplaces isn't wired in this preview"
-                onClick={(event) => event.preventDefault()}
-              >
-                <Plus size={13} aria-hidden="true" />
-                Add Marketplace
-              </Button>
             </div>
 
             {scope === 'personal' ? (
               <p className="cm-mp-empty">
-                No personal plugins yet. Plugins you add for yourself will appear here.
+                No personal plugins yet. Discovered local items appear under All.
+              </p>
+            ) : contextState.status === 'unavailable' ? (
+              <p className="cm-mp-empty" role="status">
+                Marketplace isn’t available outside the desktop app.
+              </p>
+            ) : contextState.status === 'loading' ? (
+              <p className="cm-mp-empty" role="status">Loading project context…</p>
+            ) : contextState.status === 'error' ? (
+              <p className="cm-mp-empty" role="alert">
+                Couldn’t load project context: {contextState.error}
               </p>
             ) : (
               <>
-                <section className="cm-mp-section">
-                  <h2 className="cm-mp-section-title">Discover</h2>
-                  <div className="cm-mp-discover-wrap">
-                    <div className="cm-mp-discover" ref={discoverRef}>
-                      {DISCOVER_PLUGINS.map((plugin) => (
-                        <button
-                          key={plugin.id}
-                          type="button"
-                          className="cm-mp-discover-card"
-                          onClick={() => setSelected(plugin)}
-                        >
-                          <PluginTile plugin={plugin} />
-                          <span className="cm-mp-discover-text">
-                            <span className="cm-mp-plugin-name">{plugin.name}</span>
-                            <span className="cm-mp-plugin-desc">{plugin.description}</span>
-                            <span className="cm-mp-publisher">
-                              <BadgeCheck size={12} aria-hidden="true" />
-                              {plugin.publisher}
+                {discover.length > 0 ? (
+                  <section className="cm-mp-section">
+                    <h2 className="cm-mp-section-title">Discover</h2>
+                    <div className="cm-mp-discover-wrap">
+                      <div className="cm-mp-discover" ref={discoverRef}>
+                        {discover.map((plugin) => (
+                          <button
+                            key={plugin.id}
+                            type="button"
+                            className="cm-mp-discover-card"
+                            onClick={() => setSelected(plugin)}
+                          >
+                            <PluginTile plugin={plugin} />
+                            <span className="cm-mp-discover-text">
+                              <span className="cm-mp-plugin-name">{plugin.name}</span>
+                              <span className="cm-mp-plugin-desc">{plugin.description}</span>
+                              <span className="cm-mp-publisher">Local</span>
                             </span>
-                          </span>
-                        </button>
-                      ))}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        className="cm-mp-discover-next"
+                        aria-label="Scroll Discover"
+                        onClick={() =>
+                          discoverRef.current?.scrollBy({ left: 300, behavior: 'smooth' })}
+                      >
+                        <ChevronRight size={15} aria-hidden="true" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="cm-mp-discover-next"
-                      aria-label="Scroll Discover"
-                      onClick={() =>
-                        discoverRef.current?.scrollBy({ left: 300, behavior: 'smooth' })}
-                    >
-                      <ChevronRight size={15} aria-hidden="true" />
-                    </button>
-                  </div>
-                </section>
+                  </section>
+                ) : null}
 
-                {MARKETPLACE_SECTIONS.map((section) => {
+                {sections.map((section) => {
                   const rows = visiblePlugins(section, query, Boolean(expanded[section.id]));
                   const remaining = remainingCount(section, query, Boolean(expanded[section.id]));
                   if (query.trim() !== '' && rows.length === 0) return null;
                   return (
                     <section key={section.id} className="cm-mp-section" aria-label={section.title}>
                       <div className="cm-mp-section-head">
-                        <h2 className="cm-mp-section-title">{section.title}</h2>
-                        {section.id === 'ecc' ? (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label="Ecc section actions (not available in this preview)"
-                            aria-disabled="true"
-                            title="Section actions aren't wired in this preview"
-                            onClick={(event) => event.preventDefault()}
-                          >
-                            <MoreHorizontal size={15} />
-                          </Button>
-                        ) : null}
+                        <h2 className="cm-mp-section-title">{section.title} <span className="cm-customize-count">{section.total}</span></h2>
                       </div>
-                      <div className="cm-mp-grid">
-                        {rows.map((plugin) => (
-                          <div key={plugin.id} className="cm-mp-row">
-                            <button
-                              type="button"
-                              className="cm-mp-row-main"
-                              aria-label={`Open ${plugin.name}`}
-                              onClick={() => setSelected(plugin)}
-                            >
-                              <PluginTile plugin={plugin} />
-                              <span className="cm-mp-row-text">
-                                <span className="cm-mp-plugin-name">{plugin.name}</span>
-                                <span className="cm-mp-plugin-desc">{plugin.description}</span>
-                              </span>
-                            </button>
-                            <AddButton
-                              plugin={plugin}
-                              added={addedIds.includes(plugin.id)}
-                              onAdd={setInstallFor}
-                            />
-                          </div>
-                        ))}
-                      </div>
+                      {section.plugins.length === 0 ? (
+                        <p className="cm-mp-empty">
+                          {section.id === 'skills'
+                            ? 'No skills were discovered for this project.'
+                            : 'No MCP servers were discovered in .cursor/mcp.json for this project.'}
+                        </p>
+                      ) : (
+                        <div className="cm-mp-grid">
+                          {rows.map((plugin) => (
+                            <div key={plugin.id} className="cm-mp-row">
+                              <button
+                                type="button"
+                                className="cm-mp-row-main"
+                                aria-label={`Open ${plugin.name}`}
+                                onClick={() => setSelected(plugin)}
+                              >
+                                <PluginTile plugin={plugin} />
+                                <span className="cm-mp-row-text">
+                                  <span className="cm-mp-plugin-name">{plugin.name}</span>
+                                  <span className="cm-mp-plugin-desc">{plugin.description}</span>
+                                </span>
+                              </button>
+                              <AddButton plugin={plugin} />
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       {remaining > 0 ? (
                         <button
                           type="button"
@@ -208,6 +196,9 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
                           Show less
                         </button>
                       ) : null}
+                      {expanded[section.id] && section.total > MARKETPLACE_PAGE_SIZE && query === '' ? (
+                        <p className="cm-mp-empty">Showing all {section.total} discovered items.</p>
+                      ) : null}
                     </section>
                   );
                 })}
@@ -216,15 +207,6 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
           </>
         )}
       </div>
-
-      {installFor ? (
-        <InstallDialog
-          plugin={installFor}
-          folderName={folderName}
-          onClose={() => setInstallFor(null)}
-          onInstalled={markInstalled}
-        />
-      ) : null}
     </div>
   );
 }

@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  ANNOTATE_BLOCKS, DEVICE_DIMENSIONS, RECENTS, addAnnotation, filterRecents,
-  isUrlLike, searchUrlFor, urlFromQuery,
+  ANNOTATE_BLOCKS, DEVICE_DIMENSIONS, RECENT_LIMIT, RECENTS, addAnnotation,
+  composeAnnotationMessage, filterRecents, isUrlLike, loadStoredRecents, parseRecents, pointLabel,
+  searchUrlFor, storeRecents, clearStoredRecents, urlFromQuery, withRecent,
 } from './browserModel.ts';
+import type { RecentsStorage } from './browserModel.ts';
 
 describe('filterRecents', () => {
   it('keeps both fixture recents for an empty query', () => {
@@ -46,11 +48,15 @@ describe('isUrlLike / searchUrlFor', () => {
   });
 
   it('passes URL-likes through and sends phrases to Google search', () => {
-    assert.equal(searchUrlFor('cursor.com/docs'), 'cursor.com/docs');
+    assert.equal(searchUrlFor('cursor.com/docs'), 'https://cursor.com/docs');
+    assert.equal(searchUrlFor('https://cursor.com/changelog'), 'https://cursor.com/changelog');
+    assert.equal(searchUrlFor('localhost:5173/x'), 'http://localhost:5173/x');
+    assert.equal(searchUrlFor('127.0.0.1:3000'), 'http://127.0.0.1:3000');
     assert.equal(
       searchUrlFor('good agent'),
-      'google.com/search?q=good%20agent',
+      'https://www.google.com/search?q=good%20agent',
     );
+    assert.equal(searchUrlFor('hhhh'), 'https://www.google.com/search?q=hhhh');
     assert.equal(searchUrlFor('  '), '');
   });
 });
@@ -67,6 +73,14 @@ describe('urlFromQuery (screenshot target)', () => {
     assert.equal(urlFromQuery('good agent', null), null);
     assert.equal(urlFromQuery('   ', null), null);
     assert.equal(urlFromQuery('', '  '), null);
+  });
+});
+
+describe('pointLabel (screenshot annotate)', () => {
+  it('formats rounded, clamped percents', () => {
+    assert.equal(pointLabel(42.4, 17.6), 'point 42%/18%');
+    assert.equal(pointLabel(-3, 140), 'point 0%/100%');
+    assert.equal(pointLabel(0, 100), 'point 0%/100%');
   });
 });
 
@@ -87,5 +101,88 @@ describe('annotate fixtures', () => {
     const one = addAnnotation([], 'div #rso', '  make it airier  ');
     assert.deepEqual(one, [{ label: 'div #rso', text: 'make it airier' }]);
     assert.deepEqual(addAnnotation(one, 'div', '   '), one);
+  });
+});
+
+function fakeStorage(initial: Record<string, string> = {}): RecentsStorage & { map: Map<string, string> } {
+  const map = new Map(Object.entries(initial));
+  return {
+    map,
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => { map.set(k, v); },
+    removeItem: (k) => { map.delete(k); },
+  };
+}
+
+describe('real recents persistence', () => {
+  it('prepends newest-first, dedupes by url, and leaves blank urls unchanged', () => {
+    const one = withRecent([], { title: 'Docs', url: 'example.com/docs' });
+    const two = withRecent(one, { title: 'Home', url: 'example.com' });
+    assert.deepEqual(two.map((r) => r.title), ['Home', 'Docs']);
+    const bumped = withRecent(two, { title: 'Docs v2', url: 'example.com/docs' });
+    assert.deepEqual(bumped.map((r) => r.url), ['example.com/docs', 'example.com']);
+    assert.equal(bumped[0]?.title, 'Docs v2');
+    assert.deepEqual(withRecent(two, { title: 'x', url: '  ' }), two);
+  });
+
+  it('caps history at the limit, newest first', () => {
+    let recents: { title: string; url: string }[] = [];
+    for (let i = 0; i < RECENT_LIMIT + 5; i += 1) {
+      recents = withRecent(recents, { title: `p${i}`, url: `example.com/${i}` });
+    }
+    assert.equal(recents.length, RECENT_LIMIT);
+    assert.equal(recents[0]?.url, `example.com/${RECENT_LIMIT + 4}`);
+  });
+
+  it('parses stored JSON defensively (junk reads empty, bad rows skipped)', () => {
+    assert.deepEqual(parseRecents(null), []);
+    assert.deepEqual(parseRecents('not json'), []);
+    assert.deepEqual(parseRecents('{"url":"x"}'), []);
+    assert.deepEqual(parseRecents('[{"url":"a.com"},{"title":1,"url":"b.com"},{"url":""}]'), [
+      { title: 'a.com', url: 'a.com' },
+      { title: 'b.com', url: 'b.com' },
+    ]);
+  });
+
+  it('round-trips through storage, and clear removes it', () => {
+    const storage = fakeStorage();
+    const recents = withRecent([], { title: 'Changelog', url: 'example.com/changelog' });
+    storeRecents(recents, storage);
+    assert.deepEqual(loadStoredRecents(storage), recents);
+    clearStoredRecents(storage);
+    assert.deepEqual(loadStoredRecents(storage), []);
+  });
+
+  it('tolerates throwing storage (locked webview)', () => {
+    const storage: RecentsStorage = {
+      getItem: () => { throw new Error('locked'); },
+      setItem: () => { throw new Error('locked'); },
+      removeItem: () => { throw new Error('locked'); },
+    };
+    assert.deepEqual(loadStoredRecents(storage), []);
+    storeRecents([{ title: 't', url: 'u' }], storage); // must not throw
+    clearStoredRecents(storage); // must not throw
+  });
+});
+
+describe('composeAnnotationMessage', () => {
+  it('composes one labelled line per note with the submitted url as context', () => {
+    const text = composeAnnotationMessage(
+      [
+        { label: 'div #rso', text: 'make results airier' },
+        { label: 'div', text: 'search box too wide' },
+      ],
+      { url: 'google.com/search?q=agents' },
+    );
+    assert.ok(text.startsWith('Browser annotations for google.com/search?q=agents:'));
+    assert.ok(/^- div #rso: make results airier$/m.test(text));
+    assert.ok(/^- div: search box too wide$/m.test(text));
+  });
+
+  it('falls back to the query, then a bare header; empty notes compose empty', () => {
+    assert.ok(composeAnnotationMessage([{ label: 'div', text: 'x' }], { query: 'good agent' })
+      .startsWith('Browser annotations for good agent:'));
+    assert.equal(composeAnnotationMessage([{ label: 'div', text: 'x' }]), 'Browser annotations:\n- div: x');
+    assert.equal(composeAnnotationMessage([]), '');
   });
 });

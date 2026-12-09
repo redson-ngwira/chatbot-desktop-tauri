@@ -19,6 +19,7 @@ import {
   codeProjectContext,
   codeReview,
   codeStageDocument,
+  codeStageHunks,
   codeUndo,
 } from './proposals.ts';
 import {
@@ -125,6 +126,18 @@ describe('proposals port pass-through (6 firm)', () => {
       account: 'a', root: '/p', id: 'e1', path: 'a.txt', after: 'new',
     });
     assert.deepEqual(calls[2]?.args, { account: 'a', root: '/p' });
+  });
+
+  it('forwards code_stage_hunks with keepHunks indices (P-diff per-hunk apply)', async () => {
+    const { calls, invoke } = recorder({ id: 'e1', revision: 2 });
+    const result = await codeStageHunks(
+      { account: 'a', root: '/p', id: 'e1', revision: 1, keepHunks: [0, 2] }, invoke,
+    );
+    assert.deepEqual(result, { id: 'e1', revision: 2 });
+    assert.deepEqual(calls, [{
+      command: 'code_stage_hunks',
+      args: { account: 'a', root: '/p', id: 'e1', revision: 1, keepHunks: [0, 2] },
+    }]);
   });
 });
 

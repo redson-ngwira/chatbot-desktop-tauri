@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
-  Archive, ArrowRightLeft, Check, Columns2, Copy, GitFork, Mail, MailOpen,
+  Archive, Check, Columns2, Copy, GitFork, Mail, MailOpen,
   MoreHorizontal, Pencil, Pin, PinOff, Rows2, type LucideIcon,
 } from 'lucide-react';
 import type { SessionItem } from './data.ts';
@@ -46,14 +46,15 @@ function MenuItem({
 
 /**
  * Chat overflow menu (screenshot 01_03_49): split actions, pin/rename/
- * unread/fork, Move-to and Copy submenus, Archive. Session mutations
- * act on the mock-backed data source in this preview wave.
+ * unread/fork, Copy submenu, Archive. Session mutations act through
+ * the data source the host wired. (No "Move to" entry: there is no
+ * session-move host command, so it rendered only an empty submenu.)
  */
 export default function AppbarMenu({
   session, onSplit, onTogglePin, onRename, onToggleUnread, onFork, onArchive,
 }: AppbarMenuProps) {
   const [open, setOpen] = useState(false);
-  const [submenu, setSubmenu] = useState<'move' | 'copy' | null>(null);
+  const [submenu, setSubmenu] = useState<'copy' | null>(null);
   const [copied, setCopied] = useState(false);
   const keys = platformShortcuts();
 
@@ -79,14 +80,7 @@ export default function AppbarMenu({
   };
 
   let submenuPanel: ReactNode = null;
-  if (submenu === 'move') {
-    submenuPanel = (
-      <div className="cm-appmenu-submenu" role="menu" aria-label="Move to">
-        <p className="cm-appmenu-submuted">No destinations available</p>
-        <p className="cm-appmenu-submuted">No compatible environments are currently available</p>
-      </div>
-    );
-  } else if (submenu === 'copy') {
+  if (submenu === 'copy') {
     submenuPanel = (
       <div className="cm-appmenu-submenu" role="menu" aria-label="Copy">
         <button
@@ -153,14 +147,6 @@ export default function AppbarMenu({
           />
           <div className="cm-appmenu-divider" aria-hidden="true" />
           <MenuItem icon={GitFork} label="Fork" onClick={act(onFork)} />
-          <span
-            className="cm-appmenu-subwrap"
-            onMouseEnter={() => setSubmenu('move')}
-            onMouseLeave={() => setSubmenu(null)}
-          >
-            <MenuItem icon={ArrowRightLeft} label="Move to" chevron />
-            {submenu === 'move' ? submenuPanel : null}
-          </span>
           <span
             className="cm-appmenu-subwrap"
             onMouseEnter={() => setSubmenu('copy')}

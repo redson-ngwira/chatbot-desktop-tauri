@@ -8,7 +8,7 @@
 // chunks; the hook polls it and accumulates complete lines.
 // terminal_list still supplies phase for the status line.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { agentCurrentDir } from '../bridge/ports/preview.ts';
+import { resolveWorkspaceRoot } from '../app/workspaceRoot.ts';
 import {
   terminalClose, terminalList, terminalPollOutput, terminalResize, terminalStart, terminalWrite,
 } from '../bridge/ports/terminal.ts';
@@ -37,15 +37,25 @@ export interface StartTerminalOptions {
   isTauri?: boolean;
 }
 
-let scopePromise: Promise<TerminalScope> | null = null;
+let cachedScope: TerminalScope | null = null;
 
-/** Pane-owned terminal scope: owner constant + process cwd (cached, like browserPreview). */
-export function resolveTerminalScope(invoke?: BridgeInvoke): Promise<TerminalScope> {
-  scopePromise ??= (async (): Promise<TerminalScope> => {
-    const project = await agentCurrentDir(invoke);
-    return { owner: TERMINAL_PANE_OWNER, project };
-  })().catch((e: unknown) => { scopePromise = null; throw e; });
-  return scopePromise;
+/**
+ * Pane-owned terminal scope: owner constant + selected workspace
+ * root (store-cached). Keyed by the resolved root, so a workspace
+ * change scopes the next started session to the new folder while
+ * an unchanged root never re-invokes the host.
+ */
+export async function resolveTerminalScope(invoke?: BridgeInvoke): Promise<TerminalScope> {
+  const project = await resolveWorkspaceRoot(invoke);
+  if (cachedScope === null || cachedScope.project !== project) {
+    cachedScope = { owner: TERMINAL_PANE_OWNER, project };
+  }
+  return cachedScope;
+}
+
+/** Test seam: forget the cached scope (workspace store is separate). */
+export function resetTerminalScopeCache(): void {
+  cachedScope = null;
 }
 
 export function isTauriAvailable(): boolean {
@@ -85,7 +95,15 @@ const ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1
 export function appendOutputText(
   lines: string[], rest: string, text: string,
 ): { lines: string[]; rest: string } {
-  const parts = (rest + text.replace(ANSI_RE, '')).split('\n');
+  const parts = (rest + text.replace(ANSI_RE, ''))
+    // A CRLF is one newline, not a redraw: normalise it before the
+    // per-line \r collapse below (otherwise the \r at the end of every
+    // completed line would erase the line itself).
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    // PTY redraws use a bare \r: only the segment after the last one
+    // is what a real terminal would show for that line.
+    .map((l) => l.slice(l.lastIndexOf('\r') + 1));
   const nextRest = parts.pop() ?? '';
   const done = parts.map((l) => l.replace(/\r$/, ''));
   return { lines: [...lines, ...done].slice(-300), rest: nextRest };

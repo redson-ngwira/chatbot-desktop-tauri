@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  CUSTOMIZE_FIXTURES, CUSTOMIZE_TABS, collapsedCount, filterCustomizeItems,
-  makeUntitledItem, nextUntitledName, pickCustomizeItem, sectionMatchesScope,
-  sectionsForTab,
+  CUSTOMIZE_FIXTURES, CUSTOMIZE_TABS, collapsedCount, customizeEmptyText,
+  filterCustomizeItems, makeUntitledItem, nextUntitledName, pickCustomizeItem,
+  sectionMatchesScope, sectionsFromContext,
 } from './customizeData.ts';
 
 const RULE_NAMES_IN_ORDER = [
@@ -12,7 +12,7 @@ const RULE_NAMES_IN_ORDER = [
   'performance', 'production-readiness', 'README', 'security', 'testing',
 ];
 
-describe('customize fixtures', () => {
+describe('customize fixture seed (untitled-name oracle only)', () => {
   it('exposes the seven pill tabs in screenshot order', () => {
     assert.deepEqual(CUSTOMIZE_TABS, [
       'Plugins', 'MCPs', 'Skills', 'Subagents', 'Rules', 'Commands', 'Hooks',
@@ -67,43 +67,62 @@ describe('New button derivations', () => {
   });
 });
 
-describe('sectioned customize lists (00_07_29+ screenshots)', () => {
-  it('Skills sections carry the screenshot totals and samples', () => {
-    const sections = sectionsForTab('Skills');
-    assert.deepEqual(sections.map((s) => [s.title, s.total]), [['User', 78], ['Plugins', 303]]);
-    assert.equal(sections[0].items[0].name, 'ask-matt');
-    assert.equal(sections[1].items[0].name, 'access');
-    assert.equal(sections[0].showNew, true);
-    assert.equal(sections[1].showNew, false);
+describe('sectionsFromContext (real project context)', () => {
+  const context = {
+    skills: [
+      { name: 'demo-skill', description: 'Demo skill', path: '/p/.skills/demo' },
+      { name: 'other-skill', description: 'Other', path: '/p/.skills/other' },
+    ],
+    sources: [
+      { path: '/p/AGENTS.md', text: '[Project instructions from /p/AGENTS.md]' },
+      { path: '/AGENTS.md', text: '[Project instructions from /AGENTS.md]' },
+    ],
+  };
+
+  it('Skills totals are computed from the fetched array', () => {
+    const sections = sectionsFromContext('Skills', context);
+    assert.deepEqual(sections.map((s) => [s.title, s.total]), [['User', 2]]);
+    assert.equal(sections[0].items[0].name, 'demo-skill');
+    assert.equal(sections[0].items[0].path, '/p/.skills/demo');
+    assert.equal(sections[0].showNew, false);
   });
 
-  it('Commands has an empty User section and 4 plugin commands', () => {
-    const sections = sectionsForTab('Commands');
-    assert.deepEqual(sections.map((s) => [s.title, s.total]), [['User', 0], ['Plugins', 4]]);
-    assert.equal(sections[1].items[1].name, 'code-review');
+  it('Rules come from instruction sources with real paths', () => {
+    const sections = sectionsFromContext('Rules', context);
+    assert.deepEqual(sections.map((s) => [s.title, s.total]), [['User', 2]]);
+    assert.deepEqual(sections[0].items.map((i) => i.name), ['AGENTS.md', 'AGENTS.md']);
+    assert.equal(sections[0].items[0].path, '/p/AGENTS.md');
   });
 
-  it('Hooks groups keep source titles and totals', () => {
-    const sections = sectionsForTab('Hooks');
-    assert.deepEqual(
-      sections.map((s) => [s.title, s.total]),
-      [['Claude User', 2], ['superpowers', 1], ['ralph-loop', 1], ['ecc', 21]],
-    );
+  it('no invented sections for Plugins/Subagents/Commands/Hooks', () => {
+    for (const tab of ['Plugins', 'Subagents', 'Commands', 'Hooks', 'MCPs'] as const) {
+      assert.deepEqual(sectionsFromContext(tab, context), [], tab);
+    }
   });
 
-  it('scope filter keeps All, User (incl. Claude User), and Plugins', () => {
-    const hooks = sectionsForTab('Hooks');
-    assert.equal(hooks.filter((s) => sectionMatchesScope(s, 'All')).length, 4);
-    assert.deepEqual(
-      hooks.filter((s) => sectionMatchesScope(s, 'User')).map((s) => s.title),
-      ['Claude User'],
-    );
-    assert.equal(sectionsForTab('Skills').filter((s) => sectionMatchesScope(s, 'Plugins')).length, 1);
+  it('empty context yields computed zero totals, never fixture counts', () => {
+    const empty = { skills: [], sources: [] };
+    assert.equal(sectionsFromContext('Skills', empty)[0].total, 0);
+    assert.deepEqual(sectionsFromContext('Skills', empty)[0].items, []);
+    assert.equal(sectionsFromContext('Rules', empty)[0].total, 0);
   });
 
-  it('collapsedCount derives the Show-more tail from the fixture total', () => {
-    const skills = sectionsForTab('Skills');
-    assert.equal(collapsedCount(skills[0], skills[0].items.length), 73);
-    assert.equal(collapsedCount(skills[1], 5), 298);
+  it('scope filter keeps All and User only (real discoveries are local)', () => {
+    const skills = sectionsFromContext('Skills', context);
+    assert.equal(skills.filter((s) => sectionMatchesScope(s, 'All')).length, 1);
+    assert.equal(skills.filter((s) => sectionMatchesScope(s, 'User')).length, 1);
+    assert.equal(skills.filter((s) => sectionMatchesScope(s, 'Plugins')).length, 0);
+  });
+
+  it('collapsedCount derives from the computed total', () => {
+    const skills = sectionsFromContext('Skills', context);
+    assert.equal(collapsedCount(skills[0], skills[0].items.length), 0);
+    assert.equal(collapsedCount(skills[0], 1), 1);
+  });
+
+  it('empty-state copy names the real discovery source', () => {
+    assert.ok(customizeEmptyText('Skills').includes('No skills'));
+    assert.ok(customizeEmptyText('MCPs').includes('.cursor/mcp.json'));
+    assert.ok(customizeEmptyText('Rules').includes('instruction sources'));
   });
 });

@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { PanelRight, Plus, Terminal } from 'lucide-react';
+import { Plus, Terminal } from 'lucide-react';
 import type { TermLine } from './paneModel.ts';
-import { runTerminalCommand, TERMINAL_CWD } from './paneModel.ts';
+import { runTerminalCommand } from './paneModel.ts';
+import { useTerminalChrome } from './terminalChrome.ts';
 import { terminalSizeForElement, useTerminalHost } from './terminalHost.ts';
 import './panes.css';
 
 export interface TerminalPaneProps {
+  /** Overrides the prompt user/host leg (e.g. a fixture in browser preview). */
   userHost?: string;
+  /** Overrides the prompt cwd leg (e.g. a fixture in browser preview). */
   cwd?: string;
 }
 
@@ -14,7 +17,7 @@ function PromptLine({ userHost, cwd }: { userHost: string; cwd: string }) {
   return (
     <div className="rp-term-prompt-line">
       <span className="rp-term-path">(</span>
-      <span className="rp-term-user">{userHost}</span>
+      <span className="rp-term-user" title="The host exposes no OS user name">{userHost}</span>
       <span className="rp-term-path">)-[</span>
       <span>{cwd}</span>
       <span className="rp-term-path">]</span>
@@ -25,14 +28,16 @@ function PromptLine({ userHost, cwd }: { userHost: string; cwd: string }) {
 /**
  * Terminal pane. In Tauri this drives ONE real host session (see
  * terminalHost.ts: start/write/resize/close, list-polled status — the
- * host exposes no output text yet, so none is faked) and echoes only
- * the submitted command line locally. In a browser it keeps the
- * fixture shell exactly (`echo`/`pwd`/`ls`/`clear`, else canned).
+ * host exposes no output text yet, so none is faked) and shows the
+ * real workspace root in the prompt (terminalChrome.ts; the OS user
+ * is unavailable, so it stays an honest placeholder). In a browser
+ * it keeps the fixture shell (`echo`/`pwd`/`ls`/`clear`, else canned)
+ * and honest placeholder chrome.
  */
-export function TerminalPane({
-  userHost = 'vincent@vincent',
-  cwd = TERMINAL_CWD,
-}: TerminalPaneProps) {
+export function TerminalPane({ userHost, cwd }: TerminalPaneProps = {}) {
+  const chrome = useTerminalChrome();
+  const promptUser = userHost ?? chrome.user;
+  const promptCwd = cwd ?? chrome.cwd;
   const [termTabs, setTermTabs] = useState<string[]>(['zsh']);
   const [activeTerm, setActiveTerm] = useState(0);
   const [lines, setLines] = useState<TermLine[]>([]);
@@ -105,16 +110,14 @@ export function TerminalPane({
         </button>
       </div>
 
+      {/* No split-terminal button: a second PTY pane is not wired
+          (the host exposes one session); a fake split is worse. */}
       <div className="rp-term-subhead">
         <span>{termTabs[activeTerm] ?? 'zsh'}</span>
-        <button type="button" className="rp-icon-btn rp-term-subhead-btn" aria-label="Split terminal"
-          title="Split terminal isn't available in this preview" disabled>
-          <PanelRight aria-hidden />
-        </button>
       </div>
 
       <div className="rp-term-body" ref={bodyRef}>
-        <PromptLine userHost={userHost} cwd={cwd} />
+        <PromptLine userHost={promptUser} cwd={promptCwd} />
         {displayLines.map((line) =>
           line.kind === 'cmd' ? (
             <div key={line.id} className="rp-term-prompt-line">{line.text}</div>

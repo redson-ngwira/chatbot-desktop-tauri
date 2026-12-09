@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Info, List, PenLine, PenTool, Search } from 'lucide-react';
+import { Info, List, PenTool, Search } from 'lucide-react';
 import { KPIS, TRAFFIC_REGIONS } from './canvasData.ts';
 import { DonutChart, LatencyChart, RevenueChart } from './canvasCharts.tsx';
-import { canvasDisplayName, filterCanvases, useCanvasList } from './canvasHost.ts';
+import { canvasDisplayName, filterCanvases, useCanvasList, useCanvasSource } from './canvasHost.ts';
 import type { CanvasListItem } from './canvasHost.ts';
 import './panes.css';
 import './canvas.css';
@@ -10,39 +10,41 @@ import './canvas.css';
 /**
  * Canvas pane (Cursor-style, from docs/ui-references/cursor-user/).
  *
- * In Tauri the pane lists real `.canvas.tsx` artifacts discovered
- * under the project root (`agent_canvas_list` via canvasHost.ts):
- * the list view shows them under Recents, an empty result is an
- * honest "No canvases found" state, and selecting one shows its
- * path/component metadata (rendering is not wired yet). Outside
- * Tauri it keeps the original fixture behaviour: "New Canvas"
- * opens the labelled Dummy Data Demo dashboard, and the header
- * list button toggles the Canvases list view. Annotate isn't
- * wired in either mode, so it carries an honest disabled title.
+ * Default landing (Tauri and preview) is the REAL discovered-canvas
+ * list (`agent_canvas_list` via canvasHost.ts): selecting a canvas
+ * shows its real metadata and read-only source (`code_read_file`).
+ * `.canvas.tsx` files are listed and shown, never executed. The
+ * fabricated Dummy Data Demo dashboard is reachable only through
+ * the explicit, clearly-labelled Demo row (preview; non-Tauri
+ * `initialStarted` also opens it there) — never the default in
+ * Tauri. The Annotate / Canvas-mode pills were removed: neither
+ * is wired, so a pressed-state toggle would be a cosmetic no-op.
  */
 
 type CanvasView = 'empty' | 'list' | 'demo' | 'canvas';
 
 export function CanvasPane({ initialStarted = false }: { initialStarted?: boolean } = {}) {
   const { live, loading, error: canvasError, items: canvases } = useCanvasList();
-  const [view, setView] = useState<CanvasView>(initialStarted ? 'demo' : 'empty');
-  const [prevView, setPrevView] = useState<'empty' | 'demo' | 'canvas'>('empty');
-  const [hasDemo, setHasDemo] = useState(initialStarted);
+  // Default landing is the REAL discovered-canvas list; the demo
+  // dashboard opens only via the explicit Demo row (or the non-Tauri
+  // preview's initialStarted).
+  const [view, setView] = useState<CanvasView>(() => (initialStarted && !live ? 'demo' : 'list'));
+  const [prevView, setPrevView] = useState<Exclude<CanvasView, 'list'>>('empty');
   const [listQuery, setListQuery] = useState('');
-  const [canvasPressed, setCanvasPressed] = useState(true);
   const [selected, setSelected] = useState<CanvasListItem | null>(null);
+  const source = useCanvasSource(view === 'canvas' ? selected?.path ?? null : null);
 
   const toggleList = () => {
     if (view === 'list') { setView(prevView); return; }
-    setPrevView(view === 'demo' ? 'demo' : view === 'canvas' ? 'canvas' : 'empty');
+    setPrevView(view);
     setView('list');
   };
-  const openDemo = () => { setHasDemo(true); setView('demo'); };
+  const openDemo = () => setView('demo');
 
   if (view === 'list') {
     const q = listQuery.trim().toLowerCase();
     const showNew = !live && (!q || 'new canvas'.includes(q));
-    const showDemo = !live && hasDemo && (!q || 'dummy data demo'.includes(q));
+    const showDemo = !live && (!q || 'dummy data demo'.includes(q));
     const discovered = live && canvases ? filterCanvases(canvases, listQuery) : [];
     return (
       <div className="rp cvp" aria-label="Canvas">
@@ -65,7 +67,7 @@ export function CanvasPane({ initialStarted = false }: { initialStarted?: boolea
               <PenTool aria-hidden="true" /> New Canvas
             </button>
           ) : null}
-          {(hasDemo && !live) || discovered.length > 0 ? <p className="cvp-list-label">Recents</p> : null}
+          {showNew || showDemo || discovered.length > 0 ? <p className="cvp-list-label">Recents</p> : null}
           {discovered.map((c) => (
             <button key={c.path} type="button" className="cvp-list-row" title={c.path}
               onClick={() => { setSelected(c); setView('canvas'); }}>
@@ -75,7 +77,7 @@ export function CanvasPane({ initialStarted = false }: { initialStarted?: boolea
           ))}
           {showDemo ? (
             <button type="button" className="cvp-list-row" onClick={() => setView('demo')}>
-              <PenTool aria-hidden="true" /> Dummy Data Demo
+              <PenTool aria-hidden="true" /> Dummy Data Demo (preview only)
             </button>
           ) : null}
           {live && loading ? <p className="cvp-list-label">Loading canvases…</p> : null}
@@ -149,10 +151,19 @@ export function CanvasPane({ initialStarted = false }: { initialStarted?: boolea
             <Info aria-hidden="true" />
             <span>{selected.component ? `Component: ${selected.component}` : 'No component name was parsed from this file.'}</span>
           </p>
+          {selected.title ? <p className="cvp-lede">Title: {selected.title}</p> : null}
           <p className="cvp-lede">
-            Discovered .canvas.tsx artifact. Canvas rendering is not wired yet — this
-            pane lists canvases found in the project; it does not execute them.
+            Discovered .canvas.tsx artifact. This pane lists real canvases and shows
+            their source read-only — it does not execute .canvas.tsx files at runtime.
           </p>
+          <p className="cvp-lede">Source</p>
+          {source.status === 'loading' ? <p className="cvp-lede">Loading source…</p> : null}
+          {source.status === 'error' ? (
+            <p className="cvp-lede" role="alert">Couldn't read source: {source.error}</p>
+          ) : null}
+          {source.status === 'ready' ? (
+            <pre style={{ whiteSpace: 'pre-wrap', overflowX: 'auto', fontSize: 12, lineHeight: 1.5 }}>{source.text}</pre>
+          ) : null}
         </div>
       </div>
     );
@@ -163,14 +174,9 @@ export function CanvasPane({ initialStarted = false }: { initialStarted?: boolea
       <div className="cvp-header">
         <span className="cvp-header-title">Dummy Data Demo</span>
         <span className="cvp-header-actions">
-          <button type="button" className="cvp-annotate" aria-disabled="true"
-            title="Annotate isn't available in this preview">
-            <PenLine aria-hidden="true" /> Annotate
-          </button>
-          <button type="button" className="cvp-pill" aria-pressed={canvasPressed}
-            onClick={() => setCanvasPressed((p) => !p)}>
-            <PenLine aria-hidden="true" /> Canvas
-          </button>
+          {/* No Annotate / Canvas-mode pills: neither is wired. Canvas
+              annotation belongs to the Browser pane; a pressed-state
+              toggle with no effect was removed instead of faked. */}
           <button type="button" className="rp-icon-btn"
             aria-label="Canvas list" title="Canvas list" onClick={toggleList}>
             <List aria-hidden="true" />

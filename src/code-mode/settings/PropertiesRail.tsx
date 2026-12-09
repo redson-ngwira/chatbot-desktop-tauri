@@ -1,4 +1,5 @@
-import { List, MoreVertical, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Copy, List, MoreVertical } from 'lucide-react';
 import type { SelectedItem } from './ItemSectionBlock.tsx';
 
 function PropRow({ label, value }: { label: string; value: string }) {
@@ -17,23 +18,42 @@ function PropRow({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * Properties detail rail (screenshot 22_55_47): opened by clicking a
- * Customize row, never by default. Shows the item's name/description
- * properties (with the Add property affordance) above its body text.
+ * Properties detail rail: opened by clicking a Customize row, never
+ * by default. Shows the item's real name/description/path properties
+ * (path copied via the webview clipboard when the host provides one)
+ * above its body text.
  */
 export default function PropertiesRail({ selected }: { selected: SelectedItem }) {
+  const [copied, setCopied] = useState(false);
+  const item = selected.item;
+
+  const copyPath = () => {
+    if (!item.path) return;
+    void navigator.clipboard?.writeText(item.path).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    }).catch(() => {});
+  };
+
   return (
     <div className="cm-customize-detail">
       <p className="cm-customize-detail-title">Properties</p>
       <dl className="cm-customize-props">
-        <PropRow label="name" value={selected.item.name} />
-        <PropRow label="description" value={selected.item.description} />
+        <PropRow label="name" value={item.name} />
+        <PropRow label="description" value={item.description} />
+        {item.path ? <PropRow label="path" value={item.path} /> : null}
       </dl>
-      <p className="cm-customize-addprop">
-        <Plus size={14} aria-hidden="true" />
-        Add property
-      </p>
-      <p className="cm-customize-body">{selected.item.body}</p>
+      {item.path ? (
+        <button
+          type="button"
+          className="cm-customize-addprop"
+          onClick={copyPath}
+        >
+          {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+          {copied ? 'Copied' : 'Copy path'}
+        </button>
+      ) : null}
+      <p className="cm-customize-body">{item.body}</p>
     </div>
   );
 }

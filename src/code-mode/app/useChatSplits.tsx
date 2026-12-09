@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CodeDataSource, SessionItem } from './data.ts';
 import SplitPane from './SplitPane.tsx';
 import type { ComposerSendContext } from '../composer/Composer.tsx';
-import { sendableAttachmentIds } from '../composer/composerLogic.ts';
+import { augmentSendText, sendableAttachmentIds } from '../composer/composerLogic.ts';
+import { planBuildPrompt, type PlanBuildKind, type PlanBuildSource } from '../chat/planBuild.ts';
+import type { CodeSendOptions } from './sendTarget.ts';
 import {
   closeLeaf, findLeaf, leaves, makeLeaf, setLeafSession, splitLeaf,
   type SplitTree,
@@ -19,10 +21,10 @@ export interface UseChatSplitsArgs {
   onBeforeSplit(): void;
   /** Ctrl/Cmd+Shift+E handler (host archives the active session). */
   onArchiveShortcut?: () => void;
-  /** /canvas sends in split panes open the Canvas pane. */
-  onOpenCanvas?: () => void;
-  /** Browser-artifact cards in split panes open the Browser pane. */
-  onOpenBrowser?: () => void;
+  /** /canvas sends and canvas artifacts in split panes open the named target. */
+  onOpenCanvas?: (file?: string) => void;
+  /** Browser-artifact cards in split panes open the Browser pane at their url. */
+  onOpenBrowser?: (url?: string) => void;
   /** False while e.g. a rename input owns the keyboard. */
   shortcutsEnabled?: boolean;
 }
@@ -110,17 +112,35 @@ export function useChatSplits({
     }
   }
 
+  /** Leaf session id, creating and focusing a session when the leaf has none. */
+  function ensureLeafSession(leafId: string): string {
+    const existing = findLeaf(tree, leafId)?.sessionId;
+    if (existing) return existing;
+    const created = data.createSession();
+    setTree((t) => setLeafSession(t, leafId, created.id));
+    setFocusedLeafId(leafId);
+    onSessionCreated(created.id);
+    return created.id;
+  }
+
   function leafSend(leafId: string, text: string, ctx: ComposerSendContext): void {
-    const leaf = findLeaf(tree, leafId);
-    let sessionId = leaf?.sessionId ?? null;
-    if (sessionId === null) {
-      const created = data.createSession();
-      sessionId = created.id;
-      setTree((t) => setLeafSession(t, leafId, sessionId as string));
-      setFocusedLeafId(leafId);
-      onSessionCreated(sessionId);
-    }
-    data.send(sessionId, text, { model: ctx.modelId || undefined, mode: ctx.mode, attachmentIds: sendableAttachmentIds(ctx.attachments) });
+    const sessionId = ensureLeafSession(leafId);
+    // Same send seam as the main column: mode/@chips/done attachments ride
+    // in the prompt; action (incl. queue-or-steer) rides in typed options.
+    const prompt = augmentSendText(text, { mode: ctx.mode, chips: ctx.chips, attachments: ctx.attachments });
+    const opts: CodeSendOptions = {
+      model: ctx.modelId || undefined, mode: ctx.mode,
+      attachmentIds: sendableAttachmentIds(ctx.attachments),
+      action: ctx.action, chips: ctx.chips, titleText: text,
+    };
+    data.send(sessionId, prompt, opts);
+  }
+
+  function leafBuildPlan(leafId: string, kind: PlanBuildKind, plan: PlanBuildSource): void {
+    const sessionId = ensureLeafSession(leafId);
+    const text = planBuildPrompt(plan, kind);
+    const opts: CodeSendOptions = { mode: 'code', titleText: text };
+    data.send(sessionId, text, opts);
   }
 
   function renderNode(node: SplitTree): ReactNode {
@@ -151,6 +171,8 @@ export function useChatSplits({
         onClose={() => closeLeafById(node.id)}
         onOpenCanvas={onOpenCanvas}
         onOpenBrowser={onOpenBrowser}
+        onBuildPlan={(kind, plan) => leafBuildPlan(node.id, kind, plan)}
+        planBuilding={node.sessionId ? data.isSending?.(node.sessionId) : undefined}
         sessionId={node.sessionId}
         onSend={(text, ctx) => leafSend(node.id, text, ctx)}
       />

@@ -3,6 +3,8 @@
  *
  * Mirrors the Cursor "Dummy Data Demo" canvas in the user screenshots
  * (docs/ui-references/cursor-user/): a fabricated storefront snapshot.
+ * Demo-only: CanvasPane's default view lists real discovered canvases;
+ * this data backs only the explicitly opened Dummy Data Demo preview.
  * Pure data only — no fetching, no Date, so it is node-testable.
  */
 

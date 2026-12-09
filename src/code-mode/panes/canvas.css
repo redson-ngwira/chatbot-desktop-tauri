@@ -47,20 +47,6 @@
 .cvp-header-title { font-size: 12.5px; font-weight: 500; }
 .cvp-header-actions { display: inline-flex; align-items: center; gap: 6px; }
 .cvp-header-actions svg { width: 12px; height: 12px; }
-.cvp-annotate {
-  display: inline-flex; align-items: center; gap: 4px;
-  font-size: 12.5px; font-weight: 500; color: var(--cvp-info);
-  padding: 4px 6px; border-radius: 6px; cursor: not-allowed;
-}
-.cvp-pill {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-size: 12.5px; padding: 4px 10px; border-radius: var(--cm-r-pill, 999px);
-  border: 1px solid transparent; color: var(--cvp-muted);
-}
-.cvp-pill:hover { background: var(--cvp-hover); color: var(--cvp-fg); }
-.cvp-pill[aria-pressed='true'] {
-  background: var(--cvp-active); color: var(--cvp-fg); border-color: var(--cvp-border);
-}
 
 /* ---- empty state ---- */
 .cvp-empty {

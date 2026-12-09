@@ -8,10 +8,9 @@ import {
 export interface SelectedItem { sectionId: string; item: CustomizeItem }
 
 /**
- * One titled Customize section (Cursor screenshots 00_07_29+): group
- * header with total (and "+ New" on User sections), row card, and the
- * collapsed "Show N more" tail when the fixture total exceeds the
- * sampled rows. Rules rows are name-only, per the screenshot.
+ * One titled Customize section: group header with the computed total,
+ * row card, and a collapsed "Show N more" tail when more rows exist
+ * than shown. Rules rows are name-only, per the screenshot.
  */
 export default function ItemSectionBlock({
   section, tab, query, expanded, selected, TabIcon, onToggleExpand, onNew, onSelect,
@@ -69,17 +68,9 @@ export default function ItemSectionBlock({
                     ) : null}
                   </span>
                 </button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="cm-customize-row-more"
-                  aria-label={`More actions for ${item.name} (not available in this preview)`}
-                  aria-disabled="true"
-                  title="More actions are not wired in this preview"
-                  onClick={(event) => event.preventDefault()}
-                >
+                <span className="cm-customize-row-more" aria-hidden="true">
                   <MoreHorizontal size={15} />
-                </Button>
+                </span>
               </div>
             );
           })}
@@ -97,7 +88,7 @@ export default function ItemSectionBlock({
         </>
       ) : (
         <p className="cm-customize-empty">
-          {query !== '' ? 'No matching items.' : ''}
+          {query !== '' ? 'No matching items.' : 'Nothing discovered for this project.'}
         </p>
       )}
     </section>

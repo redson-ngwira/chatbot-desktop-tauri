@@ -28,11 +28,13 @@
 //!
 //! Tool-call dispatch lives in [`dispatch`]; tests in [`tests`].
 
+mod cancel;
 mod dispatch;
 
 #[cfg(test)]
 mod tests;
 
+pub use cancel::{BeforeEditHook, TurnCancel};
 use dispatch::{DispatchOutcome, dispatch_tool, string_field};
 use redchats_execpolicy_rules::Policy;
 use redchats_protocol::Message;
@@ -99,6 +101,10 @@ pub enum TurnEvent {
         /// The assistant text that completed the turn.
         text: String,
     },
+    /// A cooperative cancellation was observed at a loop seam. No
+    /// assistant message is completed for the cancellation itself;
+    /// already-recorded tool messages stay in the transcript.
+    Cancelled,
 }
 
 /// How a turn ended.
@@ -118,6 +124,10 @@ pub enum TurnOutcome {
     /// `max_steps` model rounds were exhausted. No assistant (or
     /// other) message was appended for the exhaustion itself.
     MaxStepsExceeded,
+    /// Cooperative cancellation was observed before the next model
+    /// round or tool call. In-flight work is not preempted; the loop
+    /// stops at the next deterministic seam.
+    Cancelled,
 }
 
 /// Failures that abort a turn outright (as opposed to tool errors,
@@ -173,12 +183,62 @@ pub fn run_turn_ext(
     factory: Option<&ModelClientFactory>,
     depth: u8,
 ) -> Result<TurnOutcome, TurnError> {
+    run_turn_impl(
+        service, ctx, user_text, model, handlers, guardian, policy, max_steps, events, factory,
+        depth, &TurnCancel::default(), None,
+    )
+}
+
+/// Host-facing turn runner with a cooperative [`TurnCancel`] signal
+/// and a pre-edit [`BeforeEditHook`]. The hook is invoked before an
+/// edit tool writes; an `Err` detail refuses that edit without
+/// touching the file. Cancellation is checked at loop seams only —
+/// a blocked syscall or in-flight model request is not preempted.
+#[allow(clippy::too_many_arguments)]
+pub fn run_turn_ext_hooked(
+    service: &mut SessionService,
+    ctx: &TurnContext,
+    user_text: &str,
+    model: &mut dyn ModelClient,
+    handlers: &ToolHandlers,
+    guardian: &Guardian,
+    policy: &Policy,
+    max_steps: usize,
+    events: &mut Vec<TurnEvent>,
+    factory: Option<&ModelClientFactory>,
+    depth: u8,
+    cancel: &TurnCancel,
+    before_edit: Option<&BeforeEditHook>,
+) -> Result<TurnOutcome, TurnError> {
+    run_turn_impl(
+        service, ctx, user_text, model, handlers, guardian, policy, max_steps, events, factory,
+        depth, cancel, before_edit,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_turn_impl(
+    service: &mut SessionService,
+    ctx: &TurnContext,
+    user_text: &str,
+    model: &mut dyn ModelClient,
+    handlers: &ToolHandlers,
+    guardian: &Guardian,
+    policy: &Policy,
+    max_steps: usize,
+    events: &mut Vec<TurnEvent>,
+    factory: Option<&ModelClientFactory>,
+    depth: u8,
+    cancel: &TurnCancel,
+    before_edit: Option<&BeforeEditHook>,
+) -> Result<TurnOutcome, TurnError> {
     if !service.append_user(&ctx.thread_id, user_text, "now") {
         return Err(TurnError::UnknownThread(ctx.thread_id.clone()));
     }
-    events.push(TurnEvent::Started {
-        turn_id: ctx.turn_id,
-    });
+    events.push(TurnEvent::Started { turn_id: ctx.turn_id });
+    if cancel.is_cancelled() {
+        return cancelled(events);
+    }
 
     let mut registry = ToolRegistry::new();
     for spec in builtin_specs() {
@@ -189,11 +249,13 @@ pub fn run_turn_ext(
 
     let mut tool_seq: u64 = 0;
     for _round in 0..max_steps {
+        // Deterministic seams only: in-flight work is not preempted.
+        if cancel.is_cancelled() {
+            return cancelled(events);
+        }
         let history = service.messages(&ctx.thread_id);
-        // Streaming seam: each piece the client reports becomes an
-        // AssistantDelta immediately (hence before this round's tool
-        // or finish events). Clients using the trait default report
-        // the full reply text once, exactly as `complete` did before.
+        // Streaming seam: each reported piece becomes an
+        // AssistantDelta immediately, before this round's finish.
         let reply = {
             let mut on_delta = |text: String| {
                 events.push(TurnEvent::AssistantDelta { text });
@@ -202,6 +264,10 @@ pub fn run_turn_ext(
                 .complete_streaming(&history, &specs, &mut on_delta)
                 .map_err(TurnError::Model)?
         };
+        // Cancel during the round stops before dispatching its tools.
+        if cancel.is_cancelled() {
+            return cancelled(events);
+        }
         if reply.tool_calls.is_empty() {
             let text = reply.text;
             if !service.complete_assistant(&ctx.thread_id, &text, None, "now") {
@@ -211,14 +277,15 @@ pub fn run_turn_ext(
             return Ok(TurnOutcome::Completed { text });
         }
         for call in &reply.tool_calls {
+            if cancel.is_cancelled() {
+                return cancelled(events);
+            }
             tool_seq += 1;
-            events.push(TurnEvent::ToolStarted {
-                name: call.name.clone(),
-            });
+            events.push(TurnEvent::ToolStarted { name: call.name.clone() });
             let id = format!("tool-{}-{tool_seq}", ctx.turn_id);
             match dispatch_tool(
-                call, handlers, guardian, policy, &registry, service, ctx, factory, depth,
-                events,
+                call, handlers, guardian, policy, &registry, service, ctx, factory, depth, events,
+                cancel, before_edit,
             ) {
                 DispatchOutcome::Done(output) => {
                     append_tool_message(
@@ -270,6 +337,14 @@ pub fn run_turn_ext(
         }
     }
     Ok(TurnOutcome::MaxStepsExceeded)
+}
+
+/// Finish a cancelled turn at a loop seam. No assistant completion
+/// is appended (the model never produced a final answer); tool rows
+/// already recorded earlier in the turn remain in the transcript.
+fn cancelled(events: &mut Vec<TurnEvent>) -> Result<TurnOutcome, TurnError> {
+    events.push(TurnEvent::Cancelled);
+    Ok(TurnOutcome::Cancelled)
 }
 
 /// Append one protocol tool message through the engine (the
