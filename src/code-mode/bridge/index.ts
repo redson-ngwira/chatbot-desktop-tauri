@@ -11,6 +11,7 @@ export * from './ports/versioning.ts';
 export * from './ports/runs.ts';
 export * from './ports/terminal.ts';
 export * from './ports/preview.ts';
+export * from './ports/queue.ts';
 export * from './ports/spill.ts';
 export * from './shapes/session.ts';
 export * from './shapes/catalog.ts';

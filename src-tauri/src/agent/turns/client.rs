@@ -11,14 +11,16 @@
 //!   reply through `redchats-model-api`'s parser (see
 //!   [`assemble_stream`]).
 //! - [`gateway::GatewayConversationClient`] — the signed-in
-//!   Redchats gateway (`POST {backend}/api/conversations/{id}/messages`,
-//!   the website chat endpoint) using the Rust-owned session cookie.
-//!   It sends the tool specs + system framing and parses OpenAI
-//!   chunks, named SSE frames, and plain JSON defensively. Only on
-//!   HTTP 404/405 does it engage [`GatewayEphemeralClient`] — and
-//!   then it always errors honestly (tools cannot run there) instead
-//!   of completing as chat. Without a session cookie it fails
-//!   honestly instead of pretending to be a model.
+//!   Redchats gateway using the Rust-owned session cookie. With
+//!   tool specs it posts to the server-owned tool-calling endpoint
+//!   `POST {backend}/api/agent/turn` (strict transcript DTO; see
+//!   `gateway/agent_turn.rs`); without specs it uses the plain-chat
+//!   conversations endpoint (`POST {backend}/api/conversations/{id}/messages`),
+//!   which accepts neither client tool specs nor a system prompt.
+//!   Only on HTTP 404/405 does it engage [`GatewayEphemeralClient`] —
+//!   and then it always errors honestly (tools cannot run there)
+//!   instead of completing as chat. Without a session cookie it
+//!   fails honestly instead of pretending to be a model.
 //!
 //! Secrets (provider key, session cookie) are only ever placed in
 //! request headers: never logged, never put in error strings.

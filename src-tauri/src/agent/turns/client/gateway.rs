@@ -9,13 +9,22 @@
 //! `createConversation(model, projectId)` (`operations.graphql:182`).
 //! The reply is named SSE frames (`start`, `delta`, `error`, `done`).
 //! No frontend request sends `tools`/`messages`/`system`/`stream`/
-//! `tool_choice`; the earlier superset body was rejected by the live
-//! backend (HTTP 400), as was `tools` alone, and as was folding
-//! the system prompt into round-1 `content` (round 2 bare text
-//! succeeded). So `content` stays exactly the user's (or new
-//! tool-result) text; later rounds send only new tool-result
-//! lines (history is server-side per conversation). Parsing is
-//! defensive across OpenAI chunks, named frames, and plain JSON.
+//! `tool_choice` to that endpoint; the earlier superset body was
+//! rejected by the live backend (HTTP 400), as was `tools` alone,
+//! and as was folding the system prompt into round-1 `content`
+//! (round 2 bare text succeeded). So `content` stays exactly the
+//! user's (or new tool-result) text; later rounds send only new
+//! tool-result lines (history is server-side per conversation).
+//! Parsing is defensive across OpenAI chunks, named frames, and
+//! plain JSON.
+//!
+//! Tool-capable turns are different: when the turn loop supplies
+//! tool specs, [`GatewayConversationClient`] posts the
+//! server-owned `POST /api/agent/turn` instead (transcript +
+//! tool results rebuilt from protocol history, server-owned
+//! definitions/system prompt — see `agent_turn.rs`). The
+//! conversation path above remains for non-tool turns only
+//! (empty specs, e.g. direct callers/tests).
 //!
 //! The session cookie is only ever a request header: never logged,
 //! never in a body, never in an error string.
@@ -96,11 +105,15 @@ impl RoundFailure {
         if matches!(status.as_u16(), 404 | 405) {
             Self::Fallback(status.as_u16(), detail)
         } else {
-            Self::Fatal(format!("gateway conversation {what} failed: HTTP {status}: {detail}"))
+            Self::Fatal(format!(
+                "gateway conversation {what} failed: HTTP {status}: {detail}"
+            ))
         }
     }
 }
 
+pub mod agent_turn;
+pub mod conversation_parse;
 pub mod mapping;
 pub(crate) use mapping::{
     conversation_request, ephemeral_request, parse_conversation_body, parse_ephemeral_response,
@@ -122,7 +135,9 @@ pub struct GatewayConversationClient {
     system_prompt: String,
     conversation_id: Option<String>,
     resolved_model: Option<String>,
-    /// Whether round 1 (system preamble in `content`) was posted.
+    /// Round watermark kept for the call site; the preamble itself
+    /// is never posted — `mapping::round_content` ignores it (the
+    /// backend 400s on it live). See `mapping.rs`.
     preamble_sent: bool,
     /// Tool-result watermark already posted to the backend.
     tools_sent: usize,
@@ -174,12 +189,7 @@ impl GatewayConversationClient {
 
     /// Engage the ephemeral fallback and always return the honest
     /// tools-unavailable error (its text reply is discarded).
-    fn ephemeral_fallback(
-        &self,
-        history: &[Message],
-        status: u16,
-        detail: String,
-    ) -> String {
+    fn ephemeral_fallback(&self, history: &[Message], status: u16, detail: String) -> String {
         let message = tools_unavailable_error(status, &detail);
         match GatewayEphemeralClient::new(
             self.backend.clone(),
@@ -339,8 +349,7 @@ impl GatewayConversationClient {
     ) -> Result<ModelReply, String> {
         if self.backend.is_empty() {
             return Err(
-                "gateway conversation client not configured: backend origin unavailable"
-                    .to_owned(),
+                "gateway conversation client not configured: backend origin unavailable".to_owned(),
             );
         }
         let cookie = self.cookie_value()?;
@@ -351,6 +360,12 @@ impl GatewayConversationClient {
                     .to_owned(),
             );
         };
+        // Tool-calling is possible (the turn loop always supplies
+        // specs): take the server-owned agent-turn endpoint. The
+        // conversation path below is for non-tool turns only.
+        if !tools.is_empty() {
+            return self.agent_turn_round(history, tools, &cookie, &model, on_delta);
+        }
         if let Err(failure) = self.ensure_conversation(&cookie, &model) {
             return Err(match failure {
                 RoundFailure::Fallback(status, detail) => {
@@ -397,5 +412,7 @@ impl ModelClient for GatewayConversationClient {
     }
 }
 
+#[cfg(test)]
+mod agent_turn_tests;
 #[cfg(test)]
 mod tests;

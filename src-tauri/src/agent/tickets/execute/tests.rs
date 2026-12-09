@@ -80,7 +80,11 @@ fn approved_shell_requires_once_and_appends_tool_row() {
     .unwrap_err();
     assert!(error.contains("no pending approval"), "{error}");
     assert!(!root.join("marker.txt").exists());
-    assert!(sessions::messages_inner(&state, &session.id).unwrap().is_empty());
+    assert!(
+        sessions::messages_inner(&state, &session.id)
+            .unwrap()
+            .is_empty()
+    );
 
     // Exact pending match: executes, appends the row, clears pending.
     insert_pending(&state, &session.id, Some("touch marker.txt"));
@@ -94,7 +98,10 @@ fn approved_shell_requires_once_and_appends_tool_row() {
     .unwrap();
     assert_eq!(done.status, "done");
     assert!(root.join("marker.txt").exists());
-    assert!(!has_pending(&state, &session.id), "pending cleared after run");
+    assert!(
+        !has_pending(&state, &session.id),
+        "pending cleared after run"
+    );
 
     let messages = sessions::messages_inner(&state, &session.id).unwrap();
     let tool = messages
@@ -115,7 +122,10 @@ fn approved_shell_requires_once_and_appends_tool_row() {
         execute_approved_shell_inner(&state, &session.id, "rm -rf /", &cwd, Some(Decision::Once))
             .unwrap_err();
     assert!(error.contains("forbids"), "{error}");
-    assert!(has_pending(&state, &session.id), "forbidden refusal keeps pending");
+    assert!(
+        has_pending(&state, &session.id),
+        "forbidden refusal keeps pending"
+    );
     assert_eq!(
         sessions::messages_inner(&state, &session.id).unwrap().len(),
         before,
@@ -179,7 +189,10 @@ fn approved_shell_refuses_missing_and_mismatched_pending() {
     let replay =
         execute_approved_shell_inner(&state, &session.id, "touch yes.txt", &cwd, once).unwrap_err();
     assert!(replay.contains("no pending approval"), "{replay}");
-    assert_eq!(sessions::messages_inner(&state, &session.id).unwrap().len(), rows);
+    assert_eq!(
+        sessions::messages_inner(&state, &session.id).unwrap().len(),
+        rows
+    );
 
     let _ = std::fs::remove_file(&store);
     let _ = std::fs::remove_dir_all(&root);

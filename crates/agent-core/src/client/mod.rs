@@ -23,6 +23,12 @@ pub struct ToolCallReq {
     pub name: String,
     /// JSON-object argument text for the tool.
     pub args_json: String,
+    /// Provider/server-supplied call id when the transport carries
+    /// one (the signed-in gateway's `/api/agent/turn` echoes server
+    /// ids verbatim; env providers may supply theirs too). `None`
+    /// when the client supplied none — the turn loop then
+    /// synthesises a stable `call-{turn_id}-{seq}` id for storage.
+    pub id: Option<String>,
 }
 
 /// One model completion: final text and/or tool calls.
@@ -76,8 +82,7 @@ pub trait ModelClient {
 /// (`task` tool): each call builds an independent client for one
 /// child turn. Hosts supply this from their provider config;
 /// `None` at the call site disables sub-agents honestly.
-pub type ModelClientFactory =
-    dyn Fn() -> Result<Box<dyn ModelClient + Send>, String> + Send + Sync;
+pub type ModelClientFactory = dyn Fn() -> Result<Box<dyn ModelClient + Send>, String> + Send + Sync;
 
 /// Records every history passed to [`ModelClient::complete`] so tests
 /// can assert what the model saw on later rounds (e.g. that a tool

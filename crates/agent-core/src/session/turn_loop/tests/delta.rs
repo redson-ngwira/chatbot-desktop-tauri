@@ -185,10 +185,7 @@ fn task_without_factory_is_an_honest_error() {
         0,
     )
     .unwrap();
-    assert_eq!(
-        outcome,
-        TurnOutcome::Completed { text: "ok".into() }
-    );
+    assert_eq!(outcome, TurnOutcome::Completed { text: "ok".into() });
     let msgs = fx.service.messages(&fx.ctx.thread_id);
     assert!(msgs.iter().any(|m| matches!(
         m,

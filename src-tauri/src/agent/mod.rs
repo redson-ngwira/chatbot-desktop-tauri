@@ -53,6 +53,7 @@ pub mod ide;
 pub mod observability;
 pub mod plans;
 pub mod preview;
+pub mod queue;
 pub mod protocol;
 pub mod search;
 pub mod sessions;

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { ArrowUp, AudioLines, ChevronDown, Mic, Monitor, X } from 'lucide-react';
 import type { CodeDataSource } from '../app/data.ts';
 import AttachButton from './AttachButton.tsx';
-import { AttachmentChips, ContextChips } from './AttachmentChips.tsx';
+import { AttachmentChips, ContextChips, QueuedChips } from './AttachmentChips.tsx';
 import { uploadAttachment } from '../bridge/ports/upload.ts';
 import MentionMenu, { DEMO_FILES, type MentionFile } from './MentionMenu.tsx';
 import ModePanel, { MODE_META } from './ModePanel.tsx';
@@ -10,7 +10,7 @@ import McpPanel from './McpPanel.tsx';
 import ModelMenu, { DEMO_MODELS } from './ModelMenu.tsx';
 import SlashMenu from './SlashMenu.tsx';
 import {
-  MODE_PLACEHOLDERS, cycleMode, detectTrigger, insertTokenAtCaret, resolveSendButton, resolveSendKey,
+  MODE_PLACEHOLDERS, augmentSendText, cycleMode, detectTrigger, insertTokenAtCaret, resolveSendButton, resolveSendKey,
   updateAttachment, withAttachment, withoutAttachment,
   type AttachmentChip, type ComposerMode, type ContextChip, type ModelOption, type SendAction, type TriggerKind,
 } from './composerLogic.ts';
@@ -18,6 +18,7 @@ import {
   speechRecognitionAvailable, startDictation,
 } from './composerSupport.ts';
 import { useComposerEffects } from './useComposerEffects.ts';
+import { useComposerQueue } from './useComposerQueue.ts';
 import { isTauriEnvironment } from '../app/tauriEnv.ts';
 import {
   canPickWorkspaceFolder, pickWorkspaceFolder, useWorkspaceState,
@@ -39,6 +40,7 @@ export interface ComposerSendContext {
 export default function Composer({
   data, externalSending, files: filesProp, models: modelsProp,
   initialMode = 'code', initialModelId, initialText = '', chips = [], onRemoveChip, locationRow = true, onOpenMcpManage, onSend, onStop, onModeChange, onModelChange, onOpenCanvas,
+  sessionId, queuedMessages, onQueueMessage, onRemoveQueued,
 }: {
   data?: CodeDataSource;
   /** Host-owned streaming state; when set, drives the stop/sending UI. */
@@ -48,6 +50,10 @@ export default function Composer({
   /** Editor-selection reference chips rendered inside the card. */
   chips?: ContextChip[];
   onRemoveChip?: (id: string) => void;
+  /** Session for host-backed queueing + sending state; queue props below wire the controlled follow-up queue. */
+  sessionId?: string | null; queuedMessages?: string[];
+  onQueueMessage?: (text: string) => Promise<unknown> | void;
+  onRemoveQueued?: (index: number) => void;
   initialMode?: ComposerMode;
   initialModelId?: string;
   /** Seed text applied on mount (starter suggestions remount to reseed). */
@@ -66,9 +72,7 @@ export default function Composer({
   const [text, setText] = useState(initialText);
   const [mode, setMode] = useState<ComposerMode>(initialMode);
   const inTauri = isTauriEnvironment();
-  // Demo fixtures exist only for the outside-Tauri browser preview.
-  // Inside Tauri an absent files/models source resolves to an honest
-  // empty list — a demo list must never reach the desktop app.
+  // Demo fixtures only for the outside-Tauri preview; inside Tauri absent sources resolve honestly empty.
   const files: MentionFile[] = filesProp ?? (inTauri ? [] : DEMO_FILES);
   // Real catalog: CodeDataSource.models() ({id,label,facts}).
   const models: ModelOption[] = modelsProp ?? (data
@@ -90,34 +94,37 @@ export default function Composer({
   const caretRef = useRef(0);
 
   const hasText = text.trim().length > 0;
-  // Screenshot placeholders: empty "Plan, Build, / for skills, @ for context"; thread "Send follow-up"; modes swap their own.
-  const placeholder = isSending ? 'Send follow-up'
-    : (MODE_PLACEHOLDERS[mode] ?? (locationRow ? 'Send follow-up' : 'Plan, Build, / for skills, @ for context'));
+  const placeholder = isSending ? 'Send follow-up' : (MODE_PLACEHOLDERS[mode] ?? (locationRow ? 'Send follow-up' : 'Plan, Build, / for skills, @ for context'));
   const ModeIcon = mode !== 'code' ? MODE_META[mode].icon : null;
   const sendButton = resolveSendButton({ isSending, hasText });
+  const queue = useComposerQueue({ data, sessionId, inTauri, isSending, queuedMessages, onQueueMessage, onRemoveQueued });
 
   const focusAt = (caret: number) => {
     const ta = textareaRef.current;
     if (!ta) return;
-    ta.focus();
-    ta.setSelectionRange(caret, caret);
-    caretRef.current = caret;
+    ta.focus(); ta.setSelectionRange(caret, caret); caretRef.current = caret;
   };
   const closeMenus = () => { setOpenMenu(null); setTrigger(null); };
+  const clearInput = () => { setAttachments([]); setText(''); closeMenus(); requestAnimationFrame(() => focusAt(0)); };
   const doSend = (action: ComposerSendContext['action']) => {
     const value = text.trim();
     if (!value) return;
-    // `/canvas …` is a pane command, not chat text: open the Canvas
-    // pane instead of sending the prompt to the model.
+    // `/canvas …` is a pane command, not chat text: open Canvas instead of sending.
     if (value.startsWith('/canvas')) onOpenCanvas?.();
     else {
+      // Force-send interrupts: cancel the running turn first (existing data.cancel seam), then send now.
+      if (action === 'force-send' && isSending) onStop?.();
       onSend?.(value, { mode, modelId, action, chips, attachments });
       setSending(true);
     }
-    setAttachments([]);
-    setText('');
-    closeMenus();
-    requestAnimationFrame(() => focusAt(0));
+    clearInput();
+  };
+  /** Queue while sending (Cursor parity): host-backed via the queue hook, never an ordinary send. */
+  const doQueue = () => {
+    const value = text.trim();
+    if (!value) return;
+    if (value.startsWith('/canvas')) { onOpenCanvas?.(); clearInput(); return; }
+    if (queue.enqueue(augmentSendText(value, { mode, chips, attachments }))) clearInput();
   };
   const doStop = () => { setSending(false); onStop?.(); };
   /** Stage picked/pasted files through the upload port, chip per file. */
@@ -176,23 +183,18 @@ export default function Composer({
       });
       if (action === 'send' || action === 'force-send' || action === 'queue-or-steer') {
         e.preventDefault();
-        doSend(action);
+        if (action === 'queue-or-steer') doQueue(); else doSend(action);
       }
     }
   };
 
   useComposerEffects(textareaRef, text, modelId, models, setModelId);
 
-  const toggleDictation = () => {
-    startDictation((spoken) => {
-      const next = insertTokenAtCaret(text, caretRef.current || text.length, spoken);
-      setText(next.value);
-      requestAnimationFrame(() => focusAt(next.caret));
-    });
-  };
-  const trackCaret = (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
-    caretRef.current = e.currentTarget.selectionStart ?? text.length;
-  };
+  const toggleDictation = () => startDictation((spoken) => {
+    const next = insertTokenAtCaret(text, caretRef.current || text.length, spoken);
+    setText(next.value); requestAnimationFrame(() => focusAt(next.caret));
+  });
+  const trackCaret = (e: React.SyntheticEvent<HTMLTextAreaElement>) => { caretRef.current = e.currentTarget.selectionStart ?? text.length; };
 
   return (
     <div className="cm-composer" onKeyDown={handleKeyDown}>
@@ -219,11 +221,10 @@ export default function Composer({
         {openMenu === 'mcp' ? (
           <McpPanel onBack={() => setOpenMenu('mode')} onManage={onOpenMcpManage} />
         ) : null}
-        {/* No Resume pill: session resume is picking that session in
-            the sidebar; there is no separate stopped-run to resume
-            from the composer (plan/multitask modes start fresh). */}
+        {/* No Resume pill: resume = picking that session in the sidebar. */}
         <input ref={fileInputRef} type="file" multiple hidden aria-label="Attach files"
           onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
+        <QueuedChips items={queue.items} preview={queue.preview} note={queue.note} onRemove={queue.remove} />
         <div className="cm-composer-card">
           {chips.length > 0 ? <ContextChips chips={chips} onRemove={onRemoveChip} /> : null}
           {attachments.length > 0 ? (
@@ -264,11 +265,11 @@ export default function Composer({
             <button type="button" className="cm-send-btn"
               data-disabled={sendButton === 'none' || undefined}
               data-voice={sendButton === 'none' || undefined}
-              aria-label={sendButton === 'stop' ? 'Stop' : sendButton === 'none' ? 'Dictation' : isSending ? 'Send follow-up' : 'Send'}
+              aria-label={sendButton === 'stop' ? 'Stop' : sendButton === 'none' ? 'Dictation' : isSending ? 'Queue message' : 'Send'}
               disabled={sendButton === 'none' && !speechOk}
               onClick={() => {
                 if (sendButton === 'stop') doStop();
-                else if (sendButton === 'send') doSend(isSending ? 'queue-or-steer' : 'send');
+                else if (sendButton === 'send') { if (isSending) doQueue(); else doSend('send'); }
                 else toggleDictation();
               }}>
               {sendButton === 'stop'

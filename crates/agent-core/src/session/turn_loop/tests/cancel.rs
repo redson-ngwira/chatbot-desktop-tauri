@@ -4,9 +4,7 @@ use redchats_protocol::Message;
 use redchats_tools::ToolSpec;
 
 use crate::client::{ModelClient, ModelReply, ToolCallReq};
-use crate::session::turn_loop::{
-    BeforeEditHook, TurnCancel, TurnOutcome, run_turn_ext_hooked,
-};
+use crate::session::turn_loop::{BeforeEditHook, TurnCancel, TurnOutcome, run_turn_ext_hooked};
 
 use super::{TurnEvent, fixture};
 
@@ -26,15 +24,18 @@ impl CancelOnSecondRound {
     fn write_call(path: &str) -> ToolCallReq {
         ToolCallReq {
             name: "write_file".to_owned(),
-            args_json: format!(
-                "{{\"path\":\"{path}\",\"content\":\"written by {path}\"}}"
-            ),
+            args_json: format!("{{\"path\":\"{path}\",\"content\":\"written by {path}\"}}"),
+            id: None,
         }
     }
 }
 
 impl ModelClient for CancelOnSecondRound {
-    fn complete(&mut self, _history: &[Message], _tools: &[ToolSpec]) -> Result<ModelReply, String> {
+    fn complete(
+        &mut self,
+        _history: &[Message],
+        _tools: &[ToolSpec],
+    ) -> Result<ModelReply, String> {
         self.calls += 1;
         let call = if self.calls == 1 {
             Self::write_call("first.txt")
@@ -85,7 +86,9 @@ fn cancellation_stops_before_the_next_tool() {
         "the tool from the cancelled round must not run"
     );
     assert!(
-        events.iter().any(|event| matches!(event, TurnEvent::Cancelled)),
+        events
+            .iter()
+            .any(|event| matches!(event, TurnEvent::Cancelled)),
         "{events:?}"
     );
     assert!(

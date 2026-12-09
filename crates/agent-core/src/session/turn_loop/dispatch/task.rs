@@ -85,18 +85,15 @@ pub(crate) fn dispatch_task(
                 child.id
             ))
         }
-        Ok(TurnOutcome::MaxStepsExceeded) => DispatchOutcome::Error(format!(
-            "subagent {} exceeded its step limit",
-            child.id
-        )),
-        Ok(TurnOutcome::Cancelled) => DispatchOutcome::Error(format!(
-            "subagent {} stopped: cancelled",
-            child.id
-        )),
+        Ok(TurnOutcome::MaxStepsExceeded) => {
+            DispatchOutcome::Error(format!("subagent {} exceeded its step limit", child.id))
+        }
+        Ok(TurnOutcome::Cancelled) => {
+            DispatchOutcome::Error(format!("subagent {} stopped: cancelled", child.id))
+        }
         Err(source) => DispatchOutcome::Error(format!("subagent {} failed: {source}", child.id)),
     }
 }
-
 
 pub(crate) fn format_executed(stdout: &str, stderr: &str, code: Option<i32>) -> String {
     let mut out = stdout.to_owned();
@@ -119,4 +116,3 @@ fn exit_marker(code: Option<i32>) -> String {
         None => "[exit code: none (signaled or failed to start)]".to_owned(),
     }
 }
-

@@ -60,7 +60,11 @@ pub struct ChangedFileDto {
 
 /// One chat message, mirroring the frontend `ChatMessage` union.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase"
+)]
 pub enum MessageDto {
     User {
         id: String,
@@ -89,6 +93,16 @@ pub enum MessageDto {
         diff: Option<Vec<DiffLineDto>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         files: Option<Vec<String>>,
+        /// Additive (2026-12-09): originating call identity
+        /// (`callId`/`name`/`argsJson`), mirroring
+        /// `redchats-protocol`'s Tool fields for `/api/agent/turn`
+        /// transcript rebuilds. Absent on legacy rows.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        call_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        args_json: Option<String>,
     },
     Plan {
         id: String,
@@ -149,14 +163,28 @@ pub struct McpServerDto {
 
 /// Streaming update pushed over [`AGENT_EVENT`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase"
+)]
 pub enum AgentEvent {
     /// A completed message landed in the thread.
-    Message { session_id: String, message: MessageDto },
+    Message {
+        session_id: String,
+        message: MessageDto,
+    },
     /// Incremental assistant text for the in-flight message.
-    AssistantDelta { session_id: String, message_id: String, text: String },
+    AssistantDelta {
+        session_id: String,
+        message_id: String,
+        text: String,
+    },
     /// A tool call started/finished (mirrors the tool row payload).
-    ToolUpdate { session_id: String, message: MessageDto },
+    ToolUpdate {
+        session_id: String,
+        message: MessageDto,
+    },
     /// The turn finished (worked duration label included when known).
     TurnDone {
         session_id: String,
@@ -177,7 +205,10 @@ mod tests {
     fn message_kinds_serialize_kebab() {
         let msg = MessageDto::FilesChanged {
             id: "m1".into(),
-            files: vec![ChangedFileDto { path: "a.py".into(), stat: Some("+1".into()) }],
+            files: vec![ChangedFileDto {
+                path: "a.py".into(),
+                stat: Some("+1".into()),
+            }],
         };
         let json = serde_json::to_string(&msg).unwrap();
         assert!(json.contains("\"kind\":\"files-changed\""), "{json}");
@@ -199,8 +230,44 @@ mod tests {
     }
 
     #[test]
+    fn tool_call_fields_are_additive_optional() {
+        let msg = MessageDto::Tool {
+            id: "t1".into(),
+            verb: "Ran".into(),
+            target: "cargo test".into(),
+            stat: None,
+            detail: None,
+            diff: None,
+            files: None,
+            call_id: Some("srv-1".into()),
+            name: Some("run_command".into()),
+            args_json: Some("{}".into()),
+        };
+        let json = serde_json::to_string(&msg).unwrap();
+        assert!(json.contains("\"callId\":\"srv-1\""), "{json}");
+        assert_eq!(serde_json::from_str::<MessageDto>(&json).unwrap(), msg);
+        let legacy: MessageDto =
+            serde_json::from_str(r#"{"kind":"tool","id":"t0","verb":"Read","target":"a.rs"}"#)
+                .unwrap();
+        match legacy {
+            MessageDto::Tool {
+                call_id,
+                name,
+                args_json,
+                ..
+            } => {
+                assert_eq!((call_id, name, args_json), (None, None, None));
+            }
+            other => panic!("expected tool, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn event_tags_are_kebab() {
-        let ev = AgentEvent::TurnDone { session_id: "s1".into(), worked_label: Some("1m 9s".into()) };
+        let ev = AgentEvent::TurnDone {
+            session_id: "s1".into(),
+            worked_label: Some("1m 9s".into()),
+        };
         let json = serde_json::to_string(&ev).unwrap();
         assert!(json.contains("\"type\":\"turn-done\""), "{json}");
         assert!(json.contains("\"workedLabel\":\"1m 9s\""), "{json}");

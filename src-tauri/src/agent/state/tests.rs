@@ -165,6 +165,73 @@
     }
 
     #[test]
+    fn follow_up_queue_fifo_count_peek_drain_and_clear() {
+        let state = AgentState::with_store_path(temp_store("queue-fifo"));
+        assert_eq!(state.queued_count("s1").unwrap(), 0);
+        assert_eq!(state.queue_message("s1", "one").unwrap(), 1);
+        assert_eq!(state.queue_message("s1", "two").unwrap(), 2);
+        assert_eq!(state.queue_message("s2", "other").unwrap(), 1);
+        assert_eq!(state.queued_count("s1").unwrap(), 2);
+        // Peek copies without consuming, in FIFO order.
+        assert_eq!(state.peek_queue("s1").unwrap(), ["one", "two"]);
+        assert_eq!(state.queued_count("s1").unwrap(), 2);
+        // next_queued_text pops the oldest first.
+        assert_eq!(state.next_queued_text("s1").unwrap(), Some("one".to_owned()));
+        // Drain takes the remainder in order, then reports empty.
+        assert_eq!(state.drain_queue("s1").unwrap(), ["two"]);
+        assert_eq!(state.drain_queue("s1").unwrap(), Vec::<String>::new());
+        assert_eq!(state.next_queued_text("s1").unwrap(), None);
+        // Clear drops without running; other sessions are untouched.
+        state.queue_message("s1", "three").unwrap();
+        state.clear_queue("s1").unwrap();
+        assert_eq!(state.queued_count("s1").unwrap(), 0);
+        assert_eq!(state.queued_count("s2").unwrap(), 1);
+    }
+
+    #[test]
+    fn follow_up_queue_cap_is_honest_and_blank_text_refused() {
+        let state = AgentState::with_store_path(temp_store("queue-cap"));
+        for i in 1..=super::super::queue::MAX_QUEUED_MESSAGES {
+            assert_eq!(state.queue_message("s1", &format!("m{i}")).unwrap(), i);
+        }
+        let error = state.queue_message("s1", "one too many").unwrap_err();
+        assert!(error.contains("16"), "{error}");
+        assert_eq!(
+            state.queued_count("s1").unwrap(),
+            super::super::queue::MAX_QUEUED_MESSAGES,
+            "a refused message does not grow the queue"
+        );
+        for blank in ["", "   ", "\n\t"] {
+            assert!(state.queue_message("s2", blank).is_err(), "{blank:?}");
+        }
+        assert_eq!(state.queued_count("s2").unwrap(), 0);
+    }
+
+    #[test]
+    fn follow_up_queue_inner_refuses_unknown_session() {
+        let state = AgentState::with_store_path(temp_store("queue-inner"));
+        assert_eq!(
+            crate::agent::queue::queue_message_inner(&state, "missing", "hi").unwrap_err(),
+            "session not found"
+        );
+        assert_eq!(
+            crate::agent::queue::queued_messages_inner(&state, "missing").unwrap_err(),
+            "session not found"
+        );
+
+        let session =
+            crate::agent::sessions::create_inner(&state, Some("Chat".into()), None).unwrap();
+        assert_eq!(
+            crate::agent::queue::queue_message_inner(&state, &session.id, "hi").unwrap(),
+            1
+        );
+        assert_eq!(
+            crate::agent::queue::queued_messages_inner(&state, &session.id).unwrap(),
+            ["hi"]
+        );
+    }
+
+    #[test]
     fn active_run_id_is_highest_seq_or_none() {
         let state = AgentState::with_store_path(temp_store("active"));
         assert_eq!(active_run_id(&state).unwrap(), None);

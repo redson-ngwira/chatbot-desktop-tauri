@@ -1,4 +1,7 @@
-use super::mapping::{conversation_request, parse_conversation_body};
+use super::mapping::parse_conversation_body;
+// Conversation-path tests here pass empty tool specs; the
+// non-empty-specs agent-turn path is covered loopback in
+// `agent_turn_tests.rs`.
 use super::*;
 use redchats_protocol::Message;
 use std::io::{BufRead, BufReader, Write as _};
@@ -6,22 +9,22 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const COOKIE: &str = "session=testsecretvalue";
+pub(crate) const COOKIE: &str = "session=testsecretvalue";
 
 #[derive(Debug, Clone)]
-struct Recorded {
-    path: String,
-    cookie: Option<String>,
-    body: String,
+pub(crate) struct Recorded {
+    pub(crate) path: String,
+    pub(crate) cookie: Option<String>,
+    pub(crate) body: String,
 }
 
-struct StubResponse {
+pub(crate) struct StubResponse {
     status: u16,
     content_type: &'static str,
     body: String,
 }
 
-fn stub(status: u16, content_type: &'static str, body: &str) -> StubResponse {
+pub(crate) fn stub(status: u16, content_type: &'static str, body: &str) -> StubResponse {
     StubResponse {
         status,
         content_type,
@@ -31,7 +34,7 @@ fn stub(status: u16, content_type: &'static str, body: &str) -> StubResponse {
 
 /// Loopback fake gateway: serves scripted responses in order and
 /// records every request (path, cookie header, body).
-fn serve(responses: Vec<StubResponse>) -> (String, Arc<Mutex<Vec<Recorded>>>) {
+pub(crate) fn serve(responses: Vec<StubResponse>) -> (String, Arc<Mutex<Vec<Recorded>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
     listener.set_nonblocking(true).expect("nonblocking");
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -107,11 +110,16 @@ fn serve(responses: Vec<StubResponse>) -> (String, Arc<Mutex<Vec<Recorded>>>) {
     (base, recorded)
 }
 
-fn recorded_paths(recorded: &Arc<Mutex<Vec<Recorded>>>) -> Vec<String> {
-    recorded.lock().unwrap().iter().map(|r| r.path.clone()).collect()
+pub(crate) fn recorded_paths(recorded: &Arc<Mutex<Vec<Recorded>>>) -> Vec<String> {
+    recorded
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|r| r.path.clone())
+        .collect()
 }
 
-fn tool_spec() -> ToolSpec {
+pub(crate) fn tool_spec() -> ToolSpec {
     ToolSpec {
         name: "read_file".into(),
         description: "Read a file".into(),
@@ -119,11 +127,14 @@ fn tool_spec() -> ToolSpec {
     }
 }
 
-fn user_history() -> Vec<Message> {
-    vec![Message::User { id: "u1".into(), text: "hi".into() }]
+pub(crate) fn user_history() -> Vec<Message> {
+    vec![Message::User {
+        id: "u1".into(),
+        text: "hi".into(),
+    }]
 }
 
-fn gateway_client(base: String, model: Option<&str>) -> GatewayConversationClient {
+pub(crate) fn gateway_client(base: String, model: Option<&str>) -> GatewayConversationClient {
     GatewayConversationClient::new(
         base,
         Some(COOKIE.to_owned()),
@@ -133,7 +144,7 @@ fn gateway_client(base: String, model: Option<&str>) -> GatewayConversationClien
     .unwrap()
 }
 
-fn create_ok() -> StubResponse {
+pub(crate) fn create_ok() -> StubResponse {
     stub(
         200,
         "application/json",
@@ -150,13 +161,13 @@ fn system_prompt_names_workspace_tools_and_no_fake_calls() {
     assert!(prompt.contains("Never print fake tool calls"), "{prompt}");
 }
 
-fn body_keys(body: &Value) -> Vec<String> {
+pub(crate) fn body_keys(body: &Value) -> Vec<String> {
     let mut keys: Vec<String> = body.as_object().unwrap().keys().cloned().collect();
     keys.sort();
     keys
 }
 
-fn tool_message(id: &str, target: &str, detail: &str) -> Message {
+pub(crate) fn tool_message(id: &str, target: &str, detail: &str) -> Message {
     Message::Tool {
         id: id.into(),
         verb: "Read".into(),
@@ -165,66 +176,10 @@ fn tool_message(id: &str, target: &str, detail: &str) -> Message {
         detail: Some(detail.into()),
         diff: None,
         files: None,
+        call_id: None,
+        name: None,
+        args_json: None,
     }
-}
-
-#[test]
-fn conversation_request_is_exact_frontend_shape() {
-    let system = agent_system_prompt(Some("/tmp/ws"));
-    let history = vec![
-        Message::User {
-            id: "u1".into(),
-            text: "hi".into(),
-        },
-        tool_message("t1", "src/lib.rs", "42 lines"),
-    ];
-    // Round 2+: only new tool-result lines, frontend fields only
-    // (the live backend 400s on an unknown `tools` field — see mapping.rs).
-    let body = conversation_request("model-a", &history, &[tool_spec()], &system, false, 0);
-    assert_eq!(
-        body_keys(&body),
-        [
-            "attachments", "content", "disableMemory", "mode", "model", "renderUI", "retry",
-            "searchHistory", "skillIds", "voice", "webSearch"
-        ]
-    );
-    for absent in ["messages", "system", "stream", "tool_choice"] {
-        assert!(body.get(absent).is_none(), "unexpected field {absent}");
-    }
-    assert_eq!(body["model"], "model-a");
-    assert_eq!(body["mode"], "chat");
-    for key in ["retry", "voice", "searchHistory", "webSearch", "renderUI"] {
-        assert_eq!(body[key], false, "{key}");
-    }
-    assert_eq!(body["disableMemory"], true);
-    assert_eq!(body["attachments"], json!([]));
-    assert_eq!(body["skillIds"], json!([]));
-    assert!(body.get("tools").is_none(), "tools must not be sent (backend 400)");
-    assert_eq!(body["content"], "src/lib.rs: 42 lines");
-    assert!(!body.to_string().contains("testsecretvalue"));
-
-    // Round 1: NO preamble in `content` — live backend 400s on it
-    // (bare round-2 text succeeded); content is exactly the user text.
-    let first =
-        conversation_request("model-a", &user_history(), &[tool_spec()], &system, true, 0);
-    assert_eq!(first["content"], "hi");
-
-    // Round 3: results already posted (watermark 1) are not resent.
-    let mut history3 = history.clone();
-    history3.push(tool_message("t2", "notes.txt", "signed in"));
-    let third = conversation_request("model-a", &history3, &[tool_spec()], &system, false, 1);
-    assert_eq!(third["content"], "notes.txt: signed in");
-
-    // No tool specs: exactly the 11 frontend fields, no `tools` key.
-    let plain = conversation_request("model-a", &user_history(), &[], "sys", false, 0);
-    assert_eq!(body_keys(&plain).len(), 11);
-    assert!(plain.get("tools").is_none());
-    assert_eq!(plain["content"], "hi");
-
-    // Content stays under the frontend's 32 KB gate even with a huge turn.
-    let huge = vec![Message::User { id: "u1".into(), text: "x".repeat(40_000) }];
-    let capped = conversation_request("model-a", &huge, &[], &system, true, 0);
-    assert!(capped["content"].as_str().unwrap().len() <= 30_003);
 }
 
 #[test]
@@ -242,23 +197,31 @@ fn named_frames_round_trip_and_conversation_is_reused() {
             "text/event-stream",
             "event: delta\ndata: {\"text\":\"again\"}\n\nevent: done\ndata: {\"status\":\"complete\"}\n\n",
         ),
-        stub(200, "text/event-stream", "event: delta\ndata: {\"text\":\"third\"}\n\nevent: done\ndata: {\"status\":\"complete\"}\n\n"),
+        stub(
+            200,
+            "text/event-stream",
+            "event: delta\ndata: {\"text\":\"third\"}\n\nevent: done\ndata: {\"status\":\"complete\"}\n\n",
+        ),
     ]);
     // No explicit model: resolved from GET /api/session.
     let mut client = gateway_client(base, None);
-    let reply = client.complete(&user_history(), &[tool_spec()]).unwrap();
+    let reply = client.complete(&user_history(), &[]).unwrap();
     assert_eq!(reply.text, "Hello");
     assert!(reply.tool_calls.is_empty());
 
     let mut history = user_history();
     history.push(tool_message("t1", "src/lib.rs", "42 lines"));
-    let reply = client.complete(&history, &[tool_spec()]).unwrap();
+    let reply = client.complete(&history, &[]).unwrap();
     assert_eq!(reply.text, "again");
 
     // Round 3: only the newly appended tool result is posted.
     let mut history3 = history.clone();
-    history3.push(tool_message("t2", "notes.txt", "signed in agent built this"));
-    let reply = client.complete(&history3, &[tool_spec()]).unwrap();
+    history3.push(tool_message(
+        "t2",
+        "notes.txt",
+        "signed in agent built this",
+    ));
+    let reply = client.complete(&history3, &[]).unwrap();
     assert_eq!(reply.text, "third");
 
     let paths = recorded_paths(&recorded);
@@ -273,7 +236,10 @@ fn named_frames_round_trip_and_conversation_is_reused() {
 
     let calls = recorded.lock().unwrap();
     for call in calls.iter() {
-        assert!(!call.body.contains("testsecretvalue"), "cookie leaked into body");
+        assert!(
+            !call.body.contains("testsecretvalue"),
+            "cookie leaked into body"
+        );
     }
     assert_eq!(calls[1].cookie.as_deref(), Some(COOKIE));
     assert_eq!(calls[2].cookie.as_deref(), Some(COOKIE));
@@ -283,18 +249,33 @@ fn named_frames_round_trip_and_conversation_is_reused() {
     // the live backend 400s on the folded-in system prompt).
     let sent_content = sent["content"].as_str().unwrap();
     assert_eq!(sent_content, "hi");
-    assert!(sent.get("tools").is_none(), "tools must not be sent (backend 400)");
+    assert!(
+        sent.get("tools").is_none(),
+        "tools must not be sent (backend 400)"
+    );
     assert_eq!(
         body_keys(&sent),
         [
-            "attachments", "content", "disableMemory", "mode", "model", "renderUI", "retry",
-            "searchHistory", "skillIds", "voice", "webSearch"
+            "attachments",
+            "content",
+            "disableMemory",
+            "mode",
+            "model",
+            "renderUI",
+            "retry",
+            "searchHistory",
+            "skillIds",
+            "voice",
+            "webSearch"
         ]
     );
     let second: Value = serde_json::from_str(&calls[3].body).unwrap();
     assert_eq!(second["content"], "src/lib.rs: 42 lines");
     let third_call: Value = serde_json::from_str(&calls[4].body).unwrap();
-    assert_eq!(third_call["content"], "notes.txt: signed in agent built this");
+    assert_eq!(
+        third_call["content"],
+        "notes.txt: signed in agent built this"
+    );
 }
 
 #[test]
@@ -306,16 +287,11 @@ fn openai_stream_tool_fragments_assemble_over_loopback() {
         "{\"index\":0,\"function\":{\"arguments\":\"\\\"a.rs\\\"}\"}}]}}]}\n\n",
         "data: [DONE]\n\n",
     );
-    let (base, _recorded) = serve(vec![
-        create_ok(),
-        stub(200, "text/event-stream", frames),
-    ]);
+    let (base, _recorded) = serve(vec![create_ok(), stub(200, "text/event-stream", frames)]);
     let mut client = gateway_client(base, Some("model-a"));
     let mut seen: Vec<String> = Vec::new();
     let reply = client
-        .complete_streaming(&user_history(), &[tool_spec()], &mut |delta| {
-            seen.push(delta)
-        })
+        .complete_streaming(&user_history(), &[], &mut |delta| seen.push(delta))
         .unwrap();
     assert_eq!(reply.text, "checking");
     assert_eq!(seen, ["checking"]);
@@ -335,7 +311,7 @@ fn json_reply_tool_calls_parse_over_loopback() {
         ),
     ]);
     let mut client = gateway_client(base, Some("model-a"));
-    let reply = client.complete(&user_history(), &[tool_spec()]).unwrap();
+    let reply = client.complete(&user_history(), &[]).unwrap();
     assert_eq!(reply.tool_calls.len(), 1);
     assert_eq!(reply.tool_calls[0].name, "write_file");
     assert_eq!(reply.tool_calls[0].args_json, "{\"path\":\"x.txt\"}");
@@ -348,15 +324,11 @@ fn done_frame_tool_calls_used_when_stream_has_none() {
         "content": "working",
         "tool_calls": [{"function": {"name": "shell", "arguments": {"command": "ls"}}}],
     });
-    let frames = format!(
-        "event: delta\ndata: {{\"text\":\"working\"}}\n\nevent: done\ndata: {done}\n\n"
-    );
-    let (base, _recorded) = serve(vec![
-        create_ok(),
-        stub(200, "text/event-stream", &frames),
-    ]);
+    let frames =
+        format!("event: delta\ndata: {{\"text\":\"working\"}}\n\nevent: done\ndata: {done}\n\n");
+    let (base, _recorded) = serve(vec![create_ok(), stub(200, "text/event-stream", &frames)]);
     let mut client = gateway_client(base, Some("model-a"));
-    let reply = client.complete(&user_history(), &[tool_spec()]).unwrap();
+    let reply = client.complete(&user_history(), &[]).unwrap();
     assert_eq!(reply.text, "working");
     assert_eq!(reply.tool_calls.len(), 1);
     assert_eq!(reply.tool_calls[0].name, "shell");
@@ -371,12 +343,15 @@ fn fallback_on_404_and_405_errors_instead_of_chat() {
             stub(200, "application/json", r#"{"content":"just chat text"}"#),
         ]);
         let mut client = gateway_client(base, Some("model-a"));
-        let error = client.complete(&user_history(), &[tool_spec()]).unwrap_err();
+        let error = client.complete(&user_history(), &[]).unwrap_err();
         assert!(error.contains("tools unavailable"), "{status}: {error}");
         assert!(error.contains(&status.to_string()), "{status}: {error}");
         assert!(!error.contains("just chat text"), "{error}");
         let paths = recorded_paths(&recorded);
-        assert!(paths.iter().any(|p| p.starts_with("/api/graphql")), "{paths:?}");
+        assert!(
+            paths.iter().any(|p| p.starts_with("/api/graphql")),
+            "{paths:?}"
+        );
         assert!(
             paths.iter().any(|p| p.starts_with("/api/chat/ephemeral")),
             "fallback must engage: {paths:?}"
@@ -396,14 +371,11 @@ fn retryable_502_is_retried_once_then_succeeds() {
         ),
     ]);
     let mut client = gateway_client(base, Some("model-a"));
-    let reply = client.complete(&user_history(), &[tool_spec()]).unwrap();
+    let reply = client.complete(&user_history(), &[]).unwrap();
     assert_eq!(reply.text, "ok");
     let paths = recorded_paths(&recorded);
     assert_eq!(
-        paths
-            .iter()
-            .filter(|p| p.contains("/messages"))
-            .count(),
+        paths.iter().filter(|p| p.contains("/messages")).count(),
         2,
         "{paths:?}"
     );
@@ -418,7 +390,7 @@ fn no_cookie_is_honest_without_any_network() {
         agent_system_prompt(None),
     )
     .unwrap();
-    let error = client.complete(&user_history(), &[tool_spec()]).unwrap_err();
+    let error = client.complete(&user_history(), &[]).unwrap_err();
     assert!(error.contains("not configured"), "{error}");
     assert!(error.contains("session cookie"), "{error}");
 }

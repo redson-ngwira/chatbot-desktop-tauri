@@ -1,18 +1,21 @@
-//! Conversation request/response mapping for the gateway client:
-//! request bodies and defensive reply parsing (OpenAI chunks,
-//! gateway named frames, plain JSON). Split from `gateway.rs`
+//! Conversation + agent-turn request/response mapping for the
+//! gateway client. Conversation reply parsing lives in
+//! `conversation_parse.rs`; the server-owned `POST /api/agent/turn`
+//! transcript builder + reply parser live in `agent_turn.rs`
+//! (adopted 2026-12-09; re-exported below, see
+//! [`agent_turn_request`]). This module keeps the conversation
+//! and ephemeral request bodies. Split from `gateway.rs`
 //! (file-size ratchet).
 
 use redchats_agent_core::client::{ModelReply, ToolCallReq};
-use redchats_model_api::StreamEvent;
 use redchats_protocol::Message;
 use redchats_tools::ToolSpec;
 use serde_json::{Value, json};
 
 use redchats_agent_core::session::turn_loop::MAX_TOOL_DETAIL_CHARS;
 
-use super::super::{assemble_stream, parse_openai_completion, truncate};
-use redchats_model_api::SseParser;
+use super::super::truncate;
+pub use super::conversation_parse::parse_conversation_body;
 
 // --- conversation request/response mapping ---
 
@@ -119,10 +122,16 @@ fn round_content(
 /// drive with ONLY `tools` added on top of this exact shape also
 /// 400'd ("Invalid request or request too large"), proving the
 /// backend validates strictly and refuses the unknown `tools`
-/// field: tool forwarding is backend-repo work. This body therefore
-/// sends NO `tools` (parameter kept for call-site compatibility and
-/// the parser: if a future backend returns `tool_calls` anyway,
-/// they are honoured). Agent framing rides in `content` round 1.
+/// field. This body therefore sends NO `tools` (parameter kept for
+/// call-site compatibility and the parser: if a future backend
+/// returns `tool_calls` anyway, they are honoured). The system
+/// prompt is not sent either (see [`round_content`] — folding it
+/// into `content` also 400'd live), so this path is plain chat.
+/// Tool-capable turns (non-empty tool specs) no longer use this
+/// endpoint: they go to the server-owned `POST /api/agent/turn`
+/// via [`agent_turn_request`] below (adopted 2026-12-09, B-PLAN
+/// option (b) in the decision-doc addendum). This conversation
+/// path remains for non-tool turns (empty specs).
 #[allow(unused_variables)]
 pub fn conversation_request(
     model: &str,
@@ -159,8 +168,17 @@ pub fn ephemeral_request(model: Option<&str>, history: &[Message]) -> Value {
     // message at a time"): coalesce runs into one message, and skip
     // our own persisted error rows so they never enter model context.
     let mut push = |role: &str, content: &str| {
-        if let Some(last) = messages.last_mut().filter(|m| m.get("role").and_then(Value::as_str) == Some(role)) {
-            let joined = format!("{}\n{}", last.get("content").and_then(Value::as_str).unwrap_or_default(), content);
+        if let Some(last) = messages
+            .last_mut()
+            .filter(|m| m.get("role").and_then(Value::as_str) == Some(role))
+        {
+            let joined = format!(
+                "{}\n{}",
+                last.get("content")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+                content
+            );
             last["content"] = json!(joined);
         } else {
             messages.push(json!({"role": role, "content": content}));
@@ -229,6 +247,11 @@ fn one_tool_call(call: &Value) -> Option<ToolCallReq> {
     Some(ToolCallReq {
         name: name.to_owned(),
         args_json,
+        id: call
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .map(str::to_owned),
     })
 }
 
@@ -258,158 +281,57 @@ pub fn extract_tool_calls(value: &Value) -> Vec<ToolCallReq> {
     out
 }
 
-fn parse_json_reply(value: &Value, body: &str) -> Result<ModelReply, String> {
-    if value.get("choices").is_some() {
-        return parse_openai_completion(value)
-            .map_err(|error| format!("gateway conversation error: {error}"));
-    }
-    let tool_calls = extract_tool_calls(value);
-    if let Some(content) = value.get("content").and_then(Value::as_str) {
-        return Ok(ModelReply {
-            text: content.to_owned(),
-            tool_calls,
-        });
-    }
-    if let Some(message) = value
-        .get("message")
-        .and_then(|message| message.get("content"))
-        .and_then(Value::as_str)
-    {
-        return Ok(ModelReply {
-            text: message.to_owned(),
-            tool_calls,
-        });
-    }
-    if !tool_calls.is_empty() {
-        return Ok(ModelReply {
-            text: String::new(),
-            tool_calls,
-        });
-    }
-    match value.get("error").and_then(Value::as_str) {
-        Some(detail) => Err(format!("gateway conversation error: {detail}")),
-        None => Err(format!(
-            "gateway conversation error: malformed reply: {}",
-            truncate(body.trim(), 200)
-        )),
-    }
-}
+// The server-owned agent-turn builder/parser lives in
+// `agent_turn.rs` (size ratchet); re-exported here so existing
+// `mapping::…` call sites and tests keep their paths.
+pub use super::agent_turn::{agent_turn_request, agent_turn_transcript};
 
-/// Parse a conversation reply body: a whole JSON value, or an SSE
-/// stream in either dialect (OpenAI `choices` chunks and/or the
-/// gateway named frames). Visible text pieces fire `on_delta` in
-/// arrival order; tool fragments fold through [`assemble_stream`].
-pub fn parse_conversation_body(
-    body: &str,
-    on_delta: &mut dyn FnMut(String),
-) -> Result<ModelReply, String> {
-    let trimmed = body.trim();
-    if trimmed.starts_with('{') {
-        let value: Value = serde_json::from_str(trimmed).map_err(|error| {
-            format!("gateway conversation error: reply is not JSON: {error}")
-        })?;
-        let reply = parse_json_reply(&value, body)?;
-        if !reply.text.is_empty() {
-            on_delta(reply.text.clone());
-        }
-        return Ok(reply);
+/// Parse a non-streaming agent-turn reply
+/// (`{message:{content, calls:[{id,name,arguments}]}}`). Server
+/// call ids are preserved on [`ToolCallReq::id`] so the next
+/// round echoes them verbatim. A call without id/name is a
+/// malformed reply, never silently dropped (its result could
+/// never be matched host-side).
+pub fn parse_agent_turn_response(value: &Value) -> Result<ModelReply, String> {
+    if let Some(error) = value.get("error").and_then(Value::as_str) {
+        return Err(format!("gateway agent turn error: {error}"));
     }
-    let normalized = body.replace("\r\n", "\n");
-    let mut parser = SseParser::new();
-    let mut events: Vec<StreamEvent> = Vec::new();
-    let mut framed_calls: Vec<ToolCallReq> = Vec::new();
-    let mut done_text: Option<String> = None;
-    for frame in normalized.split("\n\n") {
-        if frame.trim().is_empty() {
-            continue;
-        }
-        let mut event_name: Option<String> = None;
-        let mut data_lines: Vec<&str> = Vec::new();
-        for line in frame.lines() {
-            if let Some(name) = line.strip_prefix("event:") {
-                event_name = Some(name.trim().to_owned());
-            } else if let Some(data) = line.strip_prefix("data:") {
-                data_lines.push(data.trim_start());
-            }
-        }
-        if data_lines.is_empty() {
-            continue;
-        }
-        let data = data_lines.join("\n");
-        if data.trim() == "[DONE]" {
-            continue;
-        }
-        let payload: Value = serde_json::from_str(&data).map_err(|error| {
-            format!("gateway conversation error: malformed frame JSON: {error}")
-        })?;
-        if payload.get("choices").is_some() {
-            framed_calls.extend(extract_tool_calls(&payload));
-            for event in parser.feed(&format!("data: {data}\n")) {
-                match &event {
-                    StreamEvent::Error(message) => {
-                        return Err(format!("gateway conversation error: {message}"));
-                    }
-                    StreamEvent::Delta(text) => on_delta(text.clone()),
-                    _ => {}
-                }
-                events.push(event);
-            }
-            continue;
-        }
-        framed_calls.extend(extract_tool_calls(&payload));
-        match event_name.as_deref() {
-            Some("error") => {
-                let detail = payload
-                    .get("error")
-                    .and_then(Value::as_str)
-                    .or_else(|| payload.get("message").and_then(Value::as_str))
-                    .unwrap_or("gateway error");
-                return Err(format!("gateway conversation error: {detail}"));
-            }
-            Some("done") => {
-                if done_text.is_none() {
-                    done_text = payload
-                        .get("content")
-                        .and_then(Value::as_str)
-                        .or_else(|| {
-                            payload
-                                .get("message")
-                                .and_then(|message| message.get("content"))
-                                .and_then(Value::as_str)
-                        })
-                        .map(str::to_owned);
-                }
-            }
-            Some("start" | "conversation" | "images" | "image_generation" | "activity") => {}
-            Some("delta") => match payload.get("text").and_then(Value::as_str) {
-                Some(text) => {
-                    on_delta(text.to_owned());
-                    events.push(StreamEvent::Delta(text.to_owned()));
-                }
-                None => {
-                    return Err(
-                        "gateway conversation error: malformed delta frame: missing text"
-                            .to_owned(),
-                    );
-                }
-            },
-            // Unknown/data-only frames: only carry reply content when
-            // the payload plainly has it (`text`); tool calls were
-            // already harvested defensively above.
-            _ => {
-                if let Some(text) = payload.get("text").and_then(Value::as_str) {
-                    on_delta(text.to_owned());
-                    events.push(StreamEvent::Delta(text.to_owned()));
-                }
-            }
+    let Some(message) = value.get("message") else {
+        return Err("gateway agent turn error: malformed reply: missing message".to_owned());
+    };
+    let text = message
+        .get("content")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let mut tool_calls = Vec::new();
+    if let Some(calls) = message.get("calls").and_then(Value::as_array) {
+        for call in calls {
+            let id = call
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .ok_or_else(|| {
+                    "gateway agent turn error: malformed tool call: missing id".to_owned()
+                })?;
+            let name = call
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .ok_or_else(|| {
+                    "gateway agent turn error: malformed tool call: missing name".to_owned()
+                })?;
+            let args_json = match call.get("arguments") {
+                Some(Value::String(text)) => text.clone(),
+                Some(other) => other.to_string(),
+                None => "{}".to_owned(),
+            };
+            tool_calls.push(ToolCallReq {
+                name: name.to_owned(),
+                args_json,
+                id: Some(id.to_owned()),
+            });
         }
     }
-    let mut reply = assemble_stream(&events);
-    if reply.text.is_empty() && let Some(text) = done_text {
-        reply.text = text;
-    }
-    if reply.tool_calls.is_empty() {
-        reply.tool_calls = framed_calls;
-    }
-    Ok(reply)
+    Ok(ModelReply { text, tool_calls })
 }

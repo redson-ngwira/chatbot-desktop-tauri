@@ -137,6 +137,15 @@ export function SideChatPane({
           files={files}
           chips={chips}
           onRemoveChip={onRemoveChip}
+          sessionId={sessionId}
+          queuedMessages={data && sessionId ? data.queuedMessages?.(sessionId) : undefined}
+          onQueueMessage={data && sessionRef.current && data.queueMessage
+            ? (text) => { const queued = data.queueMessage?.(sessionRef.current as string, text); onConsumeChips(); return queued; }
+            : undefined}
+          onRemoveQueued={(index) => {
+            if (data && sessionRef.current) data.removeQueuedMessage?.(sessionRef.current, index);
+            setVersion((v) => v + 1);
+          }}
           externalSending={data && sessionId ? data.isSending?.(sessionId) : undefined}
           onStop={() => { if (data && sessionRef.current) data.cancel?.(sessionRef.current); }}
           onSend={(text, ctx) => handleSend(text, ctx)}

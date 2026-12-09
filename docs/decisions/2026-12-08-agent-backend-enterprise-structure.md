@@ -259,3 +259,91 @@ mid-refactor working tree could not build from committed files:
 - Note: the older "pipe terminal, not a PTY" line above is stale —
   interactive PTY sessions landed in `agent-terminal` (see the
   Browser/PTY bullet above).
+
+## Addendum 2026-12-09 — B-PLAN: gateway tool-calling evidence (backend read)
+
+Question: can the Rust signed-in gateway client
+(`src-tauri/src/agent/turns/client/gateway.rs`) send tool specs +
+system prompt and receive `tool_calls`? Answer: **no endpoint
+accepts client-supplied specs/prompts** — not wired, not faked.
+Evidence (read 2026-12-09; website has no DTO layer of its own:
+`website/src/app/api/[...path]/route.ts:7-13` forwards verbatim via
+`website/src/server/forwardAPI.ts:48,63-67` to the Go backend at
+`CHAT_API_TARGET`, default `http://127.0.0.1:8088`
+(`forwardAPI.ts:23-24`); all paths below are `../backend/`):
+
+- `POST /api/conversations/{id}/messages` (`internal/httpapi/app.go:201`
+  → `generate.go:28-47`) decodes into `chat.Input`
+  (`internal/chat/context.go:13-30`): `content/model/mode/attachments/
+  retry/voice/webSearch/disableMemory/searchHistory/skillIds/pluginIds/
+  disablePlugins/explicitPluginsOnly/imageSearch/renderUI/disableSkills`
+  — **no `tools`, `tool_choice`, `system`, or `messages` field**.
+  System prompt is server-built (`context.go:94`). `decode` sets
+  `DisallowUnknownFields()` (`app.go:264-277`), so any extra field
+  is HTTP 400 "Invalid request or request too large." — matching the
+  recorded live drives (`mapping.rs`). Reply is named SSE frames
+  `start/delta/activity/images/error/done` (`generate.go:508,515,656-680,903`);
+  `done` carries the assistant message text only — server-side tools
+  (plugins/skills/search) execute in-backend and are never returned
+  as host-executable `tool_calls`.
+- `POST /api/chat/ephemeral` (`internal/httpapi/ephemeral.go:30-36,109,120`):
+  DTO is `{mode, model, messages}` only; system message hardcoded
+  "This chat has no tools…"; provider called with tools disabled;
+  reply `{content}` only.
+- `POST /api/agent/turn` (`internal/httpapi/app.go:168`,
+  `desktop_agent.go:15-170`) **does** tool-call, but server-owned:
+  request DTO `{model, messages, projectContext, createDirectory}`
+  (`desktop_agent.go:20-25`, same strict `decode`) plus local-check/
+  command profile headers — **no client `tools`/`system`**. Tool
+  definitions are fixed server-side: 6 tools (`list_files, read_file,
+  search_files, write_file, edit_file{oldText,newText}, run_command`)
+  in `internal/inference/desktop.go:26-38`, + conditional
+  `create_directory/run_project_check/run_project_command`; system
+  prompt is `desktopCodingInstructions`
+  (`desktop_coding_instructions.go:3-11`) prepended in
+  `DesktopContext` (`desktop.go:62`), and client `system` transcript
+  roles are rejected (`desktop.go:92-93`; test
+  `desktop_agent_test.go:63-66`). Transcript is strictly validated
+  (`desktop.go:48-101`): first=user; assistant `calls[].{id,name,
+  arguments}` must use allowed names, unique ids, valid JSON args,
+  and be completed by matching `tool` results (`toolId`), ≤80
+  entries/200 KB. Reply: `{message:{role,content,calls:[{id,name,
+  arguments}]}}` (`desktop_agent.go:166-169`) or NDJSON
+  `ready/delta/complete/error` (`desktop_turn_stream.go:13-23`).
+  Requires a tool-capable model (`desktop_agent.go:67-70`).
+
+Why the Rust gateway client was not repointed at `/api/agent/turn`
+in this pass (prerequisites, all outside the gateway files):
+
+1. **History shape cannot rebuild the transcript.** Our
+   `Message::Tool` (`crates/protocol/src/items/mod.rs:99-111`) stores
+   verb/target/detail only — no tool name, no arguments — and
+   `ToolCallReq` (`crates/agent-core/src/client/mod.rs:21-26`) drops
+   call ids. Valid `/api/agent/turn` transcripts need exact
+   id+name+arguments echoes (`desktop.go:78-86`); same-instance
+   stashing breaks on approval-resume/new-client turns.
+2. **Catalogue mismatch.** Host `builtin_specs()` (16 tools,
+   `crates/tools/src/lib.rs:142-230`) vs server 6–9: server-only
+   `run_command/create_directory/run_project_check` have no host
+   handler; `edit_file` schemas clash (`oldText/newText` server vs
+   `find/replace` host, both `additionalProperties:false`);
+   `search_files.path` and `read_file.startLine/lineCount` fail host
+   validation; host-only tools (`shell, task, grep, glob, git_status,
+   stage_document, …`) would be unreachable.
+3. The TS `/api/agent/turn` path (`src/code-mode/session/loop/run/
+   accountTurn.ts`, `ACCOUNT_TURN_PATH`) already preserves
+   calls/toolIds in its own `SessionTurn` store — the Rust turn-loop
+   history does not.
+
+**Remaining blocker (B-PLAN):** a backend/product decision —
+either (a) accept client tool specs + system prompt on a gateway
+endpoint (conversations DTO + `decode` strictness), or (b) adopt
+`/api/agent/turn` semantics host-side: carry call id/name/arguments
+in protocol history + `ToolCallReq`, and reconcile the host tool
+catalogue with the server-owned definitions (or extend the server
+definitions). Until then the signed-in Rust gateway path sends no
+tools/system prompt; only the env-provider path performs function
+calling. Contradictory comments claiming otherwise in
+`turns/client.rs`/`gateway.rs`/`gateway/mapping.rs` were corrected
+in the same pass; loopback tests already assert the no-`tools`
+11-field shape (`gateway/tests.rs`).

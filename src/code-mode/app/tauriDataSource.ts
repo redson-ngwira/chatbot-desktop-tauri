@@ -1,9 +1,8 @@
-// Tauri-backed `CodeDataSource` (sync data.ts over async host commands; approvals/editor/factory/events
-// split into tauriApproval.ts, bridge/ports/ide.ts, defaultDataSource.ts, tauriEvents.ts for size budget). Getters return cache copies; async results notify via DATA_CHANGED_EVENT. No reply fabricated.
+// Tauri-backed `CodeDataSource` (sync data.ts over async host commands; approvals/queue/editor/factory/events split out for size). Getters return cache copies; async results notify via DATA_CHANGED_EVENT. No reply fabricated.
 import { noteFirstSend, type ChatMessage, type CodeDataSource, type SendOptions, type SessionItem } from './data.ts';
 import { defaultInvoke, defaultListen, isTauriEnvironment, type TauriInvokeFn, type TauriListenFn } from './tauriEnv.ts';
 import { fromCommandError } from '../bridge/faults.ts';
-import { agentOpenInEditor } from '../bridge/ports/ide.ts';
+import { agentOpenInEditor } from '../bridge/ports/ide.ts'; import { createQueueStore } from './tauriQueue.ts';
 import type { CodeSendOptions } from './sendTarget.ts';
 import {
   getWorkspaceRoot, resolveWorkspaceRoot, subscribeWorkspaceRoot, workspaceLeaf,
@@ -16,12 +15,13 @@ export { isTauriEnvironment };
 export type { TauriInvokeFn, TauriListenFn };
 export interface TauriDataSourceDeps { invoke?: TauriInvokeFn; listen?: TauriListenFn; isTauri?: boolean }
 export interface TauriDataSource extends CodeDataSource {
-  /** Last local send action for a session (metadata only: the host has no
-   * interrupt/queue param). Undefined until a send is attempted. */
+  /** Last local send action for a session (metadata only). Undefined until a send is attempted. */
   lastSendAction?(sessionId: string): CodeSendOptions['action'];
   isSending(sessionId: string): boolean;
   /** Ask the host to cancel the turn (`agent_cancel_turn`) and clear local sending state. */
   cancel(sessionId: string): void;
+  /** Host-backed follow-up queue (tauriQueue.ts): queue/peeks are host commands; errors reject for a composer fault note. */
+  queueMessage(sessionId: string, text: string): Promise<number>; queuedMessages(sessionId: string): string[]; removeQueuedMessage(sessionId: string, index: number): boolean;
   /** Resolves when initial hydrate (sessions+models+first thread) settles. */
   ready(): Promise<void>;
   dispose(): void;
@@ -58,6 +58,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     try { return Promise.resolve(invoke<T>(command, args)); } catch (err) { return Promise.reject(err); } }
   const fire = (command: string, args: Record<string, unknown>): void => { void call<unknown>(command, args).catch(() => undefined); }; // Fire-and-forget: rejection keeps optimistic cache.
   const notifyChanged = (): void => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(DATA_CHANGED_EVENT)); };
+  const queues = createQueueStore({ invoke, isDropped: (id) => disposed || archivedSessions.has(id), notify: notifyChanged });
   const unsubscribeWorkspace = subscribeWorkspaceRoot(() => { if (!disposed) notifyChanged(); }); // Workspace changes rerender.
   async function fetchMessages(sessionId: string, force = false): Promise<void> {
     if (disposed || archivedSessions.has(sessionId)) return;
@@ -142,7 +143,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     getThread: (id) => messagesBySession.get(id) ?? [],
     setThread: (id, list) => { messagesBySession.set(id, list); },
     nextLocalId,
-    refreshSessions,
+    refreshSessions, onTurnDone: (id) => { void queues.refresh(id); },
     notify: notifyChanged,
   });
   function reconcileSessionId(tempId: string, serverItem: SessionItem | null): void { // Swap temp id for host id.
@@ -159,7 +160,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     archivedSessions.delete(serverItem.id);
     if (tempMessages && tempMessages.length > 0) messagesBySession.set(serverItem.id, tempMessages);
     else { messagesBySession.delete(serverItem.id); fetchedSessions.delete(serverItem.id); }
-    approvals?.reconcile(tempId, serverItem.id); // Pending approval follows the session id.
+    approvals?.reconcile(tempId, serverItem.id); queues.move(tempId, serverItem.id); // Approval + queue display follow the session id.
     notifyChanged();
   }
   function createSessionWithRoot(root: string | null): SessionItem {
@@ -191,8 +192,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       const session = sessionsCache.find((s) => s.id === sessionId);
       // Title comes from the plain text, never from augmented context lines.
       if (session) { session.updatedLabel = 'now'; noteFirstSend(session, extra?.titleText ?? trimmed, getWorkspaceRoot()); }
-      // Only model has a host param; mode/chips/attachments ride in the prompt
-      // (augmentSendText), action stays local metadata (no host queue param).
+      // Only model has a host param; mode/chips/attachments ride in the prompt (augmentSendText). Queue-or-steer never reaches send (composer queues host-side); force-send arrives after a cancel.
       const pending = pendingCreates.get(sessionId); pendingCreates.delete(sessionId);
       inFlightSends.add(sessionId);
       const sendArgs: Record<string, unknown> = { sessionId: '', text: trimmed, cwd: getWorkspaceRoot() ?? '' };
@@ -210,9 +210,10 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
           const current = messagesBySession.get(sessionId) ?? [];
           current.push({ kind: 'assistant', id: nextLocalId('assistant'), text: `Send failed: ${fault.message}` });
           messagesBySession.set(sessionId, current);
-        }).finally(() => { inFlightSends.delete(sessionId); notifyChanged(); });
+        }).finally(() => { inFlightSends.delete(sessionId); void queues.refresh(sessionId); notifyChanged(); });
     },
     lastSendAction(sessionId: string): CodeSendOptions['action'] { return lastSendActions.get(sessionId); },
+    queueMessage(sessionId: string, text: string): Promise<number> { return queues.queueMessage(sessionId, text); }, queuedMessages(sessionId: string): string[] { return queues.queuedMessages(sessionId); }, removeQueuedMessage(sessionId: string, index: number): boolean { return queues.removeQueuedMessage(sessionId, index); },
     isSending(sessionId: string): boolean { return inFlightSends.has(sessionId); },
     pendingApproval(sessionId: string): AgentPendingApproval | null { return approvals?.get(sessionId) ?? null; },
     decideApproval(sessionId: string, decision: PendingApprovalDecision): Promise<void> { return ensureApprovals().decide(sessionId, decision); },
@@ -282,7 +283,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       if (idx >= 0) sessionsCache.splice(idx, 1);
       messagesBySession.delete(sessionId);
       fetchedSessions.delete(sessionId);
-      approvals?.clear(sessionId);
+      approvals?.clear(sessionId); queues.drop(sessionId);
       fire('agent_archive_session', { sessionId });
     },
     ready(): Promise<void> { return ensureHydrate(); },

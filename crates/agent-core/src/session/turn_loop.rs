@@ -35,11 +35,10 @@ mod dispatch;
 mod tests;
 
 pub use cancel::{BeforeEditHook, TurnCancel};
-use dispatch::{DispatchOutcome, dispatch_tool, string_field};
+use dispatch::{DispatchOutcome, dispatch_tool, tool_message};
 use redchats_execpolicy_rules::Policy;
 use redchats_protocol::Message;
 use redchats_tools::{ToolRegistry, builtin_specs};
-use serde_json::Value;
 
 use crate::client::{ModelClient, ModelClientFactory, ToolCallReq};
 use crate::guardian::Guardian;
@@ -160,8 +159,7 @@ pub fn run_turn(
     events: &mut Vec<TurnEvent>,
 ) -> Result<TurnOutcome, TurnError> {
     run_turn_ext(
-        service, ctx, user_text, model, handlers, guardian, policy, max_steps, events,
-        None, 0,
+        service, ctx, user_text, model, handlers, guardian, policy, max_steps, events, None, 0,
     )
 }
 
@@ -184,8 +182,19 @@ pub fn run_turn_ext(
     depth: u8,
 ) -> Result<TurnOutcome, TurnError> {
     run_turn_impl(
-        service, ctx, user_text, model, handlers, guardian, policy, max_steps, events, factory,
-        depth, &TurnCancel::default(), None,
+        service,
+        ctx,
+        user_text,
+        model,
+        handlers,
+        guardian,
+        policy,
+        max_steps,
+        events,
+        factory,
+        depth,
+        &TurnCancel::default(),
+        None,
     )
 }
 
@@ -211,12 +220,27 @@ pub fn run_turn_ext_hooked(
     before_edit: Option<&BeforeEditHook>,
 ) -> Result<TurnOutcome, TurnError> {
     run_turn_impl(
-        service, ctx, user_text, model, handlers, guardian, policy, max_steps, events, factory,
-        depth, cancel, before_edit,
+        service,
+        ctx,
+        user_text,
+        model,
+        handlers,
+        guardian,
+        policy,
+        max_steps,
+        events,
+        factory,
+        depth,
+        cancel,
+        before_edit,
     )
 }
 
 #[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one loop: splitting the batch dispatch would scatter cancel/sequence state"
+)]
 fn run_turn_impl(
     service: &mut SessionService,
     ctx: &TurnContext,
@@ -235,7 +259,9 @@ fn run_turn_impl(
     if !service.append_user(&ctx.thread_id, user_text, "now") {
         return Err(TurnError::UnknownThread(ctx.thread_id.clone()));
     }
-    events.push(TurnEvent::Started { turn_id: ctx.turn_id });
+    events.push(TurnEvent::Started {
+        turn_id: ctx.turn_id,
+    });
     if cancel.is_cancelled() {
         return cancelled(events);
     }
@@ -281,17 +307,43 @@ fn run_turn_impl(
                 return cancelled(events);
             }
             tool_seq += 1;
-            events.push(TurnEvent::ToolStarted { name: call.name.clone() });
+            events.push(TurnEvent::ToolStarted {
+                name: call.name.clone(),
+            });
             let id = format!("tool-{}-{tool_seq}", ctx.turn_id);
+            // Call identity stored on the tool row: the client's id
+            // when supplied (gateway server ids), else a stable
+            // synthesised `call-{turn_id}-{seq}` (unique per turn).
+            let call_id = call
+                .id
+                .clone()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or_else(|| format!("call-{}-{tool_seq}", ctx.turn_id));
             match dispatch_tool(
-                call, handlers, guardian, policy, &registry, service, ctx, factory, depth, events,
-                cancel, before_edit,
+                call,
+                handlers,
+                guardian,
+                policy,
+                &registry,
+                service,
+                ctx,
+                factory,
+                depth,
+                events,
+                cancel,
+                before_edit,
             ) {
                 DispatchOutcome::Done(output) => {
                     append_tool_message(
                         service,
                         ctx,
-                        tool_message(&id, call, "done", handlers.spill_or_truncate(&output)),
+                        tool_message(
+                            &id,
+                            &call_id,
+                            call,
+                            "done",
+                            handlers.spill_or_truncate(&output),
+                        ),
                     )?;
                     events.push(TurnEvent::ToolFinished {
                         name: call.name.clone(),
@@ -302,7 +354,13 @@ fn run_turn_impl(
                     append_tool_message(
                         service,
                         ctx,
-                        tool_message(&id, call, "error", handlers.spill_or_truncate(&detail)),
+                        tool_message(
+                            &id,
+                            &call_id,
+                            call,
+                            "error",
+                            handlers.spill_or_truncate(&detail),
+                        ),
                     )?;
                     events.push(TurnEvent::ToolFinished {
                         name: call.name.clone(),
@@ -311,7 +369,11 @@ fn run_turn_impl(
                 }
                 DispatchOutcome::Forbidden { reason } => {
                     let detail = handlers.spill_or_truncate(&format!("forbidden: {reason}"));
-                    append_tool_message(service, ctx, tool_message(&id, call, "error", detail))?;
+                    append_tool_message(
+                        service,
+                        ctx,
+                        tool_message(&id, &call_id, call, "error", detail),
+                    )?;
                     events.push(TurnEvent::ToolFinished {
                         name: call.name.clone(),
                         stat: "error".to_owned(),
@@ -321,7 +383,13 @@ fn run_turn_impl(
                     append_tool_message(
                         service,
                         ctx,
-                        tool_message(&id, call, "needs approval", handlers.spill_or_truncate(&reason)),
+                        tool_message(
+                            &id,
+                            &call_id,
+                            call,
+                            "needs approval",
+                            handlers.spill_or_truncate(&reason),
+                        ),
                     )?;
                     events.push(TurnEvent::ToolFinished {
                         name: call.name.clone(),
@@ -364,45 +432,3 @@ fn append_tool_message(
         Err(TurnError::UnknownThread(ctx.thread_id.clone()))
     }
 }
-
-/// Build the protocol tool message for `call`: display verb from the
-/// tool name, target from its arguments (best-effort), `stat` and
-/// pre-truncated `detail` from the outcome.
-fn tool_message(id: &str, call: &ToolCallReq, stat: &str, detail: String) -> Message {
-    Message::Tool {
-        id: id.to_owned(),
-        verb: verb_for(&call.name).to_owned(),
-        target: target_for(call),
-        stat: Some(stat.to_owned()),
-        detail: Some(detail),
-        diff: None,
-        files: None,
-    }
-}
-
-fn verb_for(name: &str) -> &str {
-    match name {
-        "read_file" => "Read",
-        "write_file" => "Wrote",
-        "edit_file" => "Edited",
-        "grep" => "Searched",
-        "glob" => "Listed",
-        "shell" => "Ran",
-        other => other,
-    }
-}
-
-/// Best-effort display target: the call's path/command/pattern
-/// argument, or the tool name when none is recoverable.
-fn target_for(call: &ToolCallReq) -> String {
-    let Ok(args) = serde_json::from_str::<Value>(&call.args_json) else {
-        return call.name.clone();
-    };
-    for field in ["path", "command", "pattern", "query"] {
-        if let Some(value) = string_field(&args, field) {
-            return value;
-        }
-    }
-    call.name.clone()
-}
-

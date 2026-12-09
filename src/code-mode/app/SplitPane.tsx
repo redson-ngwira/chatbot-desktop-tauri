@@ -50,6 +50,7 @@ export default function SplitPane({
   onFocus, onSplit, onClose, onSend, onOpenCanvas, onOpenBrowser, onBuildPlan, planBuilding, sessionId,
 }: SplitPaneProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [, setVersion] = useState(0); // bump so preview (mock) queue chips rerender without a host notify
   const [seed, setSeed] = useState<{ text: string; mode: ComposerMode; nonce: number }>(
     { text: '', mode: 'code', nonce: 0 },
   );
@@ -66,6 +67,10 @@ export default function SplitPane({
       onOpenCanvas={onOpenCanvas}
       externalSending={sessionId ? data?.isSending?.(sessionId) : undefined}
       onStop={() => { if (sessionId) data?.cancel?.(sessionId); }}
+      sessionId={sessionId}
+      queuedMessages={sessionId ? data?.queuedMessages?.(sessionId) : undefined}
+      onQueueMessage={sessionId && data?.queueMessage ? (text) => { const queued = data?.queueMessage?.(sessionId, text); setVersion((v) => v + 1); return queued; } : undefined}
+      onRemoveQueued={(index) => { if (sessionId) { data?.removeQueuedMessage?.(sessionId, index); setVersion((v) => v + 1); } }}
       onSend={(text, ctx) => onSend(text, ctx)}
     />
   );

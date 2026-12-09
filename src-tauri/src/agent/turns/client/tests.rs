@@ -1,7 +1,7 @@
 use super::*;
 use redchats_agent_core::client::ToolCallReq;
-use serde_json::json;
 use redchats_protocol::ChangedFile;
+use serde_json::json;
 
 #[test]
 fn chooser_prefers_env_only_with_a_nonblank_key() {
@@ -51,6 +51,9 @@ fn ephemeral_request_maps_history_like_the_frontend() {
             detail: Some("42 lines".into()),
             diff: None,
             files: None,
+            call_id: Some("call-1-1".into()),
+            name: Some("read_file".into()),
+            args_json: Some(r#"{"path":"src/lib.rs"}"#.into()),
         },
         Message::FilesChanged {
             id: "f1".into(),
@@ -141,10 +144,12 @@ fn assemble_stream_joins_text_and_sorts_tool_fragments_by_index() {
             ToolCallReq {
                 name: "read_file".to_owned(),
                 args_json: "{\"path\":\"a.rs\"}".to_owned(),
+                id: Some("call_1".to_owned()),
             },
             ToolCallReq {
                 name: "shell".to_owned(),
                 args_json: "{\"command\":\"ls\"}".to_owned(),
+                id: Some("call_2".to_owned()),
             },
         ]
     );
@@ -167,6 +172,7 @@ fn assemble_stream_ignores_reasoning_and_skips_unnamed_fragments() {
         vec![ToolCallReq {
             name: "shell".to_owned(),
             args_json: "{}".to_owned(),
+            id: Some("call_y".to_owned()),
         }]
     );
 }
@@ -198,10 +204,25 @@ fn ephemeral_request_coalesces_consecutive_roles_and_skips_error_rows() {
     // consecutive user rows (failed turns) must merge into one turn,
     // and our persisted error rows must not enter model context.
     let history = vec![
-        Message::User { id: "1".into(), text: "first".into() },
-        Message::User { id: "2".into(), text: "second".into() },
-        Message::Assistant { id: "3".into(), text: "Something went wrong: HTTP 400".into(), thought_label: None, thought_body: None, worked_label: None },
-        Message::User { id: "4".into(), text: "third".into() },
+        Message::User {
+            id: "1".into(),
+            text: "first".into(),
+        },
+        Message::User {
+            id: "2".into(),
+            text: "second".into(),
+        },
+        Message::Assistant {
+            id: "3".into(),
+            text: "Something went wrong: HTTP 400".into(),
+            thought_label: None,
+            thought_body: None,
+            worked_label: None,
+        },
+        Message::User {
+            id: "4".into(),
+            text: "third".into(),
+        },
     ];
     let body = ephemeral_request(Some("m"), &history);
     let messages = body["messages"].as_array().unwrap();

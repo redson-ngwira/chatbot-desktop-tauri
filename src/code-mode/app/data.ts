@@ -4,6 +4,9 @@
 // Client-only in-memory state; the coordinator wires the real bridge source later.
 
 import { INITIAL_MESSAGES, INITIAL_SESSIONS, MODELS } from './mockFixtures.ts';
+import {
+  queuedMessageTexts, withQueuedMessage, withoutQueuedMessage, type QueuedMessage,
+} from '../composer/composerLogic.ts';
 import { getWorkspaceRoot } from './workspaceRoot.ts';
 
 export interface SessionItem {
@@ -56,10 +59,13 @@ export interface ChangedFile {
   stat?: string;
 }
 
+/** Tool rows may carry the originating call identity (additive,
+ * optional): `callId`/`name`/`argsJson` echo the server/provider call
+ * for `/api/agent/turn` transcript rebuilds. Absent on legacy rows. */
 export type ChatMessage =
   | { kind: 'user'; id: string; text: string }
   | { kind: 'assistant'; id: string; text: string; thoughtLabel?: string; thoughtBody?: string; workedLabel?: string }
-  | { kind: 'tool'; id: string; verb: string; target: string; stat?: string; detail?: string; diff?: DiffLine[]; files?: string[] }
+  | { kind: 'tool'; id: string; verb: string; target: string; stat?: string; detail?: string; diff?: DiffLine[]; files?: string[]; callId?: string; name?: string; argsJson?: string }
   | { kind: 'plan'; id: string; title: string; summary: string }
   | { kind: 'files-changed'; id: string; files: ChangedFile[] }
   | { kind: 'canvas-artifact'; id: string; title: string; file: string }
@@ -82,6 +88,12 @@ export interface CodeDataSource {
   isSending?(sessionId: string): boolean;
   /** Cancel the session's turn: host `agent_cancel_turn` where available, plus local sending-state clearing. */
   cancel?(sessionId: string): void;
+  /** Queue a follow-up while a turn runs (the host drains it after the turn). Resolves the queue length; rejects on host failure so the composer can surface a fault note. Absent = local preview queue in the composer. */
+  queueMessage?(sessionId: string, text: string): Promise<number>;
+  /** Queued texts for display (host peek cache in Tauri; local list in preview). */
+  queuedMessages?(sessionId: string): string[];
+  /** Remove one displayed queued text by index (display cache only — the host surface has no dequeue command). */
+  removeQueuedMessage?(sessionId: string, index: number): boolean;
   createSession(): SessionItem;
   /** Create bound to an explicit root (null = rootless "No Repo" chat),
    * overriding the current-workspace default `createSession()` uses. */
@@ -102,8 +114,10 @@ export function createMockDataSource(): CodeDataSource {
   const messagesBySession = new Map<string, ChatMessage[]>(
     Object.entries(INITIAL_MESSAGES).map(([id, msgs]) => [id, msgs.map((m) => ({ ...m }))]),
   );
+  const queuedBySession = new Map<string, QueuedMessage[]>(); // preview queue (local-only outside Tauri)
   let sessionCounter = 0;
   let messageCounter = 0;
+  let queueCounter = 0;
 
   function nextMessageId(prefix: string): string {
     messageCounter += 1;
@@ -153,6 +167,28 @@ export function createMockDataSource(): CodeDataSource {
     },
 
     isSending(): boolean { return false; }, // mock send completes synchronously
+
+    // Preview queue: local-only (the composer labels it preview outside
+    // Tauri). Cap/blank rules come from the pure composer queue logic.
+    async queueMessage(sessionId: string, text: string): Promise<number> {
+      const next = withQueuedMessage(queuedBySession.get(sessionId) ?? [], {
+        id: `q-${queueCounter += 1}`, text,
+      });
+      queuedBySession.set(sessionId, next);
+      return next.length;
+    },
+
+    queuedMessages(sessionId: string): string[] {
+      return queuedMessageTexts(queuedBySession.get(sessionId) ?? []);
+    },
+
+    removeQueuedMessage(sessionId: string, index: number): boolean {
+      const list = queuedBySession.get(sessionId) ?? [];
+      const item = list[index];
+      if (!item) return false;
+      queuedBySession.set(sessionId, withoutQueuedMessage(list, item.id));
+      return true;
+    },
 
     createSession(): SessionItem {
       // Bind the currently selected workspace root (store), exactly
@@ -211,6 +247,7 @@ export function createMockDataSource(): CodeDataSource {
       const idx = sessions.findIndex((s) => s.id === sessionId);
       if (idx >= 0) sessions.splice(idx, 1);
       messagesBySession.delete(sessionId);
+      queuedBySession.delete(sessionId);
     },
   };
 }

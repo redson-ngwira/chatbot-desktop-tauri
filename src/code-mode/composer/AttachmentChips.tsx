@@ -1,6 +1,6 @@
 import { FileCode2, Paperclip, X } from 'lucide-react';
 import {
-  contextChipLabel, type AttachmentChip, type ContextChip,
+  contextChipLabel, type AttachmentChip, type ContextChip, type QueuedMessage,
 } from './composerLogic.ts';
 
 /** Editor-selection reference chips inside the composer card. */
@@ -37,6 +37,47 @@ export function ContextChips({
         );
       })}
     </div>
+  );
+}
+
+/**
+ * Queued follow-ups above the composer (Cursor parity), with remove
+ * buttons, plus the inline queue-fault note. Removal dequeues
+ * host-side in desktop mode (`agent_dequeue_queued`); outside Tauri
+ * the list is local-only and labelled preview.
+ */
+export function QueuedChips({
+  items, preview, note, onRemove,
+}: {
+  items: QueuedMessage[];
+  preview: boolean;
+  note: string | null;
+  onRemove: (id: string) => void;
+}) {
+  if (items.length === 0 && !note) return null;
+  return (
+    <>
+      {items.length > 0 ? (
+        <div className="cm-queued" aria-label={preview ? 'Queued messages (preview)' : 'Queued messages'}>
+          {preview ? <span className="cm-queued-label">Queued (preview)</span> : null}
+          {items.map((item) => (
+            <span key={item.id} className="cm-queue-chip">
+              <span className="cm-queue-text">{item.text}</span>
+              <button
+                type="button"
+                className="cm-chip-remove"
+                aria-label="Remove queued message"
+                title="Remove queued message"
+                onClick={() => onRemove(item.id)}
+              >
+                <X size={12} aria-hidden />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {note ? <div className="cm-queue-note" role="note">{note}</div> : null}
+    </>
   );
 }
 

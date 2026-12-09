@@ -1,8 +1,9 @@
-use super::*; use std::path::PathBuf;
 use super::dto::message_to_dto;
+use super::*;
 use crate::agent::protocol::MessageDto;
 use redchats_agent_core::client::{ModelReply, ToolCallReq};
 use redchats_tools::ToolSpec;
+use std::path::PathBuf;
 
 struct StubClient {
     reply: ModelReply,
@@ -32,7 +33,6 @@ impl ModelClient for StreamingStub {
     ) -> Result<ModelReply, String> {
         Ok(self.reply.clone())
     }
-
     fn complete_streaming(
         &mut self,
         _history: &[Message],
@@ -61,12 +61,10 @@ fn delta_tap_client_forwards_deltas_to_channel_and_caller_in_order() {
         session_id: "new-chat-1".to_owned(),
         message_id: "assistant-1".to_owned(),
     };
-
     let mut seen: Vec<String> = Vec::new();
     let reply = tap
         .complete_streaming(&[], &[], &mut |delta| seen.push(delta))
         .unwrap();
-
     assert_eq!(reply.text, "Hello");
     assert_eq!(seen, ["Hel", "lo"]);
     let mut tapped = Vec::new();
@@ -90,11 +88,9 @@ fn delta_tap_client_carries_default_single_delta_for_plain_stub() {
         session_id: "new-chat-1".to_owned(),
         message_id: "assistant-1".to_owned(),
     };
-
     let mut seen: Vec<String> = Vec::new();
     tap.complete_streaming(&[], &[], &mut |delta| seen.push(delta))
         .unwrap();
-
     assert_eq!(seen, ["whole"]);
     assert_eq!(rx.try_recv(), Ok("whole".to_owned()));
 }
@@ -124,7 +120,6 @@ fn completed_turn_appends_user_and_assistant_and_persists() {
     let cwd = temp_dir("completed");
     let (state, store) = temp_state("completed");
     let session = sessions::create_inner(&state, Some("Chat".into()), None).unwrap();
-
     let mut stub = StubClient {
         reply: ModelReply {
             text: "stub answer".into(),
@@ -142,7 +137,6 @@ fn completed_turn_appends_user_and_assistant_and_persists() {
         None,
     )
     .unwrap();
-
     assert_eq!(run.result.status, "completed");
     assert_eq!(run.result.text.as_deref(), Some("stub answer"));
     assert_eq!(run.new_messages.len(), 2);
@@ -152,7 +146,6 @@ fn completed_turn_appends_user_and_assistant_and_persists() {
         sessions::messages_inner(&state, &session.id).unwrap().len(),
         2
     );
-
     let reloaded = AgentState::with_store_path(store.clone());
     assert_eq!(
         sessions::messages_inner(&reloaded, &session.id)
@@ -160,7 +153,6 @@ fn completed_turn_appends_user_and_assistant_and_persists() {
             .len(),
         2
     );
-
     let _ = std::fs::remove_file(&store);
     let _ = std::fs::remove_dir_all(&cwd);
 }
@@ -170,14 +162,12 @@ fn reserved_assistant_id_is_the_final_assistant_message_id() {
     let cwd = temp_dir("reserved");
     let (state, store) = temp_state("reserved");
     let session = sessions::create_inner(&state, Some("Chat".into()), None).unwrap();
-
     // Mint the assistant id before the turn streams, as
     // `agent_send_message` now does.
     let reserved_id = {
         let mut sessions = state.lock_sessions().unwrap();
         sessions.reserve_assistant_id()
     };
-
     let mut stub = StreamingStub {
         deltas: vec!["Hel".to_owned(), "lo".to_owned()],
         reply: ModelReply {
@@ -196,7 +186,6 @@ fn reserved_assistant_id_is_the_final_assistant_message_id() {
         None,
     )
     .unwrap();
-
     assert_eq!(run.result.status, "completed");
     let assistant_id = run
         .new_messages
@@ -258,6 +247,7 @@ fn needs_approval_turn_clears_reserved_assistant_id() {
             tool_calls: vec![ToolCallReq {
                 name: "shell".into(),
                 args_json: r#"{"command":"touch marker.txt"}"#.into(),
+                id: None,
             }],
         },
     };
@@ -320,6 +310,7 @@ fn unapproved_shell_ends_turn_as_needs_approval_without_running() {
             tool_calls: vec![ToolCallReq {
                 name: "shell".into(),
                 args_json: r#"{"command":"touch marker.txt"}"#.into(),
+                id: None,
             }],
         },
     };
@@ -406,6 +397,9 @@ fn message_to_dto_preserves_tool_row() {
             new_no: Some(1),
         }]),
         files: None,
+        call_id: None,
+        name: None,
+        args_json: None,
     };
     let dto = message_to_dto(&message);
     let MessageDto::Tool { id, stat, diff, .. } = dto else {
@@ -428,6 +422,7 @@ fn needs_approval_turn_persists_and_surfaces_pending_approval() {
             tool_calls: vec![ToolCallReq {
                 name: "shell".into(),
                 args_json: r#"{"command":"touch marker.txt"}"#.into(),
+                id: None,
             }],
         },
     };
@@ -448,7 +443,10 @@ fn needs_approval_turn_persists_and_surfaces_pending_approval() {
     assert_eq!(pending.tool, "shell");
     assert_eq!(pending.kind, "check");
     assert_eq!(pending.detail, "touch marker.txt");
-    assert!(pending.call_id.starts_with("pending-approval-"), "{pending:?}");
+    assert!(
+        pending.call_id.starts_with("pending-approval-"),
+        "{pending:?}"
+    );
 
     let stored = state
         .lock_pending_approvals()

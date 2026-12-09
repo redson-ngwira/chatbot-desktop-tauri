@@ -1,0 +1,408 @@
+//! Server-owned agent-turn transport (`POST /api/agent/turn`) for
+//! the gateway client: the transcript builder + reply parser
+//! (re-exported through `mapping` for call-site compatibility;
+//! implementation split from `mapping.rs` for the file-size
+//! ratchet) and the client's agent-turn round. The backend owns
+//! the system prompt and tool definitions; this module only
+//! rebuilds the transcript from protocol history, posts it with
+//! the Rust-held session cookie, and parses the reply preserving
+//! server call ids.
+
+use std::collections::HashSet;
+use std::time::Duration;
+
+use redchats_agent_core::client::ModelReply;
+use redchats_protocol::Message;
+use redchats_tools::ToolSpec;
+use serde_json::{Value, json};
+
+use super::mapping::parse_agent_turn_response;
+use super::{GatewayConversationClient, error_detail, retryable};
+
+// --- server-owned agent turn (`POST /api/agent/turn`) ---
+
+/// Backend transcript caps (`DesktopContext` in
+/// `../backend/internal/inference/desktop.go`): at most 80 entries
+/// and 200,000 bytes counted as content + toolId + per-call
+/// id/name/arguments; no single content over 64,000 bytes.
+pub(crate) const AGENT_TURN_MAX_ENTRIES: usize = 80;
+pub(crate) const AGENT_TURN_MAX_TOTAL_BYTES: usize = 200_000;
+pub(crate) const AGENT_TURN_MAX_CONTENT_BYTES: usize = 64_000;
+const AGENT_TURN_MAX_CALLS: usize = 8;
+/// The only tool names the backend transcript validator accepts
+/// (6 base definitions + the 3 conditional ones).
+const AGENT_TURN_ALLOWED_NAMES: [&str; 9] = [
+    "list_files",
+    "read_file",
+    "search_files",
+    "write_file",
+    "edit_file",
+    "run_command",
+    "run_project_check",
+    "run_project_command",
+    "create_directory",
+];
+
+fn cap_atom_bytes(text: &str, max: usize) -> String {
+    if text.len() <= max {
+        return text.to_owned();
+    }
+    let mut end = max.saturating_sub(3); // room for the ellipsis
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}…", &text[..end])
+}
+
+fn entry_cost(entry: &Value) -> usize {
+    let text_len = |value: &Value, field: &str| {
+        value
+            .get(field)
+            .and_then(Value::as_str)
+            .map(str::len)
+            .unwrap_or(0)
+    };
+    let calls = entry
+        .get("calls")
+        .and_then(Value::as_array)
+        .map(|calls| {
+            calls
+                .iter()
+                .map(|call| {
+                    ["arguments", "id", "name"]
+                        .iter()
+                        .map(|field| text_len(call, field))
+                        .sum::<usize>()
+                })
+                .sum::<usize>()
+        })
+        .unwrap_or(0);
+    text_len(entry, "content") + text_len(entry, "toolId") + calls
+}
+
+/// One projected transcript segment: a single user/assistant entry,
+/// or a whole tool group (synthesised assistant `calls` entry plus
+/// its matching tool results). Groups are dropped or kept whole —
+/// a calls entry is never separated from its results.
+enum Proj {
+    Entry(Value),
+    Group(Vec<Value>),
+}
+
+/// Validate one consecutive tool-row group and project it to
+/// `[assistant{calls}, tool...]` entries echoing the stored call
+/// identity verbatim. Rejects legacy rows (no call fields),
+/// non-server tool names, invalid/oversized arguments, duplicate
+/// ids, and groups over the backend's 8-call cap.
+fn tool_group_entries(rows: &[&Message], seen: &HashSet<String>) -> Result<Vec<Value>, String> {
+    if rows.len() > AGENT_TURN_MAX_CALLS {
+        return Err(format!(
+            "tool group has {} calls (max {AGENT_TURN_MAX_CALLS})",
+            rows.len()
+        ));
+    }
+    let mut calls: Vec<Value> = Vec::new();
+    let mut tools: Vec<Value> = Vec::new();
+    let mut local: HashSet<&str> = HashSet::new();
+    for row in rows {
+        let Message::Tool {
+            call_id,
+            name,
+            args_json,
+            target,
+            detail,
+            stat,
+            ..
+        } = row
+        else {
+            return Err("non-tool row in tool group".to_owned());
+        };
+        let id = call_id
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+            .ok_or_else(|| "tool row missing callId".to_owned())?;
+        if id.len() > 200 {
+            return Err(format!("tool call id over 200 bytes: {id}"));
+        }
+        if !local.insert(id) || seen.contains(id) {
+            return Err(format!("duplicate tool call id: {id}"));
+        }
+        let name = name
+            .as_deref()
+            .filter(|value| AGENT_TURN_ALLOWED_NAMES.contains(value))
+            .ok_or_else(|| {
+                format!(
+                    "tool name not in server catalogue: {}",
+                    name.as_deref().unwrap_or("<missing>")
+                )
+            })?;
+        let args = args_json
+            .as_deref()
+            .ok_or_else(|| "tool row missing argsJson".to_owned())?;
+        if args.len() > AGENT_TURN_MAX_CONTENT_BYTES || !args.trim_start().starts_with('{') {
+            return Err(format!("tool arguments invalid or oversized for call {id}"));
+        }
+        match serde_json::from_str::<Value>(args) {
+            Ok(Value::Object(_)) => {}
+            _ => {
+                return Err(format!(
+                    "tool arguments are not a JSON object for call {id}"
+                ));
+            }
+        }
+        calls.push(json!({"id": id, "name": name, "arguments": args}));
+        let content = cap_atom_bytes(
+            detail
+                .as_deref()
+                .filter(|d| !d.is_empty())
+                .unwrap_or(target),
+            AGENT_TURN_MAX_CONTENT_BYTES,
+        );
+        let mut tool = json!({"role": "tool", "content": content, "toolId": id});
+        if stat.as_deref() == Some("error") {
+            tool["failed"] = json!(true);
+        }
+        tools.push(tool);
+    }
+    let mut entries = vec![json!({"role": "assistant", "content": "", "calls": calls})];
+    entries.extend(tools);
+    Ok(entries)
+}
+
+fn flush_tool_group(
+    pending: &mut Vec<&Message>,
+    units: &mut Vec<Proj>,
+    seen: &mut HashSet<String>,
+    trailing: bool,
+) -> Result<(), String> {
+    if pending.is_empty() {
+        return Ok(());
+    }
+    let rows = std::mem::take(pending);
+    match tool_group_entries(&rows, seen) {
+        Ok(entries) => {
+            for entry in &entries {
+                if let Some(id) = entry.get("toolId").and_then(Value::as_str) {
+                    seen.insert(id.to_owned());
+                }
+            }
+            units.push(Proj::Group(entries));
+            Ok(())
+        }
+        // Legacy/invalid group mid-history: drop the whole segment
+        // (it loses no prompt; surrounding entries stay valid).
+        // A trailing invalid group holds fresh tool results — fail
+        // the turn honestly rather than silently dropping them.
+        Err(reason) if trailing => Err(format!(
+            "invalid tool history at end of transcript: {reason}"
+        )),
+        Err(_) => Ok(()),
+    }
+}
+
+/// Build a backend-valid `/api/agent/turn` transcript from protocol
+/// history. Pure. Rules mirror `DesktopContext`: first entry user,
+/// ≤80 entries / ≤200k counted bytes (oldest complete groups
+/// dropped first), every call completed by its tool result, last
+/// entry never assistant. Consecutive tool rows become one
+/// synthesised assistant entry (`content: ""`, stored calls echoed
+/// verbatim) followed by tool entries (`failed` iff stat is
+/// `"error"`); final assistant rows pass through (thoughts/diffs
+/// are not sent) and trailing finals are stripped. Legacy tool
+/// rows without call identity drop their whole group mid-history
+/// and fail the build at the end (see `flush_tool_group`).
+pub fn agent_turn_transcript(history: &[Message]) -> Result<Vec<Value>, String> {
+    let mut units: Vec<Proj> = Vec::new();
+    let mut pending: Vec<&Message> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for message in history {
+        match message {
+            Message::Tool { .. } => pending.push(message),
+            Message::User { text, .. } => {
+                flush_tool_group(&mut pending, &mut units, &mut seen, false)?;
+                if !text.trim().is_empty() {
+                    units.push(Proj::Entry(json!({"role": "user", "content": text})));
+                }
+            }
+            Message::Assistant { text, .. } => {
+                flush_tool_group(&mut pending, &mut units, &mut seen, false)?;
+                // Persisted error rows are local artifacts, never model context.
+                if !text.starts_with("Something went wrong:") {
+                    let content = cap_atom_bytes(text, AGENT_TURN_MAX_CONTENT_BYTES);
+                    units.push(Proj::Entry(
+                        json!({"role": "assistant", "content": content}),
+                    ));
+                }
+            }
+            Message::Plan { .. }
+            | Message::FilesChanged { .. }
+            | Message::CanvasArtifact { .. }
+            | Message::BrowserArtifact { .. } => {
+                flush_tool_group(&mut pending, &mut units, &mut seen, false)?;
+            }
+        }
+    }
+    flush_tool_group(&mut pending, &mut units, &mut seen, true)?;
+    let mut entries: Vec<Value> = units
+        .into_iter()
+        .flat_map(|unit| match unit {
+            Proj::Entry(entry) => vec![entry],
+            Proj::Group(group) => group,
+        })
+        .collect();
+    // A trailing final assistant can never be the last backend entry.
+    while entries.last().is_some_and(|e| {
+        e.get("role").and_then(Value::as_str) == Some("assistant") && e.get("calls").is_none()
+    }) {
+        entries.pop();
+    }
+    let Some(first_user) = entries
+        .iter()
+        .position(|e| e.get("role").and_then(Value::as_str) == Some("user"))
+    else {
+        return Err("no user message to start the transcript".to_owned());
+    };
+    entries.drain(..first_user);
+    let total = |es: &[Value]| es.iter().map(entry_cost).sum::<usize>();
+    while entries.len() > AGENT_TURN_MAX_ENTRIES || total(&entries) > AGENT_TURN_MAX_TOTAL_BYTES {
+        // Drop the oldest complete group (user .. next user) whole.
+        if let Some(second) = entries
+            .iter()
+            .skip(1)
+            .position(|e| e.get("role").and_then(Value::as_str) == Some("user"))
+            .map(|i| i + 1)
+        {
+            entries.drain(..second);
+            continue;
+        }
+        // Sole remaining group: drop its oldest tool-call segment whole.
+        let Some(start) = entries.iter().position(|e| e.get("calls").is_some()) else {
+            break;
+        };
+        let mut end = start + 1;
+        while entries
+            .get(end)
+            .is_some_and(|e| e.get("role").and_then(Value::as_str) == Some("tool"))
+        {
+            end += 1;
+        }
+        entries.drain(start..end);
+    }
+    let valid = !entries.is_empty()
+        && entries.len() <= AGENT_TURN_MAX_ENTRIES
+        && total(&entries) <= AGENT_TURN_MAX_TOTAL_BYTES
+        && entries[0].get("role").and_then(Value::as_str) == Some("user")
+        && entries
+            .last()
+            .and_then(|e| e.get("role"))
+            .and_then(Value::as_str)
+            != Some("assistant")
+        && entries.iter().all(|e| {
+            e.get("role").and_then(Value::as_str) == Some("tool")
+                || e.get("content")
+                    .and_then(Value::as_str)
+                    .map(str::len)
+                    .unwrap_or(0)
+                    <= AGENT_TURN_MAX_CONTENT_BYTES
+        });
+    if !valid {
+        return Err(
+            "transcript exceeds backend limits (80 entries / 200k bytes / 64k per message); \
+             start a smaller task"
+                .to_owned(),
+        );
+    }
+    Ok(entries)
+}
+
+/// `POST /api/agent/turn` request body: the strict DTO only —
+/// `{model, messages, projectContext, createDirectory}`. The
+/// server owns the system prompt and tool definitions; no client
+/// `tools`/`system` fields exist. `projectContext` is null and
+/// `createDirectory` false (the server then offers only its base
+/// definitions plus `run_command`; no local-check profile header
+/// is sent, which the backend reads as the unrestricted profile).
+pub fn agent_turn_request(model: &str, history: &[Message]) -> Result<Value, String> {
+    Ok(json!({
+        "model": model,
+        "messages": agent_turn_transcript(history)?,
+        "projectContext": Value::Null,
+        "createDirectory": false,
+    }))
+}
+
+impl GatewayConversationClient {
+    /// One signed-in agent-turn round. Any backend rejection
+    /// (including HTTP 400 transcript validation) surfaces as the
+    /// model's error string — the turn loop records it as a model
+    /// error row. There is deliberately no ephemeral/conversation
+    /// fallback here (that path cannot run tools) and no retry
+    /// beyond the single transient retry below, so a rejected
+    /// transcript never retry-loops.
+    pub(super) fn agent_turn_round(
+        &mut self,
+        history: &[Message],
+        tools: &[ToolSpec],
+        cookie: &reqwest::header::HeaderValue,
+        model: &str,
+        on_delta: &mut dyn FnMut(String),
+    ) -> Result<ModelReply, String> {
+        let _ = tools; // Server-owned definitions; specs only select this path.
+        let body = agent_turn_request(model, history)
+            .map_err(|error| format!("gateway agent turn error: {error}"))?;
+        let url = format!("{}/api/agent/turn", self.backend);
+        let mut attempt = 0u32;
+        loop {
+            attempt += 1;
+            let response = match self
+                .http
+                .post(&url)
+                .header(reqwest::header::COOKIE, cookie.clone())
+                .header(reqwest::header::ACCEPT, "application/json")
+                .json(&body)
+                .send()
+            {
+                Ok(response) => response,
+                Err(error) => {
+                    if attempt < 2 {
+                        std::thread::sleep(Duration::from_secs(1));
+                        continue;
+                    }
+                    return Err(format!("gateway agent turn request failed: {error}"));
+                }
+            };
+            let status = response.status();
+            let text = match response.text() {
+                Ok(text) => text,
+                Err(error) => {
+                    if attempt < 2 {
+                        std::thread::sleep(Duration::from_secs(1));
+                        continue;
+                    }
+                    return Err(format!("gateway agent turn reply read failed: {error}"));
+                }
+            };
+            if !status.is_success() {
+                if attempt < 2 && retryable(status) {
+                    std::thread::sleep(Duration::from_secs(1));
+                    continue;
+                }
+                let value: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+                let detail = error_detail(&value, &text);
+                return Err(format!(
+                    "gateway agent turn failed: HTTP {status}: {detail}"
+                ));
+            }
+            let value: Value = serde_json::from_str(&text)
+                .map_err(|error| format!("gateway agent turn error: reply is not JSON: {error}"))?;
+            let reply = parse_agent_turn_response(&value)?;
+            // Non-streaming reply: the tap pattern emits the whole
+            // content as a single delta, exactly as the
+            // conversation JSON path does. Honest, not fake-live.
+            if !reply.text.is_empty() {
+                on_delta(reply.text.clone());
+            }
+            return Ok(reply);
+        }
+    }
+}

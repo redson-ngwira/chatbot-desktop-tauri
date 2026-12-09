@@ -51,6 +51,9 @@ pub fn protocol_message_to_record(message: Message) -> MessageRecord {
             detail,
             diff,
             files,
+            call_id,
+            name,
+            args_json,
         } => MessageRecord::Tool {
             id,
             verb,
@@ -59,6 +62,9 @@ pub fn protocol_message_to_record(message: Message) -> MessageRecord {
             detail,
             diff: diff.map(|lines| lines.into_iter().map(diff_line_to_record).collect()),
             files,
+            call_id,
+            name,
+            args_json,
         },
         Message::Plan { id, title, summary } => MessageRecord::Plan { id, title, summary },
         Message::FilesChanged { id, files } => MessageRecord::FilesChanged {
@@ -99,6 +105,9 @@ pub fn record_message_to_protocol(message: MessageRecord) -> Message {
             detail,
             diff,
             files,
+            call_id,
+            name,
+            args_json,
         } => Message::Tool {
             id,
             verb,
@@ -107,6 +116,9 @@ pub fn record_message_to_protocol(message: MessageRecord) -> Message {
             detail,
             diff: diff.map(|lines| lines.into_iter().map(diff_line_to_protocol).collect()),
             files,
+            call_id,
+            name,
+            args_json,
         },
         MessageRecord::Plan { id, title, summary } => Message::Plan { id, title, summary },
         MessageRecord::FilesChanged { id, files } => Message::FilesChanged {
@@ -236,6 +248,9 @@ mod tests {
                     },
                 ]),
                 files: Some(vec!["src/lib.rs".into(), "src/main.rs".into()]),
+                call_id: Some("call-7-1".into()),
+                name: Some("edit_file".into()),
+                args_json: Some(r#"{"path":"src/lib.rs","oldText":"a","newText":"b"}"#.into()),
             },
             Message::Plan {
                 id: "m-plan".into(),
@@ -312,6 +327,9 @@ mod tests {
             detail: None,
             diff: None,
             files: None,
+            call_id: None,
+            name: None,
+            args_json: None,
         };
         assert_eq!(
             record_message_to_protocol(protocol_message_to_record(original.clone())),

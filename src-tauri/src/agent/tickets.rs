@@ -121,12 +121,41 @@ pub(crate) fn check_words(args: &Value) -> Option<Vec<String>> {
 }
 
 /// One-line command string for a check call (guardian input):
-/// the `{command}` value, or `program` + `args` joined by spaces.
+/// the `{command}` value, or `program` + `args` POSIX-quoted and
+/// joined (mirrors the dispatch translation in
+/// `agent-core` `dispatch/server.rs`, so the pending-approval
+/// record, the guardian verdict, and the approved execution all
+/// see the identical command string).
 pub(crate) fn check_command(args: &Value) -> Option<String> {
     if let Some(command) = string_field(args, "command") {
         return Some(command);
     }
-    check_words(args).map(|words| words.join(" "))
+    check_words(args).map(|words| {
+        words
+            .iter()
+            .map(|w| shell_quote_word(w))
+            .collect::<Vec<_>>()
+            .join(" ")
+    })
+}
+
+/// POSIX-safe quoting for one shell word (mirror of
+/// `dispatch/server.rs::shell_quote`): bare when plain
+/// (`[A-Za-z0-9_@%+=:,./-]`), else single-quoted.
+fn shell_quote_word(word: &str) -> String {
+    let bare = !word.is_empty()
+        && word.bytes().all(|b| {
+            b.is_ascii_alphanumeric()
+                || matches!(
+                    b,
+                    b'_' | b'@' | b'%' | b'+' | b'=' | b':' | b',' | b'.' | b'/' | b'-'
+                )
+        });
+    if bare {
+        word.to_owned()
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
+    }
 }
 
 /// Exact-file key for edits; program+argv for plain whitespace-split

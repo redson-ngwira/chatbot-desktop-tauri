@@ -223,3 +223,59 @@ export function resolveSendButton(input: {
   if (input.hasText) return 'send';
   return 'none';
 }
+
+/**
+ * Follow-up queue (Cursor parity: Enter while a turn runs queues the
+ * message; the host drains queued texts after each turn). The cap
+ * mirrors the host `MAX_QUEUED_MESSAGES` (src-tauri agent queue) so
+ * the local refusal and the host refusal agree; the host stays
+ * authoritative and its rejection still surfaces when the local
+ * display list is stale.
+ */
+export const MAX_QUEUED_MESSAGES = 16;
+
+export interface QueuedMessage {
+  id: string;
+  text: string;
+}
+
+/**
+ * Append one queued message (text trimmed). Blank texts, duplicate
+ * ids and appends past the cap are no-ops returning the SAME list
+ * reference, so callers can detect a refusal by identity.
+ */
+export function withQueuedMessage(list: QueuedMessage[], message: QueuedMessage): QueuedMessage[] {
+  const text = message.text.trim();
+  if (text === '' || list.length >= MAX_QUEUED_MESSAGES) return list;
+  if (list.some((m) => m.id === message.id)) return list;
+  return [...list, { id: message.id, text }];
+}
+
+export function withQueuedText(list: QueuedMessage[], text: string, id: string): QueuedMessage[] {
+  return withQueuedMessage(list, { id, text });
+}
+
+/** Remove one queued message by id; unknown ids return the same list contents. */
+export function withoutQueuedMessage(list: QueuedMessage[], id: string): QueuedMessage[] {
+  return list.filter((m) => m.id !== id);
+}
+
+/** Queued texts in FIFO order (the host `agent_queued_messages` shape). */
+export function queuedMessageTexts(list: QueuedMessage[]): string[] {
+  return list.map((m) => m.text);
+}
+
+/**
+ * Display items for a host string list (no ids on the wire): stable
+ * per-position ids `host-<index>` so chip removal can address the
+ * entry by its index. Blank entries drop; the cap trims the tail.
+ */
+export function hostQueuedMessages(texts: string[]): QueuedMessage[] {
+  const items: QueuedMessage[] = [];
+  texts.forEach((text, index) => {
+    if (text.trim() !== '' && items.length < MAX_QUEUED_MESSAGES) {
+      items.push({ id: `host-${index}`, text });
+    }
+  });
+  return items;
+}

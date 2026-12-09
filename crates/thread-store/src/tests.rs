@@ -36,6 +36,9 @@ fn sample_file() -> ThreadStoreFile {
             target: "cargo test".into(),
             stat: None,
             detail: None,
+            call_id: Some("call-9-1".into()),
+            name: Some("edit_file".into()),
+            args_json: Some(r#"{"path":"src/main.rs"}"#.into()),
             files: Some(vec!["src/main.rs".into()]),
             diff: Some(vec![DiffLineRecord {
                 kind: DiffLineKind::Add,
@@ -167,6 +170,39 @@ fn summary_drops_messages_and_defaults_fill_missing_fields() {
     let minimal_summary: SessionSummary =
         serde_json::from_str(r#"{"id":"s3","title":"Old","updatedLabel":"2h"}"#).unwrap();
     assert_eq!(minimal_summary.root, None);
+}
+
+#[test]
+fn tool_call_fields_roundtrip_and_legacy_rows_load_without_them() {
+    let dir = temp_dir("tool-call-fields");
+    let path = dir.join("threads.json");
+    save(&path, &sample_file()).unwrap();
+    let raw = std::fs::read_to_string(&path).unwrap();
+    assert!(raw.contains("\"callId\": \"call-9-1\""), "{raw}");
+    assert!(raw.contains("\"argsJson\""), "{raw}");
+    assert_eq!(load(&path).unwrap(), sample_file());
+    // A store written before tool rows carried call identity loads as None.
+    std::fs::write(
+        &path,
+        r#"{"version": 1, "threads": [{"id": "s1", "title": "Old", "updatedLabel": "1h", "messages": [{"id": "m1", "kind": "tool", "verb": "Read", "target": "a.rs"}]}]}"#,
+    )
+    .unwrap();
+    let loaded = load(&path).unwrap();
+    match &loaded.threads[0].messages[0] {
+        MessageRecord::Tool {
+            call_id,
+            name,
+            args_json,
+            ..
+        } => {
+            assert_eq!(
+                (call_id.as_deref(), name.as_deref(), args_json.as_deref()),
+                (None, None, None)
+            );
+        }
+        other => panic!("expected tool record, got {other:?}"),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

@@ -196,6 +196,16 @@ pub enum MessageRecord {
         diff: Option<Vec<DiffLineRecord>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         files: Option<Vec<String>>,
+        /// Additive (2026-12-09): originating call identity (id,
+        /// original tool name, arguments JSON) for `/api/agent/turn`
+        /// transcript rebuilds; mirrors `redchats-protocol`'s Tool
+        /// fields. Old stores without them load as `None`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        call_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        args_json: Option<String>,
     },
     Plan {
         id: String,

@@ -137,8 +137,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   }
 
   function handleSend(text: string, ctx: ComposerSendContext): void {
-    // The host has no mode/attachment params: serialise them into the
-    // prompt while keeping the typed options for a future structured param.
+    // No host mode/attachment params: serialise into the prompt (typed options kept for a future param).
     const prompt = augmentSendText(text, { mode: ctx.mode, chips: ctx.chips, attachments: ctx.attachments });
     const opts: CodeSendOptions = {
       model: ctx.modelId || undefined, mode: ctx.mode,
@@ -166,7 +165,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
     return (
       <Composer
         key={`composer-${composerSeed.nonce}`}
-        data={data}
+        data={data} sessionId={activeSessionId}
         chips={mainChips}
         onRemoveChip={(id) => setMainChips((chips) => withoutContextChip(chips, id))}
         initialMode={composerSeed.mode}
@@ -177,6 +176,9 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
         files={mentionFiles}
         externalSending={activeSessionId !== null ? data.isSending?.(activeSessionId) : undefined}
         onStop={() => { if (activeSessionId !== null) data.cancel?.(activeSessionId); refreshFromSource(); }}
+        queuedMessages={activeSessionId !== null ? data.queuedMessages?.(activeSessionId) : undefined}
+        onQueueMessage={activeSessionId !== null && data.queueMessage ? (text) => { const queued = data.queueMessage?.(activeSessionId, text); setMainChips([]); refreshFromSource(); return queued; } : undefined}
+        onRemoveQueued={(index) => { if (activeSessionId !== null) { data.removeQueuedMessage?.(activeSessionId, index); refreshFromSource(); } }}
         onSend={(text, ctx) => { handleSend(text, ctx); setMainChips([]); }}
       />
     );

@@ -97,6 +97,7 @@ fn tool_reply(name: &str, args_json: &str) -> ModelReply {
         tool_calls: vec![ToolCallReq {
             name: name.to_owned(),
             args_json: args_json.to_owned(),
+            id: None,
         }],
     }
 }
@@ -282,6 +283,7 @@ fn shell_touch_needs_approval_and_does_not_run() {
             call: ToolCallReq {
                 name: "shell".to_owned(),
                 args_json: r#"{"command":"touch marker.txt"}"#.to_owned(),
+                id: None,
             }
         }
     );

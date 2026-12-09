@@ -76,6 +76,23 @@
 .cm-chip-remove:hover { color: var(--cm-fg); background: var(--cm-menu-bg); }
 .cm-chip[data-status='error'] { border-color: var(--cm-danger, #c0392b); }
 .cm-chip-error { color: var(--cm-danger, #c0392b); }
+
+/* Queued follow-ups above the card + inline queue-fault note */
+.cm-queued { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 4px 8px; }
+.cm-queued-label { font-size: 11px; color: var(--cm-muted); }
+.cm-queue-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  max-width: 100%;
+  font-size: 12.5px; line-height: 1.4;
+  padding: 3px 4px 3px 9px;
+  border-radius: 8px;
+  background: var(--cm-hover);
+}
+.cm-queue-text {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 340px;
+}
+.cm-queue-note { margin: 0 4px 8px; font-size: 12px; color: var(--cm-danger, #c0392b); }
 .cm-composer-input {
   display: block;
   width: 100%;

@@ -1,21 +1,27 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  MAX_QUEUED_MESSAGES,
   MODE_PLACEHOLDERS,
   augmentSendText,
   contextChipLabel,
   cycleMode,
   detectTrigger,
   filterModels,
+  hostQueuedMessages,
   insertTokenAtCaret,
+  queuedMessageTexts,
   resolveSendButton,
   resolveSendKey,
   sendableAttachmentIds,
   updateAttachment,
   withAttachment,
   withContextChip,
+  withQueuedMessage,
+  withQueuedText,
   withoutAttachment,
   withoutContextChip,
+  withoutQueuedMessage,
 } from './composerLogic.ts';
 
 describe('detectTrigger', () => {
@@ -153,6 +159,41 @@ describe('attachment chips (upload staging)', () => {
     assert.deepEqual(sendableAttachmentIds(mixed), ['u-9']);
     assert.equal(updateAttachment(mixed, 'missing', { status: 'done' }).length, 2);
     assert.deepEqual(withoutAttachment(mixed, 'a1').map((c) => c.id), ['a2']);
+  });
+});
+
+describe('follow-up queue (append/remove/cap)', () => {
+  it('cap mirrors the host queue cap (16)', () => {
+    assert.equal(MAX_QUEUED_MESSAGES, 16);
+  });
+  it('append trims text, keeps FIFO order, and rejects blank text by identity', () => {
+    const one = withQueuedText([], '  first  ', 'q1');
+    assert.deepEqual(one, [{ id: 'q1', text: 'first' }]);
+    const two = withQueuedMessage(one, { id: 'q2', text: 'second' });
+    assert.deepEqual(queuedMessageTexts(two), ['first', 'second']);
+    assert.equal(withQueuedText(two, '   ', 'q3'), two); // blank: same reference (refusal)
+    assert.equal(withQueuedMessage(two, { id: 'q1', text: 'dup id' }), two); // dup id: same reference
+    assert.deepEqual(queuedMessageTexts(one), ['first']); // source untouched (pure)
+  });
+  it('append past the cap is a no-op returning the same list', () => {
+    let list: { id: string; text: string }[] = [];
+    for (let i = 0; i < MAX_QUEUED_MESSAGES; i += 1) list = withQueuedText(list, `m${i}`, `q${i}`);
+    assert.equal(list.length, MAX_QUEUED_MESSAGES);
+    assert.equal(withQueuedText(list, 'one too many', 'q-over'), list);
+  });
+  it('remove filters by id and leaves unknown ids intact', () => {
+    const list = withQueuedText(withQueuedText([], 'a', 'q1'), 'b', 'q2');
+    assert.deepEqual(withoutQueuedMessage(list, 'q1'), [{ id: 'q2', text: 'b' }]);
+    assert.deepEqual(withoutQueuedMessage(list, 'missing'), list);
+  });
+  it('host string lists map to per-index display items, dropping blanks and capping', () => {
+    assert.deepEqual(hostQueuedMessages([' one ', '', 'two']), [
+      { id: 'host-0', text: ' one ' },
+      { id: 'host-2', text: 'two' },
+    ]);
+    const many = hostQueuedMessages(Array.from({ length: 20 }, (_, i) => `m${i}`));
+    assert.equal(many.length, MAX_QUEUED_MESSAGES);
+    assert.deepEqual(queuedMessageTexts(hostQueuedMessages(['x'])), ['x']);
   });
 });
 

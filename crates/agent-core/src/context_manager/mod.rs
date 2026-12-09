@@ -155,6 +155,9 @@ mod tests {
                 detail: Some("12345".into()), // 5 chars -> 2
                 diff: None,
                 files: None,
+                call_id: None,
+                name: None,
+                args_json: None,
             },
             // Outside the slice's summed fields: contributes 0.
             Message::Plan {

@@ -4,8 +4,8 @@ use redchats_code_core::policy::ToolKind;
 use redchats_protocol::Message;
 
 use super::super::protocol::{
-    AgentEvent as HostAgentEvent, ChangedFileDto, DiffLineDto,
-    DiffLineKind as HostDiffLineKind, MessageDto,
+    AgentEvent as HostAgentEvent, ChangedFileDto, DiffLineDto, DiffLineKind as HostDiffLineKind,
+    MessageDto,
 };
 use super::super::tools;
 
@@ -43,6 +43,9 @@ pub(crate) fn message_to_dto(message: &Message) -> MessageDto {
             detail,
             diff,
             files,
+            call_id,
+            name,
+            args_json,
         } => MessageDto::Tool {
             id,
             verb,
@@ -65,6 +68,9 @@ pub(crate) fn message_to_dto(message: &Message) -> MessageDto {
                     .collect()
             }),
             files,
+            call_id,
+            name,
+            args_json,
         },
         Message::Plan { id, title, summary } => MessageDto::Plan { id, title, summary },
         Message::FilesChanged { id, files } => MessageDto::FilesChanged {

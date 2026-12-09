@@ -231,4 +231,27 @@ describe('overflow-menu mutations (pin/rename/unread/fork/archive)', () => {
     assert.equal(source.sessions().some((s) => s.id === 'general-chat'), false);
     assert.deepEqual(source.messages('general-chat'), []);
   });
+
+  it('preview queue appends trimmed texts per session, removes by index, drops on archive', async () => {
+    const source = createMockDataSource();
+    assert.equal(await source.queueMessage?.('general-chat', '  later  '), 1);
+    assert.equal(await source.queueMessage?.('general-chat', 'second'), 2);
+    assert.equal(await source.queueMessage?.('general-chat', '   '), 2); // blank refused (pure logic)
+    assert.deepEqual(source.queuedMessages?.('general-chat'), ['later', 'second']);
+    assert.equal(source.removeQueuedMessage?.('general-chat', 0), true);
+    assert.deepEqual(source.queuedMessages?.('general-chat'), ['second']);
+    assert.equal(source.removeQueuedMessage?.('general-chat', 9), false);
+    source.archiveSession('general-chat');
+    assert.deepEqual(source.queuedMessages?.('general-chat'), []);
+  });
+
+  it('tool rows carry optional call identity on the wire (callId/name/argsJson)', () => {
+    const row: import('./data.ts').ChatMessage = {
+      kind: 'tool', id: 't1', verb: 'Ran', target: 'cargo test', stat: 'done',
+      callId: 'srv-1', name: 'run_command', argsJson: '{"program":"cargo","args":["test"]}',
+    };
+    const wire = JSON.parse(JSON.stringify(row)) as typeof row;
+    assert.deepEqual(wire, row);
+    assert.equal(row.kind === 'tool' ? row.callId : undefined, 'srv-1');
+  });
 });

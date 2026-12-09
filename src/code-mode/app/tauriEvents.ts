@@ -22,6 +22,8 @@ export interface AgentEventDeps {
   nextLocalId(prefix: string): string;
   /** Re-list sessions after a session-updated event. */
   refreshSessions(): Promise<void>;
+  /** A turn settled: refresh host-side follow-up queue display (host may have drained it). */
+  onTurnDone?(sessionId: string): void;
   notify(): void;
 }
 
@@ -63,7 +65,9 @@ export function startAgentEventBridge(deps: AgentEventDeps): AgentEventBridge {
       case 'turn-error':
         if (ev.sessionId) upsert(ev.sessionId, { kind: 'assistant', id: deps.nextLocalId('error'), text: String(ev.message ?? 'Agent turn failed') });
         break;
-      case 'turn-done': break; // workedLabel only; content arrived via message/delta.
+      case 'turn-done':
+        if (ev.sessionId) deps.onTurnDone?.(ev.sessionId);
+        break; // workedLabel only; content arrived via message/delta.
       case 'session-updated': void deps.refreshSessions(); break;
       default: break;
     }

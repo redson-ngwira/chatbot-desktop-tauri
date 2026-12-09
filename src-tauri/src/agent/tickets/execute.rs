@@ -292,14 +292,11 @@ pub(super) fn execute_approved_shell_inner(
             .and_then(|record| record.command.as_deref())
             == Some(command);
         if !matched {
-            return Err(
-                "no pending approval matches this command for this session".to_owned(),
-            );
+            return Err("no pending approval matches this command for this session".to_owned());
         }
     }
-    let handlers =
-        ToolHandlers::try_sandboxed_from_config(cwd_path, &AgentConfig::default(), &[])
-            .map_err(|error| error.to_string())?;
+    let handlers = ToolHandlers::try_sandboxed_from_config(cwd_path, &AgentConfig::default(), &[])
+        .map_err(|error| error.to_string())?;
     let guardian = guardian_default();
     if guardian.decide(command) == GuardianDecision::Forbidden {
         return Err("guardian forbids this command".to_owned());
@@ -329,6 +326,9 @@ pub(super) fn execute_approved_shell_inner(
         detail: Some(truncate_chars(&flattened)),
         diff: None,
         files: None,
+        call_id: None,
+        name: None,
+        args_json: None,
     };
     {
         let mut sessions = state.lock_sessions()?;

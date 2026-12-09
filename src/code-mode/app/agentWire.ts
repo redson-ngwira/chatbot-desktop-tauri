@@ -2,6 +2,9 @@
 // tauriDataSource.ts for the file-size budget). Evidence:
 // protocol.rs:13 AGENT_EVENT="agent://event"; protocol.rs:149-167
 // AgentEvent serde tag="type" rename_all kebab-case, fields camelCase.
+// Tool rows inside `message`/`tool-update` may carry the additive
+// optional `callId`/`name`/`argsJson` call identity (see the `tool`
+// variant of `ChatMessage` in data.ts); absent on legacy rows.
 import type { ChatMessage } from './data.ts';
 
 export type AgentEventWire =

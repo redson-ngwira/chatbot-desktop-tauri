@@ -13,6 +13,10 @@ export function createDefaultDataSource(): TauriDataSource {
     ...mock,
     isSending: () => false,
     cancel: () => undefined,
+    // Preview queue (mock-backed local list; composer labels it preview outside Tauri).
+    queueMessage: (id, text) => mock.queueMessage?.(id, text) ?? Promise.resolve(0),
+    queuedMessages: (id) => mock.queuedMessages?.(id) ?? [],
+    removeQueuedMessage: (id, index) => mock.removeQueuedMessage?.(id, index) ?? false,
     ready: async () => undefined,
     dispose: () => undefined,
     pendingApproval: () => null,

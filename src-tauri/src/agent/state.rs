@@ -8,7 +8,7 @@
 //! store file; [`AgentState::new`] loads it when it exists and every
 //! mutating command calls [`AgentState::persist`] afterwards.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -118,6 +118,10 @@ pub struct AgentState {
     /// flag is removed when the turn settles, so a stale cancel
     /// cannot leak into a later turn.
     pub(crate) cancellations: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    /// Queued follow-up messages by session id (FIFO; see `queue`).
+    /// In-memory only: like cancellations, queued texts are lost on
+    /// restart and are never persisted to the thread store.
+    pub(crate) follow_up_queue: Arc<Mutex<HashMap<String, VecDeque<String>>>>,
     /// Saved plan documents by session id (see `plans`); loaded from
     /// `plans_path` at construction (corrupt/unreadable → empty) and
     /// rewritten best-effort on save.
@@ -246,6 +250,7 @@ impl AgentState {
             projects: Arc::new(Mutex::new(projects)),
             pending_approvals: Arc::new(Mutex::new(HashMap::new())),
             cancellations: Arc::new(Mutex::new(HashMap::new())),
+            follow_up_queue: Arc::new(Mutex::new(HashMap::new())),
             plans: Arc::new(Mutex::new(plans)),
             grants_path,
             projects_path,

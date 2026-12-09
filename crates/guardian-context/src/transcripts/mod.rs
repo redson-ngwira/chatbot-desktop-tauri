@@ -157,6 +157,9 @@ mod tests {
             detail: None,
             diff: None,
             files: None,
+            call_id: None,
+            name: None,
+            args_json: None,
         }
     }
 

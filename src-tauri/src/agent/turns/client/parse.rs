@@ -69,6 +69,11 @@ pub fn parse_openai_completion(value: &Value) -> Result<ModelReply, String> {
             tool_calls.push(ToolCallReq {
                 name: name.to_owned(),
                 args_json,
+                id: call
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .filter(|value| !value.trim().is_empty())
+                    .map(str::to_owned),
             });
         }
     }
@@ -89,8 +94,8 @@ pub fn parse_openai_completion(value: &Value) -> Result<ModelReply, String> {
 ///   whose name never arrives (missing or empty) is skipped — it
 ///   cannot be dispatched — and empty accumulated arguments read as
 ///   `"{}"`, matching [`parse_openai_completion`]. The fragment `id`
-///   is accumulated but dropped at assembly: [`ToolCallReq`] carries
-///   only name + arguments.
+///   (latest fragment carrying one) is preserved on the assembled
+///   [`ToolCallReq::id`] so the turn loop can store the call identity.
 /// - [`StreamEvent::Done`] and [`StreamEvent::Error`] contribute no
 ///   reply content here. `complete_streaming` turns the first `Error`
 ///   into its `Err` before assembling, so an error makes the partial
@@ -98,7 +103,6 @@ pub fn parse_openai_completion(value: &Value) -> Result<ModelReply, String> {
 pub fn assemble_stream(events: &[StreamEvent]) -> ModelReply {
     #[derive(Default)]
     struct Fragment {
-        #[allow(dead_code)] // Accumulated per spec; ToolCallReq has no id.
         id: Option<String>,
         name: Option<String>,
         arguments: String,
@@ -136,7 +140,11 @@ pub fn assemble_stream(events: &[StreamEvent]) -> ModelReply {
             } else {
                 fragment.arguments
             };
-            Some(ToolCallReq { name, args_json })
+            Some(ToolCallReq {
+                name,
+                args_json,
+                id: fragment.id.filter(|value| !value.trim().is_empty()),
+            })
         })
         .collect();
     ModelReply { text, tool_calls }
@@ -151,7 +159,10 @@ pub fn assemble_stream(events: &[StreamEvent]) -> ModelReply {
 /// a character. (Per-chunk `from_utf8_lossy` would corrupt exactly
 /// that case, which is why bytes accumulate first.) `from_utf8_lossy`
 /// still guards provider garbage bytes outside that guarantee.
-pub(crate) fn drain_complete_lines(bytes: &mut Vec<u8>, parser: &mut SseParser) -> Vec<StreamEvent> {
+pub(crate) fn drain_complete_lines(
+    bytes: &mut Vec<u8>,
+    parser: &mut SseParser,
+) -> Vec<StreamEvent> {
     let Some(newline) = bytes.iter().rposition(|byte| *byte == b'\n') else {
         return Vec::new();
     };

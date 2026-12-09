@@ -26,11 +26,21 @@
 //! does not expose the tool-row id, the approved-shell command
 //! takes the raw command string, and a restart drops pending
 //! approvals (runs/tickets likewise).
+//!
+//! Follow-up queue: texts queued via `agent_queue_message` (see
+//! `super::queue`) chain inside this command after a chainable turn
+//! settles (`completed`/`max_steps`/`cancelled`), each as its own
+//! turn with a fresh cooperative cancel flag and the same events;
+//! the returned [`SendResult`] is the last chained turn's. At the
+//! chain cap ([`super::queue::MAX_CHAINED_TURNS`]) or on
+//! `error`/`needs_approval` the command stops and leaves the
+//! remainder queued for an explicit frontend flush.
 
 pub mod client;
 pub(crate) mod cwd;
 mod deltas;
 mod dto;
+mod emit;
 mod resolve;
 
 use resolve::resolve_ctx_model;
@@ -38,7 +48,7 @@ use resolve::resolve_ctx_model;
 use cwd::resolve_send_cwd;
 
 use deltas::DeltaTapClient;
-use dto::{event_for_message, kind_wire};
+use dto::kind_wire;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
@@ -53,7 +63,7 @@ use redchats_config::AgentConfig;
 use redchats_execpolicy_rules::Policy;
 use redchats_protocol::{Message, PendingApproval};
 
-use super::protocol::{AGENT_EVENT, FILES_CHANGED_EVENT, AgentEvent as HostAgentEvent};
+use super::protocol::{AGENT_EVENT, AgentEvent as HostAgentEvent};
 use super::sessions;
 use super::state::{AgentState, PendingApprovalRecord};
 
@@ -263,7 +273,10 @@ pub(crate) fn run_turn_inner(
 /// Send one user message and run the turn to completion. Validates
 /// the session/`cwd` before any model call, chooses the client
 /// (env provider, else gateway with the cookie fetched here on the
-/// async side), then runs the turn on a blocking thread.
+/// async side), then runs the turn on a blocking thread. After a
+/// chainable turn settles, queued follow-ups chain as subsequent
+/// turns in this same invocation (see `super::queue`); the returned
+/// result is the last turn actually run.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn agent_send_message(
@@ -281,16 +294,6 @@ pub async fn agent_send_message(
     if newly_bound {
         agent_state.persist()?;
     }
-    // Reserve the final assistant id before streaming; deltas and
-    // the final `Message` upsert the same row under this id.
-    let reserved_id = {
-        let mut sessions = agent_state.lock_sessions()?;
-        if sessions.engine().get(&session_id).is_none() {
-            return Err("session not found".to_owned());
-        }
-        sessions.reserve_assistant_id()
-    };
-
     let env_key = std::env::var("REDCHATS_AGENT_API_KEY").ok();
     let env_provider =
         client::client_kind_for_key(env_key.as_deref()) == client::ClientKind::EnvProvider;
@@ -305,124 +308,115 @@ pub async fn agent_send_message(
                 .await;
         (api_state.inner().backend.clone(), cookie)
     };
-    // Build the blocking HTTP client INSIDE spawn_blocking: building a
-    // reqwest blocking client on a Tokio runtime worker deadlocks.
-    let (delta_tx, delta_rx) = std::sync::mpsc::channel::<String>();
-    // Drain thread emits each tapped delta live; joined after the
-    // blocking closure (before final `Message`s) so ordering holds.
-    let drain_app = app.clone();
-    let drain_session_id = session_id.clone();
-    let tap_message_id = reserved_id.clone();
-    let drain_handle = std::thread::spawn(move || {
-        while let Ok(text) = delta_rx.recv() {
-            let _ = drain_app.emit(
-                AGENT_EVENT,
-                HostAgentEvent::AssistantDelta {
-                    session_id: drain_session_id.clone(),
-                    message_id: reserved_id.clone(),
-                    text,
-                },
-            );
-        }
-    });
     let spill_dir = crate::agent::files::journal_dir(&app)
         .ok()
         .map(|d| crate::agent::spill::spill_dir_for(&d));
-    let state_clone = agent_state.inner().clone();
-    let session_for_turn = session_id.clone();
-    let session_for_event = session_id.clone();
-    // Sub-agent factory: each `task` child builds a fresh client
-    // from the same provider config (never shared mutable state).
-    let factory = {
-        let model = model.clone();
-        let backend = backend.clone();
-        let cookie_header = cookie_header.clone();
-        let cwd = cwd.clone();
-        move || {
-            client::build_client(
-                model.clone(),
-                backend.clone(),
-                cookie_header.clone(),
-                Some(cwd.clone()),
-            )
-        }
-    };
-    let joined = tauri::async_runtime::spawn_blocking(move || {
-        let client_box = client::build_client(model, backend, cookie_header, Some(cwd.clone()))?;
-        let mut tap_client = DeltaTapClient {
-            inner: client_box,
-            tx: delta_tx,
-            session_id: session_for_turn.clone(),
-            message_id: tap_message_id,
-        };
-        run_turn_inner(
-            &state_clone,
-            &session_for_turn,
-            &text,
-            &ctx_model,
-            &cwd,
-            &mut tap_client,
-            spill_dir,
-            Some(&factory),
-        )
-    })
-    .await
-    .map_err(|error| format!("turn task failed to join: {error}"));
-    // Join guarantees every live delta preceded the final upserts.
-    let _ = drain_handle.join();
-    // Two `?`s: unwrap the join result, then the turn result.
-    let run = joined??;
 
-    for message in &run.new_messages {
-        let _ = app.emit(AGENT_EVENT, event_for_message(&session_for_event, message));
-    }
-    // Title/root changes during the turn: frontend re-lists sessions.
-    let _ = app.emit(
-        AGENT_EVENT,
-        HostAgentEvent::SessionUpdated {
-            session_id: session_for_event.clone(),
-        },
-    );
-    // Workspace mutations notify file panes (`code:files-changed`).
-    let changed_paths: Vec<String> = run
-        .new_messages
-        .iter()
-        .filter_map(|message| match message {
-            Message::Tool {
-                verb,
-                target,
-                stat: Some(stat),
-                ..
-            } if stat == "done" && matches!(verb.as_str(), "Wrote" | "Edited") => {
-                Some(target.clone())
+    let mut next_text = text;
+    let mut chained: usize = 0;
+    loop {
+        // Reserve the final assistant id before streaming; deltas and
+        // the final `Message` upsert the same row under this id.
+        let reserved_id = {
+            let mut sessions = agent_state.lock_sessions()?;
+            if sessions.engine().get(&session_id).is_none() {
+                return Err("session not found".to_owned());
             }
-            _ => None,
+            sessions.reserve_assistant_id()
+        };
+        // Build the blocking HTTP client INSIDE spawn_blocking:
+        // building a reqwest blocking client on a Tokio runtime
+        // worker deadlocks.
+        let (delta_tx, delta_rx) = std::sync::mpsc::channel::<String>();
+        // Drain thread emits each tapped delta live; joined after the
+        // blocking closure (before final `Message`s) so ordering holds.
+        let drain_app = app.clone();
+        let drain_session_id = session_id.clone();
+        let tap_message_id = reserved_id.clone();
+        let drain_handle = std::thread::spawn(move || {
+            while let Ok(text) = delta_rx.recv() {
+                let _ = drain_app.emit(
+                    AGENT_EVENT,
+                    HostAgentEvent::AssistantDelta {
+                        session_id: drain_session_id.clone(),
+                        message_id: reserved_id.clone(),
+                        text,
+                    },
+                );
+            }
+        });
+        let turn_text = std::mem::take(&mut next_text);
+        let ctx_model_turn = ctx_model.clone();
+        let state_clone = agent_state.inner().clone();
+        let session_for_turn = session_id.clone();
+        let model_turn = model.clone();
+        let backend_turn = backend.clone();
+        let cookie_turn = cookie_header.clone();
+        let cwd_turn = cwd.clone();
+        let spill_turn = spill_dir.clone();
+        // Sub-agent factory: each `task` child builds a fresh client
+        // from the same provider config (never shared mutable state).
+        let factory = {
+            let model = model.clone();
+            let backend = backend.clone();
+            let cookie_header = cookie_header.clone();
+            let cwd = cwd.clone();
+            move || {
+                client::build_client(
+                    model.clone(),
+                    backend.clone(),
+                    cookie_header.clone(),
+                    Some(cwd.clone()),
+                )
+            }
+        };
+        let joined = tauri::async_runtime::spawn_blocking(move || {
+            let client_box = client::build_client(
+                model_turn,
+                backend_turn,
+                cookie_turn,
+                Some(cwd_turn.clone()),
+            )?;
+            let mut tap_client = DeltaTapClient {
+                inner: client_box,
+                tx: delta_tx,
+                session_id: session_for_turn.clone(),
+                message_id: tap_message_id,
+            };
+            run_turn_inner(
+                &state_clone,
+                &session_for_turn,
+                &turn_text,
+                &ctx_model_turn,
+                &cwd_turn,
+                &mut tap_client,
+                spill_turn,
+                Some(&factory),
+            )
         })
-        .collect();
-    if !changed_paths.is_empty() {
-        let _ = app.emit(
-            FILES_CHANGED_EVENT,
-            serde_json::json!({ "paths": changed_paths }),
-        );
+        .await
+        .map_err(|error| format!("turn task failed to join: {error}"));
+        // Join guarantees every live delta preceded the final upserts.
+        let _ = drain_handle.join();
+        // Two `?`s: unwrap the join result, then the turn result.
+        let run = joined??;
+        emit::emit_run_events(&app, &session_id, &run);
+        // Chain the next queued follow-up, if any, as a subsequent
+        // turn in this invocation (fresh cancel flag inside
+        // `run_turn_inner`); otherwise return this turn's result.
+        match super::queue::advance_after_turn(
+            agent_state.inner(),
+            &session_id,
+            &run.result.status,
+            chained,
+        )? {
+            Some(queued) => {
+                chained += 1;
+                next_text = queued;
+            }
+            None => return Ok(run.result),
+        }
     }
-    if run.result.status == "error" {
-        let _ = app.emit(
-            AGENT_EVENT,
-            HostAgentEvent::TurnError {
-                session_id: session_for_event.clone(),
-                message: run.result.text.clone().unwrap_or_default(),
-            },
-        );
-    } else {
-        let _ = app.emit(
-            AGENT_EVENT,
-            HostAgentEvent::TurnDone {
-                session_id: session_for_event.clone(),
-                worked_label: None,
-            },
-        );
-    }
-    Ok(run.result)
 }
 
 /// Request cooperative cancellation of a session's live turn.

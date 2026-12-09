@@ -3,6 +3,7 @@
 //! gates for shell calls.
 
 use redchats_execpolicy_rules::Policy;
+use redchats_protocol::Message;
 use redchats_tools::ToolRegistry;
 use serde_json::Value;
 
@@ -12,6 +13,7 @@ use crate::session::turn_loop::{BeforeEditHook, TurnCancel, TurnEvent};
 use crate::session::{SessionService, TurnContext};
 use crate::tools::handlers::{ShellOutcome, ToolError, ToolHandlers};
 
+mod server;
 mod task;
 
 pub(super) use task::{dispatch_task, format_executed};
@@ -47,9 +49,6 @@ pub(crate) fn dispatch_tool(
     cancel: &TurnCancel,
     before_edit: Option<&BeforeEditHook>,
 ) -> DispatchOutcome {
-    if let Err(source) = registry.validate_args(&call.name, &call.args_json) {
-        return DispatchOutcome::Error(source.to_string());
-    }
     let args: Value = match serde_json::from_str(&call.args_json) {
         Ok(args) => args,
         Err(source) => {
@@ -61,14 +60,37 @@ pub(crate) fn dispatch_tool(
             );
         }
     };
+    // Server-owned (`/api/agent/turn`) names/argument spellings
+    // translate to the host catalogue here, before registry
+    // validation, so server-only names (`run_command`, …) are not
+    // rejected as unknown and server-only fields never reach host
+    // handlers. The stored transcript keeps the original
+    // name/args (see `turn_loop::tool_message`); translation is
+    // dispatch-local. Host/env-provider spellings pass through.
+    let (name, args) = match server::translate_server_call(&call.name, &args) {
+        server::Translation::Host(name, args) => (name, args),
+        server::Translation::Error(detail) => return DispatchOutcome::Error(detail),
+    };
+    if let Err(source) = registry.validate_args(&name, &args.to_string()) {
+        return DispatchOutcome::Error(source.to_string());
+    }
     let invalid =
         |detail: String| DispatchOutcome::Error(ToolError::InvalidArgs { detail }.to_string());
-    if let Some(outcome) = dispatch_code_alias(&call.name, &args, handlers, guardian, policy) {
+    if let Some(outcome) = dispatch_code_alias(&name, &args, handlers, guardian, policy) {
         return outcome;
     }
-    match call.name.as_str() {
+    match name.as_str() {
         "task" => dispatch_task(
-            &args, service, ctx, handlers, guardian, policy, factory, depth, events, cancel,
+            &args,
+            service,
+            ctx,
+            handlers,
+            guardian,
+            policy,
+            factory,
+            depth,
+            events,
+            cancel,
             before_edit,
         ),
         "read_file" => dispatch_read_file(&args, handlers),
@@ -330,117 +352,60 @@ fn format_grep_matches(matches: &[redchats_file_search::GrepMatch]) -> String {
     }
 }
 
-/// Flatten an executed shell result into tool output text: stdout,
-/// then stderr, then a non-zero/`None` exit-code marker.
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::tools::handlers::temp_root;
-    use redchats_config::AgentConfig;
-    use redchats_sandboxing::detect_backend;
-    use redchats_tools::builtin_specs;
+mod tests;
 
-    fn registry() -> ToolRegistry {
-        let mut registry = ToolRegistry::new();
-        for spec in builtin_specs() {
-            let _ = registry.register(spec);
-        }
-        registry
+/// Build the protocol tool message for `call`: display verb from the
+/// tool name, target from its arguments (best-effort), `stat` and
+/// pre-truncated `detail` from the outcome. The originating call
+/// identity (`call_id`, original `name`, verbatim `args_json`) is
+/// stored alongside so a later gateway round can rebuild the
+/// server transcript exactly — host dispatch translations never
+/// rewrite these stored originals.
+pub(super) fn tool_message(
+    id: &str,
+    call_id: &str,
+    call: &ToolCallReq,
+    stat: &str,
+    detail: String,
+) -> Message {
+    Message::Tool {
+        id: id.to_owned(),
+        verb: verb_for(&call.name).to_owned(),
+        target: target_for(call),
+        stat: Some(stat.to_owned()),
+        detail: Some(detail),
+        diff: None,
+        files: None,
+        call_id: Some(call_id.to_owned()),
+        name: Some(call.name.clone()),
+        args_json: Some(call.args_json.clone()),
     }
+}
 
-    #[test]
-    fn code_catalogue_aliases_dispatch_and_host_tools_refuse() {
-        let root = temp_root("dispatch-aliases");
-        std::fs::write(root.join("hello.txt"), "needle here\n").expect("fixture");
-        let handlers = ToolHandlers::new(root.clone()).expect("handlers");
-        let guardian = Guardian::from_config(&AgentConfig::default());
-        let policy = guardian.policy.clone();
-        let registry = registry();
-        let call = |name: &str, args_json: &str| ToolCallReq {
-            name: name.to_owned(),
-            args_json: args_json.to_owned(),
-        };
-        let mut service = SessionService::new();
-        let session = service.create("t", "now", None);
-        let ctx = service.begin_turn(&session.id, "m", redchats_config::ApprovalMode::default(), root.clone());
-        let mut run = |c: &ToolCallReq| {
-            dispatch_tool(
-                c, &handlers, &guardian, &policy, &registry, &mut service, &ctx, None, 0,
-                &mut Vec::new(), &TurnCancel::default(), None,
-            )
-        };
-
-        // read_document rides the read_file handler.
-        match run(&call("read_document", r#"{"path":"hello.txt"}"#)) {
-            DispatchOutcome::Done(text) => assert!(text.contains("needle here"), "{text}"),
-            _ => panic!("read_document alias must succeed"),
-        }
-        // list_files is glob-all; find_paths/search aliases hit
-        // the same glob/grep handlers.
-        match run(&call("list_files", "{}")) {
-            DispatchOutcome::Done(text) => assert!(text.contains("hello.txt"), "{text}"),
-            _ => panic!("list_files alias must succeed"),
-        }
-        match run(&call("find_paths", r#"{"query":"hello"}"#)) {
-            DispatchOutcome::Done(text) => assert!(text.contains("hello.txt"), "{text}"),
-            _ => panic!("find_paths alias must succeed"),
-        }
-        match run(&call("search_files", r#"{"query":"needle"}"#)) {
-            DispatchOutcome::Done(text) => assert!(text.contains("hello.txt"), "{text}"),
-            _ => panic!("search_files alias must succeed"),
-        }
-        match run(&call("project_matches", r#"{"query":"needle"}"#)) {
-            DispatchOutcome::Done(text) => assert!(text.contains("hello.txt"), "{text}"),
-            _ => panic!("project_matches alias must succeed"),
-        }
-        // Host-only tools refuse honestly in the engine loop.
-        for name in ["git_status", "project_context", "stage_document"] {
-            match run(&call(name, "{}")) {
-                DispatchOutcome::Error(detail) => {
-                    assert_eq!(detail, format!("tool requires host: {name}"));
-                }
-                _ => panic!("{name} must require host"),
-            }
-        }
-        let _ = std::fs::remove_dir_all(&root);
+fn verb_for(name: &str) -> &str {
+    match name {
+        "read_file" => "Read",
+        "write_file" => "Wrote",
+        "edit_file" => "Edited",
+        "grep" | "search_files" => "Searched",
+        "glob" | "list_files" => "Listed",
+        "shell" | "run_command" | "run_project_command" | "run_project_check" => "Ran",
+        "create_directory" => "Created",
+        other => other,
     }
+}
 
-    #[test]
-    fn sandboxed_shell_echo_is_done_or_error_never_direct_fallback() {
-        // Handlers built the way a host honoring
-        // `AgentConfig::sandbox` builds them. With bwrap present the
-        // sandboxed echo runs (Done); without it the dispatch must
-        // be an Error carrying the sandbox reason — which `run_turn`
-        // records as an `"error"` tool message — and the command
-        // must not have run directly on the host.
-        let root = temp_root("dispatch-sandbox-echo");
-        let handlers = ToolHandlers::sandboxed_from_config(
-            root.clone(),
-            &AgentConfig {
-                sandbox: true,
-                ..AgentConfig::default()
-            },
-            &[],
-        );
-        let guardian = Guardian::from_config(&AgentConfig {
-            allowlist: vec!["echo".to_owned()],
-            ..AgentConfig::default()
-        });
-        let policy = guardian.policy.clone();
-        let outcome = dispatch_shell("echo hello-turn", &handlers, &guardian, &policy);
-        if detect_backend().available {
-            match outcome {
-                DispatchOutcome::Done(text) => assert_eq!(text, "hello-turn\n"),
-                _ => panic!("expected Done for sandboxed echo"),
-            }
-        } else {
-            match outcome {
-                DispatchOutcome::Error(reason) => {
-                    assert!(reason.contains("bwrap"), "{reason}");
-                }
-                _ => panic!("expected Error/SandboxUnavailable dispatch"),
-            }
+/// Best-effort display target: the call's path/command/pattern
+/// argument, or the tool name when none is recoverable.
+fn target_for(call: &ToolCallReq) -> String {
+    let Ok(args) = serde_json::from_str::<Value>(&call.args_json) else {
+        return call.name.clone();
+    };
+    for field in ["path", "program", "command", "pattern", "query"] {
+        if let Some(value) = string_field(&args, field) {
+            return value;
         }
-        let _ = std::fs::remove_dir_all(&root);
     }
+    call.name.clone()
 }

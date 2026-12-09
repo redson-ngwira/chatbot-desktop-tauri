@@ -337,6 +337,9 @@ mod tests {
                 detail: Some("42 lines".into()),
                 diff: None,
                 files: None,
+                call_id: None,
+                name: None,
+                args_json: None,
             },
             Message::Plan {
                 id: "p1".into(),
@@ -379,6 +382,9 @@ mod tests {
             detail: None,
             diff: None,
             files: None,
+            call_id: None,
+            name: None,
+            args_json: None,
         }];
         let req = build_chat_request("m", &history, None);
         assert_eq!(req.messages, [WireMessage::tool("cargo test")]);

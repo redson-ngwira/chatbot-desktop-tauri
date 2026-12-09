@@ -108,6 +108,19 @@ pub enum Message {
         diff: Option<Vec<DiffLine>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         files: Option<Vec<String>>,
+        /// Additive (2026-12-09): identity of the originating tool
+        /// call — provider/server call id, tool name, and arguments
+        /// JSON exactly as requested — so the gateway can rebuild an
+        /// `POST /api/agent/turn` transcript (`calls` echo + matching
+        /// `toolId` results). Absent on legacy rows; display fields
+        /// above are unchanged and `name` here is the *original*
+        /// server/tool name, never a host translation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        call_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        args_json: Option<String>,
     },
     Plan {
         id: String,
@@ -287,7 +300,70 @@ mod tests {
             serde_json::from_str(r#"{"id":"old","title":"Old","updatedLabel":"1h"}"#).unwrap();
         assert_eq!(legacy.root, None);
         item.root = None;
-        assert_eq!(serde_json::from_str::<SessionItem>(&json).unwrap().root.as_deref(), Some("/work/cke"));
+        assert_eq!(
+            serde_json::from_str::<SessionItem>(&json)
+                .unwrap()
+                .root
+                .as_deref(),
+            Some("/work/cke")
+        );
+    }
+
+    #[test]
+    fn tool_call_fields_serialize_camel_case_and_legacy_rows_load() {
+        let msg = Message::Tool {
+            id: "t1".into(),
+            verb: "Ran".into(),
+            target: "cargo test".into(),
+            stat: Some("done".into()),
+            detail: Some("ok".into()),
+            diff: None,
+            files: None,
+            call_id: Some("call-1-1".into()),
+            name: Some("run_command".into()),
+            args_json: Some(r#"{"program":"cargo","args":["test"]}"#.into()),
+        };
+        let json = serde_json::to_string(&msg).unwrap();
+        assert!(json.contains(r#""callId":"call-1-1""#), "{json}");
+        assert!(json.contains(r#""name":"run_command""#), "{json}");
+        assert!(
+            json.contains(r#""argsJson":"{\"program\":\"cargo\""#),
+            "{json}"
+        );
+        assert_eq!(serde_json::from_str::<Message>(&json).unwrap(), msg);
+        // Pre-field payloads (no call identity keys) still parse, None.
+        let legacy: Message =
+            serde_json::from_str(r#"{"kind":"tool","id":"t0","verb":"Read","target":"a.rs"}"#)
+                .unwrap();
+        match legacy {
+            Message::Tool {
+                call_id,
+                name,
+                args_json,
+                ..
+            } => {
+                assert_eq!((call_id, name, args_json), (None, None, None));
+            }
+            other => panic!("expected tool, got {other:?}"),
+        }
+        // Absent fields stay absent on the wire.
+        let bare = Message::Tool {
+            id: "t2".into(),
+            verb: "Read".into(),
+            target: "a.rs".into(),
+            stat: None,
+            detail: None,
+            diff: None,
+            files: None,
+            call_id: None,
+            name: None,
+            args_json: None,
+        };
+        let json = serde_json::to_string(&bare).unwrap();
+        assert!(
+            !json.contains("callId") && !json.contains("argsJson"),
+            "{json}"
+        );
     }
 
     #[test]
