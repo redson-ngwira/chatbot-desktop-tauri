@@ -75,6 +75,8 @@ export type ChatMessage =
 /** Per-send options from the composer. `model` and `mode` are forwarded
  * to the Tauri host; `attachmentIds` remain source-specific context. */
 export interface SendOptions {
+  /** Plain text used for the optimistic conversation title. */
+  titleText?: string;
   model?: string;
   mode?: ComposerMode;
   attachmentIds?: string[];

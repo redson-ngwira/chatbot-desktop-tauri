@@ -10,7 +10,7 @@ use std::{
 
 use redchats_agent_core::tools::handlers::{WorkerAllocator, WorkerWorkspace};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use redchats_code_core::paths::sha256_hex;
 use tauri::{AppHandle, Emitter, Manager, Webview};
 
 const MAX_PATCH_BYTES: usize = 256 * 1024;
@@ -176,7 +176,7 @@ fn patch(directory: &Path, record: &WorkerRecord) -> Result<WorkerPatch, String>
         if output.stdout.len() > MAX_PATCH_BYTES {
             return Err("The patch exceeds the in-app review limit. The changes remain in the worker checkout.".into());
         }
-        let digest = format!("{:x}", Sha256::digest(&output.stdout));
+        let digest = sha256_hex(&output.stdout);
         let diff = String::from_utf8(output.stdout).map_err(|_| "The patch contains unsupported text. Review it from the worker checkout.")?;
         let applied = fs::read_to_string(directory.join("applied")).is_ok_and(|value| value == digest);
         Ok(WorkerPatch { diff, digest, applied, target: record.root.to_string_lossy().into_owned() })
@@ -239,4 +239,37 @@ pub(crate) async fn code_apply_worker_changes(
 
 fn main_only(webview: &Webview) -> Result<(), String> {
     if webview.label() == "main" { Ok(()) } else { Err("Open worktree review in the main desktop window.".into()) }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ManagedWorktree {
+    id: String,
+    repository: String,
+    checkout: String,
+    applied: bool,
+}
+
+#[tauri::command]
+pub(crate) async fn code_managed_worktrees(webview: Webview, app: AppHandle) -> Result<Vec<ManagedWorktree>, String> {
+    main_only(&webview)?;
+    let home = home(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        if !home.exists() {
+            return Ok(Vec::new());
+        }
+        let mut rows = Vec::new();
+        for entry in fs::read_dir(&home).map_err(|error| error.to_string())?.flatten() {
+            let Some(id) = entry.file_name().into_string().ok() else { continue };
+            let Ok((directory, record)) = load(&home, &id) else { continue };
+            rows.push(ManagedWorktree {
+                id,
+                repository: record.root.to_string_lossy().into_owned(),
+                checkout: record.checkout.to_string_lossy().into_owned(),
+                applied: directory.join("applied").is_file(),
+            });
+        }
+        rows.sort_by(|a, b| b.id.cmp(&a.id));
+        Ok(rows)
+    }).await.map_err(|error| error.to_string())?
 }

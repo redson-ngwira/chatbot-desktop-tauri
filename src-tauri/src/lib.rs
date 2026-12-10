@@ -353,6 +353,7 @@ pub fn run() {
         agent::git::pull_requests::changes::code_pull_request_details,
         agent::worktree_workers::code_review_worker_changes,
         agent::worktree_workers::code_apply_worker_changes,
+        agent::worktree_workers::code_managed_worktrees,
         agent::host::code_worktrees,
         agent::host::code_switch_worktree,
         agent::host::code_root,

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { devPreviewStatus, onDevPreviewReady, stopDevPreview, type DevPreview } from '../bridge/ports/devPreview.ts';
 import { isTauriEnvironment } from './tauriEnv.ts';
+import { AUTO_OPEN_DEV_PREVIEW } from '../settings/page/preferences.ts';
+import { browserSettingStorage, readSetting } from '../settings/page/storedSetting.ts';
 
 export function useDevPreview(sessionId: string | null, show: (preview: DevPreview) => void) {
   const [preview, setPreview] = useState<DevPreview>();
@@ -22,7 +24,7 @@ export function useDevPreview(sessionId: string | null, show: (preview: DevPrevi
       if (!active || ready.sessionId !== sessionId) return;
       sequence += 1;
       setPreview(ready);
-      showRef.current(ready);
+      if (readSetting(browserSettingStorage(), AUTO_OPEN_DEV_PREVIEW, true)) showRef.current(ready);
     });
     void listener.then(() => { if (active) refresh(); }).catch(() => undefined);
     const timer = window.setInterval(refresh, 2500);

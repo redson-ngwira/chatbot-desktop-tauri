@@ -1,5 +1,14 @@
 import { useEffect, type RefObject } from 'react';
 import type { ModelOption } from './composerLogic.ts';
+import { getDefaultAgentModel } from '../settings/page/preferences.ts';
+
+export function defaultComposerModel(models: ModelOption[]): string {
+  const available = models.filter((model) => !model.unavailable);
+  const preferred = getDefaultAgentModel();
+  return available.find((model) => model.id === preferred)?.id
+    ?? available.find((model) => model.id === 'auto/best-free')?.id
+    ?? available[0]?.id ?? '';
+}
 
 /**
  * Composer side effects: auto-grow the textarea with its content
@@ -21,6 +30,6 @@ export function useComposerEffects(
   }, [textareaRef, text]);
 
   useEffect(() => {
-    if (modelId === '' && models[0]) setModelId(models[0].id);
+    if (modelId === '' && models.length) setModelId(defaultComposerModel(models));
   }, [modelId, models, setModelId]);
 }

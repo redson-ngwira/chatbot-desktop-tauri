@@ -11,8 +11,6 @@ import type { CodeDataSource, SendOptions } from './data.ts';
  * argument for Rust-side enforcement; chips and attachments are prompt
  * context, while send action remains a host-side queue/cancel choice. */
 export interface CodeSendOptions extends SendOptions {
-  /** Plain text before augmentation; drives the optimistic session title. */
-  titleText?: string;
   /** Force-send (interrupt) vs queued steer; the host has no action param. */
   action?: Extract<SendAction, 'send' | 'force-send' | 'queue-or-steer'>;
   mode?: ComposerMode;

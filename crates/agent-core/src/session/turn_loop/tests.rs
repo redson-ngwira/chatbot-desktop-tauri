@@ -196,7 +196,7 @@ fn read_file_tool_call_executes_then_second_reply_completes() {
     let (id, verb_target, stat_detail) = tool_message_at(&messages, 1);
     assert_eq!(id, "tool-1-1-r1");
     assert_eq!(verb_target, "Read:notes.txt");
-    assert_eq!(stat_detail, "done:alpha\nbeta");
+    assert_eq!(stat_detail, "done:Lines 1–2:\nalpha\nbeta");
     assert!(matches!(messages[2], Message::Assistant { .. }));
 
     // The second model round saw the tool result in its history.
@@ -431,6 +431,6 @@ fn write_then_read_round_trip_through_turns() {
     );
     let messages = fx.messages();
     let (_, _, read_stat) = tool_message_at(&messages, 2);
-    assert_eq!(read_stat, "done:written by turn");
+    assert_eq!(read_stat, "done:Lines 1–1:\nwritten by turn");
     fx.cleanup();
 }

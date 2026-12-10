@@ -1,98 +1,48 @@
-import { Input } from '../../../ui/index.ts';
-import {
-  GroupCard, SettingRow, SettingText, SettingsSelect, Stepper, Toggle,
-} from '../controls.tsx';
-import { useStoredSetting } from '../storedSetting.ts';
+import { useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { isTauriEnvironment } from '../../../app/tauriEnv.ts';
+import { GroupCard, SettingRow, SettingText } from '../controls.tsx';
 
-/** Source Control settings (screenshot 00_14_06), persisted locally. */
+interface ManagedWorktree {
+  id: string;
+  repository: string;
+  checkout: string;
+  applied: boolean;
+}
+
 export default function SourceControlSection() {
-  const [provider, setProvider] = useStoredSetting('sourceControl.provider', 'GitHub');
-  const [destination, setDestination] = useStoredSetting('sourceControl.destination', 'Inside Redchats');
-  const [commitAttribution, setCommitAttribution] = useStoredSetting('sourceControl.commitAttribution', true);
-  const [prAttribution, setPrAttribution] = useStoredSetting('sourceControl.prAttribution', true);
-  const [branchPrefix, setBranchPrefix] = useStoredSetting('sourceControl.branchPrefix', '');
-  const [maxWorktrees, setMaxWorktrees] = useStoredSetting('sourceControl.maxWorktrees', 25);
-  const [maxSize, setMaxSize] = useStoredSetting('sourceControl.maxSize', 50);
+  const [worktrees, setWorktrees] = useState<ManagedWorktree[]>();
+  const [error, setError] = useState<string>();
+  const desktop = isTauriEnvironment();
+  useEffect(() => {
+    if (!desktop) return;
+    let active = true;
+    void invoke<ManagedWorktree[]>('code_managed_worktrees').then(
+      (result) => { if (active) setWorktrees(result); },
+      (failure: unknown) => { if (active) setError(String(failure)); },
+    );
+    return () => { active = false; };
+  }, [desktop]);
 
   return (
     <>
-      <GroupCard label="Pull Requests">
+      <GroupCard label="Pull requests">
         <SettingRow>
-          <SettingText
-            label="Review Provider"
-            desc="Choose Redchats, GitHub, or Graphite for pull request links on web and desktop"
-          />
-          <SettingsSelect
-            label="Review Provider"
-            options={['GitHub', 'Redchats', 'Graphite']}
-            value={provider}
-            onChange={setProvider}
-          />
-        </SettingRow>
-        <SettingRow>
-          <SettingText label="PR Link Destination" desc="Open pull request links inside Redchats or in the default browser" />
-          <SettingsSelect
-            label="PR Link Destination"
-            options={['Inside Redchats', 'Default browser']}
-            value={destination}
-            onChange={setDestination}
-          />
+          <SettingText label="GitHub" desc="Create and review pull requests in the Pull requests pane. Desktop uses your local GitHub CLI sign-in." />
         </SettingRow>
       </GroupCard>
-
-      <GroupCard label="Attribution">
-        <SettingRow>
-          <SettingText label="Commit Attribution" desc="Mark Agent commits as co-authored by Redchats" />
-          <Toggle label="Commit Attribution" checked={commitAttribution} onChange={setCommitAttribution} />
-        </SettingRow>
-        <SettingRow>
-          <SettingText label="PR Attribution" desc="Mark pull requests as made with Redchats" />
-          <Toggle label="PR Attribution" checked={prAttribution} onChange={setPrAttribution} />
-        </SettingRow>
-      </GroupCard>
-
-      <GroupCard label="Branches">
-        <SettingRow>
-          <SettingText label="Branch Prefix" desc="Prefix for new branches created by Agent (e.g., redchats/, username/)" />
-          <span className="cm-set-input">
-            <Input
-              aria-label="Branch Prefix"
-              placeholder="redchats/"
-              value={branchPrefix}
-              onChange={(event) => setBranchPrefix(event.target.value)}
-            />
-          </span>
-        </SettingRow>
-      </GroupCard>
-
-      <div className="cm-set-group">
-        <p className="cm-set-group-label">Worktree Cleanup</p>
-        <p className="cm-set-desc" style={{ margin: '0 0 8px 2px' }}>
-          Redchats periodically removes old worktrees to free disk space. Tune how
-          aggressively cleanup runs.
-        </p>
-        <div className="cm-set-card">
-          <SettingRow>
-            <SettingText
-              label="Max Worktrees"
-              desc="Maximum number of Redchats-managed worktrees to retain across all workspaces. Older worktrees are removed first."
-            />
-            <Stepper label="Max Worktrees" value={maxWorktrees} min={0} max={100} onChange={setMaxWorktrees} />
+      <GroupCard label="Managed worktrees">
+        {!desktop ? <SettingRow><SettingText label="Open desktop to view local worktrees" /></SettingRow> : null}
+        {error ? <div className="cm-set-empty-card" role="alert">{error}</div> : null}
+        {!worktrees && !error && desktop ? <div className="cm-set-empty-card" role="status">Loading worktrees…</div> : null}
+        {worktrees?.length === 0 ? <div className="cm-set-empty-card">No managed worktrees yet.</div> : null}
+        {worktrees?.map((worker) => (
+          <SettingRow key={worker.id}>
+            <SettingText label={worker.repository} desc={worker.checkout} />
+            <span className="cm-set-desc">{worker.applied ? 'Applied previously' : 'Review in conversation'}</span>
           </SettingRow>
-          <SettingRow>
-            <SettingText
-              label="Max Total Size (GB)"
-              desc="Maximum total size in GB across all Redchats-managed worktrees. Set to 0 to disable the size limit."
-            />
-            <Stepper label="Max Total Size (GB)" value={maxSize} min={0} max={999} onChange={setMaxSize} />
-          </SettingRow>
-        </div>
-      </div>
-
-      <div className="cm-set-group">
-        <p className="cm-set-group-label">Redchats-Managed Worktrees</p>
-        <p className="cm-set-empty-card">No Redchats-managed worktrees on this machine.</p>
-      </div>
+        ))}
+      </GroupCard>
     </>
   );
 }

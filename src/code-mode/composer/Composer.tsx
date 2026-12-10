@@ -17,7 +17,7 @@ import {
 import {
   speechRecognitionAvailable, startDictation,
 } from './composerSupport.ts';
-import { useComposerEffects } from './useComposerEffects.ts';
+import { defaultComposerModel, useComposerEffects } from './useComposerEffects.ts';
 import { useComposerQueue } from './useComposerQueue.ts';
 import { isTauriEnvironment } from '../app/tauriEnv.ts';
 import {
@@ -81,7 +81,7 @@ export default function Composer({
   const workspace = useWorkspaceState();
   const canPickFolder = canPickWorkspaceFolder();
   const [modelId, setModelId] = useState(
-    initialModelId ?? models.find((m) => m.id === 'auto/best-free')?.id ?? models[0]?.id ?? '');
+    initialModelId ?? defaultComposerModel(models));
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [trigger, setTrigger] = useState<{ kind: TriggerKind; query: string } | null>(null);
   const [sending, setSending] = useState(false);

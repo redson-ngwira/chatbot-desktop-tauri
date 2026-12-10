@@ -232,7 +232,7 @@ pub fn agent_turn_transcript(history: &[Message]) -> Result<Vec<Value>, String> 
     transcript_with_budget(history, AGENT_TURN_MAX_TOTAL_BYTES).map(|(messages, _)| messages)
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct ContextCompaction {
     pub(crate) older_turns: usize,
     pub(crate) tool_rounds: usize,
