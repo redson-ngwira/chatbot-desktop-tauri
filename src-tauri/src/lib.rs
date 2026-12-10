@@ -344,6 +344,8 @@ pub fn run() {
         agent::git::code_open_pull_request,
         agent::git::pull_requests::code_list_pull_requests,
         agent::git::pull_requests::code_browse_pull_request,
+        agent::git::pull_requests::changes::code_create_pull_request,
+        agent::git::pull_requests::changes::code_pull_request_details,
         agent::host::code_worktrees,
         agent::host::code_switch_worktree,
         agent::host::code_root,

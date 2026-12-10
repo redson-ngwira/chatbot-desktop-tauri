@@ -111,6 +111,37 @@ export interface PullRequestRow {
   updatedAt: string;
 }
 
+export interface CreatePullRequest {
+  repository: string;
+  branch: string;
+  headSha: string;
+  baseBranch: string;
+  title: string;
+  body: string;
+  draft: boolean;
+}
+
+export interface CreatedPullRequest {
+  number: number;
+  alreadyOpen: boolean;
+}
+
+export interface PullRequestDetails {
+  number: number;
+  title: string;
+  state: string;
+  isDraft: boolean;
+  body: string;
+  author: string | null;
+  changedFiles: number;
+  additions: number;
+  deletions: number;
+  reviewDecision: string | null;
+  checksSucceeded: number;
+  checksFailed: number;
+  checksPending: number;
+}
+
 /** One worktree porcelain block; locked/prunable carry reason text. */
 export interface WorktreeInfo {
   path: string;

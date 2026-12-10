@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use super::pull_request_context_inner;
 
+pub(crate) mod changes;
+
 const LIST_LIMIT: usize = 50;
 
 #[derive(Serialize, Deserialize)]
@@ -29,6 +31,23 @@ fn github_remote(context: &PullRequestContext) -> Result<&RemoteRef, String> {
 
 fn repository_name(remote: &RemoteRef) -> String {
     format!("{}/{}/{}", remote.host, remote.owner, remote.repo)
+}
+
+fn pinned_remote<'a>(context: &'a PullRequestContext, repository: &str) -> Result<&'a RemoteRef, String> {
+    let remote = github_remote(context)?;
+    if !repository_name(remote).eq_ignore_ascii_case(repository) {
+        return Err("The workspace's GitHub remote changed. Refresh the pull request list.".to_owned());
+    }
+    Ok(remote)
+}
+
+fn github_cli() -> tokio::process::Command {
+    let mut command = tokio::process::Command::new("gh");
+    command.env("GH_PROMPT_DISABLED", "1")
+        .env("GH_NO_UPDATE_NOTIFIER", "1")
+        .stdin(Stdio::null())
+        .kill_on_drop(true);
+    command
 }
 
 pub(super) fn browser_url(context: &PullRequestContext, number: Option<u32>, base: Option<&str>) -> Result<String, String> {
@@ -66,14 +85,11 @@ pub(crate) async fn code_list_pull_requests(root: String) -> Result<Vec<PullRequ
     let context = workspace_context(root).await?;
     let remote = github_remote(&context)?;
     let repository = repository_name(remote);
-    let mut command = tokio::process::Command::new("gh");
+    let mut command = github_cli();
     command.args([
         "pr", "list", "--repo", &repository, "--state", "all", "--limit", &LIST_LIMIT.to_string(),
         "--json", "number,title,state,isDraft,headRefName,baseRefName,updatedAt",
-    ]).env("GH_PROMPT_DISABLED", "1")
-        .env("GH_NO_UPDATE_NOTIFIER", "1")
-        .stdin(Stdio::null())
-        .kill_on_drop(true);
+    ]);
     let output = tokio::time::timeout(Duration::from_secs(15), command.output()).await
         .map_err(|_| "GitHub did not respond in time. Refresh to retry.".to_owned())?
         .map_err(|error| {
@@ -106,9 +122,7 @@ pub(crate) async fn code_browse_pull_request(
     base_branch: Option<String>,
 ) -> Result<(), String> {
     let context = workspace_context(root).await?;
-    if !repository_name(github_remote(&context)?).eq_ignore_ascii_case(&repository) {
-        return Err("The workspace's GitHub remote changed. Refresh the pull request list.".to_owned());
-    }
+    pinned_remote(&context, &repository)?;
     let url = browser_url(&context, pr_number, base_branch.as_deref())?;
     let url = Url::parse(&url).map_err(|_| "Invalid GitHub URL.".to_owned())?;
     crate::browser::open_url(&url).map_err(|_| "Could not open GitHub in your browser.".to_owned())

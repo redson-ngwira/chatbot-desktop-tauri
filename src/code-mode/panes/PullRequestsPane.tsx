@@ -3,6 +3,8 @@ import { ExternalLink, GitPullRequest, RefreshCw, Search } from 'lucide-react';
 import type { PullRequestRow } from '../bridge/shapes/versioning.ts';
 import { prDisabledText } from './prHost.ts';
 import { usePullRequestList } from './usePullRequestList.ts';
+import { PullRequestDraft } from './PullRequestDraft.tsx';
+import { PullRequestDetails } from './PullRequestDetails.tsx';
 import './panes.css';
 import './browser.css';
 
@@ -16,9 +18,17 @@ function status(row: PullRequestRow): string {
 export function PullRequestsPane() {
   const [query, setQuery] = useState('');
   const [baseDraft, setBaseDraft] = useState<{ key: string; value: string }>();
+  const [draftScope, setDraftScope] = useState<string>();
+  const [selection, setSelection] = useState<{ scope: string; number: number; notice?: string }>();
   const { live, pulls, context, root, opening, openError, browse, refresh } = usePullRequestList();
   const branchKey = `${root ?? ''}\n${context?.branch ?? ''}`;
   const base = baseDraft?.key === branchKey ? baseDraft.value : '';
+  const remote = context?.remote;
+  const repository = remote ? `${remote.host}/${remote.owner}/${remote.repo}` : '';
+  const repositoryScope = `${root ?? ''}\n${repository}`;
+  const draftKey = `${repositoryScope}\n${context?.headSha ?? ''}`;
+  const selected = selection?.scope === repositoryScope ? selection : undefined;
+  const canCreate = Boolean(root && context?.canOpen && context.branch && context.headSha);
   const needle = query.trim().toLowerCase();
   const rows = pulls.state === 'ready' ? pulls.rows : [];
   const filtered = rows.filter((row) =>
@@ -64,6 +74,29 @@ export function PullRequestsPane() {
             ) : <p>{prDisabledText(context)}</p>}
           </form>
         ) : null}
+        {root && context?.branch && context.headSha && canCreate && draftScope === draftKey ? (
+          <PullRequestDraft key={draftKey} root={root} branch={{
+            repository, branch: context.branch, headSha: context.headSha,
+            baseBranch: base.trim() || (context.baseBranch !== context.branch ? context.baseBranch ?? '' : ''),
+          }} onCancel={() => setDraftScope(undefined)} onCreated={(result) => {
+            setDraftScope(undefined);
+            setSelection({ scope: repositoryScope, number: result.number, notice: result.alreadyOpen
+              ? `Opened existing pull request #${result.number}.` : `Created pull request #${result.number}.` });
+            refresh();
+          }} />
+        ) : canCreate ? (
+          <div className="brw-pr-create">
+            <button type="button" className="rp-btn" onClick={() => setDraftScope(draftKey)}>
+              <GitPullRequest size={14} /> New pull request
+            </button>
+          </div>
+        ) : null}
+        {root && selected ? <>
+          {selected.notice ? <p className="brw-pr-empty" role="status">{selected.notice}</p> : null}
+          <PullRequestDetails key={`${repositoryScope}\n${selected.number}`} root={root}
+            repository={repository} number={selected.number} onBrowse={() => void browse({ prNumber: selected.number })}
+            onClose={() => setSelection(undefined)} />
+        </> : null}
         {openError ? <p className="brw-pr-empty" role="alert">{openError}</p> : null}
         {pulls.state === 'loading' ? <p className="brw-pr-empty" role="status">Loading pull requests…</p> : null}
         {pulls.state === 'error' ? <p className="brw-pr-empty" role="alert">{pulls.message}</p> : null}
@@ -74,13 +107,13 @@ export function PullRequestsPane() {
           <ul className="brw-pr-list">
             {filtered.map((row) => (
               <li key={row.number}>
-                <button type="button" disabled={Boolean(opening)} onClick={() => void browse({ prNumber: row.number })}>
+                <button type="button" aria-pressed={selected?.number === row.number}
+                  onClick={() => setSelection({ scope: repositoryScope, number: row.number })}>
                   <GitPullRequest size={15} aria-hidden />
                   <span className="brw-pr-details">
                     <strong>{row.title}</strong>
                     <span>#{row.number} · {status(row)} · {row.headRefName} → {row.baseRefName}</span>
                   </span>
-                  <ExternalLink size={13} aria-hidden />
                 </button>
               </li>
             ))}

@@ -6,11 +6,14 @@
 
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import type {
+  CreatePullRequest,
+  CreatedPullRequest,
   GitActionRequest,
   GitActionResult,
   GitSummary,
   OpenPullRequestResult,
   PullRequestContext,
+  PullRequestDetails,
   PullRequestRow,
   WorktreeCreateRequest,
   WorktreeCreateResult,
@@ -57,6 +60,20 @@ export function codeListPullRequests(
   invoke: BridgeInvoke = defaultInvoke,
 ): Promise<PullRequestRow[]> {
   return invoke('code_list_pull_requests', args);
+}
+
+export function codeCreatePullRequest(
+  args: { root: string; request: CreatePullRequest },
+  invoke: BridgeInvoke = defaultInvoke,
+): Promise<CreatedPullRequest> {
+  return invoke('code_create_pull_request', args);
+}
+
+export function codePullRequestDetails(
+  args: { root: string; repository: string; number: number },
+  invoke: BridgeInvoke = defaultInvoke,
+): Promise<PullRequestDetails> {
+  return invoke('code_pull_request_details', args);
 }
 
 export function codeBrowsePullRequest(

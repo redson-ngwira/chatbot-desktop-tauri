@@ -359,3 +359,56 @@
 }
 .brw-prompt-chip--static { position: relative; left: auto; right: auto; bottom: auto; margin: 0 auto 12px; max-width: 560px; }
 .brw-stage.is-rulers .brw-annotate-shot-wrap { outline: 1px dashed var(--brw-blue); outline-offset: 6px; }
+.brw-pr-form {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--rp-border, currentColor);
+  border-radius: 0.625rem;
+}
+.brw-pr-form p,
+.brw-pr-form h3 {
+  margin: 0;
+}
+.brw-pr-form fieldset {
+  min-width: 0;
+  display: grid;
+  gap: 0.625rem;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.brw-pr-form label {
+  display: grid;
+  gap: 0.25rem;
+}
+.brw-pr-form input:not([type="checkbox"]),
+.brw-pr-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.4rem 0.5rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--rp-border, currentColor);
+  border-radius: 0.375rem;
+  font: inherit;
+}
+.brw-pr-form .brw-pr-draft-option,
+.brw-pr-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.brw-pr-actions strong {
+  margin-inline-end: auto;
+}
+.brw-pr-create {
+  padding: 0.25rem 0.75rem;
+}
+.brw-pr-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 18rem;
+  overflow: auto;
+}

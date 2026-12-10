@@ -50,7 +50,7 @@ sha2 = "0.11.2"
 tracing = "0.1"
 # RP-U15: typed errors inside the new observability module only.
 thiserror = "2"
-tokio = { version = "1", features = ["fs", "macros", "process", "rt", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
 # RP-U23-adjacent/wiring occasion: host file watcher → `code:files-changed`
 # events (notify 8 already in the lock via `redchats-code-search` BM25
 # index invalidation; no new crate enters the tree).
