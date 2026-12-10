@@ -22,6 +22,7 @@ import { sendWithAutoCreate, type CodeSendOptions } from './sendTarget.ts';
 import { canGoBack, canGoForward, initialHistory, navBack, navForward, navPush, navRemove } from './historyModel.ts';
 import type { SessionItem } from './data.ts';
 import DeleteSessionDialog from './DeleteSessionDialog.tsx';
+import BrowserActionApproval from './BrowserActionApproval.tsx';
 import Sidebar, { type SidebarView } from '../sidebar/Sidebar.tsx';
 import CustomizePage from '../settings/CustomizePage.tsx';
 import './theme/tokens.css';
@@ -254,6 +255,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
       />
       ) : null}
 
+      <BrowserActionApproval sessions={sessions} />
       {view === 'settings' ? (
         <div className="cm-settings-wrap">
           <SettingsShell onBack={() => setView('chat')} userName={userName} />

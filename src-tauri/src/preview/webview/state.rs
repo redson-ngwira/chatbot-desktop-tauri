@@ -108,6 +108,7 @@ pub(super) struct PreviewSession {
 #[derive(Default)]
 pub struct PreviewStore {
     pub(super) session: Mutex<Option<Arc<PreviewSession>>>,
+    pub(in crate::preview::webview) approval: Mutex<Option<super::agent::approval::PendingApproval>>,
 }
 impl PreviewStore {
     pub fn new() -> Self {

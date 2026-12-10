@@ -72,16 +72,11 @@ pub(crate) fn act_on_preview(
         Some(text) => format!("Replace text in “{label}” with “{}”?", dialog_text(text)),
         None => format!("Click “{label}”?"),
     };
-    let mut dialog = rfd::MessageDialog::new()
-        .set_title("Allow Agent browser action?")
-        .set_description(format!("{action_description}\n\nPreview: {origin}"))
-        .set_buttons(rfd::MessageButtons::YesNo);
-    if let Some(window) = app.get_webview_window("main") {
-        dialog = dialog.set_parent(&window);
-    }
-    if dialog.show() != rfd::MessageDialogResult::Yes {
-        return Err("The user declined this browser action.".into());
-    }
+    super::approval::confirm(app, &store, conversation, origin, action_description, cancel, || {
+        granted_preview(&store, conversation).is_ok_and(|(current, active)| {
+            Arc::ptr_eq(&current, &session) && active.expires == grant.expires && active.snapshot.is_none()
+        })
+    })?;
     let (current, confirmed) = granted_preview(&store, conversation)?;
     if cancel.is_cancelled() || !Arc::ptr_eq(&current, &session) || grant.expires != confirmed.expires
         || confirmed.snapshot.is_some()

@@ -8,7 +8,7 @@
 //! unverified headless (RP-M3). No-IPC gate is host-side (RP-F2):
 //! label `code-preview-*`, never `"main"`, no capability created.
 
-mod agent;
+pub(crate) mod agent;
 mod console;
 mod delegates;
 mod inspect;

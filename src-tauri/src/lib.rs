@@ -298,6 +298,8 @@ pub fn run() {
         host_commands::code_inspect_preview,
         host_commands::code_preview_status,
         host_commands::code_allow_agent_inspection,
+        preview::webview::agent::approval::code_browser_pending_approval,
+        preview::webview::agent::approval::code_decide_browser_action,
         host_commands::code_close_preview,
         // Terminal additive pins (5, sibling-owned delegates).
         host_commands::terminal_start,

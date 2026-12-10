@@ -10,6 +10,7 @@ const MAX_SNAPSHOT_BYTES: usize = 12 * 1024;
 const SNAPSHOT_SCRIPT: &str = include_str!("agent_snapshot.js");
 static NEXT_SNAPSHOT: AtomicU64 = AtomicU64::new(1);
 
+pub(crate) mod approval;
 mod interaction;
 pub(crate) use interaction::act_on_preview;
 
