@@ -81,7 +81,7 @@ pub(crate) fn dispatch_task(
         Ok(TurnOutcome::Completed { text }) => {
             DispatchOutcome::Done(format!("subagent {} completed: {text}", child.id))
         }
-        Ok(TurnOutcome::NeedsApproval { call }) => {
+        Ok(TurnOutcome::NeedsApproval { call, .. }) => {
             let command = serde_json::from_str::<Value>(&call.args_json)
                 .ok()
                 .and_then(|v| string_field(&v, "command"))

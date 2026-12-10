@@ -289,6 +289,7 @@ pub(super) fn execute_approved_shell_inner(
         let pending = state.lock_pending_approvals()?;
         let matched = pending
             .get(session_id)
+            .filter(|record| record.continuation.is_none())
             .and_then(|record| record.command.as_deref())
             == Some(command);
         if !matched {

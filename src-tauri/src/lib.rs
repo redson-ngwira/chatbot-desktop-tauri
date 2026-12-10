@@ -297,6 +297,7 @@ pub fn run() {
         agent::sessions::agent_archive_session,
         agent::sessions::agent_models,
         agent::turns::agent_send_message,
+        agent::turns::agent_decide_approval,
         agent::turns::agent_cancel_turn,
         agent::queue::agent_queue_message,
         agent::queue::agent_queued_messages,

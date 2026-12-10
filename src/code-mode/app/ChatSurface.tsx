@@ -187,20 +187,13 @@ export default function ChatSurface({
   );
 }
 
-/**
- * Needs-approval card for the active session's pending tool call:
- * the host prompt + detail (exact command for shell calls), with
- * Approve once (host `agent_execute_approved_shell`, decision
- * `once`) and Reject (host `agent_clear_pending_approval`).
- * Renders
- * nothing when no approval is pending.
- */
+/** Resolve the exact command and wait for the host turn result. */
 function ApprovalCard({
   approval,
   onDecide,
 }: {
   approval: AgentPendingApproval;
-  onDecide(decision: PendingApprovalDecision): void;
+  onDecide(decision: PendingApprovalDecision): void | Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

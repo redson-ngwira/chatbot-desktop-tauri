@@ -284,7 +284,9 @@ fn shell_touch_needs_approval_and_does_not_run() {
                 name: "shell".to_owned(),
                 args_json: r#"{"command":"touch marker.txt"}"#.to_owned(),
                 id: None,
-            }
+            },
+            row_id: "tool-1-1".to_owned(),
+            command: "touch marker.txt".to_owned(),
         }
     );
     assert!(

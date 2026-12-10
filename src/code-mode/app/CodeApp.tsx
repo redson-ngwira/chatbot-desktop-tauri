@@ -299,7 +299,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
                 activeSessionId={activeSessionId}
                 pendingApproval={activeSessionId !== null ? tauriData.pendingApproval?.(activeSessionId) : undefined}
                 onDecideApproval={(decision) => {
-                  if (activeSessionId !== null) void tauriData.decideApproval?.(activeSessionId, decision);
+                  if (activeSessionId !== null) return tauriData.decideApproval?.(activeSessionId, decision);
                 }}
                 onResume={activeSessionId !== null ? (text) => { sendWithAutoCreate(data, activeSessionId, text, { mode: 'code', titleText: text }); refreshFromSource(); } : undefined}
                 onOpenPane={openPane}

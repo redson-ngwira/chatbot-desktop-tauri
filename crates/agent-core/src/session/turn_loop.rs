@@ -123,6 +123,10 @@ pub enum TurnOutcome {
     NeedsApproval {
         /// The tool call awaiting approval.
         call: ToolCallReq,
+        /// Persisted transcript row that must receive the decision's result.
+        row_id: String,
+        /// Exact command parsed by the dispatcher before it requested approval.
+        command: String,
     },
     /// `max_steps` model rounds were exhausted. No assistant (or
     /// other) message was appended for the exhaustion itself.
@@ -188,7 +192,7 @@ pub fn run_turn_ext(
     run_turn_impl(
         service,
         ctx,
-        user_text,
+        Some(user_text),
         model,
         handlers,
         guardian,
@@ -225,7 +229,7 @@ pub fn run_turn_ext_hooked(
     before_edit: Option<&BeforeEditHook>,
 ) -> Result<TurnOutcome, TurnError> {
     run_turn_observed(
-        service, ctx, user_text, model, handlers, guardian, policy, max_steps,
+        service, ctx, Some(user_text), model, handlers, guardian, policy, max_steps,
         events, factory, depth, cancel, before_edit, None,
     )
 }
@@ -235,7 +239,7 @@ pub fn run_turn_ext_hooked(
 pub fn run_turn_observed(
     service: &mut SessionService,
     ctx: &TurnContext,
-    user_text: &str,
+    user_text: Option<&str>,
     model: &mut dyn ModelClient,
     handlers: &ToolHandlers,
     guardian: &Guardian,
@@ -274,7 +278,7 @@ pub fn run_turn_observed(
 fn run_turn_impl(
     service: &mut SessionService,
     ctx: &TurnContext,
-    user_text: &str,
+    user_text: Option<&str>,
     model: &mut dyn ModelClient,
     handlers: &ToolHandlers,
     guardian: &Guardian,
@@ -287,13 +291,17 @@ fn run_turn_impl(
     before_edit: Option<&BeforeEditHook>,
     observer: Option<&ToolObserver<'_>>,
 ) -> Result<TurnOutcome, TurnError> {
-    if !service.append_user(&ctx.thread_id, user_text, "now") {
+    if let Some(text) = user_text {
+        if !service.append_user(&ctx.thread_id, text, "now") {
+            return Err(TurnError::UnknownThread(ctx.thread_id.clone()));
+        }
+        if let Some(observe) = observer
+            && let Some(message) = service.messages(&ctx.thread_id).last()
+        {
+            observe(message);
+        }
+    } else if service.engine().get(&ctx.thread_id).is_none() {
         return Err(TurnError::UnknownThread(ctx.thread_id.clone()));
-    }
-    if let Some(observe) = observer
-        && let Some(message) = service.messages(&ctx.thread_id).last()
-    {
-        observe(message);
     }
     events.push(TurnEvent::Started {
         turn_id: ctx.turn_id,
@@ -441,9 +449,9 @@ fn run_turn_impl(
                     });
                     events.push(TurnEvent::ApprovalRequested {
                         name: call.name.clone(),
-                        command,
+                        command: command.clone(),
                     });
-                    return Ok(TurnOutcome::NeedsApproval { call: call.clone() });
+                    return Ok(TurnOutcome::NeedsApproval { call: call.clone(), row_id: id, command });
                 }
             }
         }

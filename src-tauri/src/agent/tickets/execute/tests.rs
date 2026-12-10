@@ -39,6 +39,7 @@ fn insert_pending(state: &AgentState, session_id: &str, command: Option<&str>) {
         kind: "check".to_owned(),
         args_json: "{}".to_owned(),
         command: command.map(str::to_owned),
+        continuation: None,
     };
     state
         .lock_pending_approvals()

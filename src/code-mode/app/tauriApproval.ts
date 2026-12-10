@@ -1,17 +1,4 @@
-// Needs-approval store for the Tauri data source (extracted from
-// tauriDataSource.ts for the size budget, mirroring tauriEnv.ts).
-// Host: agent_send_message may end `needs_approval` with
-// SendResult.pendingApproval (turns.rs SendResult); approving runs
-// agent_execute_approved_shell {sessionId,command,cwd,decision:"once"}
-// (tickets.rs:394 — that command accepts only "once"). Rejecting
-// calls agent_clear_pending_approval {sessionId,callId,detail} so the
-// host drops its stored approval; that call_id/detail validation is
-// exact in Rust. agent_pending_approval {sessionId} is the getter for
-// restart-surviving entries.
-// The store is plain sync state; this module owns capture/clear/
-// fetch/decide and reports through callbacks so the data source
-// keeps its cache/notify wiring.
-import type { ChatMessage } from './data.ts';
+// Agent command approvals remain in the host while a turn is suspended.
 import type { TauriInvokeFn } from './tauriEnv.ts';
 
 /** Mirror of Rust `redchats_protocol::PendingApproval` (camelCase wire). */
@@ -23,13 +10,12 @@ export interface AgentPendingApproval {
   detail: string;
 }
 
-/**
- * Decision from the approval card. `once` maps to the host `Decision`
- * `once`; `decline` calls the host's explicit clear-pending command.
- */
 export type PendingApprovalDecision = 'once' | 'decline';
 
-interface ApprovedShellResult { status: string; output: string }
+interface ApprovalTurnResult {
+  status?: string;
+  pendingApproval?: AgentPendingApproval | null;
+}
 
 export interface ApprovalStore {
   /** Copy of the pending approval for a session, or null when none waits. */
@@ -43,13 +29,7 @@ export interface ApprovalStore {
   capture(sessionId: string, result: { status?: string; pendingApproval?: AgentPendingApproval | null } | null | undefined): void;
   /** Fetch the host getter; errors swallowed (degrades to "none"). */
   fetchFor(sessionId: string): Promise<void>;
-  /**
-   * Apply a card decision. `once`: host execute with the stored
-   * command (`detail` is the exact command the host surfaced,
-   * turns.rs:185-209), then clear + refetch. `decline`: call
-   * agent_clear_pending_approval with the exact callId/detail, then
-   * clear locally and append the refused tool row.
-   */
+  /** Resolve a decision by ID and continue inference on the original turn. */
   decide(sessionId: string, decision: PendingApprovalDecision): Promise<void>;
 }
 
@@ -59,9 +39,6 @@ export interface ApprovalStoreDeps {
   isDropped(sessionId: string): boolean;
   /** Refetch a session's thread (forced) after an execute. */
   refetch(sessionId: string, force: boolean): Promise<void>;
-  /** Append/upsert a local message (the decline row). */
-  upsertMessage(sessionId: string, message: ChatMessage): void;
-  nextLocalId(prefix: string): string;
   notify(): void;
 }
 
@@ -129,31 +106,22 @@ export function createApprovalStore(deps: ApprovalStoreDeps): ApprovalStore {
     },
     async decide(sessionId, decision) {
       const stored = pendingApprovals.get(sessionId);
-      if (!stored) return; // Nothing pending: no host call, no fabrication.
-      if (decision === 'once') {
-        await call<ApprovedShellResult>('agent_execute_approved_shell', {
-          sessionId, command: stored.detail, cwd: '', decision: 'once',
+      if (!stored) return;
+      try {
+        const result = await call<ApprovalTurnResult>('agent_decide_approval', {
+          sessionId, callId: stored.callId, decision,
         });
-        set(sessionId, null);
+        if (deps.isDropped(sessionId)) return;
+        set(sessionId, result?.status === 'needs_approval' ? result.pendingApproval ?? null : null);
         await deps.refetch(sessionId, true);
         deps.notify();
-        return;
+      } catch (error) {
+        // If the command was consumed and continuation failed, reload
+        // the host state before offering any retry.
+        await this.fetchFor(sessionId);
+        await deps.refetch(sessionId, true);
+        throw error;
       }
-      // The host stores pending approvals in memory; clear that exact
-      // approval first. A failed clear keeps the card for retry.
-      await call('agent_clear_pending_approval', {
-        sessionId, callId: stored.callId, detail: stored.detail,
-      });
-      set(sessionId, null);
-      deps.upsertMessage(sessionId, {
-        kind: 'tool',
-        id: deps.nextLocalId('declined'),
-        verb: 'Declined',
-        target: stored.detail,
-        stat: 'error',
-        detail: 'Rejected: the command was not executed.',
-      });
-      deps.notify();
     },
   };
 }

@@ -110,7 +110,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
   function ensureApprovals(): ReturnType<typeof createApprovalStore> {
     approvals ??= createApprovalStore({
       invoke, isDropped: (id) => disposed || archivedSessions.has(id),
-      refetch: (id, force) => fetchMessages(id, force), upsertMessage, nextLocalId, notify: notifyChanged,
+      refetch: (id, force) => fetchMessages(id, force), notify: notifyChanged,
     });
     return approvals;
   }
@@ -127,13 +127,6 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       }
     })();
     return hydratePromise;
-  }
-  function upsertMessage(sessionId: string, message: ChatMessage): void {
-    if (archivedSessions.has(sessionId)) return;
-    const list = messagesBySession.get(sessionId) ?? [];
-    const idx = list.findIndex((m) => m.id === message.id);
-    if (idx >= 0) list[idx] = { ...message }; else list.push({ ...message });
-    messagesBySession.set(sessionId, list);
   }
   // Event bridge (tauriEvents.ts): upserts/deltas land in the same cache.
   eventBridge = startAgentEventBridge({
@@ -218,7 +211,18 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     queueMessage(sessionId: string, text: string, options?: Pick<SendOptions, 'mode' | 'model'>): Promise<number> { return queues.queueMessage(sessionId, text, options); }, queuedMessages(sessionId: string): string[] { return queues.queuedMessages(sessionId); }, removeQueuedMessage(sessionId: string, index: number): boolean { return queues.removeQueuedMessage(sessionId, index); },
     isSending(sessionId: string): boolean { return inFlightSends.has(sessionId); },
     pendingApproval(sessionId: string): AgentPendingApproval | null { return approvals?.get(sessionId) ?? null; },
-    decideApproval(sessionId: string, decision: PendingApprovalDecision): Promise<void> { return ensureApprovals().decide(sessionId, decision); },
+    async decideApproval(sessionId: string, decision: PendingApprovalDecision): Promise<void> {
+      if (inFlightSends.has(sessionId)) throw new Error('This Agent turn is already running.');
+      inFlightSends.add(sessionId);
+      notifyChanged();
+      try {
+        await ensureApprovals().decide(sessionId, decision);
+      } finally {
+        inFlightSends.delete(sessionId);
+        void queues.refresh(sessionId);
+        notifyChanged();
+      }
+    },
     workspacePath(): string | undefined {
       const root = getWorkspaceRoot();
       if (!disposed && root === null && invoke) void fetchFolder();

@@ -1,7 +1,7 @@
 // Needs-approval flow for the Tauri data source (same fake-host
 // pattern as tauriDataSource.test.ts): send results carrying
 // pendingApproval are stored, decideApproval('once') calls
-// agent_execute_approved_shell with the exact host arg shape and
+// agent_decide_approval with the exact host argument shape and
 // clears on success, 'decline' clears the host approval, and
 // the agent_pending_approval hydrate is tolerated when the getter
 // errors (command not yet registered during parallel work).
@@ -63,18 +63,20 @@ function createApprovalHost(controls: FakeControls = {}) {
         list.push({ kind: 'assistant', id: 'srv-asst-1', text: 'Server reply' });
         return { status: 'completed' } as unknown as T;
       }
-      case 'agent_execute_approved_shell': {
+      case 'agent_decide_approval': {
         if (controls.executeError) throw new Error(controls.executeError);
         const list = messagesData[sessionId] ?? [];
-        list.push({ kind: 'tool', id: 'srv-tool-approved', verb: 'Ran', target: String(args?.command ?? ''), stat: 'done' });
-        messagesData[sessionId] = list;
-        return (controls.executeResult ?? { status: 'done', output: 'ok' }) as unknown as T;
+        const declined = args?.decision === 'decline';
+        messagesData[sessionId] = list.map((message) => message.id === 'srv-tool-1'
+          ? { kind: 'tool', id: message.id, verb: declined ? 'Declined' : 'Ran',
+              target: pending.detail, stat: declined ? 'error' : 'done' }
+          : message);
+        return (controls.executeResult ?? { status: 'completed' }) as unknown as T;
       }
-      case 'agent_clear_pending_approval':
-        return undefined as unknown as T;
       case 'agent_pending_approval': {
         if (controls.pendingError) throw new Error('command not found: agent_pending_approval');
-        return (controls.getterResult ?? null) as unknown as T;
+        const afterDecision = calls.some((call) => call.command === 'agent_decide_approval');
+        return ((controls.executeError && !afterDecision ? null : controls.getterResult) ?? null) as unknown as T;
       }
       case 'agent_open_in_editor':
         return String(args?.path ?? '') as unknown as T;
@@ -109,8 +111,8 @@ describe('tauri data source: needs-approval capture + decide', () => {
     assert.deepEqual(source.pendingApproval('s1'), pending);
     await source.decideApproval('s1', 'once');
     assert.deepEqual(
-      host.calls.find((c) => c.command === 'agent_execute_approved_shell')?.args,
-      { sessionId: 's1', command: 'cargo test --workspace', cwd: '', decision: 'once' },
+      host.calls.find((c) => c.command === 'agent_decide_approval')?.args,
+      { sessionId: 's1', callId: pending.callId, decision: 'once' },
     );
     assert.equal(source.pendingApproval('s1'), null);
     assert.equal(
@@ -121,7 +123,7 @@ describe('tauri data source: needs-approval capture + decide', () => {
   });
 
   it("decideApproval('once') failure keeps the pending entry for retry", async () => {
-    const host = createApprovalHost({ pendingOnSend: true, executeError: 'guardian forbids this command' });
+    const host = createApprovalHost({ pendingOnSend: true, getterResult: pending, executeError: 'guardian forbids this command' });
     const source = createTauriDataSource({ invoke: host.invoke, listen: listenSilent });
     await source.ready();
     source.send('s1', 'run the tests');
@@ -137,7 +139,7 @@ describe('tauri data source: needs-approval capture + decide', () => {
     source.dispose();
   });
 
-  it("decideApproval('decline') clears the host approval and appends a declined row", async () => {
+  it("decideApproval('decline') resolves the original tool row as declined", async () => {
     const host = createApprovalHost({ pendingOnSend: true });
     const source = createTauriDataSource({ invoke: host.invoke, listen: listenSilent });
     await source.ready();
@@ -145,10 +147,9 @@ describe('tauri data source: needs-approval capture + decide', () => {
     await flush();
     assert.deepEqual(source.pendingApproval('s1'), pending);
     await source.decideApproval('s1', 'decline');
-    assert.equal(countCmd(host.calls, 'agent_execute_approved_shell'), 0);
     assert.deepEqual(
-      host.calls.find((c) => c.command === 'agent_clear_pending_approval')?.args,
-      { sessionId: 's1', callId: pending.callId, detail: pending.detail },
+      host.calls.find((c) => c.command === 'agent_decide_approval')?.args,
+      { sessionId: 's1', callId: pending.callId, decision: 'decline' },
     );
     assert.equal(source.pendingApproval('s1'), null);
     assert.equal(

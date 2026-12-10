@@ -162,6 +162,9 @@ pub(crate) fn clear_pending_approval_inner(
     let Some(record) = pending.get(session_id) else {
         return Ok(());
     };
+    if record.continuation.is_some() {
+        return Err("Use the Agent approval decision to continue this turn.".to_owned());
+    }
     if !call_id.is_empty() && record.call_id != call_id {
         return Ok(());
     }
@@ -296,6 +299,7 @@ mod tests {
                 kind: "check".into(),
                 args_json: r#"{"command":"touch marker.txt"}"#.into(),
                 command: Some("touch marker.txt".into()),
+                continuation: None,
             },
         );
         let got = pending_approval_inner(&state, "s1").unwrap().expect("stored");
@@ -326,6 +330,7 @@ mod tests {
                 kind: "check".into(),
                 args_json: r#"{"command":"touch keep.txt"}"#.into(),
                 command: Some("touch keep.txt".into()),
+                continuation: None,
             },
         );
         clear_pending_approval_inner(&state, "s1", "pending-approval-9", "touch other.txt")

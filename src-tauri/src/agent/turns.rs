@@ -15,18 +15,10 @@
 //! the pre-edit hook snapshots an existing file to the checkpoint
 //! store before the turn writes it.
 //!
-//! Outcome honesty: a shell call the guardian cannot approve ends
-//! the turn as `needs_approval` with nothing executed — that status
-//! *is* the result. The pending call (session, tool, exact
-//! `args_json`, extracted command) is persisted in [`AgentState`]
-//! pending approvals (in-memory only, one per session, host-minted
-//! call id) and surfaced as [`SendResult::pending_approval`];
-//! `agent_execute_approved_shell` refuses without an exact pending
-//! match and clears the record only after the command executes.
-//! Full resume-by-id is not claimed: `TurnOutcome::NeedsApproval`
-//! does not expose the tool-row id, the approved-shell command
-//! takes the raw command string, and a restart drops pending
-//! approvals (runs/tickets likewise).
+//! A shell request that needs approval suspends the turn. The host
+//! records the exact command and its transcript row. Agent approval
+//! decisions replace that row with the result and resume inference.
+//! Pending approval records live in memory and expire on restart.
 //!
 //! Follow-up queue: texts queued via `agent_queue_message` (see
 //! `super::queue`) chain inside this command after a chainable turn
@@ -40,6 +32,7 @@
 pub mod client;
 pub(crate) mod cwd;
 mod deltas;
+mod approval_resume;
 mod dto;
 mod emit;
 mod resolve;
@@ -61,13 +54,14 @@ use redchats_agent_core::session::turn_loop::{
 };
 use redchats_agent_core::session::TurnMode;
 use redchats_agent_core::tools::handlers::ToolHandlers;
-use redchats_config::AgentConfig;
 use redchats_execpolicy_rules::Policy;
 use redchats_protocol::{Message, PendingApproval};
 
 use super::protocol::{AGENT_EVENT, AgentEvent as HostAgentEvent};
 use super::sessions;
-use super::state::{AgentState, PendingApprovalRecord};
+use super::state::{AgentState, PendingApprovalRecord, PendingContinuation};
+use approval_resume::{TurnRequest, pending_record, resolve_approval};
+use redchats_config::AgentConfig;
 
 /// Model rounds per turn (tool batches the model may request).
 pub const MAX_STEPS: usize = 8;
@@ -114,7 +108,7 @@ pub(crate) fn run_turn_inner(
     factory: Option<&ModelClientFactory>,
 ) -> Result<TurnRun, String> {
     run_turn_inner_with_mode(
-        state, session_id, text, model, cwd, client, spill_dir, factory, TurnMode::Code, None,
+        state, session_id, Some(text), model, cwd, client, spill_dir, factory, TurnMode::Code, None, None,
     )
 }
 
@@ -122,7 +116,7 @@ pub(crate) fn run_turn_inner(
 pub(crate) fn run_turn_inner_with_mode(
     state: &AgentState,
     session_id: &str,
-    text: &str,
+    text: Option<&str>,
     model: &str,
     cwd: &str,
     client: &mut (dyn ModelClient + Send),
@@ -130,6 +124,7 @@ pub(crate) fn run_turn_inner_with_mode(
     factory: Option<&ModelClientFactory>,
     mode: TurnMode,
     observer: Option<&ToolObserver<'_>>,
+    approval: Option<(PendingApprovalRecord, bool)>,
 ) -> Result<TurnRun, String> {
     // Session-root rule (see `resolve_send_cwd`); a fresh bind is
     // persisted by the `state.persist()` at the end of this fn.
@@ -151,6 +146,13 @@ pub(crate) fn run_turn_inner_with_mode(
     }
     let guardian = Guardian::from_config(&config);
     let policy: Policy = guardian.policy.clone();
+    if let Some((record, approved)) = approval {
+        let result = resolve_approval(state, record, approved, &handlers, &guardian)?;
+        state.persist()?;
+        if let Some(observe) = observer {
+            observe(&result);
+        }
+    }
     // Cooperative cancel flag in the state registry (cleared on settle).
 
     let cancel_flag = state.begin_cancellation(session_id)?;
@@ -215,20 +217,17 @@ pub(crate) fn run_turn_inner_with_mode(
                     pending_approval: None,
                 }
             }
-            Ok(TurnOutcome::NeedsApproval { call }) => {
+            Ok(TurnOutcome::NeedsApproval { call, row_id, command }) => {
                 let seq = NEXT_PENDING_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                 let call_id = format!("pending-approval-{seq}");
-                let command = serde_json::from_str::<serde_json::Value>(&call.args_json)
-                    .ok()
-                    .and_then(|value| crate::agent::tickets::check_command(&value));
-                let detail = command.clone().unwrap_or_else(|| call.args_json.clone());
                 let record = PendingApprovalRecord {
                     session_id: session_id.to_owned(),
                     call_id: call_id.clone(),
                     tool: call.name.clone(),
                     kind: kind_wire(&call.name).to_owned(),
                     args_json: call.args_json.clone(),
-                    command,
+                    command: Some(command.clone()),
+                    continuation: Some(PendingContinuation { row_id, model: model.to_owned(), mode }),
                 };
                 if let Ok(mut pending) = state.lock_pending_approvals() {
                     pending.insert(session_id.to_owned(), record);
@@ -239,7 +238,7 @@ pub(crate) fn run_turn_inner_with_mode(
                     pending_approval: Some(PendingApproval {
                         call_id,
                         prompt: format!("Run {}?", call.name),
-                        detail,
+                        detail: command,
                         tool: call.name.clone(),
                         kind: kind_wire(&call.name).to_owned(),
                     }),
@@ -321,8 +320,52 @@ pub async fn agent_send_message(
     mode: Option<String>,
     cwd: String,
 ) -> Result<SendResult, String> {
-    let mut turn_mode = mode.as_deref().map(parse_mode).transpose()?.unwrap_or_default();
-    let mut next_model = model;
+    let turn_mode = mode.as_deref().map(parse_mode).transpose()?.unwrap_or_default();
+    let _request = TurnRequest::acquire(agent_state.inner(), &session_id)?;
+    if agent_state.lock_pending_approvals()?.contains_key(&session_id) {
+        return Err("Resolve the pending command before sending another message.".to_owned());
+    }
+    drive_turns(app, agent_state, api_state, session_id, Some(text), model, turn_mode, cwd, None).await
+}
+
+/// Decide a pending tool call by host-minted ID and continue the same conversation.
+#[tauri::command]
+pub async fn agent_decide_approval(
+    app: AppHandle,
+    agent_state: State<'_, AgentState>,
+    api_state: State<'_, crate::api::AppState>,
+    session_id: String,
+    call_id: String,
+    decision: String,
+) -> Result<SendResult, String> {
+    let approved = match decision.as_str() {
+        "once" => true,
+        "decline" => false,
+        _ => return Err("Unsupported command approval decision.".to_owned()),
+    };
+    let _request = TurnRequest::acquire(agent_state.inner(), &session_id)?;
+    let record = pending_record(agent_state.inner(), &session_id, &call_id)?;
+    let continuation = record.continuation.as_ref().ok_or("Approval has no associated turn.")?;
+    let model = (!continuation.model.is_empty()).then(|| continuation.model.clone());
+    let mode = continuation.mode;
+    drive_turns(
+        app, agent_state, api_state, session_id, None, model, mode, String::new(),
+        Some((record, approved)),
+    ).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn drive_turns(
+    app: AppHandle,
+    agent_state: State<'_, AgentState>,
+    api_state: State<'_, crate::api::AppState>,
+    session_id: String,
+    mut next_text: Option<String>,
+    mut next_model: Option<String>,
+    mut turn_mode: TurnMode,
+    cwd: String,
+    mut approval: Option<(PendingApprovalRecord, bool)>,
+) -> Result<SendResult, String> {
     // Fail fast on a missing root; a fresh session bind persists
     // now so it survives even if the turn later fails to start.
     let (_, newly_bound) = resolve_send_cwd(agent_state.inner(), &session_id, &cwd)?;
@@ -339,7 +382,6 @@ pub async fn agent_send_message(
         .ok()
         .map(|d| crate::agent::spill::spill_dir_for(&d));
 
-    let mut next_text = text;
     let mut chained: usize = 0;
     loop {
         // Reserve the final assistant id before streaming; deltas and
@@ -372,7 +414,8 @@ pub async fn agent_send_message(
                 );
             }
         });
-        let turn_text = std::mem::take(&mut next_text);
+        let turn_text = next_text.take();
+        let decision = approval.take();
         let ctx_model_turn = resolve_ctx_model(next_model.clone());
         let state_clone = agent_state.inner().clone();
         let session_for_turn = session_id.clone();
@@ -420,7 +463,7 @@ pub async fn agent_send_message(
             run_turn_inner_with_mode(
                 &state_clone,
                 &session_for_turn,
-                &turn_text,
+                turn_text.as_deref(),
                 &ctx_model_turn,
                 &cwd_turn,
                 &mut tap_client,
@@ -428,6 +471,7 @@ pub async fn agent_send_message(
                 Some(&factory),
                 mode_turn,
                 Some(&observe),
+                decision,
             )
         })
         .await
@@ -448,7 +492,7 @@ pub async fn agent_send_message(
         )? {
             Some(queued) => {
                 chained += 1;
-                next_text = queued.text;
+                next_text = Some(queued.text);
                 turn_mode = queued.mode.unwrap_or(turn_mode);
                 if queued.model.is_some() {
                     next_model = queued.model;

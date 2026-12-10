@@ -161,6 +161,16 @@ impl EngineState {
             .unwrap_or_default()
     }
 
+    /// Replace an existing message in place, preserving transcript order.
+    pub fn replace_message(&mut self, thread_id: &str, message: MessageRecord) -> bool {
+        let Some(thread) = self.thread_mut(thread_id) else { return false };
+        let Some(row) = thread.messages.iter_mut().rev().find(|row| row.id() == message.id()) else {
+            return false;
+        };
+        *row = message;
+        true
+    }
+
     /// Append a message and set the session's `updated_label` to the
     /// caller-supplied `now_label` (e.g. `"now"`, as the mock's `send`
     /// does). Returns `false` for an unknown session; the message is

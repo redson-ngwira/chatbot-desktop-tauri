@@ -8,7 +8,7 @@
 //! store file; [`AgentState::new`] loads it when it exists and every
 //! mutating command calls [`AgentState::persist`] afterwards.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -71,9 +71,8 @@ pub(crate) struct GrantRecord {
 
 /// One needs-approval call a finished turn left pending, keyed by
 /// session id (single recoverable pending approval per session).
-/// In-memory only: `call_id` is minted host-side here (the turn
-/// loop exposes tool name + exact args, not its tool-row id) and
-/// `args_json` is the exact tool-call argument text. Checkpoints
+/// In-memory only: the host mints `call_id`. The continuation
+/// points at the original tool row and stores its execution mode. Checkpoints
 /// are not state: they live in the `checkpoints` module store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PendingApprovalRecord {
@@ -85,6 +84,14 @@ pub(crate) struct PendingApprovalRecord {
     pub(crate) args_json: String,
     /// Extracted command for shell-shaped calls, when present.
     pub(crate) command: Option<String>,
+    pub(crate) continuation: Option<PendingContinuation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PendingContinuation {
+    pub(crate) row_id: String,
+    pub(crate) model: String,
+    pub(crate) mode: redchats_agent_core::session::TurnMode,
 }
 
 /// Managed Tauri state root (sessions, remembered projects and
@@ -92,6 +99,7 @@ pub(crate) struct PendingApprovalRecord {
 /// in-memory — see the fields below).
 #[derive(Clone)]
 pub struct AgentState {
+    pub(crate) turn_requests: Arc<Mutex<HashSet<String>>>,
     pub(crate) sessions: Arc<Mutex<SessionService>>,
     /// Live runs by run id (`run-{n}`). In-memory only: like the
     /// sessions' task store, runs do not survive a restart.
@@ -250,6 +258,7 @@ impl AgentState {
             projects: Arc::new(Mutex::new(projects)),
             pending_approvals: Arc::new(Mutex::new(HashMap::new())),
             cancellations: Arc::new(Mutex::new(HashMap::new())),
+            turn_requests: Arc::new(Mutex::new(HashSet::new())),
             follow_up_queue: Arc::new(Mutex::new(HashMap::new())),
             plans: Arc::new(Mutex::new(plans)),
             grants_path,

@@ -159,7 +159,7 @@ fn tool_group_entries(rows: &[&Message], seen: &HashSet<String>) -> Result<Vec<V
             AGENT_TURN_MAX_CONTENT_BYTES,
         );
         let mut tool = json!({"role": "tool", "content": content, "toolId": id});
-        if stat.as_deref() == Some("error") {
+        if matches!(stat.as_deref(), Some("error" | "needs approval")) {
             tool["failed"] = json!(true);
         }
         tools.push(tool);
