@@ -23,6 +23,7 @@ pub mod turn_loop;
 
 pub use turn_context::{ApprovalMode, TurnContext, TurnMode};
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use redchats_protocol::{Message, SessionItem};
@@ -45,6 +46,7 @@ pub struct SessionService {
     /// next successful `complete_assistant`, or dropped by
     /// [`SessionService::clear_reserved_assistant`].
     reserved_assistant_id: Option<String>,
+    assistant_ids_by_thread: HashMap<String, String>,
 }
 
 impl SessionService {
@@ -64,6 +66,7 @@ impl SessionService {
             next_message_counter,
             next_turn_id: 0,
             reserved_assistant_id: None,
+            assistant_ids_by_thread: HashMap::new(),
         }
     }
 
@@ -193,6 +196,18 @@ impl SessionService {
         self.reserved_assistant_id = None;
     }
 
+    /// Reserve the assistant row for a specific live conversation.
+    pub fn reserve_assistant_for(&mut self, thread_id: &str) -> String {
+        let id = self.next_message_id("assistant");
+        self.assistant_ids_by_thread.insert(thread_id.to_owned(), id.clone());
+        id
+    }
+
+    /// Retire a conversation's reservation after its stream settles.
+    pub fn clear_reserved_assistant_for(&mut self, thread_id: &str) {
+        self.assistant_ids_by_thread.remove(thread_id);
+    }
+
     /// Append a completed assistant message. `thought_label`, when
     /// given, renders as the message's thought row; `thought_body`
     /// and `worked_label` start as `None` (a later wave fills them
@@ -212,7 +227,8 @@ impl SessionService {
         if self.engine.get(thread_id).is_none() {
             return false;
         }
-        let id = match self.reserved_assistant_id.take() {
+        let id = match self.assistant_ids_by_thread.remove(thread_id)
+            .or_else(|| self.reserved_assistant_id.take()) {
             Some(reserved) => reserved,
             None => self.next_message_id("assistant"),
         };

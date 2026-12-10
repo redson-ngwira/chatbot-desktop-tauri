@@ -9,6 +9,7 @@
 //! server call ids.
 
 use std::collections::HashSet;
+use std::io::Read;
 use std::time::Duration;
 
 use redchats_agent_core::client::ModelReply;
@@ -17,6 +18,7 @@ use redchats_tools::ToolSpec;
 use serde_json::{Value, json};
 
 use super::mapping::parse_agent_turn_response;
+use super::turn_stream::{MAX_FRAME_BYTES, MEDIA_TYPE, read_turn_stream};
 use super::{GatewayConversationClient, error_detail, retryable};
 
 // --- server-owned agent turn (`POST /api/agent/turn`) ---
@@ -360,7 +362,7 @@ impl GatewayConversationClient {
                 .http
                 .post(&url)
                 .header(reqwest::header::COOKIE, cookie.clone())
-                .header(reqwest::header::ACCEPT, "application/json")
+                .header(reqwest::header::ACCEPT, MEDIA_TYPE)
                 .json(&body)
                 .send()
             {
@@ -374,28 +376,34 @@ impl GatewayConversationClient {
                 }
             };
             let status = response.status();
-            let text = match response.text() {
-                Ok(text) => text,
-                Err(error) => {
-                    if attempt < 2 {
-                        std::thread::sleep(Duration::from_secs(1));
-                        continue;
-                    }
-                    return Err(format!("gateway agent turn reply read failed: {error}"));
-                }
-            };
+            let is_stream = response.headers().get(reqwest::header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.split(';').next())
+                .is_some_and(|value| value.trim().eq_ignore_ascii_case(MEDIA_TYPE));
             if !status.is_success() {
                 if attempt < 2 && retryable(status) {
                     std::thread::sleep(Duration::from_secs(1));
                     continue;
                 }
-                let value: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-                let detail = error_detail(&value, &text);
+                let mut bytes = Vec::new();
+                let _ = response.take(8_192).read_to_end(&mut bytes);
+                let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+                let detail = error_detail(&value, &String::from_utf8_lossy(&bytes));
                 return Err(format!(
                     "gateway agent turn failed: HTTP {status}: {detail}"
                 ));
             }
-            let value: Value = serde_json::from_str(&text)
+            if is_stream {
+                // Once the server starts a stream, never replay the round.
+                return read_turn_stream(response, on_delta);
+            }
+            let mut bytes = Vec::new();
+            response.take((MAX_FRAME_BYTES + 1) as u64).read_to_end(&mut bytes)
+                .map_err(|error| format!("gateway agent turn reply read failed: {error}"))?;
+            if bytes.len() > MAX_FRAME_BYTES {
+                return Err("The Agent response exceeded the frame size limit.".to_owned());
+            }
+            let value: Value = serde_json::from_slice(&bytes)
                 .map_err(|error| format!("gateway agent turn error: reply is not JSON: {error}"))?;
             let reply = parse_agent_turn_response(&value)?;
             // Non-streaming reply: the tap pattern emits the whole

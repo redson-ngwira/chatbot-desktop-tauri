@@ -66,6 +66,13 @@ export function startAgentEventBridge(deps: AgentEventDeps): AgentEventBridge {
         deps.setThread(ev.sessionId, list);
         break;
       }
+      case 'assistant-draft-reset': {
+        if (!ev.sessionId || !ev.messageId || deps.isArchived(ev.sessionId)) break;
+        const list = deps.getThread(ev.sessionId);
+        const next = list.filter((message) => message.id !== ev.messageId);
+        if (next.length !== list.length) deps.setThread(ev.sessionId, next);
+        break;
+      }
       case 'turn-error':
         if (ev.sessionId) upsert(ev.sessionId, { kind: 'assistant', id: deps.nextLocalId('error'), text: String(ev.message ?? 'Agent turn failed') });
         break;

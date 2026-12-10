@@ -48,7 +48,7 @@ impl ModelClient for StreamingStub {
 
 #[test]
 fn delta_tap_client_forwards_deltas_to_channel_and_caller_in_order() {
-    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let (tx, rx) = std::sync::mpsc::channel::<HostAgentEvent>();
     let mut tap = DeltaTapClient {
         inner: Box::new(StreamingStub {
             deltas: vec!["Hel".to_owned(), "lo".to_owned()],
@@ -68,15 +68,15 @@ fn delta_tap_client_forwards_deltas_to_channel_and_caller_in_order() {
     assert_eq!(reply.text, "Hello");
     assert_eq!(seen, ["Hel", "lo"]);
     let mut tapped = Vec::new();
-    while let Ok(delta) = rx.try_recv() {
-        tapped.push(delta);
+    while let Ok(HostAgentEvent::AssistantDelta { text, .. }) = rx.try_recv() {
+        tapped.push(text);
     }
     assert_eq!(tapped, ["Hel", "lo"]);
 }
 
 #[test]
 fn delta_tap_client_carries_default_single_delta_for_plain_stub() {
-    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let (tx, rx) = std::sync::mpsc::channel::<HostAgentEvent>();
     let mut tap = DeltaTapClient {
         inner: Box::new(StubClient {
             reply: ModelReply {
@@ -92,7 +92,7 @@ fn delta_tap_client_carries_default_single_delta_for_plain_stub() {
     tap.complete_streaming(&[], &[], &mut |delta| seen.push(delta))
         .unwrap();
     assert_eq!(seen, ["whole"]);
-    assert_eq!(rx.try_recv(), Ok("whole".to_owned()));
+    assert!(matches!(rx.try_recv(), Ok(HostAgentEvent::AssistantDelta { text, .. }) if text == "whole"));
 }
 
 fn temp_dir(tag: &str) -> PathBuf {

@@ -180,6 +180,11 @@ pub enum AgentEvent {
         message_id: String,
         text: String,
     },
+    /// Remove text from a model round that yielded a tool call instead.
+    AssistantDraftReset {
+        session_id: String,
+        message_id: String,
+    },
     /// A tool call started/finished (mirrors the tool row payload).
     ToolUpdate {
         session_id: String,

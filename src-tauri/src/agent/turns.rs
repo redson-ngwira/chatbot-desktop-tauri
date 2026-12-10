@@ -30,9 +30,9 @@
 //! remainder queued for an explicit frontend flush.
 
 pub mod client;
+mod approval_resume;
 pub(crate) mod cwd;
 mod deltas;
-mod approval_resume;
 mod dto;
 mod emit;
 mod resolve;
@@ -175,6 +175,7 @@ pub(crate) fn run_turn_inner_with_mode(
         if sessions.engine().get(session_id).is_none() {
             // Turn ends without an assistant message: drop any
             // reserved id so it cannot leak into a later turn.
+            sessions.clear_reserved_assistant_for(session_id);
             sessions.clear_reserved_assistant();
             drop(sessions);
             state.end_cancellation(session_id);
@@ -256,6 +257,7 @@ pub(crate) fn run_turn_inner_with_mode(
                 pending_approval: None,
             },
             Err(TurnError::UnknownThread(_)) => {
+                sessions.clear_reserved_assistant_for(session_id);
                 sessions.clear_reserved_assistant();
                 drop(sessions);
                 state.end_cancellation(session_id);
@@ -279,6 +281,7 @@ pub(crate) fn run_turn_inner_with_mode(
             }
         };
         // Drop any still-pending reservation (no-op if consumed).
+        sessions.clear_reserved_assistant_for(session_id);
         sessions.clear_reserved_assistant();
         let after = sessions.messages(session_id);
         let new_messages = if after.len() > before {
@@ -391,27 +394,17 @@ async fn drive_turns(
             if sessions.engine().get(&session_id).is_none() {
                 return Err("session not found".to_owned());
             }
-            sessions.reserve_assistant_id()
+            sessions.reserve_assistant_for(&session_id)
         };
         // Build the blocking HTTP client INSIDE spawn_blocking:
         // building a reqwest blocking client on a Tokio runtime
         // worker deadlocks.
-        let (delta_tx, delta_rx) = std::sync::mpsc::channel::<String>();
-        // Drain thread emits each tapped delta live; joined after the
-        // blocking closure (before final `Message`s) so ordering holds.
+        let (activity_tx, activity_rx) = std::sync::mpsc::channel::<HostAgentEvent>();
         let drain_app = app.clone();
-        let drain_session_id = session_id.clone();
         let tap_message_id = reserved_id.clone();
         let drain_handle = std::thread::spawn(move || {
-            while let Ok(text) = delta_rx.recv() {
-                let _ = drain_app.emit(
-                    AGENT_EVENT,
-                    HostAgentEvent::AssistantDelta {
-                        session_id: drain_session_id.clone(),
-                        message_id: reserved_id.clone(),
-                        text,
-                    },
-                );
+            while let Ok(event) = activity_rx.recv() {
+                let _ = drain_app.emit(AGENT_EVENT, event);
             }
         });
         let turn_text = next_text.take();
@@ -442,7 +435,6 @@ async fn drive_turns(
                 )
             }
         };
-        let activity_app = app.clone();
         let joined = tauri::async_runtime::spawn_blocking(move || {
             let client_box = client::build_client(
                 model_turn,
@@ -452,13 +444,13 @@ async fn drive_turns(
             )?;
             let mut tap_client = DeltaTapClient {
                 inner: client_box,
-                tx: delta_tx,
+                tx: activity_tx.clone(),
                 session_id: session_for_turn.clone(),
                 message_id: tap_message_id,
             };
             let observe = |message: &Message| {
                 let event = dto::event_for_message(&session_for_turn, message);
-                let _ = activity_app.emit(AGENT_EVENT, event);
+                let _ = activity_tx.send(event);
             };
             run_turn_inner_with_mode(
                 &state_clone,
@@ -478,8 +470,20 @@ async fn drive_turns(
         .map_err(|error| format!("turn task failed to join: {error}"));
         // Join guarantees every live delta preceded the final upserts.
         let _ = drain_handle.join();
-        // Two `?`s: unwrap the join result, then the turn result.
-        let run = joined??;
+        let run = joined.and_then(|result| result);
+        if run.is_err() && let Ok(mut sessions) = agent_state.lock_sessions() {
+            sessions.clear_reserved_assistant_for(&session_id);
+        }
+        // Cancelled or failed-to-start turns may not have a final row.
+        if !run.as_ref().is_ok_and(|run| run.new_messages.iter().any(|message| {
+            matches!(message, Message::Assistant { id, .. } if id == &reserved_id)
+        })) {
+            let _ = app.emit(AGENT_EVENT, HostAgentEvent::AssistantDraftReset {
+                session_id: session_id.clone(),
+                message_id: reserved_id,
+            });
+        }
+        let run = run?;
         emit::emit_run_events(&app, &session_id, &run);
         // Chain the next queued follow-up, if any, as a subsequent
         // turn in this invocation (fresh cancel flag inside
