@@ -1,0 +1,8 @@
+.cm-delete-session { width: min(390px, calc(100% - 32px)); padding: 20px; border: 1px solid var(--cm-border); border-radius: 12px; background: var(--cm-card-bg, Canvas); color: var(--cm-fg, CanvasText); }
+.cm-delete-session::backdrop { background: rgb(0 0 0 / 35%); }
+.cm-delete-session h2 { margin: 0; font-size: 17px; }
+.cm-delete-session p { overflow-wrap: anywhere; font-size: 14px; }
+.cm-delete-session footer { display: flex; gap: 8px; justify-content: end; margin-top: 18px; }
+.cm-delete-session button { padding: 6px 12px; border: 1px solid var(--cm-border); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.cm-delete-session button:last-child { background: #b42318; border-color: #b42318; color: white; }
+.cm-delete-session button:disabled { opacity: 0.6; cursor: wait; }

@@ -117,10 +117,26 @@ pub(crate) fn fork_inner(state: &AgentState, session_id: &str) -> CmdResult<Opti
 }
 
 pub(crate) fn archive_inner(state: &AgentState, session_id: &str) -> CmdResult<bool> {
-    let changed = state.lock_sessions()?.archive(session_id);
-    if changed {
-        state.persist()?;
+    let active_error = "Stop this conversation's active turn before deleting it.";
+    if state.has_live_turn(session_id)? {
+        return Err(active_error.to_owned());
     }
+    let mut sessions = state.lock_sessions()?;
+    let active = state.turn_requests.lock().map_err(|error| error.to_string())?;
+    if active.contains(session_id) {
+        return Err(active_error.to_owned());
+    }
+    if sessions.engine().get(session_id).is_none() {
+        return Ok(false);
+    }
+    let mut store = sessions.to_thread_store_file();
+    store.threads.retain(|thread| thread.id != session_id);
+    state.persist_threads(&store)?;
+    let changed = sessions.archive(session_id);
+    if let Ok(mut approvals) = state.lock_pending_approvals() {
+        approvals.remove(session_id);
+    }
+    let _ = state.clear_queue(session_id);
     Ok(changed)
 }
 
@@ -382,8 +398,18 @@ pub fn agent_fork_session(
 }
 
 #[tauri::command]
-pub fn agent_archive_session(state: State<'_, AgentState>, session_id: String) -> CmdResult<bool> {
-    archive_inner(state.inner(), &session_id)
+pub async fn agent_archive_session(state: State<'_, AgentState>, session_id: String) -> CmdResult<bool> {
+    delete_session(state.inner().clone(), session_id).await
+}
+
+#[tauri::command]
+pub async fn agent_delete_session(state: State<'_, AgentState>, session_id: String) -> CmdResult<bool> {
+    delete_session(state.inner().clone(), session_id).await
+}
+
+async fn delete_session(state: AgentState, session_id: String) -> CmdResult<bool> {
+    tauri::async_runtime::spawn_blocking(move || archive_inner(&state, &session_id))
+        .await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

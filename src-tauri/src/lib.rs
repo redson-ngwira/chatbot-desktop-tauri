@@ -295,6 +295,7 @@ pub fn run() {
         agent::sessions::agent_set_session_unread,
         agent::sessions::agent_fork_session,
         agent::sessions::agent_archive_session,
+        agent::sessions::agent_delete_session,
         agent::sessions::agent_models,
         agent::turns::agent_send_message,
         agent::turns::agent_decide_approval,

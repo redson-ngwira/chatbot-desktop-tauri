@@ -116,6 +116,8 @@ export interface CodeDataSource {
   setUnread(sessionId: string, unread: boolean): void;
   forkSession(sessionId: string): SessionItem | null;
   archiveSession(sessionId: string): void;
+  /** Permanently delete a conversation after the host saves the change. */
+  deleteSession?(sessionId: string): Promise<void>;
 }
 
 /** Fresh in-memory mock source (used by tests; `mockDataSource` is the shared instance). */

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
-  Archive, Check, Columns2, Copy, GitFork, Mail, MailOpen,
+  Trash2, Check, Columns2, Copy, GitFork, Mail, MailOpen,
   MoreHorizontal, Pencil, Pin, PinOff, Rows2, type LucideIcon,
 } from 'lucide-react';
 import type { SessionItem } from './data.ts';
@@ -157,8 +157,8 @@ export default function AppbarMenu({
           </span>
           <div className="cm-appmenu-divider" aria-hidden="true" />
           <MenuItem
-            icon={Archive}
-            label="Archive"
+            icon={Trash2}
+            label="Delete conversation"
             shortcut={keys.archive}
             onClick={act(onArchive)}
           />

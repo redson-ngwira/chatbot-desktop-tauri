@@ -419,11 +419,15 @@ impl AgentState {
     /// mutation has been applied and its lock released, so the
     /// snapshot taken here is the post-mutation state.
     pub fn persist(&self) -> Result<(), String> {
+        let sessions = self.lock_sessions()?;
+        self.persist_threads(&sessions.to_thread_store_file())
+    }
+
+    pub(crate) fn persist_threads(&self, file: &redchats_thread_store::ThreadStoreFile) -> Result<(), String> {
         let Some(path) = self.store_path.as_deref() else {
             return Ok(());
         };
-        let file = self.lock_sessions()?.to_thread_store_file();
-        redchats_thread_store::save(path, &file).map_err(|error| error.to_string())
+        redchats_thread_store::save(path, file).map_err(|error| error.to_string())
     }
 }
 

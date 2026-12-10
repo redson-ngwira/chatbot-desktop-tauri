@@ -7,7 +7,7 @@ import type { PlanBuildKind, PlanBuildSource } from '../chat/planBuild.ts';
 import { resolvePlanHandoff } from './planHandoff.ts';
 import type { CodeSendOptions } from './sendTarget.ts';
 import {
-  closeLeaf, findLeaf, leaves, makeLeaf, setLeafSession, splitLeaf,
+  closeLeaf, findLeaf, leaves, makeLeaf, mapLeaves, setLeafSession, splitLeaf,
   type SplitTree,
 } from './splitModel.ts';
 
@@ -36,6 +36,7 @@ export interface ChatSplits {
   setFocusedLeafId(id: string): void;
   /** Point the focused leaf at a session (select/back/forward/fork). */
   assignFocused(sessionId: string | null): void;
+  forgetSession(sessionId: string): void;
   /** Split the focused leaf, focusing the new empty pane. */
   openSplit(dir: 'row' | 'col'): void;
   closeLeafById(leafId: string): void;
@@ -66,6 +67,11 @@ export function useChatSplits({
 
   function assignFocused(sessionId: string | null): void {
     setTree((t) => setLeafSession(t, focusedLeafId, sessionId));
+  }
+
+  function forgetSession(sessionId: string): void {
+    setTree((tree) => mapLeaves(tree, (leaf) =>
+      leaf.sessionId === sessionId ? { ...leaf, sessionId: null } : leaf));
   }
 
   function splitLeafById(leafId: string, dir: 'row' | 'col'): void {
@@ -185,6 +191,7 @@ export function useChatSplits({
     focusedLeafId,
     setFocusedLeafId,
     assignFocused,
+    forgetSession,
     openSplit,
     closeLeafById,
     renderTree: () => (

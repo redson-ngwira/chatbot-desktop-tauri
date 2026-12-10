@@ -19,7 +19,9 @@ import PanesHost, { type PanesHostProps } from './PanesHost.tsx';
 import Appbar from './Appbar.tsx';
 import AutomationsPane from './automations.tsx';
 import { sendWithAutoCreate, type CodeSendOptions } from './sendTarget.ts';
-import { canGoBack, canGoForward, initialHistory, navBack, navForward, navPush } from './historyModel.ts';
+import { canGoBack, canGoForward, initialHistory, navBack, navForward, navPush, navRemove } from './historyModel.ts';
+import type { SessionItem } from './data.ts';
+import DeleteSessionDialog from './DeleteSessionDialog.tsx';
 import Sidebar, { type SidebarView } from '../sidebar/Sidebar.tsx';
 import CustomizePage from '../settings/CustomizePage.tsx';
 import './theme/tokens.css';
@@ -69,18 +71,19 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   const [paneSignal, setPaneSignal] = useState<PanesHostProps['activateSignal']>(null);
   const [customizeTabHint, setCustomizeTabHint] = useState<CustomizeTab>('Rules');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [sessionToDelete, setSessionToDelete] = useState<SessionItem>();
   const splits = useChatSplits({
     data,
     sessions,
     initialSessionId: data.sessions()[0]?.id ?? null,
     onSessionCreated: (id) => { setActiveSessionId(id); setNav((n) => navPush(n, id)); },
     onBeforeSplit: () => setPanesOpen(false),
-    onArchiveShortcut: () => archiveSessionById(activeSessionId),
+    onArchiveShortcut: () => requestDelete(activeSessionId),
     onOpenCanvas: (file) => file ? openPane('editor', file) : openCanvasDemo(),
     onOpenBrowser: (url) => openPane('browser', url),
-    shortcutsEnabled: editingId === null,
+    shortcutsEnabled: editingId === null && !sessionToDelete,
   });
-  const { assignFocused, openSplit } = splits;
+  const { assignFocused, openSplit, forgetSession } = splits;
   const [composerSeed, setComposerSeed] = useState<{ text: string; mode: ComposerMode; nonce: number }>({ text: '', mode: 'code', nonce: 0 });
 
   const activeSession = sessions.find((s) => s.id === activeSessionId);
@@ -133,17 +136,26 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
     setNav(history); setActiveSessionId(id); assignFocused(id); setMainChips([]); setView('chat');
   }
 
-  function archiveSessionById(targetId: string | null): void {
-    if (targetId === null) return;
-    data.archiveSession(targetId);
+  function requestDelete(targetId: string | null): void {
+    const target = sessions.find((session) => session.id === targetId);
+    if (target) setSessionToDelete(target);
+  }
+
+  async function deleteConfirmed(targetId: string): Promise<void> {
+    if (data.deleteSession) await data.deleteSession(targetId);
+    else data.archiveSession(targetId);
     const remaining = data.sessions();
     refreshFromSource();
-    if (targetId !== activeSessionId) return;
-    const nextId = remaining[0]?.id ?? null;
-    setActiveSessionId(nextId);
-    if (nextId !== null) setNav((n) => navPush(n, nextId));
-    assignFocused(nextId);
-    setMainChips([]);
+    forgetSession(targetId);
+    setNav((history) => navRemove(history, targetId));
+    if (targetId === activeSessionId) {
+      const nextId = remaining[0]?.id ?? null;
+      setActiveSessionId((current) => current === targetId ? nextId : current);
+      if (nextId !== null) setNav((history) => navPush(history, nextId));
+      assignFocused(nextId);
+      setMainChips([]);
+    }
+    setSessionToDelete(undefined);
   }
 
   function forkActiveSession(): void {
@@ -204,6 +216,10 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
 
   return (
     <div className="code-mode-root cm-shell-root" data-theme={theme}>
+      {sessionToDelete ? (
+        <DeleteSessionDialog session={sessionToDelete} onCancel={() => setSessionToDelete(undefined)}
+          onConfirm={() => deleteConfirmed(sessionToDelete.id)} />
+      ) : null}
       {view !== 'settings' ? (
       <Appbar
         sidebarOpen={sidebarOpen}
@@ -225,7 +241,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
         onRename={() => setEditingId(activeSessionId)}
         onToggleUnread={() => mutateActive((id) => data.setUnread(id, !(activeSession?.unread ?? false)))}
         onFork={forkActiveSession}
-        onArchive={() => archiveSessionById(activeSessionId)}
+        onArchive={() => requestDelete(activeSessionId)}
         editingId={editingId}
         onRenameCommit={(id, title) => { data.renameSession(id, title); setEditingId(null); refreshFromSource(); }}
         onRenameCancel={() => setEditingId(null)}
@@ -249,7 +265,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
               accountId={accountId}
               userName={userName}
               onToggleSessionPin={(s) => { data.setPinned(s.id, !s.pinned); refreshFromSource(); }}
-              onArchiveSession={(s) => archiveSessionById(s.id)}
+              onArchiveSession={(s) => requestDelete(s.id)}
               view={view}
               filterOpen={filterOpen}
               onToggleFilter={() => setFilterOpen((open) => !open)}

@@ -87,8 +87,8 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       try {
         const list = await call<SessionItem[]>('agent_list_sessions', {});
         if (disposed) return;
-        const serverCopies = (Array.isArray(list) ? list : []).map((s) => ({ ...s }));
-        for (const s of serverCopies) archivedSessions.delete(s.id);
+        const serverCopies = (Array.isArray(list) ? list : [])
+          .filter((s) => !archivedSessions.has(s.id)).map((s) => ({ ...s }));
         const pendingLocal = sessionsCache.filter((s) => isPendingId(s.id) && !serverCopies.some((sv) => sv.id === s.id));
         sessionsCache = [...pendingLocal, ...serverCopies]; notifyChanged();
       } catch { /* Keep cache; initial ready() still resolves (settled). */ }
@@ -172,6 +172,25 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       .then((server) => { if (!disposed && server) reconcileSessionId(tempId, server); return server.id; }).catch(() => tempId));
     return { ...item };
   }
+  async function deleteSession(sessionId: string): Promise<void> {
+    if (activeTurns.get(sessionId)) throw new Error('Stop the active turn before deleting this conversation.');
+    const pending = pendingCreates.get(sessionId);
+    const id = pending ? await pending : sessionId;
+    if (!isPendingId(id)) await call<boolean>('agent_delete_session', { sessionId: id });
+    for (const key of new Set([sessionId, id])) {
+      archivedSessions.add(key);
+      messagesBySession.delete(key);
+      contextCompactions.delete(key);
+      fetchedSessions.delete(key);
+      pendingCreates.delete(key);
+      lastSendActions.delete(key);
+      approvals?.clear(key);
+      queues.drop(key);
+    }
+    sessionsCache = sessionsCache.filter((session) => session.id !== id && session.id !== sessionId);
+    notifyChanged();
+  }
+
   function reportTurnError(sessionId: string, label: string, err: unknown): void {
     if (disposed || archivedSessions.has(sessionId)) return;
     const current = messagesBySession.get(sessionId) ?? [];
@@ -352,15 +371,9 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       return { ...item };
     },
     archiveSession(sessionId: string): void {
-      archivedSessions.add(sessionId);
-      const idx = sessionsCache.findIndex((s) => s.id === sessionId);
-      if (idx >= 0) sessionsCache.splice(idx, 1);
-      messagesBySession.delete(sessionId);
-      contextCompactions.delete(sessionId);
-      fetchedSessions.delete(sessionId);
-      approvals?.clear(sessionId); queues.drop(sessionId);
-      fire('agent_archive_session', { sessionId });
+      void deleteSession(sessionId).catch((error: unknown) => reportTurnError(sessionId, 'Delete failed', error));
     },
+    deleteSession,
     ready(): Promise<void> { return ensureHydrate(); },
     dispose(): void {
       if (disposed) return;

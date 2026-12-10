@@ -67,7 +67,7 @@ function createFakeHost(): FakeHost {
       case 'agent_rename_session': { const s = sessionsData.find((x) => x.id === sessionId); if (s && typeof args?.title === 'string') s.title = args.title; return true as unknown as T; }
       case 'agent_set_session_pinned': { const s = sessionsData.find((x) => x.id === sessionId); if (s) s.pinned = args?.pinned === true; return true as unknown as T; }
       case 'agent_set_session_unread': { const s = sessionsData.find((x) => x.id === sessionId); if (s) s.unread = args?.unread === true; return true as unknown as T; }
-      case 'agent_archive_session': {
+      case 'agent_delete_session': {
         const idx = sessionsData.findIndex((s) => s.id === sessionId);
         if (idx >= 0) sessionsData.splice(idx, 1);
         return true as unknown as T;
@@ -256,10 +256,10 @@ describe('tauri data source: overflow mutations', () => {
     const host = createFakeHost();
     const source = makeSource(host);
     await source.ready();
-    source.archiveSession('s2');
+    await source.deleteSession?.('s2');
     assert.equal(source.sessions().some((s) => s.id === 's2'), false);
     assert.deepEqual(source.messages('s2'), []);
-    assert.deepEqual(host.calls.find((c) => c.command === 'agent_archive_session')?.args, { sessionId: 's2' });
+    assert.deepEqual(host.calls.find((c) => c.command === 'agent_delete_session')?.args, { sessionId: 's2' });
     await flush();
     assert.deepEqual(source.messages('s2'), []);
     source.dispose();

@@ -7,7 +7,7 @@
 // row hover AND on keyboard focus-within, so pin/delete stay reachable
 // without a mouse.
 import {
-  Archive, ArrowUpRight, FolderOpen, Pin, PinOff, Plus, Sparkles, X,
+  Trash2, ArrowUpRight, FolderOpen, Pin, PinOff, Plus, Sparkles, X,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { SessionItem } from '../app/data.ts';
@@ -117,8 +117,8 @@ export function SessionRow({
           ) : null}
           {onArchive ? (
             <Button variant="ghost" size="icon" className="cm-sidebar-icon-btn"
-              aria-label={`Archive ${session.title}`} title="Archive (delete)" onClick={onArchive}>
-              <Archive size={13} />
+              aria-label={`Delete ${session.title}`} title="Delete conversation" onClick={onArchive}>
+              <Trash2 size={13} />
             </Button>
           ) : null}
         </span>

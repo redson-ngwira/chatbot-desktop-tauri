@@ -18,6 +18,12 @@ export function navPush(history: NavHistory, id: string): NavHistory {
   return { stack, index: stack.length - 1 };
 }
 
+export function navRemove(history: NavHistory, id: string): NavHistory {
+  const stack = history.stack.filter((entry) => entry !== id);
+  const previous = history.stack.slice(0, history.index + 1).filter((entry) => entry !== id).length;
+  return { stack, index: previous - 1 };
+}
+
 export function navBack(history: NavHistory): { history: NavHistory; id: string | null } {
   if (history.index <= 0) return { history, id: null };
   const index = history.index - 1;
