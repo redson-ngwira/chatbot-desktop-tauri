@@ -258,6 +258,22 @@ pub(crate) fn collect_candidates(
     deadline: Instant,
     max_entries: usize,
 ) -> Result<WalkResult, crate::search::SearchError> {
+    let mut files = Vec::new();
+    let reasons = walk_candidates(canonical_root, cancel, deadline, max_entries, |file| {
+        files.push(file);
+        Ok(false)
+    })?;
+    Ok(WalkResult { files, reasons })
+}
+
+/// Visit each candidate during the walk. Returning true stops traversal.
+pub(crate) fn walk_candidates(
+    canonical_root: &Path,
+    cancel: &AtomicBool,
+    deadline: Instant,
+    max_entries: usize,
+    mut visit: impl FnMut(WalkedFile) -> Result<bool, crate::search::SearchError>,
+) -> Result<BTreeSet<LimitReason>, crate::search::SearchError> {
     let max_depth = redchats_code_core::MAX_DEPTH;
     let mut builder = ignore::WalkBuilder::new(canonical_root);
     builder
@@ -275,7 +291,7 @@ pub(crate) fn collect_candidates(
             entry.depth() == 0
                 || (entry.depth() <= max_depth && !is_excluded_name(entry.file_name()))
         });
-    let mut files = Vec::new();
+    let mut visited = 0;
     let mut reasons = BTreeSet::new();
     for entry in builder.build() {
         crate::search::check_cancel(cancel)?;
@@ -305,17 +321,20 @@ pub(crate) fn collect_candidates(
         if !canonical.starts_with(canonical_root) {
             continue;
         }
-        if files.len() >= max_entries {
+        if visited >= max_entries {
             reasons.insert(LimitReason::EntryCap);
             break;
         }
-        files.push(WalkedFile {
+        visited += 1;
+        if visit(WalkedFile {
             relative: relative.to_path_buf(),
             absolute: canonical,
             posix,
-        });
+        })? {
+            break;
+        }
     }
-    Ok(WalkResult { files, reasons })
+    Ok(reasons)
 }
 
 /// One admitted proposed-content overlay entry.

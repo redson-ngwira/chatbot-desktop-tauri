@@ -22,6 +22,7 @@
 use crate::ast::StructuralTemplate;
 use crate::filter::{
     IncludeFilter, LimitReason, collect_candidates, find_rank, prepare_overlay, retain_page,
+    walk_candidates,
 };
 use crate::scan::{Collector, Matcher};
 use std::collections::{BTreeMap, BTreeSet};
@@ -314,7 +315,6 @@ pub fn find(request: &SearchRequest<'_>) -> Result<SearchOutcome, SearchError> {
     let deadline = Instant::now() + request.limits.timeout;
     let overlay = prepare_overlay(request.overlay)?;
     let shadowed: BTreeSet<String> = overlay.iter().map(|entry| entry.posix.clone()).collect();
-    let walk = collect_candidates(&root, request.cancel, deadline, request.limits.max_entries)?;
     let mut collector = Collector {
         query: request.query,
         matcher,
@@ -326,7 +326,7 @@ pub fn find(request: &SearchRequest<'_>) -> Result<SearchOutcome, SearchError> {
         total_matches: 0,
         total_bytes: 0,
         partial_files: BTreeSet::new(),
-        reasons: walk.reasons,
+        reasons: BTreeSet::new(),
     };
     let mut stop = false;
     for entry in &overlay {
@@ -336,12 +336,16 @@ pub fn find(request: &SearchRequest<'_>) -> Result<SearchOutcome, SearchError> {
         }
     }
     if !stop {
-        for file in &walk.files {
-            if collector.scan_disk(file, &shadowed)? {
-                break;
-            }
-        }
+        let reasons = walk_candidates(
+            &root,
+            request.cancel,
+            deadline,
+            request.limits.max_entries,
+            |file| collector.scan_disk(&root, &file, &shadowed),
+        )?;
+        collector.reasons.extend(reasons);
     }
+    check_cancel(request.cancel)?;
     let mut reasons = collector.reasons;
     let retained = retain_page(collector.stored, request.limits, &mut reasons);
     let omitted_count = collector.total_matches.saturating_sub(retained.len());

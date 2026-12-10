@@ -17,6 +17,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub struct TurnCancel(Arc<AtomicBool>);
 
 impl TurnCancel {
+    pub(crate) fn flag(&self) -> &AtomicBool {
+        &self.0
+    }
+
     /// A fresh, un-cancelled signal.
     pub fn new() -> Self {
         Self(Arc::new(AtomicBool::new(false)))

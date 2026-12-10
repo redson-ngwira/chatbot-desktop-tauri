@@ -1,11 +1,13 @@
 //! Scoped workspace browsing for model tools and desktop surfaces.
 
-use std::{fs, path::{Path, PathBuf}};
+use std::{collections::BTreeMap, fs, path::{Path, PathBuf}, sync::atomic::AtomicBool};
 
 use redchats_code_core::resolve;
-use redchats_file_search::{GrepMatch, GrepMode, content::grep_filtered};
+use redchats_code_search::{
+    IncludeFilter, SearchLimits, SearchMode, SearchOutcome, SearchRequest, find, is_excluded_path,
+};
 
-use super::{ToolError, ToolHandlers, fs::MAX_GREP_MATCHES};
+use super::{ToolError, ToolHandlers};
 
 /// One immediate workspace child, with a path relative to the project.
 pub struct WorkspaceEntry {
@@ -66,17 +68,45 @@ impl ToolHandlers {
     }
 
     /// Search only in the requested folder and return project-relative hits.
-    pub fn search_directory(&self, query: &str, requested: Option<&str>) -> Result<Vec<GrepMatch>, ToolError> {
+    pub(crate) fn search_directory(
+        &self,
+        query: &str,
+        requested: Option<&str>,
+        mode: SearchMode,
+        include: &IncludeFilter,
+        cancel: &AtomicBool,
+    ) -> Result<SearchOutcome, ToolError> {
+        let invalid = |detail| ToolError::InvalidArgs { detail };
         if query.trim().is_empty() {
-            return Err(ToolError::InvalidArgs { detail: "Search query must not be empty.".to_owned() });
+            return Err(invalid("Search query must not be empty.".to_owned()));
         }
         let (root, prefix) = directory_scope(self.root(), requested)?;
-        let mut matches = grep_filtered(&root, query, GrepMode::Substring, MAX_GREP_MATCHES, |path| {
-            resolve(self.root(), &prefix.join(path)).is_ok()
-        }).map_err(|source| ToolError::InvalidArgs { detail: source.to_string() })?;
-        for entry in &mut matches {
-            entry.path = prefix.join(&entry.path);
+        if is_excluded_path(&prefix) {
+            return Err(invalid("This folder is excluded from workspace searches.".to_owned()));
         }
-        Ok(matches)
+        let limits = SearchLimits {
+            max_matches_per_file: 10,
+            max_retained_matches: 100,
+            max_retained_bytes: 24 * 1024,
+            ..SearchLimits::default()
+        };
+        let mut result = find(&SearchRequest {
+            root: &root,
+            query,
+            mode,
+            overlay: &BTreeMap::new(),
+            include,
+            limits: &limits,
+            cancel,
+            generation: 0,
+        }).map_err(|error| invalid(error.to_string()))?;
+        let workspace_path = |path: &str| prefix.join(path).to_string_lossy().replace('\\', "/");
+        for entry in &mut result.matches {
+            entry.path = workspace_path(&entry.path);
+        }
+        for path in &mut result.partial_files {
+            *path = workspace_path(path);
+        }
+        Ok(result)
     }
 }

@@ -14,6 +14,7 @@ use crate::session::{SessionService, TurnContext};
 use crate::tools::handlers::{ShellOutcome, ToolError, ToolHandlers};
 
 pub(super) mod mode_policy;
+mod search;
 mod server;
 mod task;
 
@@ -80,7 +81,7 @@ pub(crate) fn dispatch_tool(
     }
     let invalid =
         |detail: String| DispatchOutcome::Error(ToolError::InvalidArgs { detail }.to_string());
-    if let Some(outcome) = dispatch_code_alias(&name, &args, handlers, guardian, policy) {
+    if let Some(outcome) = dispatch_code_alias(&name, &args, handlers, guardian, policy, cancel) {
         return outcome;
     }
     match name.as_str() {
@@ -184,6 +185,7 @@ fn dispatch_code_alias(
     handlers: &ToolHandlers,
     guardian: &Guardian,
     policy: &Policy,
+    cancel: &TurnCancel,
 ) -> Option<DispatchOutcome> {
     let invalid =
         |detail: String| DispatchOutcome::Error(ToolError::InvalidArgs { detail }.to_string());
@@ -228,10 +230,7 @@ fn dispatch_code_alias(
                 Ok(scope) => scope,
                 Err(detail) => return Some(invalid(detail)),
             };
-            match handlers.search_directory(&pattern, scope) {
-                Ok(matches) => DispatchOutcome::Done(format_grep_matches(&matches)),
-                Err(error) => DispatchOutcome::Error(error.to_string()),
-            }
+            search::dispatch(handlers, &pattern, scope, args, cancel)
         }
         "run_project_command" => {
             let Some(command) = command_from_args(args) else {

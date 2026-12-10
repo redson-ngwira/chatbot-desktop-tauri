@@ -16,6 +16,12 @@ fn registry() -> ToolRegistry {
 fn code_catalogue_aliases_dispatch_and_host_tools_refuse() {
     let root = temp_root("dispatch-aliases");
     std::fs::write(root.join("hello.txt"), "needle here\n").expect("fixture");
+    let source = root.join("source");
+    std::fs::create_dir(&source).expect("fixture directory");
+    std::fs::write(source.join(".gitignore"), "skip.txt\n").expect("ignore fixture");
+    for name in ["show.txt", "skip.txt", "other.log"] {
+        std::fs::write(source.join(name), "value_42\n").expect("search fixture");
+    }
     let handlers = ToolHandlers::new(root.clone()).expect("handlers");
     let guardian = Guardian::from_config(&AgentConfig::default());
     let policy = guardian.policy.clone();
@@ -67,6 +73,14 @@ fn code_catalogue_aliases_dispatch_and_host_tools_refuse() {
     match run(&call("search_files", r#"{"query":"needle"}"#)) {
         DispatchOutcome::Done(text) => assert!(text.contains("hello.txt"), "{text}"),
         _ => panic!("search_files alias must succeed"),
+    }
+    match run(&call("search_files", r#"{"query":"value_[0-9]+","path":"source","include":["*.txt"],"mode":"regex"}"#)) {
+        DispatchOutcome::Done(text) => {
+            assert!(text.contains("source/show.txt:1:1: value_42"), "{text}");
+            assert!(!text.contains("skip.txt"), "{text}");
+            assert!(!text.contains("other.log"), "{text}");
+        }
+        _ => panic!("scoped regex search must succeed"),
     }
     match run(&call("project_matches", r#"{"query":"needle"}"#)) {
         DispatchOutcome::Done(text) => assert!(text.contains("hello.txt"), "{text}"),

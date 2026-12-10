@@ -11,6 +11,7 @@ use crate::search::{EXCERPT_CONTEXT_CHARS, MAX_EXCERPT_CHARS, SearchLimits, Sear
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Read;
+use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
@@ -23,10 +24,8 @@ pub(crate) fn at_last_newline(bytes: &[u8]) -> &[u8] {
 
 fn make_excerpt(line: &str, match_byte: usize) -> String {
     let match_char = line[..match_byte].chars().count();
-    let chars: Vec<char> = line.chars().collect();
     let start = match_char.saturating_sub(EXCERPT_CONTEXT_CHARS);
-    let end = (start + MAX_EXCERPT_CHARS).min(chars.len());
-    let text: String = chars[start..end].iter().collect();
+    let text: String = line.chars().skip(start).take(MAX_EXCERPT_CHARS).collect();
     text.trim().to_owned()
 }
 
@@ -160,6 +159,7 @@ impl Collector<'_> {
     /// True = stop all remaining collection.
     pub(crate) fn scan_disk(
         &mut self,
+        root: &Path,
         file: &WalkedFile,
         shadowed: &BTreeSet<String>,
     ) -> Result<bool, crate::search::SearchError> {
@@ -171,14 +171,18 @@ impl Collector<'_> {
                 self.reasons.contains(&LimitReason::Timeout) && !shadowed.contains(&file.posix)
             );
         }
-        let Ok(metadata) = fs::metadata(&file.absolute) else {
+        let Ok(target) = redchats_code_core::resolve(root, &file.relative) else {
             return Ok(false);
         };
+        let Ok(metadata) = fs::symlink_metadata(target.path()) else { return Ok(false) };
+        if !metadata.is_file() {
+            return Ok(false);
+        }
         let take = metadata.len().min(self.limits.max_file_bytes);
         if !self.charge(take) {
             return Ok(true);
         }
-        let Ok(handle) = fs::File::open(&file.absolute) else {
+        let Ok(handle) = fs::File::open(target.path()) else {
             return Ok(false);
         };
         let mut bytes = Vec::new();
