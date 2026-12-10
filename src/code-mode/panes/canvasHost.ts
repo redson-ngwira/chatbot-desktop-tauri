@@ -5,7 +5,7 @@
 // dev) the pane keeps its fixture demo, honestly — `live` is false
 // and no host is called. In Tauri an empty list is an honest empty
 // result (items []), never the fixture demo.
-import React, { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useState } from 'react';
 import { agentCanvasList } from '../bridge/ports/canvas.ts';
 import type { CanvasListItem } from '../bridge/ports/canvas.ts';
 import { codeReadFile } from '../bridge/ports/projects.ts';
@@ -13,15 +13,13 @@ import type { BridgeInvoke } from '../bridge/ports/preview.ts';
 import { resolveWorkspaceRoot, useWorkspaceState } from '../app/workspaceRoot.ts';
 import { isTauriAvailable } from './browserPreview.ts';
 import { resolveProjectRoot } from './projectScope.ts';
-import {
-  executeCanvasCode, transformCanvasSourceWithTypeScript, type CanvasRuntimeError,
-} from './canvasRuntime.ts';
+import { useFilesChangedRefresh } from './useFilesChangedRefresh.ts';
 
 export type { CanvasListItem };
 
 /** Root (selected workspace) → discovered canvases under it. */
-export async function loadCanvasList(invoke?: BridgeInvoke): Promise<CanvasListItem[]> {
-  const root = await resolveWorkspaceRoot(invoke);
+export async function loadCanvasList(invoke?: BridgeInvoke, workspace?: string): Promise<CanvasListItem[]> {
+  const root = workspace ?? await resolveWorkspaceRoot(invoke);
   return agentCanvasList({ root }, invoke);
 }
 
@@ -41,12 +39,10 @@ export function filterCanvases(items: readonly CanvasListItem[], query: string):
 
 /**
  * Real source text of one discovered canvas (`code_read_file` under
- * the project root). The pane executes it live via canvasRuntime.ts
- * (see useExecutedCanvas) and keeps the source viewable in a details
- * panel for errors/inspection.
+ * the project root). The pane keeps original source available for inspection.
  */
-export async function loadCanvasSource(path: string, invoke?: BridgeInvoke): Promise<string> {
-  const root = await resolveProjectRoot(invoke);
+export async function loadCanvasSource(path: string, invoke?: BridgeInvoke, workspace?: string): Promise<string> {
+  const root = workspace ?? await resolveProjectRoot(invoke);
   const content = await codeReadFile({ root, path }, invoke);
   return content.text;
 }
@@ -57,9 +53,10 @@ export type CanvasSourceState =
   | { status: 'ready'; text: string }
   | { status: 'error'; error: string };
 
-export function useCanvasSource(path: string | null): CanvasSourceState {
+export function useCanvasSource(path: string | null, workspace?: string): CanvasSourceState {
   const [state, setState] = useState<CanvasSourceState>({ status: 'idle' });
   const { root: workspaceRoot } = useWorkspaceState();
+  const revision = useFilesChangedRefresh();
   useEffect(() => {
     if (!path || !isTauriAvailable()) {
       setState({ status: 'idle' });
@@ -67,73 +64,14 @@ export function useCanvasSource(path: string | null): CanvasSourceState {
     }
     let cancelled = false;
     setState({ status: 'loading' });
-    loadCanvasSource(path)
+    loadCanvasSource(path, undefined, workspace)
       .then((text) => { if (!cancelled) setState({ status: 'ready', text }); })
       .catch((e: unknown) => {
         if (!cancelled) setState({ status: 'error', error: e instanceof Error ? e.message : String(e) });
       });
     return () => { cancelled = true; };
-  }, [path, workspaceRoot]);
+  }, [path, workspaceRoot, workspace, revision]);
   return state;
-}
-
-export type CanvasExecutedState =
-  | { status: 'idle' }
-  | { status: 'loading' }
-  | { status: 'ready'; component: ComponentType<Record<string, unknown>>; hash: string }
-  | { status: 'error'; error: CanvasRuntimeError };
-
-/**
- * Load + transform + execute one discovered canvas (W5 live render).
- * The kit / jsx-runtime modules are dynamic imports so Node suites
- * importing this host never load the .tsx kit; the transpiler is the
- * lazy TypeScript chunk from canvasRuntime.ts. Failures are typed
- * runtime errors (see CanvasRuntimeError), never throws into the pane.
- */
-export function useExecutedCanvas(
-  path: string | null,
-  componentName: string | null,
-): { source: CanvasSourceState; executed: CanvasExecutedState } {
-  const source = useCanvasSource(path);
-  const [executed, setExecuted] = useState<CanvasExecutedState>({ status: 'idle' });
-  const text = source.status === 'ready' ? source.text : null;
-  useEffect(() => {
-    if (!path || text == null) {
-      setExecuted({ status: 'idle' });
-      return;
-    }
-    let cancelled = false;
-    setExecuted({ status: 'loading' });
-    void (async () => {
-      const transformed = await transformCanvasSourceWithTypeScript(text);
-      if (cancelled) return;
-      if (!transformed.ok) {
-        setExecuted({ status: 'error', error: transformed.error });
-        return;
-      }
-      const [kitMod, jsxMod] = await Promise.all([
-        import('./canvasUi.tsx'),
-        import('react/jsx-runtime'),
-      ]);
-      if (cancelled) return;
-      const run = executeCanvasCode(transformed.code, {
-        kit: kitMod as unknown as Record<string, unknown>,
-        react: React,
-        jsxRuntime: jsxMod,
-        componentName,
-      });
-      if (cancelled) return;
-      setExecuted(run.ok
-        ? {
-            status: 'ready',
-            component: run.component as unknown as ComponentType<Record<string, unknown>>,
-            hash: transformed.hash,
-          }
-        : { status: 'error', error: run.error });
-    })();
-    return () => { cancelled = true; };
-  }, [path, text, componentName]);
-  return { source, executed };
 }
 
 export interface CanvasListState {
@@ -145,7 +83,7 @@ export interface CanvasListState {
   items: CanvasListItem[] | null;
 }
 
-export function useCanvasList(): CanvasListState {
+export function useCanvasList(workspace?: string): CanvasListState {
   const [state, setState] = useState<CanvasListState>(() => ({
     live: isTauriAvailable(),
     loading: isTauriAvailable(),
@@ -153,11 +91,12 @@ export function useCanvasList(): CanvasListState {
     items: null,
   }));
   const { root: workspaceRoot } = useWorkspaceState();
+  const revision = useFilesChangedRefresh();
   useEffect(() => {
     if (!state.live) return;
     let cancelled = false;
     setState((prev) => ({ ...prev, loading: true, error: null }));
-    loadCanvasList()
+    loadCanvasList(undefined, workspace)
       .then((items) => {
         if (!cancelled) setState({ live: true, loading: false, error: null, items });
       })
@@ -172,6 +111,6 @@ export function useCanvasList(): CanvasListState {
     return () => { cancelled = true; };
     // Reload when the selected workspace changes; `live` is fixed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceRoot]);
+  }, [workspaceRoot, workspace, revision]);
   return state;
 }

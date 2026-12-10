@@ -5,7 +5,7 @@
 //! Component/title extraction are shallow line scans (see
 //! [`parse_component`] / [`parse_title`]), not a TS parser.
 
-use std::path::{Path, PathBuf};
+use std::{io::Read, path::{Path, PathBuf}};
 
 use crate::artifacts::CanvasArtifact;
 
@@ -83,7 +83,7 @@ fn is_canvas_file(path: &Path) -> bool {
     path.file_name()
         .map(|name| {
             let name = name.to_string_lossy();
-            !name.starts_with('.') && name.ends_with(".canvas.tsx")
+            !name.starts_with('.') && (name.ends_with(".canvas.tsx") || name.ends_with(".canvas.json"))
         })
         .unwrap_or(false)
 }
@@ -100,18 +100,36 @@ fn artifact_for(root: &Path, path: &Path) -> CanvasArtifact {
         .collect::<Vec<_>>()
         .join("/");
 
-    let (component, title) = match std::fs::read(path) {
-        Ok(bytes) => {
+    let bytes = std::fs::File::open(path).and_then(|file| {
+        let mut bytes = Vec::new();
+        file.take(64 * 1024 + 1).read_to_end(&mut bytes)?;
+        Ok(bytes)
+    });
+    let (component, title) = match bytes {
+        Ok(bytes) if bytes.len() <= 64 * 1024 && relative.ends_with(".canvas.json") => {
+            (None, document_title(&bytes))
+        }
+        Ok(bytes) if bytes.len() <= 64 * 1024 => {
             let text = String::from_utf8_lossy(&bytes);
             (parse_component(&text), parse_title(&text))
         }
-        Err(_) => (None, None),
+        _ => (None, None),
     };
     CanvasArtifact {
         path: relative,
         component,
         title,
     }
+}
+
+/// A version-one declarative canvas document's title.
+pub fn document_title(bytes: &[u8]) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    if value["version"].as_u64()? != 1 || value["blocks"].as_array()?.is_empty() {
+        return None;
+    }
+    let title = value["title"].as_str()?.trim();
+    (!title.is_empty() && title.chars().count() <= 120).then(|| title.to_owned())
 }
 
 /// Extract a title from the first standalone `title: "..."` /

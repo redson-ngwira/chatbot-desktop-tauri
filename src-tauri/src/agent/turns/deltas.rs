@@ -30,8 +30,21 @@ impl ModelClient for DeltaTapClient {
         let session_id = &self.session_id;
         let message_id = &self.message_id;
         let mut emitted = false;
-        let plan_history = self.plan_mode.then(|| super::plan_result::request_history(history));
-        let history = plan_history.as_deref().unwrap_or(history);
+        let canvas = history.iter().rev().find_map(|message| match message {
+            Message::User { text, .. } => Some(text.starts_with("/canvas ")),
+            _ => None,
+        }).unwrap_or(false);
+        let mut request_history = if self.plan_mode {
+            Some(super::plan_result::request_history(history))
+        } else {
+            canvas.then(|| history.to_vec())
+        };
+        if let Some(messages) = request_history.as_mut()
+            && canvas && !self.plan_mode
+        {
+            super::canvas_result::prepare(messages);
+        }
+        let history = request_history.as_deref().unwrap_or(history);
         let reply = self.inner.complete_streaming(history, tools, &mut |delta| {
             emitted = true;
             let _ = tx.send(AgentEvent::AssistantDelta {

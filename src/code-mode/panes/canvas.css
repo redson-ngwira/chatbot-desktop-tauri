@@ -219,3 +219,5 @@
   .cvp-kpis { grid-template-columns: repeat(2, 1fr); }
   .cvp-body { padding: 16px 16px 24px; }
 }
+.cvp-document-title { margin: 0; font-size: 22px; }
+.cvp-document-text { white-space: pre-wrap; overflow-wrap: anywhere; padding-bottom: 8px; font-size: 13px; }

@@ -31,7 +31,7 @@
         "media-src": "'self' asset: http://asset.localhost data: blob:",
         "font-src": "'self' data: asset: http://asset.localhost",
         "style-src": "'self' 'unsafe-inline'",
-        "script-src": "'self' 'unsafe-eval'",
+        "script-src": "'self'",
         "frame-src": "blob: https://www.youtube-nocookie.com",
         "worker-src": "'self' blob:",
         "object-src": "'none'",

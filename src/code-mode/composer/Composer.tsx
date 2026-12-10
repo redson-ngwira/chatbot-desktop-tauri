@@ -109,8 +109,8 @@ export default function Composer({
   const doSend = (action: ComposerSendContext['action']) => {
     const value = text.trim();
     if (!value) return;
-    // `/canvas …` is a pane command, not chat text: open Canvas instead of sending.
-    if (value.startsWith('/canvas')) onOpenCanvas?.();
+    // A bare command opens the list. With a prompt it asks Agent to create a canvas.
+    if (value === '/canvas') onOpenCanvas?.();
     else {
       // The data source sequences a force send after the host turn settles.
       onSend?.(value, { mode, modelId, action, chips, attachments });
@@ -122,7 +122,7 @@ export default function Composer({
   const doQueue = () => {
     const value = text.trim();
     if (!value) return;
-    if (value.startsWith('/canvas')) { onOpenCanvas?.(); clearInput(); return; }
+    if (value === '/canvas') { onOpenCanvas?.(); clearInput(); return; }
     if (queue.enqueue(augmentSendText(value, { mode, chips, attachments }), { mode, model: modelId || undefined, contextFiles: workspaceContextFiles(chips) })) clearInput();
   };
   const doStop = () => { setSending(false); onStop?.(); };

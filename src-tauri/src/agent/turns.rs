@@ -31,6 +31,7 @@
 
 pub mod client;
 mod approval_resume;
+mod canvas_result;
 pub(crate) mod cwd;
 mod deltas;
 mod dto;
@@ -310,6 +311,10 @@ pub(crate) fn run_turn_inner_with_mode(
         // Drop any still-pending reservation (no-op if consumed).
         sessions.clear_reserved_assistant_for(session_id);
         sessions.clear_reserved_assistant();
+        let after = sessions.messages(session_id);
+        if let Some(new) = after.get(before..) {
+            canvas_result::record(&mut sessions, session_id, &ctx.cwd, new);
+        }
         let after = sessions.messages(session_id);
         let new_messages = if after.len() > before {
             after[before..].to_vec()

@@ -12,5 +12,5 @@ pub mod registry;
 pub mod sdk;
 
 pub use artifacts::{CanvasArtifact, artifact_id};
-pub use registry::{MAX_CANVASES, discover_canvases};
+pub use registry::{MAX_CANVASES, discover_canvases, document_title};
 pub use sdk::{SDK_EXPORTS, is_sdk_export};

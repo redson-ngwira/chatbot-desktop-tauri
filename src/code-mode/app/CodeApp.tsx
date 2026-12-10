@@ -79,7 +79,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
     onSessionCreated: (id) => { setActiveSessionId(id); setNav((n) => navPush(n, id)); },
     onBeforeSplit: () => setPanesOpen(false),
     onArchiveShortcut: () => requestDelete(activeSessionId),
-    onOpenCanvas: (file) => file ? openPane('editor', file) : openCanvasDemo(),
+    onOpenCanvas: (file) => file ? openPane('canvas', file) : openCanvasDemo(),
     onOpenBrowser: (url) => openPane('browser', url),
     shortcutsEnabled: editingId === null && !sessionToDelete,
   });
@@ -98,6 +98,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
       onOpenWorkspaceChanges={() => setTurnReview(null)}
       onEmpty={() => setPanesOpen(false)}
       canvasDemo={canvasDemo} parentLabel={activeSession?.title} accountId={accountId} data={data} mentionFiles={mentionFiles}
+      onNewCanvas={() => setComposerSeed((seed) => ({ text: '/canvas ', mode: 'code', nonce: seed.nonce + 1 }))}
       planSessionId={activeSessionId ?? undefined}
       latestPlanDocument={latestPlan?.kind === 'plan' ? planBuildSource(latestPlan).documentId : undefined}
       onSendBrowserAnnotations={async (text) => {
@@ -113,7 +114,10 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   function openPane(kind: PaneKind, target?: string, line?: number): void {
     if (kind === 'diff') setTurnReview(null);
     setPanesOpen(true);
-    setPaneSignal((s) => ({ kind, target, line, sessionId: activeSessionId ?? undefined, nonce: (s?.nonce ?? 0) + 1 }));
+    setPaneSignal((s) => ({
+      kind, target, line, sessionId: activeSessionId ?? undefined, nonce: (s?.nonce ?? 0) + 1,
+      workspace: kind === 'canvas' && target ? activeSession?.root : undefined,
+    }));
   }
   function openCanvasDemo(): void { setCanvasDemo(true); openPane('canvas'); }
 
@@ -308,7 +312,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
                   openPane('diff');
                   setTurnReview({ sessionId: activeSessionId, review });
                 }}
-                onOpenCanvas={(file) => file ? openPane('editor', file) : openCanvasDemo()}
+                onOpenCanvas={(file) => file ? openPane('canvas', file) : openCanvasDemo()}
                 onBranch={forkActiveSession}
                 onOpenBrowser={(url) => openPane('browser', url)}
                 onBuildPlan={handleBuildPlan}

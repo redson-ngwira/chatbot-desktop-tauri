@@ -1,9 +1,4 @@
-// First-party canvas component kit (W5): the primitives a
-// `.canvas.tsx` artifact imports from 'cursor/canvas' /
-// '@cursor/canvas' (shimmed by canvasRuntime.ts). Charts live in
-// canvasUiCharts.tsx and layout/chrome in canvasUiCore.tsx (size
-// ratchet); this barrel re-exports the full namespace and adds
-// Stat/Table/TodoList/DiffView.
+// First-party components for canvas documents, including interactive tables.
 
 import { useState, type ReactNode } from 'react';
 import { filterRows, sortRows, type CanvasRow } from './canvasData.ts';

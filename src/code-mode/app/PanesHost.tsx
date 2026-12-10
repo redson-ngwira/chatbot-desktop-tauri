@@ -70,11 +70,12 @@ export interface PanesHostProps {
   onAddToChat?: (chip: ContextChip) => void;
   /** External request to activate a pane kind, with an optional real target:
    * browser url, or project-relative file path for the editor. */
-  activateSignal?: { kind: PaneKind; nonce: number; target?: string; line?: number; sessionId?: string } | null;
+  activateSignal?: { kind: PaneKind; nonce: number; target?: string; line?: number; sessionId?: string; workspace?: string } | null;
   /** Fired when the last tab closes so the parent can show the rail again. */
   onEmpty?: () => void;
   /** Open Canvas actions land on the created canvas, not the empty state. */
   canvasDemo?: boolean;
+  onNewCanvas?: () => void;
   /** Parent chat title for the side-chat footer ("Side Chat · <parent>"). */
   parentLabel?: string;
   /**
@@ -139,7 +140,7 @@ function chipFromSelection(ref: SelectionRef, referenceOnly = false): ContextChi
  * tab with that selection attached as a reference chip. Pane bodies
  * are bridge-backed inside Tauri (fixture state outside it).
  */
-export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, parentLabel, sideChatTitle, accountId, data, mentionFiles, onSendBrowserAnnotations, turnReview, onOpenWorkspaceChanges, latestPlanDocument, planSessionId: planSessionIdProp }: PanesHostProps) {
+export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, onNewCanvas, parentLabel, sideChatTitle, accountId, data, mentionFiles, onSendBrowserAnnotations, turnReview, onOpenWorkspaceChanges, latestPlanDocument, planSessionId: planSessionIdProp }: PanesHostProps) {
   const [tabState, setTabState] = useState<TabState>(initialTabs);
   const [sideChips, setSideChips] = useState<ContextChip[]>([]);
   const [sideChatFirstText, setSideChatFirstText] = useState<string | null>(null);
@@ -148,6 +149,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
   const { root: workspaceRoot } = useWorkspaceState();
   const [directoryTarget, setDirectoryTarget] = useState<{ path: string; nonce: number; root: string | null } | null>(null);
   const [browserUrl, setBrowserUrl] = useState<string | null>(null);
+  const [canvasTarget, setCanvasTarget] = useState<{ path?: string; workspace?: string; nonce: number }>();
   const [panePlanId] = useState(stablePlanSessionId);
   const planSessionId = planSessionIdProp ?? panePlanId;
   const [planTarget, setPlanTarget] = useState<{ session: string; document?: string } | null>(null);
@@ -160,6 +162,9 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
     seenNonce.current = activateSignal.nonce;
     // Artifact targets are real state, not generic pane opens.
     if (activateSignal.kind === 'browser' && activateSignal.target) setBrowserUrl(activateSignal.target);
+    if (activateSignal.kind === 'canvas') {
+      setCanvasTarget({ path: activateSignal.target, nonce: activateSignal.nonce, workspace: activateSignal.workspace });
+    }
     if (activateSignal.kind === 'editor' && activateSignal.target) {
       setOpenFilePath(activateSignal.target);
       const { line, sessionId, nonce } = activateSignal;
@@ -293,7 +298,8 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
         return (
           <FilesPane directoryTarget={directoryTarget} onOpenFile={openFileInEditor} />
         );
-      case 'canvas': return <CanvasPane initialStarted={canvasDemo} />;
+      case 'canvas': return <CanvasPane key={canvasTarget?.nonce ?? 'canvas'} initialStarted={canvasDemo}
+        initialPath={canvasTarget?.path} workspace={canvasTarget?.workspace} onCreate={onNewCanvas} />;
       case 'pulls': return <PullRequestsPane />;
       case 'sidechat':
         return (
@@ -305,7 +311,10 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
             onConsumeChips={() => setSideChips([])}
             parentLabel={parentLabel}
             onFirstMessage={(text) => setSideChatFirstText(text)}
-            onOpenCanvas={(file) => (file ? openFileInEditor(file) : activateOrCreate('canvas'))}
+            onOpenCanvas={(file) => {
+              setCanvasTarget((current) => ({ path: file, nonce: (current?.nonce ?? 0) + 1 }));
+              activateOrCreate('canvas');
+            }}
           />
         );
       default: return null;
