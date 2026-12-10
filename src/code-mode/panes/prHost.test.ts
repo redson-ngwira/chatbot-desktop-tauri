@@ -82,8 +82,8 @@ describe('prHost delegation', () => {
 });
 
 describe('prHost mapping', () => {
-  it('states honestly that the host has no PR list', () => {
-    assert.match(PR_LIST_HOST_NOTE, /not an agent pull-request list/i);
+  it('describes the repository scope of the list', () => {
+    assert.match(PR_LIST_HOST_NOTE, /selected GitHub repository/i);
     assert.equal(/by this agent yet/i.test(PR_LIST_HOST_NOTE), false);
     assert.equal(PR_CONTEXT_NO_MATCH, 'No pull request context fields match your search.');
     assert.equal(/by this agent yet/i.test(PR_CONTEXT_NO_MATCH), false);

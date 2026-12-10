@@ -11,6 +11,7 @@ import type {
   GitSummary,
   OpenPullRequestResult,
   PullRequestContext,
+  PullRequestRow,
   WorktreeCreateRequest,
   WorktreeCreateResult,
   WorktreeInfo,
@@ -49,6 +50,20 @@ export function codeOpenPullRequest(
     root: args.root,
     prNumber: args.prNumber,
   });
+}
+
+export function codeListPullRequests(
+  args: { root: string },
+  invoke: BridgeInvoke = defaultInvoke,
+): Promise<PullRequestRow[]> {
+  return invoke('code_list_pull_requests', args);
+}
+
+export function codeBrowsePullRequest(
+  args: { root: string; repository: string; prNumber?: number; baseBranch?: string },
+  invoke: BridgeInvoke = defaultInvoke,
+): Promise<void> {
+  return invoke('code_browse_pull_request', args);
 }
 
 export function codeWorktrees(

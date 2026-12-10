@@ -232,6 +232,22 @@
   padding: 20px 16px; text-align: center;
   font-size: 12.5px; color: var(--faint, #8a8a8a);
 }
+.brw-pr-toolbar { padding: 10px 12px; display: flex; align-items: center; gap: 8px; }
+.brw-pr-toolbar .brw-pr-search { flex: 1; min-width: 0; }
+.brw-pr-scroll { overflow: auto; flex: 1; min-height: 0; }
+.brw-pr-compare { display: grid; gap: 6px; padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.brw-pr-compare > span, .brw-pr-compare label { color: var(--muted); font-size: 12px; }
+.brw-pr-compare-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.brw-pr-compare label { display: grid; gap: 4px; min-width: 0; }
+.brw-pr-compare input { padding: 5px 7px; border: 1px solid var(--border); border-radius: 5px; color: inherit; background: transparent; font: inherit; }
+.brw-pr-list { list-style: none; margin: 0; padding: 4px 8px; }
+.brw-pr-list button { width: 100%; display: flex; align-items: center; gap: 9px; padding: 9px; border: 0; color: inherit; background: transparent; font: inherit; cursor: pointer; text-align: start; border-radius: 6px; }
+.brw-pr-list button:hover { background: var(--hover); }
+.brw-pr-list button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.brw-pr-list button:disabled { cursor: wait; }
+.brw-pr-list svg { flex: none; }
+.brw-pr-details { flex: 1; min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; font-size: 13px; }
+.brw-pr-details > span { font-size: 12px; color: var(--muted); }
 
 /* Annotate prompt batch row + badges + Send (screenshots 02_07+) */
 .brw-prompt-chip { flex-direction: column; align-items: stretch; }

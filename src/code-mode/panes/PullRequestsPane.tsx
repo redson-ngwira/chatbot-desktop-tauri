@@ -1,86 +1,92 @@
 import { useState } from 'react';
-import { ExternalLink, Search } from 'lucide-react';
-import {
-  PR_CONTEXT_NO_MATCH, PR_LIST_HOST_NOTE, filterPrRows, prContextRows, prDisabledText,
-  usePullRequestHost,
-} from './prHost.ts';
+import { ExternalLink, GitPullRequest, RefreshCw, Search } from 'lucide-react';
+import type { PullRequestRow } from '../bridge/shapes/versioning.ts';
+import { prDisabledText } from './prHost.ts';
+import { usePullRequestList } from './usePullRequestList.ts';
 import './panes.css';
 import './browser.css';
 
-/**
- * Pull Requests pane (Cursor screenshot 01_18_01 empty state, docs:
- * "See all of an agent's pull requests in one tab" opened from the new-tab
- * menu).
- *
- * In Tauri the pane loads the real PR context for this checkout
- * (branch / head / upstream / remote via `code_pull_request_context`,
- * prHost.ts) and offers the opener (`code_open_pull_request` returns
- * only the URL; the host never spawns a browser, so the pane opens
- * it with `window.open`). The host has no PR-list command, so the
- * pane always states that limitation instead of inventing rows or
- * claiming an empty agent PR list; the search box only filters the
- * context rows. Outside Tauri no context is loaded and the same
- * honest note is shown.
- */
+function status(row: PullRequestRow): string {
+  if (row.state === 'OPEN') return row.isDraft ? 'Draft' : 'Open';
+  if (row.state === 'MERGED') return 'Merged';
+  if (row.state === 'CLOSED') return 'Closed';
+  return row.state;
+}
+
 export function PullRequestsPane() {
   const [query, setQuery] = useState('');
-  const { live, loading, error, context, opening, openError, openPr } = usePullRequestHost();
-  const rows = context ? filterPrRows(prContextRows(context), query) : [];
-  const disabledText = context ? prDisabledText(context) : null;
+  const [baseDraft, setBaseDraft] = useState<{ key: string; value: string }>();
+  const { live, pulls, context, root, opening, openError, browse, refresh } = usePullRequestList();
+  const branchKey = `${root ?? ''}\n${context?.branch ?? ''}`;
+  const base = baseDraft?.key === branchKey ? baseDraft.value : '';
+  const needle = query.trim().toLowerCase();
+  const rows = pulls.state === 'ready' ? pulls.rows : [];
+  const filtered = rows.filter((row) =>
+    [String(row.number), `#${row.number}`, row.title, row.headRefName, row.baseRefName, status(row)]
+      .some((value) => value.toLowerCase().includes(needle)));
+
+  if (!live) return <div className="rp brw-root"><p className="brw-pr-empty">Open a GitHub workspace in Redchats Desktop to view pull requests.</p></div>;
 
   return (
-    <div className="rp brw-root" aria-label="Pull requests">
-      <div className="brw-pr-head">
+    <section className="rp brw-root" aria-label="Pull requests">
+      <header className="brw-pr-toolbar">
         <label className="brw-pr-search">
           <Search aria-hidden />
-          <input
-            className="brw-search-input"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={live ? 'Search pull request context…' : 'Search by title, number, branch, or thread'}
-            aria-label={live ? 'Search pull request context' : 'Search by title, number, branch, or thread'}
-            autoComplete="off"
-            spellCheck={false}
-          />
+          <input className="brw-search-input" value={query} onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search pull requests…" aria-label="Search pull requests" />
         </label>
-      </div>
-      {live ? (
-        loading ? (
-          <p className="brw-pr-empty">Loading pull request context…</p>
-        ) : error ? (
-          <p className="brw-pr-empty" role="alert">{error}</p>
-        ) : context ? (
-          <div className="rp-props" aria-label="Pull request context">
-            <div className="rp-props-title">Pull request context</div>
-            {rows.map((row) => (
-              <div className="rp-prop-row" key={row.label}>
-                <span className="rp-prop-key">{row.label}</span>
-                <span>{row.value}</span>
+        <button type="button" className="rp-icon-btn" aria-label="Refresh pull requests"
+          disabled={pulls.state === 'loading'} onClick={refresh}>
+          <RefreshCw size={14} aria-hidden />
+        </button>
+      </header>
+      <div className="brw-pr-scroll">
+        {context?.remote ? (
+          <form className="brw-pr-compare" onSubmit={(event) => {
+            event.preventDefault();
+            void browse({ baseBranch: base.trim() || undefined });
+          }}>
+            <strong>{context.remote.owner}/{context.remote.repo}</strong>
+            {context.branch ? <span>Current branch · {context.branch}</span> : null}
+            {context.canOpen ? (
+              <div className="brw-pr-compare-controls">
+                <label>
+                  Base branch
+                  <input value={base} onChange={(event) => setBaseDraft({ key: branchKey, value: event.target.value })}
+                    placeholder={context.baseBranch && context.baseBranch !== context.branch
+                      ? context.baseBranch : 'Choose on GitHub'} maxLength={1024} />
+                </label>
+                <button type="submit" className="rp-btn rp-btn-primary" disabled={Boolean(opening)}>
+                  <ExternalLink size={14} aria-hidden />
+                  {opening === 'compare' ? 'Opening…' : 'Compare on GitHub'}
+                </button>
               </div>
+            ) : <p>{prDisabledText(context)}</p>}
+          </form>
+        ) : null}
+        {openError ? <p className="brw-pr-empty" role="alert">{openError}</p> : null}
+        {pulls.state === 'loading' ? <p className="brw-pr-empty" role="status">Loading pull requests…</p> : null}
+        {pulls.state === 'error' ? <p className="brw-pr-empty" role="alert">{pulls.message}</p> : null}
+        {pulls.state === 'ready' && filtered.length === 0 ? (
+          <p className="brw-pr-empty">{rows.length ? 'No pull requests match your search.' : 'No pull requests in this repository yet.'}</p>
+        ) : null}
+        {pulls.state === 'ready' && filtered.length > 0 ? (
+          <ul className="brw-pr-list">
+            {filtered.map((row) => (
+              <li key={row.number}>
+                <button type="button" disabled={Boolean(opening)} onClick={() => void browse({ prNumber: row.number })}>
+                  <GitPullRequest size={15} aria-hidden />
+                  <span className="brw-pr-details">
+                    <strong>{row.title}</strong>
+                    <span>#{row.number} · {status(row)} · {row.headRefName} → {row.baseRefName}</span>
+                  </span>
+                  <ExternalLink size={13} aria-hidden />
+                </button>
+              </li>
             ))}
-            {query.trim() && rows.length === 0 ? (
-              <p className="brw-pr-empty">{PR_CONTEXT_NO_MATCH}</p>
-            ) : null}
-            <button
-              type="button"
-              className="rp-btn rp-btn-primary"
-              style={{ marginTop: 10 }}
-              disabled={!context.canOpen || opening}
-              title={disabledText ?? 'Open a pull request on GitHub'}
-              onClick={openPr}
-            >
-              <ExternalLink aria-hidden /> {opening ? 'Opening…' : 'Open pull request'}
-            </button>
-            {disabledText ? <p className="brw-pr-empty">{disabledText}</p> : null}
-            {openError ? <p className="brw-pr-empty" role="alert">{openError}</p> : null}
-            <p className="brw-pr-empty">{PR_LIST_HOST_NOTE}</p>
-          </div>
-        ) : null
-      ) : (
-        <p className="brw-pr-empty">
-          {query.trim() ? PR_CONTEXT_NO_MATCH : PR_LIST_HOST_NOTE}
-        </p>
-      )}
-    </div>
+          </ul>
+        ) : null}
+      </div>
+    </section>
   );
 }

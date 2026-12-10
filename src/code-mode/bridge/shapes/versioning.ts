@@ -101,6 +101,16 @@ export interface OpenPullRequestResult {
   url: string;
 }
 
+export interface PullRequestRow {
+  number: number;
+  title: string;
+  state: string;
+  isDraft: boolean;
+  headRefName: string;
+  baseRefName: string;
+  updatedAt: string;
+}
+
 /** One worktree porcelain block; locked/prunable carry reason text. */
 export interface WorktreeInfo {
   path: string;

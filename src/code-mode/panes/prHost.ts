@@ -1,19 +1,10 @@
-// Pull Requests pane host glue: resolves the project root via the
-// workspace store (`app/workspaceRoot.ts`), loads the real PR
-// context via
-// `code_pull_request_context`, and opens the assembled PR URL via
-// `code_open_pull_request` + `window.open` (the host only assembles
-// the URL, it never spawns a browser). Outside Tauri the pane
-// keeps its fixture empty state, honestly — `live` is false and
-// no host is called.
-import { useCallback, useEffect, useState } from 'react';
+// Repository context shared by the pull request pane and bridge tests.
 import {
   codeOpenPullRequest, codePullRequestContext,
 } from '../bridge/ports/versioning.ts';
 import type { PullRequestContext } from '../bridge/shapes/versioning.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
-import { resolveWorkspaceRoot, useWorkspaceState } from '../app/workspaceRoot.ts';
-import { isTauriAvailable } from './browserPreview.ts';
+import { resolveWorkspaceRoot } from '../app/workspaceRoot.ts';
 
 export type { PullRequestContext };
 
@@ -33,13 +24,8 @@ export async function openPullRequestUrl(invoke?: BridgeInvoke): Promise<string>
   return result.url;
 }
 
-/**
- * The host supplies branch/head/upstream/remote context and an opener
- * URL, but no list of an agent's pull requests. The pane says so
- * instead of claiming an empty PR list (which would be fabricated).
- */
 export const PR_LIST_HOST_NOTE =
-  'The desktop host provides pull request context for this checkout, not an agent pull-request list.';
+  'The desktop lists recent pull requests for the selected GitHub repository.';
 
 /** Search filters the context rows above (label/value), not a PR list. */
 export const PR_CONTEXT_NO_MATCH = 'No pull request context fields match your search.';
@@ -85,59 +71,4 @@ export function filterPrRows(rows: readonly PrContextRow[], query: string): PrCo
   if (!q) return [...rows];
   return rows.filter((row) =>
     row.label.toLowerCase().includes(q) || row.value.toLowerCase().includes(q));
-}
-
-export interface PullRequestHostState {
-  /** True inside the Tauri shell (host data, not fixtures). */
-  live: boolean;
-  loading: boolean;
-  error: string | null;
-  context: PullRequestContext | null;
-  opening: boolean;
-  openError: string | null;
-  openPr: () => void;
-}
-
-export function usePullRequestHost(): PullRequestHostState {
-  const [live] = useState(isTauriAvailable);
-  const [loading, setLoading] = useState(live);
-  const [error, setError] = useState<string | null>(null);
-  const [context, setContext] = useState<PullRequestContext | null>(null);
-  const [opening, setOpening] = useState(false);
-  const [openError, setOpenError] = useState<string | null>(null);
-  const { root: workspaceRoot } = useWorkspaceState();
-
-  useEffect(() => {
-    if (!live) return;
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    loadPullRequestContext()
-      .then(({ context: ctx }) => {
-        if (!cancelled) { setContext(ctx); setLoading(false); }
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) {
-          setError(e instanceof Error ? e.message : String(e));
-          setLoading(false);
-        }
-      });
-    return () => { cancelled = true; };
-  }, [live, workspaceRoot]);
-
-  const openPr = useCallback(() => {
-    if (opening) return;
-    setOpening(true);
-    setOpenError(null);
-    openPullRequestUrl()
-      .then((url) => {
-        if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer');
-      })
-      .catch((e: unknown) => {
-        setOpenError(e instanceof Error ? e.message : String(e));
-      })
-      .finally(() => setOpening(false));
-  }, [opening]);
-
-  return { live, loading, error, context, opening, openError, openPr };
 }

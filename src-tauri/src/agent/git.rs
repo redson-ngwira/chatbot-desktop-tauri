@@ -10,13 +10,15 @@ use super::host::validate_root_dir;
 use redchats_code_vcs::git::{GitFileChange, NumstatEntry};
 use redchats_code_vcs::pull_request::parse_head_sha;
 use redchats_code_vcs::{
-    CommandSpec, GitAction, GitRunner, action_argv, build_context, build_open_url,
+    CommandSpec, GitAction, GitRunner, action_argv, build_context,
     parse_branch_header, parse_remote_v,
 };
 use redchats_git_utils::SystemGitRunner;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
+
+pub(crate) mod pull_requests;
 
 /// `code_git_status` summary (`versioning.ts` `GitSummary`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -276,13 +278,24 @@ pub fn pull_request_context_inner(
     let remotes_out =
         run_text(&root, &["remote", "-v"]).ok_or_else(|| "git remote -v failed".to_owned())?;
     let remotes = parse_remote_v(&remotes_out).map_err(|e| e.to_string())?;
-    build_context(redchats_code_vcs::pull_request::PullRequestContextInput {
+    let mut context = build_context(redchats_code_vcs::pull_request::PullRequestContextInput {
         branch,
         head_sha,
         upstream,
         remotes,
     })
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    // A feature branch's tracking branch is normally the feature itself.
+    // Use the selected remote's default branch as the compare base.
+    context.base_branch = context.remote_name.as_deref().and_then(|remote| {
+        let symbolic = format!("refs/remotes/{remote}/HEAD");
+        let prefix = format!("{remote}/");
+        let head = run_text(&root, &["symbolic-ref", "--quiet", "--short", &symbolic])?;
+        let branch = head.trim().strip_prefix(&prefix)?;
+        redchats_code_vcs::pull_request::validate_branch_name(branch).ok()?;
+        Some(branch.to_owned())
+    });
+    Ok(context)
 }
 
 /// `code_open_pull_request` core: assemble URL only, never spawn a browser.
@@ -291,7 +304,7 @@ pub fn open_pull_request_inner(
     pr_number: Option<u32>,
 ) -> Result<OpenPullRequestResult, String> {
     let ctx = pull_request_context_inner(root)?;
-    let url = build_open_url(&ctx, pr_number).map_err(|e| e.to_string())?;
+    let url = pull_requests::browser_url(&ctx, pr_number, None)?;
     Ok(OpenPullRequestResult { url })
 }
 
