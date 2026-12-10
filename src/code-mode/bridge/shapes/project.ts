@@ -40,6 +40,11 @@ export interface FileEntry {
   sizeBytes?: number;
 }
 
+export interface DirectoryPage {
+  entries: FileEntry[];
+  truncated: boolean;
+}
+
 /** One framed instruction source; `text` is the framed, bounded content. */
 export interface ProjectSource {
   path: string;

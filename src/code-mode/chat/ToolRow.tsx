@@ -6,7 +6,7 @@ import {
 import type { ChatMessage } from '../app/data.ts';
 import DiffBlock from './DiffBlock.tsx';
 import { parseStat } from './diffStat.ts';
-import { toolFilePath } from './turnChanges.ts';
+import { toolDirectoryPath, toolFilePath } from './turnChanges.ts';
 import { deriveToolCallState, isPastTenseVerb, type ToolCallState } from './toolCallState.ts';
 import './toolCall.css';
 
@@ -42,6 +42,7 @@ export default function ToolRow({
   running = false,
   pendingApproval = false,
   onOpenFile,
+  onOpenDirectory,
 }: {
   message: ToolMessage;
   /** Latest tool row while the session is sending (MessageList-derived). */
@@ -49,6 +50,7 @@ export default function ToolRow({
   /** This row's callId is the host pending approval (ChatSurface-derived). */
   pendingApproval?: boolean;
   onOpenFile?: (path: string) => void;
+  onOpenDirectory?: (path: string) => void;
 }) {
   const state = deriveToolCallState(message, { running, pendingApproval });
   // Failed rows open by default (including rows that settle into
@@ -61,7 +63,9 @@ export default function ToolRow({
   );
   const StateIcon = STATE_ICON[state];
   const stateLabel = STATE_LABEL[state];
-  const path = state === 'done' ? toolFilePath(message) : undefined;
+  const folder = state === 'done' ? toolDirectoryPath(message) : undefined;
+  const path = folder ?? (state === 'done' ? toolFilePath(message) : undefined);
+  const openTarget = folder ? onOpenDirectory : onOpenFile;
   const Header = expandable ? 'button' : 'div';
 
   return (
@@ -97,8 +101,8 @@ export default function ToolRow({
           <ChevronRight size={13} className="cm-tool-chevron" data-open={open || undefined} aria-hidden />
         ) : null}
       </Header>
-      {path && onOpenFile ? (
-        <button type="button" className="cm-tool-open-file" onClick={() => onOpenFile(path)}
+      {path && openTarget ? (
+        <button type="button" className="cm-tool-open-file" onClick={() => openTarget(path)}
           title={`Open ${path}`} aria-label={`Open ${path}`}>
           <ArrowUpRight size={14} aria-hidden />
         </button>

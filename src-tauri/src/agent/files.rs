@@ -22,6 +22,9 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod directory;
+pub use directory::DirectoryPage;
+
 /// Maximum files reported by one `code_list_files` call.
 pub const MAX_LIST_FILES: usize = 5000;
 
@@ -274,6 +277,13 @@ pub(crate) fn journal_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 #[tauri::command]
 pub fn code_list_files(root: String, path: Option<String>) -> Result<Vec<FileEntry>, String> {
     list_inner(Path::new(&root), path.as_deref())
+}
+
+#[tauri::command]
+pub async fn code_list_directory(root: String, path: Option<String>) -> Result<DirectoryPage, String> {
+    tauri::async_runtime::spawn_blocking(move || directory::list_directory(Path::new(&root), path.as_deref()))
+        .await
+        .map_err(|error| format!("Could not load folder: {error}"))?
 }
 
 #[tauri::command]

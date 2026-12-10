@@ -15,6 +15,7 @@ import {
 import type { CodeDataSource } from './data.ts';
 import type { MentionFile } from '../composer/MentionMenu.tsx';
 import { isTauriAvailable } from '../panes/browserPreview.ts';
+import { useWorkspaceState } from './workspaceRoot.ts';
 
 const DIFF_TAB: PaneTab = { id: 'tab-diff', label: 'Changes', kind: 'diff' };
 const SIDECHAT_TAB: PaneTab = { id: 'tab-sidechat', label: 'New Side Chat', kind: 'sidechat' };
@@ -135,6 +136,8 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
   const [sideChips, setSideChips] = useState<ContextChip[]>([]);
   const [sideChatFirstText, setSideChatFirstText] = useState<string | null>(null);
   const [openFilePath, setOpenFilePath] = useState<string | null>(null);
+  const { root: workspaceRoot } = useWorkspaceState();
+  const [directoryTarget, setDirectoryTarget] = useState<{ path: string; nonce: number; root: string | null } | null>(null);
   const [browserUrl, setBrowserUrl] = useState<string | null>(null);
   const [panePlanId] = useState(stablePlanSessionId);
   const planSessionId = planSessionIdProp ?? panePlanId;
@@ -148,6 +151,9 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
     // Artifact targets are real state, not generic pane opens.
     if (activateSignal.kind === 'browser' && activateSignal.target) setBrowserUrl(activateSignal.target);
     if (activateSignal.kind === 'editor' && activateSignal.target) setOpenFilePath(activateSignal.target);
+    if (activateSignal.kind === 'files' && activateSignal.target) {
+      setDirectoryTarget({ path: activateSignal.target, nonce: activateSignal.nonce, root: workspaceRoot });
+    }
     setTabState((s) => {
       const tab = s.tabs.find((t) => t.kind === activateSignal.kind);
       if (tab) return {
@@ -167,7 +173,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
       tabs.splice(idx < 0 ? tabs.length : idx + 1, 0, { ...creatable, label });
       return { tabs, activeId: creatable.id };
     });
-  }, [activateSignal]);
+  }, [activateSignal, workspaceRoot]);
 
   useEffect(() => {
     if (tabState.tabs.length === 0) onEmpty?.();
@@ -191,7 +197,10 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
     setOpenFilePath(path);
     setTabState((s) => {
       const editor = s.tabs.find((t) => t.kind === 'editor');
-      if (!editor) return s;
+      if (!editor) {
+        const tab: PaneTab = { id: 'tab-editor', kind: 'editor', label: fileBaseName(path) };
+        return { tabs: [...s.tabs, tab], activeId: tab.id };
+      }
       return {
         ...s,
         tabs: s.tabs.map((t) => (t.id === editor.id ? { ...t, label: fileBaseName(path) } : t)),
@@ -256,7 +265,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
       );
       case 'files':
         return (
-          <FilesPane onOpenFile={openFileInEditor} />
+          <FilesPane directoryTarget={directoryTarget} onOpenFile={openFileInEditor} />
         );
       case 'canvas': return <CanvasPane initialStarted={canvasDemo} />;
       case 'pulls': return <PullRequestsPane />;

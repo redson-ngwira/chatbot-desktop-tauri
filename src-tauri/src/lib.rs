@@ -306,6 +306,7 @@ pub fn run() {
         agent::checkpoints::agent_checkpoint_restore,
         agent::checkpoints::agent_checkpoint_delete,
         agent::files::code_list_files,
+        agent::files::code_list_directory,
         agent::files::code_read_file,
         agent::files::code_read_document,
         agent::files::code_changes,

@@ -6,7 +6,15 @@ const EDIT_TOOLS = new Set(['write_file', 'edit_file']);
 const FILE_TOOLS = new Set([...EDIT_TOOLS, 'read_file', 'read_document']);
 
 export function toolFilePath(message: ToolMessage): string | undefined {
-  if (!message.name || !FILE_TOOLS.has(message.name) || !message.argsJson) return;
+  if (message.name && FILE_TOOLS.has(message.name)) return toolPath(message);
+}
+
+export function toolDirectoryPath(message: ToolMessage): string | undefined {
+  if (message.name === 'create_directory') return toolPath(message);
+}
+
+function toolPath(message: ToolMessage): string | undefined {
+  if (!message.argsJson) return;
   try {
     const args = JSON.parse(message.argsJson) as { path?: unknown } | null;
     if (typeof args?.path === 'string' && args.path.trim()) return args.path;

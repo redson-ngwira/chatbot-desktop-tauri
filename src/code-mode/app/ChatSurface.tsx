@@ -99,6 +99,7 @@ export default function ChatSurface({
               sessionId={activeSessionId}
               onReviewChanges={onReviewChanges}
               onOpenFile={(path) => onOpenPane('editor', path)}
+              onOpenDirectory={(path) => onOpenPane('files', path)}
               onOpenCanvas={onOpenCanvas}
               onOpenBrowser={onOpenBrowser}
               onBranch={onBranch}

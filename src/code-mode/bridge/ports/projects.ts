@@ -9,6 +9,7 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import type { OriginInfo } from '../shapes/catalog.ts';
 import type {
+  DirectoryPage,
   DocumentContent,
   FileContent,
   FileEntry,
@@ -61,6 +62,13 @@ export function codeListFiles(
   invoke: BridgeInvoke = defaultInvoke,
 ): Promise<FileEntry[]> {
   return invoke('code_list_files', { root: args.root, path: args.path });
+}
+
+export function codeListDirectory(
+  args: { root: string; path?: string },
+  invoke: BridgeInvoke = defaultInvoke,
+): Promise<DirectoryPage> {
+  return invoke('code_list_directory', args);
 }
 
 export function codeReadFile(
