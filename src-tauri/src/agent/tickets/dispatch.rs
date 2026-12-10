@@ -128,6 +128,15 @@ pub(super) fn dispatch_prepared(
         Err(error) => return err_text(error.to_string()),
     };
     match ticket.tool.as_str() {
+        "create_directory" => {
+            let Some(path) = string_field(args, "path") else {
+                return invalid_args("create_directory requires a string \"path\"".to_owned());
+            };
+            match handlers.create_directory(&path) {
+                Ok(()) => ok_text(format!("created directory {path}")),
+                Err(error) => err_text(error.to_string()),
+            }
+        }
         "read_file" => {
             let Some(path) = string_field(args, "path") else {
                 return invalid_args("read_file requires a string \"path\"".to_owned());

@@ -147,6 +147,11 @@ pub fn builtin_specs() -> Vec<ToolSpec> {
     };
     vec![
         spec(
+            "create_directory",
+            "Create one empty directory under the workspace. Its parent must exist.",
+            r#"{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":1024}},"required":["path"],"additionalProperties":false}"#,
+        ),
+        spec(
             "edit_file",
             "Replace the unique occurrence of find with replace in a text file.",
             r#"{"type":"object","properties":{"find":{"type":"string"},"path":{"type":"string"},"replace":{"type":"string"}},"required":["path","find","replace"],"additionalProperties":false}"#,
@@ -308,6 +313,7 @@ mod tests {
         assert_eq!(
             names,
             vec![
+                "create_directory",
                 "edit_file",
                 "find_paths",
                 "git_status",
@@ -366,7 +372,7 @@ mod tests {
         for spec in builtin_specs() {
             reg.register(spec).unwrap();
         }
-        assert_eq!(reg.list().len(), 16);
+        assert_eq!(reg.list().len(), 17);
         assert!(
             reg.validate_args("read_file", r#"{"path":"a.txt"}"#)
                 .is_ok()

@@ -253,7 +253,7 @@ fn transcript_requires_a_user_start_and_strips_trailing_assistant() {
 
 #[test]
 fn agent_turn_request_is_the_strict_dto_shape() {
-    let body = agent_turn_request("model-a", &super::tests::user_history()).unwrap();
+    let body = agent_turn_request("model-a", &super::tests::user_history(), false).unwrap();
     assert_eq!(
         body_keys(&body),
         ["createDirectory", "messages", "model", "projectContext"]

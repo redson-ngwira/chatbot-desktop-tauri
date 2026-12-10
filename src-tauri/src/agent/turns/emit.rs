@@ -34,11 +34,11 @@ pub(crate) fn emit_run_events(app: &AppHandle, session_id: &str, run: &TurnRun) 
         .iter()
         .filter_map(|message| match message {
             Message::Tool {
-                verb,
+                name: Some(name),
                 target,
                 stat: Some(stat),
                 ..
-            } if stat == "done" && matches!(verb.as_str(), "Wrote" | "Edited") => {
+            } if stat == "done" && matches!(name.as_str(), "write_file" | "edit_file" | "create_directory") => {
                 Some(target.clone())
             }
             _ => None,

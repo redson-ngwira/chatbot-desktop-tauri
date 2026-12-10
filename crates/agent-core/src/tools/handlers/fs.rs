@@ -22,6 +22,30 @@ pub const MAX_GREP_MATCHES: usize = 1_000;
 pub const MAX_GLOB_RESULTS: usize = 1_000;
 
 impl ToolHandlers {
+    /// Create one directory whose existing parent is in the workspace.
+    /// Existing destinations are refused by the filesystem.
+    pub fn create_directory(&self, path: &str) -> Result<(), ToolError> {
+        use std::path::{Component, Path};
+
+        let relative = Path::new(path);
+        if path.trim().is_empty()
+            || path.len() > 1024
+            || relative.components().any(|part| !matches!(part, Component::Normal(_)))
+        {
+            return Err(ToolError::InvalidArgs {
+                detail: "Use a project-relative folder path with an existing parent.".to_owned(),
+            });
+        }
+        let name = relative.file_name().ok_or_else(|| ToolError::InvalidArgs {
+            detail: "A folder name is required.".to_owned(),
+        })?;
+        let parent = match relative.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+            Some(parent) => self.resolve_existing(&parent.to_string_lossy())?,
+            None => self.root().to_path_buf(),
+        };
+        std::fs::create_dir(parent.join(name)).map_err(|source| io_error(path, source))
+    }
+
     /// Read a UTF-8 text file inside the root and return its content.
     ///
     /// `start`/`end` are an optional 1-based inclusive line range

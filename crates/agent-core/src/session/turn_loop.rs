@@ -306,7 +306,8 @@ fn run_turn_impl(
         // Built-in specs are unique by construction.
         let _ = registry.register(spec);
     }
-    let specs = registry.list();
+    let mut specs = registry.list();
+    specs.retain(|spec| dispatch::mode_policy::permits(ctx.mode, &spec.name));
 
     let mut tool_seq: u64 = 0;
     for _round in 0..max_steps {

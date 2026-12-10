@@ -193,20 +193,15 @@ fn server_spelled_calls_dispatch_through_translation() {
         DispatchOutcome::Forbidden { reason } => panic!("run_command echo forbidden: {reason}"),
     }
 
-    // create_directory refuses honestly (no host handler).
     match run(&call("create_directory", r#"{"path":"sub"}"#, None)) {
-        DispatchOutcome::Error(detail) => {
-            assert!(
-                detail.contains("tool requires host: create_directory"),
-                "{detail}"
-            );
-        }
-        _ => panic!("create_directory must refuse honestly"),
+        DispatchOutcome::Done(detail) => assert_eq!(detail, "created directory sub"),
+        _ => panic!("create_directory must create the requested directory"),
     }
-    assert!(
-        !root.join("sub").exists(),
-        "refused mkdir must not create anything"
-    );
+    assert!(root.join("sub").is_dir());
+    assert!(matches!(
+        run(&call("create_directory", r#"{"path":"sub"}"#, None)),
+        DispatchOutcome::Error(_)
+    ));
 
     // Unknown names are honest errors, never dispatched.
     match run(&call("frobnicate", "{}", None)) {

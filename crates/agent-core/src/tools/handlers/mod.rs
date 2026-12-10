@@ -27,7 +27,7 @@ pub mod fs;
 mod spill;
 pub mod shell;
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use redchats_config::AgentConfig;
 use redchats_sandboxing::{NetworkAccess, SandboxPolicy};
@@ -259,6 +259,12 @@ impl ToolHandlers {
                     });
                 }
                 Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
+                    match std::fs::symlink_metadata(ancestor) {
+                        // A dangling link can resolve outside the root after a write.
+                        Ok(_) => return Err(ToolError::OutsideRoot { path: path.to_owned() }),
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                        Err(source) => return Err(ToolError::Io { path: path.to_owned(), source }),
+                    }
                     ancestor = ancestor.parent().ok_or_else(|| ToolError::OutsideRoot {
                         path: path.to_owned(),
                     })?;
@@ -310,6 +316,12 @@ impl ToolHandlers {
             });
         }
         let raw = Path::new(path);
+        if raw.components().any(|component| matches!(component, Component::ParentDir))
+            || (!raw.is_absolute()
+                && raw.components().any(|part| matches!(part, Component::Prefix(_) | Component::RootDir)))
+        {
+            return Err(ToolError::OutsideRoot { path: path.to_owned() });
+        }
         Ok(if raw.is_absolute() {
             raw.to_path_buf()
         } else {

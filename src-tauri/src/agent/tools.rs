@@ -5,7 +5,7 @@
 //! capabilities catalogue lists); [`lookup`] / [`is_known_tool`] are
 //! thin lookups over it — no parallel registry is kept. [`kind_for`]
 //! is the host kind partition the approval matrix consumes (edits:
-//! `write_file`/`edit_file`/`stage_document`; checks:
+//! `write_file`/`edit_file`/`stage_document`/`create_directory`; checks:
 //! `shell`/`run_project_command`; every other builtin is a read),
 //! shared with the `approvals` seam. Tool *dispatch* lives in
 //! `tickets/dispatch.rs`; this module only describes the catalogue.
@@ -31,7 +31,7 @@ pub fn is_known_tool(name: &str) -> bool {
 /// Host kind partition for a (validated) builtin tool name.
 pub fn kind_for(tool: &str) -> ToolKind {
     match tool {
-        "write_file" | "edit_file" | "stage_document" => ToolKind::Edit,
+        "write_file" | "edit_file" | "stage_document" | "create_directory" => ToolKind::Edit,
         "shell" | "run_project_command" => ToolKind::Check,
         _ => ToolKind::Read,
     }

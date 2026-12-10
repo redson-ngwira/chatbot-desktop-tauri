@@ -13,7 +13,7 @@ use crate::session::turn_loop::{BeforeEditHook, TurnCancel, TurnEvent};
 use crate::session::{SessionService, TurnContext};
 use crate::tools::handlers::{ShellOutcome, ToolError, ToolHandlers};
 
-mod mode_policy;
+pub(super) mod mode_policy;
 mod server;
 mod task;
 
@@ -98,6 +98,15 @@ pub(crate) fn dispatch_tool(
             before_edit,
         ),
         "read_file" => dispatch_read_file(&args, handlers),
+        "create_directory" => {
+            let Some(path) = string_field(&args, "path") else {
+                return invalid("create_directory requires a string \"path\"".to_owned());
+            };
+            match handlers.create_directory(&path) {
+                Ok(()) => DispatchOutcome::Done(format!("created directory {path}")),
+                Err(error) => DispatchOutcome::Error(error.to_string()),
+            }
+        }
         "write_file" => {
             let (Some(path), Some(content)) =
                 (string_field(&args, "path"), string_field(&args, "content"))

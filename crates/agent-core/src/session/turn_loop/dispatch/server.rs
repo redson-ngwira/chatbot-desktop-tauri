@@ -30,10 +30,7 @@
 //! - `search_files{query,path?}` → host `search_files{query}`.
 //!   Limitation: the optional `path` scope is dropped — the host
 //!   grep handler searches the whole project root.
-//! - `create_directory` — no host handler exists (nothing creates
-//!   a bare directory; `write_file` creates parents as a side
-//!   effect, which is not the same operation), so it refuses
-//!   honestly instead of faking a mkdir.
+//! - `create_directory{path}` passes through to the workspace handler.
 //! - `run_project_check` — the server's isolated-snapshot check
 //!   has no host equivalent (the gateway is called with no local
 //!   check profile, so the server does not offer it), so it
@@ -79,7 +76,6 @@ pub(super) fn translate_server_call(name: &str, args: &Value) -> Translation {
             "tool requires host: run_project_check (server snapshot check has no host handler)"
                 .to_owned(),
         ),
-        "create_directory" => Translation::Error("tool requires host: create_directory".to_owned()),
         "edit_file" if args.get("oldText").is_some() || args.get("newText").is_some() => {
             match (
                 string_field(args, "path"),
@@ -282,8 +278,8 @@ mod tests {
     }
 
     #[test]
-    fn create_directory_and_run_project_check_refuse_honestly() {
-        for name in ["create_directory", "run_project_check"] {
+    fn unsupported_snapshot_check_refuses_honestly() {
+        for name in ["run_project_check"] {
             match translate_server_call(name, &json!({"path":"x"})) {
                 Translation::Error(detail) => {
                     assert!(detail.contains("tool requires host"), "{name}: {detail}");

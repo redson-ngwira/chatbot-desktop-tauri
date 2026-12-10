@@ -318,16 +318,18 @@ pub fn agent_turn_transcript(history: &[Message]) -> Result<Vec<Value>, String> 
 /// `POST /api/agent/turn` request body: the strict DTO only —
 /// `{model, messages, projectContext, createDirectory}`. The
 /// server owns the system prompt and tool definitions; no client
-/// `tools`/`system` fields exist. `projectContext` is null and
-/// `createDirectory` false (the server then offers only its base
-/// definitions plus `run_command`; no local-check profile header
-/// is sent, which the backend reads as the unrestricted profile).
-pub fn agent_turn_request(model: &str, history: &[Message]) -> Result<Value, String> {
+/// `tools`/`system` fields exist. Enable the existing directory tool
+/// flag only when the local turn advertises that capability.
+pub fn agent_turn_request(
+    model: &str,
+    history: &[Message],
+    create_directory: bool,
+) -> Result<Value, String> {
     Ok(json!({
         "model": model,
         "messages": agent_turn_transcript(history)?,
         "projectContext": Value::Null,
-        "createDirectory": false,
+        "createDirectory": create_directory,
     }))
 }
 
@@ -347,8 +349,8 @@ impl GatewayConversationClient {
         model: &str,
         on_delta: &mut dyn FnMut(String),
     ) -> Result<ModelReply, String> {
-        let _ = tools; // Server-owned definitions; specs only select this path.
-        let body = agent_turn_request(model, history)
+        let create_directory = tools.iter().any(|tool| tool.name == "create_directory");
+        let body = agent_turn_request(model, history, create_directory)
             .map_err(|error| format!("gateway agent turn error: {error}"))?;
         let url = format!("{}/api/agent/turn", self.backend);
         let mut attempt = 0u32;
