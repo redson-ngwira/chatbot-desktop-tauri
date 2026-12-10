@@ -172,8 +172,8 @@ pub(crate) fn dispatch_tool(
 }
 
 /// TS Code-catalogue aliases for the engine-only loop:
-/// `read_document`→read_file handler, `list_files`→glob-all,
-/// `find_paths`→glob, `search_files`/`project_matches`→grep,
+/// `read_document`→read_file handler, `list_files`→folder listing,
+/// `find_paths`→glob, `search_files`/`project_matches`→scoped grep,
 /// `run_project_command`→shell. Host-only tools
 /// (`git_status`/`project_context`/`stage_document`) have no
 /// handler here and refuse with `tool requires host: <name>`.
@@ -190,8 +190,26 @@ fn dispatch_code_alias(
     let outcome = match name {
         "read_document" => dispatch_read_file(args, handlers),
         "list_files" => {
-            let pattern = string_field(args, "path").unwrap_or_default();
-            glob_by_pattern(&pattern, handlers)
+            let scope = match optional_directory(args) {
+                Ok(scope) => scope,
+                Err(detail) => return Some(invalid(detail)),
+            };
+            match handlers.list_directory(scope, crate::tools::handlers::fs::MAX_GLOB_RESULTS) {
+                Ok(listing) => {
+                    let mut entries: Vec<String> = listing.entries.iter().map(|entry| {
+                        let path = entry.path.to_string_lossy().replace('\\', "/");
+                        if entry.directory { format!("{path}/") } else { path }
+                    }).collect();
+                    if listing.truncated {
+                        entries.push("(listing capped; open a specific folder to narrow it)".to_owned());
+                    }
+                    if entries.is_empty() {
+                        entries.push("(empty folder)".to_owned());
+                    }
+                    DispatchOutcome::Done(entries.join("\n"))
+                }
+                Err(error) => DispatchOutcome::Error(error.to_string()),
+            }
         }
         "find_paths" => {
             let Some(query) = string_field(args, "query").or_else(|| string_field(args, "pattern"))
@@ -206,7 +224,14 @@ fn dispatch_code_alias(
             else {
                 return Some(invalid(format!("{name} requires a string \"query\"")));
             };
-            grep_by_pattern(&pattern, handlers)
+            let scope = match optional_directory(args) {
+                Ok(scope) => scope,
+                Err(detail) => return Some(invalid(detail)),
+            };
+            match handlers.search_directory(&pattern, scope) {
+                Ok(matches) => DispatchOutcome::Done(format_grep_matches(&matches)),
+                Err(error) => DispatchOutcome::Error(error.to_string()),
+            }
         }
         "run_project_command" => {
             let Some(command) = command_from_args(args) else {
@@ -223,6 +248,14 @@ fn dispatch_code_alias(
         _ => return None,
     };
     Some(outcome)
+}
+
+fn optional_directory(args: &Value) -> Result<Option<&str>, String> {
+    match args.get("path") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(path)) => Ok(Some(path.as_str())),
+        Some(_) => Err("\"path\" must be a string naming a workspace folder".to_owned()),
+    }
 }
 
 fn grep_by_pattern(pattern: &str, handlers: &ToolHandlers) -> DispatchOutcome {

@@ -27,9 +27,7 @@
 //!   (1-based inclusive, clamped by the handler). Limitation: the
 //!   server's 200-line default window is not reproduced — with no
 //!   `startLine` the host returns the whole (handler-capped) file.
-//! - `search_files{query,path?}` → host `search_files{query}`.
-//!   Limitation: the optional `path` scope is dropped — the host
-//!   grep handler searches the whole project root.
+//! - `search_files{query,path?}` keeps the directory scope.
 //! - `create_directory{path}` passes through to the workspace handler.
 //! - `run_project_check` — the server's isolated-snapshot check
 //!   has no host equivalent (the gateway is called with no local
@@ -163,12 +161,10 @@ fn read_file_args(args: &Value) -> Value {
     Value::Object(out)
 }
 
-/// Host `search_files` args: `query` (plus host `include`/`mode`
-/// when a host-spelled call set them). Server `path` is dropped —
-/// the host grep has no directory scoping (see module docs).
+/// Keep the directory scope in the translated search arguments.
 fn search_files_args(args: &Value) -> Value {
     let mut out = Map::new();
-    for field in ["query", "include", "mode"] {
+    for field in ["query", "path", "include", "mode"] {
         if let Some(value) = args.get(field) {
             out.insert(field.to_owned(), value.clone());
         }
@@ -270,11 +266,11 @@ mod tests {
     }
 
     #[test]
-    fn search_files_drops_path_scope() {
+    fn search_files_keeps_path_scope() {
         let args: Value = serde_json::from_str(r#"{"query":"needle","path":"src/"}"#).unwrap();
         let (name, host_args) = host("search_files", &args);
         assert_eq!(name, "search_files");
-        assert_eq!(host_args, json!({"query":"needle"}));
+        assert_eq!(host_args, json!({"query":"needle","path":"src/"}));
     }
 
     #[test]

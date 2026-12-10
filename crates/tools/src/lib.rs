@@ -178,7 +178,7 @@ pub fn builtin_specs() -> Vec<ToolSpec> {
         ),
         spec(
             "list_files",
-            "List files under the project root, optionally under a subdirectory.",
+            "List immediate files and folders in the requested workspace directory.",
             r#"{"type":"object","properties":{"path":{"type":"string"}},"required":[],"additionalProperties":false}"#,
         ),
         spec(
@@ -208,8 +208,8 @@ pub fn builtin_specs() -> Vec<ToolSpec> {
         ),
         spec(
             "search_files",
-            "Search file contents for lines matching a query.",
-            r#"{"type":"object","properties":{"include":{"type":"array","items":{"type":"string"}},"mode":{"type":"string"},"query":{"type":"string"}},"required":["query"],"additionalProperties":false}"#,
+            "Search for a literal query in project text, optionally under a relative folder.",
+            r#"{"type":"object","properties":{"include":{"type":"array","items":{"type":"string"}},"mode":{"type":"string"},"path":{"type":"string"},"query":{"type":"string"}},"required":["query"],"additionalProperties":false}"#,
         ),
         spec(
             "shell",

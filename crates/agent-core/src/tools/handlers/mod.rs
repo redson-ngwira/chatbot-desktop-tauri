@@ -24,6 +24,7 @@
 //! never falls back to a direct host run.
 
 pub mod fs;
+pub mod workspace;
 mod spill;
 pub mod shell;
 

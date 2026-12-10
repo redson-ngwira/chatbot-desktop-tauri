@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 redchats-apply-patch = { version = "0.1.0", path = "../apply-patch" }
+redchats-code-core = { version = "0.1.0", path = "../code-core" }
 redchats-config = { version = "0.1.0", path = "../config" }
 redchats-execpolicy-rules = { version = "0.1.0", path = "../execpolicy-rules" }
 redchats-file-search = { version = "0.1.0", path = "../file-search" }

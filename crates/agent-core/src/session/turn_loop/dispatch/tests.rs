@@ -55,8 +55,7 @@ fn code_catalogue_aliases_dispatch_and_host_tools_refuse() {
         DispatchOutcome::Done(text) => assert!(text.contains("needle here"), "{text}"),
         _ => panic!("read_document alias must succeed"),
     }
-    // list_files is glob-all; find_paths/search aliases hit
-    // the same glob/grep handlers.
+    // list_files opens the workspace root; searches use project paths.
     match run(&call("list_files", "{}")) {
         DispatchOutcome::Done(text) => assert!(text.contains("hello.txt"), "{text}"),
         _ => panic!("list_files alias must succeed"),

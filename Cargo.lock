@@ -3973,6 +3973,7 @@ name = "redchats-agent-core"
 version = "0.1.0"
 dependencies = [
  "redchats-apply-patch",
+ "redchats-code-core",
  "redchats-config",
  "redchats-execpolicy-rules",
  "redchats-file-search",

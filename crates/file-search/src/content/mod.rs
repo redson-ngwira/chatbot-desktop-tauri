@@ -78,6 +78,17 @@ pub fn grep(
     mode: GrepMode,
     max_matches: usize,
 ) -> Result<Vec<GrepMatch>> {
+    grep_filtered(root, query, mode, max_matches, |_| true)
+}
+
+/// Search only paths accepted by the caller, before reading file contents.
+pub fn grep_filtered(
+    root: &Path,
+    query: &str,
+    mode: GrepMode,
+    max_matches: usize,
+    include: impl Fn(&Path) -> bool,
+) -> Result<Vec<GrepMatch>> {
     let files = collect_relative_files(root)?;
     let regex = match mode {
         GrepMode::Regex => {
@@ -95,6 +106,9 @@ pub fn grep(
     }
     let mut matches = Vec::new();
     'files: for relative in &files {
+        if !include(relative) {
+            continue;
+        }
         let absolute = root.join(relative);
         let len = fs::metadata(&absolute).map_err(|source| FileSearchError::Io {
             path: absolute.clone(),
