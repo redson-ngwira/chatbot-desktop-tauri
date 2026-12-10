@@ -25,6 +25,7 @@ fn build_client_is_always_gateway_regardless_of_env_key() {
             None,
             Default::default(),
             None,
+            Default::default(),
         )
         .expect("gateway client builds without an explicit model");
         client.complete(&[], &[]).unwrap_err()

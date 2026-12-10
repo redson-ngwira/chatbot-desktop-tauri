@@ -470,8 +470,9 @@ async fn drive_turns(
                 let cwd = cwd_turn.clone();
                 let context = project_context.clone();
                 let input_limits = model_input_limits.clone();
+                let cancel = turn_cancel.clone();
                 move || client::build_client(
-                    model.clone(), backend.clone(), cookie.clone(), Some(cwd.clone()), context.clone(), input_limits.clone(), None,
+                    model.clone(), backend.clone(), cookie.clone(), Some(cwd.clone()), context.clone(), input_limits.clone(), None, cancel.clone(),
                 )
             };
             let context_observer: client::gateway::agent_turn::ContextObserver = {
@@ -499,6 +500,7 @@ async fn drive_turns(
                 project_context,
                 model_input_limits,
                 Some(context_observer),
+                turn_cancel.clone(),
             )?;
             let mut tap_client = DeltaTapClient {
                 inner: client_box,

@@ -448,6 +448,20 @@ fn agent_turn_400_surfaces_once_without_retry_or_fallback() {
 }
 
 #[test]
+fn stop_aborts_an_agent_stream_waiting_for_its_final_frame() {
+    let frames = "{\"type\":\"ready\"}\n{\"type\":\"delta\",\"delta\":\"partial\"}\n";
+    let (base, recorded) = serve(vec![super::tests::stalled_stream(frames)]);
+    let cancel = redchats_agent_core::session::turn_loop::TurnCancel::new();
+    let mut client = gateway_client(base, Some("model-a")).with_turn_cancel(cancel.clone());
+    let error = client.complete_streaming(&user_history(), &[tool_spec()], &mut |delta| {
+        assert_eq!(delta, "partial");
+        cancel.cancel();
+    }).unwrap_err();
+    assert_eq!(error, "Agent turn stopped.");
+    assert_eq!(recorded_paths(&recorded), ["/api/agent/turn"]);
+}
+
+#[test]
 fn conversation_request_is_exact_frontend_shape() {
     let system = agent_system_prompt(Some("/tmp/ws"));
     let history = vec![

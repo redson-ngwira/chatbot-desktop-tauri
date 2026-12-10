@@ -342,12 +342,12 @@ fn run_turn_impl(
             };
             model
                 .complete_streaming(&history, &specs, &mut on_delta)
-                .map_err(TurnError::Model)?
         };
         // Cancel during the round stops before dispatching its tools.
         if cancel.is_cancelled() {
             return cancelled(events);
         }
+        let reply = reply.map_err(TurnError::Model)?;
         if reply.tool_calls.is_empty() {
             let text = reply.text;
             if !service.complete_assistant(&ctx.thread_id, &text, None, "now") {

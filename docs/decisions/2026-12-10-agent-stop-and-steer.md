@@ -25,12 +25,15 @@ at the click would hide the outstanding host operation.
 
 ## Consequences
 
-Stop leaves pending follow-ups in the queue. An active model request or
-command still needs to reach an existing cancellation boundary.
+Stop leaves pending follow-ups in the queue. A local command already running still needs to reach an existing cancellation boundary.
 
 ## Evidence
 
 Source implementation. The cancellation fixture reflects the new busy
 state. The build and live UI behavior remain unverified.
 
-Supersedes: none.
+## Stop while waiting for inference
+
+The desktop now races the tool-capable gateway request against the local Stop flag. This covers default model lookup, response headers, retry delays, and streamed frames. Stopping drops the pending HTTP operation, clears an incomplete reply draft, and reports cancellation before any returned tool calls can run. The gateway may still need time to unwind its upstream request. This path does not change cancellation for a local command already running.
+
+The loopback regression fixture sends a partial response and withholds the final frame. Build and fixture execution remain pending.

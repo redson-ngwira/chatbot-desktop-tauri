@@ -33,6 +33,7 @@ use std::io::Read as _;
 use std::time::Duration;
 
 use redchats_agent_core::client::{ModelClient, ModelReply};
+use redchats_agent_core::session::turn_loop::TurnCancel;
 use redchats_protocol::Message;
 use redchats_tools::ToolSpec;
 use serde_json::{Value, json};
@@ -147,6 +148,8 @@ pub struct GatewayConversationClient {
     /// Tool-result watermark already posted to the backend.
     tools_sent: usize,
     http: reqwest::blocking::Client,
+    agent_http: reqwest::Client,
+    cancel: TurnCancel,
 }
 
 impl GatewayConversationClient {
@@ -169,6 +172,13 @@ impl GatewayConversationClient {
             preamble_sent: false,
             tools_sent: 0,
             http: blocking_client()?,
+            agent_http: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(Duration::from_secs(10))
+                .timeout(Duration::from_secs(180))
+                .build()
+                .map_err(|error| format!("Agent HTTP client configuration: {error}"))?,
+            cancel: TurnCancel::default(),
         })
     }
 
@@ -187,6 +197,11 @@ impl GatewayConversationClient {
 
     pub(crate) fn with_context_observer(mut self, observer: Option<agent_turn::ContextObserver>) -> Self {
         self.context_observer = observer;
+        self
+    }
+
+    pub(crate) fn with_turn_cancel(mut self, cancel: TurnCancel) -> Self {
+        self.cancel = cancel;
         self
     }
 
@@ -379,6 +394,16 @@ impl GatewayConversationClient {
             );
         }
         let cookie = self.cookie_value()?;
+        if !tools.is_empty() {
+            let cancel = self.cancel.clone();
+            return tauri::async_runtime::block_on(async {
+                tokio::select! {
+                    biased;
+                    () = wait_for_stop(&cancel) => Err("Agent turn stopped.".to_owned()),
+                    result = self.agent_turn_round(history, tools, &cookie, on_delta) => result,
+                }
+            });
+        }
         let Some(model) = self.resolve_model(&cookie) else {
             return Err(
                 "gateway conversation client not configured: no model available \
@@ -386,12 +411,6 @@ impl GatewayConversationClient {
                     .to_owned(),
             );
         };
-        // Tool-calling is possible (the turn loop always supplies
-        // specs): take the server-owned agent-turn endpoint. The
-        // conversation path below is for non-tool turns only.
-        if !tools.is_empty() {
-            return self.agent_turn_round(history, tools, &cookie, &model, on_delta);
-        }
         if let Err(failure) = self.ensure_conversation(&cookie, &model) {
             return Err(match failure {
                 RoundFailure::Fallback(status, detail) => {
@@ -420,6 +439,12 @@ impl GatewayConversationClient {
         self.preamble_sent = true;
         self.tools_sent = pending_tool_count(history);
         parse_conversation_body(&text, on_delta)
+    }
+}
+
+async fn wait_for_stop(cancel: &TurnCancel) {
+    while !cancel.is_cancelled() {
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
 

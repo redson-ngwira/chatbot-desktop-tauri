@@ -9,7 +9,6 @@
 //! server call ids.
 
 use std::collections::HashSet;
-use std::io::Read;
 use std::time::Duration;
 
 use redchats_agent_core::client::ModelReply;
@@ -399,6 +398,25 @@ pub(crate) fn agent_turn_request(
 }
 
 impl GatewayConversationClient {
+    async fn resolve_agent_model(&mut self, cookie: &reqwest::header::HeaderValue) -> Option<String> {
+        if let Some(model) = self.model.clone().or_else(|| self.resolved_model.clone()) {
+            return Some(model);
+        }
+        let response = self.agent_http.get(format!("{}/api/session", self.backend))
+            .header(reqwest::header::COOKIE, cookie.clone()).send().await.ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        let bytes = read_bounded_body(response, MAX_FRAME_BYTES + 1).await.ok()?;
+        if bytes.len() > MAX_FRAME_BYTES {
+            return None;
+        }
+        let session: Value = serde_json::from_slice(&bytes).ok()?;
+        self.resolved_model = crate::agent::sessions::models_from_session_value(&session)
+            .into_iter().find(|model| model.unavailable.is_none()).map(|model| model.id);
+        self.resolved_model.clone()
+    }
+
     /// One signed-in agent-turn round. Any backend rejection
     /// (including HTTP 400 transcript validation) surfaces as the
     /// model's error string — the turn loop records it as a model
@@ -406,18 +424,19 @@ impl GatewayConversationClient {
     /// fallback here (that path cannot run tools) and no retry
     /// beyond the single transient retry below, so a rejected
     /// transcript never retry-loops.
-    pub(super) fn agent_turn_round(
+    pub(super) async fn agent_turn_round(
         &mut self,
         history: &[Message],
         tools: &[ToolSpec],
         cookie: &reqwest::header::HeaderValue,
-        model: &str,
         on_delta: &mut dyn FnMut(String),
     ) -> Result<ModelReply, String> {
+        let model = self.resolve_agent_model(cookie).await
+            .ok_or("No configured coding model is available. Sign in or choose a model.")?;
         let create_directory = tools.iter().any(|tool| tool.name == "create_directory");
         let project_context = self.project_context.as_deref();
-        let model_budget = self.model_input_limits.transcript_budget(model, project_context.map_or(0, ProjectContext::input_bytes));
-        let (body, compaction) = agent_turn_request(model, history, create_directory, project_context, model_budget)
+        let model_budget = self.model_input_limits.transcript_budget(&model, project_context.map_or(0, ProjectContext::input_bytes));
+        let (body, compaction) = agent_turn_request(&model, history, create_directory, project_context, model_budget)
             .map_err(|error| format!("gateway agent turn error: {error}"))?;
         if compaction != ContextCompaction::default()
             && let Some(observe) = self.context_observer.as_mut()
@@ -429,17 +448,18 @@ impl GatewayConversationClient {
         loop {
             attempt += 1;
             let response = match self
-                .http
+                .agent_http
                 .post(&url)
                 .header(reqwest::header::COOKIE, cookie.clone())
                 .header(reqwest::header::ACCEPT, MEDIA_TYPE)
                 .json(&body)
                 .send()
+                .await
             {
                 Ok(response) => response,
                 Err(error) => {
                     if attempt < 2 {
-                        std::thread::sleep(Duration::from_secs(1));
+                        tokio::time::sleep(Duration::from_secs(1)).await;
                         continue;
                     }
                     return Err(format!("gateway agent turn request failed: {error}"));
@@ -452,11 +472,10 @@ impl GatewayConversationClient {
                 .is_some_and(|value| value.trim().eq_ignore_ascii_case(MEDIA_TYPE));
             if !status.is_success() {
                 if attempt < 2 && retryable(status) {
-                    std::thread::sleep(Duration::from_secs(1));
+                    tokio::time::sleep(Duration::from_secs(1)).await;
                     continue;
                 }
-                let mut bytes = Vec::new();
-                let _ = response.take(8_192).read_to_end(&mut bytes);
+                let bytes = read_bounded_body(response, 8_192).await.unwrap_or_default();
                 let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
                 let detail = error_detail(&value, &String::from_utf8_lossy(&bytes));
                 return Err(format!(
@@ -465,10 +484,9 @@ impl GatewayConversationClient {
             }
             if is_stream {
                 // Once the server starts a stream, never replay the round.
-                return read_turn_stream(response, on_delta);
+                return read_turn_stream(response, on_delta).await;
             }
-            let mut bytes = Vec::new();
-            response.take((MAX_FRAME_BYTES + 1) as u64).read_to_end(&mut bytes)
+            let bytes = read_bounded_body(response, MAX_FRAME_BYTES + 1).await
                 .map_err(|error| format!("gateway agent turn reply read failed: {error}"))?;
             if bytes.len() > MAX_FRAME_BYTES {
                 return Err("The Agent response exceeded the frame size limit.".to_owned());
@@ -485,4 +503,14 @@ impl GatewayConversationClient {
             return Ok(reply);
         }
     }
+}
+
+async fn read_bounded_body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, reqwest::Error> {
+    let mut bytes = Vec::new();
+    while bytes.len() < limit {
+        let Some(chunk) = response.chunk().await? else { break };
+        let count = chunk.len().min(limit - bytes.len());
+        bytes.extend_from_slice(&chunk[..count]);
+    }
+    Ok(bytes)
 }

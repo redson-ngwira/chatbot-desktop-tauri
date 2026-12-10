@@ -194,6 +194,7 @@ impl ModelClient for GatewayEphemeralClient {
 /// process env. `model` is the caller's override (else the gateway
 /// resolves its model from `/api/session`); the system prompt is
 /// built from `cwd`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_client(
     model: Option<String>,
     backend: String,
@@ -202,6 +203,7 @@ pub(crate) fn build_client(
     project_context: Option<std::sync::Arc<super::project_context::ProjectContext>>,
     model_input_limits: crate::agent::model_context::ModelInputLimits,
     context_observer: Option<gateway::agent_turn::ContextObserver>,
+    cancel: redchats_agent_core::session::turn_loop::TurnCancel,
 ) -> Result<Box<dyn ModelClient + Send>, String> {
     let system_prompt = gateway::agent_system_prompt(cwd.as_deref());
     Ok(Box::new(gateway::GatewayConversationClient::new(
@@ -211,7 +213,8 @@ pub(crate) fn build_client(
         system_prompt,
     )?.with_project_context(project_context)
         .with_model_input_limits(model_input_limits)
-        .with_context_observer(context_observer)))
+        .with_context_observer(context_observer)
+        .with_turn_cancel(cancel)))
 }
 
 #[cfg(test)]

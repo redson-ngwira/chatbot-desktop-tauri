@@ -41,7 +41,7 @@ impl ModelClient for DeltaTapClient {
             });
             on_delta(delta);
         });
-        if emitted && reply.as_ref().is_ok_and(|reply| !reply.tool_calls.is_empty()) {
+        if emitted && !reply.as_ref().is_ok_and(|reply| reply.tool_calls.is_empty()) {
             let _ = tx.send(AgentEvent::AssistantDraftReset {
                 session_id: session_id.clone(),
                 message_id: message_id.clone(),

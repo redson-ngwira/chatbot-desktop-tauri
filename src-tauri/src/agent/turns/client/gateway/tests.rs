@@ -22,6 +22,7 @@ pub(crate) struct StubResponse {
     status: u16,
     content_type: &'static str,
     body: String,
+    hold_open: bool,
 }
 
 pub(crate) fn stub(status: u16, content_type: &'static str, body: &str) -> StubResponse {
@@ -29,7 +30,12 @@ pub(crate) fn stub(status: u16, content_type: &'static str, body: &str) -> StubR
         status,
         content_type,
         body: body.to_owned(),
+        hold_open: false,
     }
+}
+
+pub(crate) fn stalled_stream(body: &str) -> StubResponse {
+    StubResponse { hold_open: true, ..stub(200, "application/x-ndjson", body) }
 }
 
 /// Loopback fake gateway: serves scripted responses in order and
@@ -101,10 +107,14 @@ pub(crate) fn serve(responses: Vec<StubResponse>) -> (String, Arc<Mutex<Vec<Reco
                 response.status,
                 reason,
                 response.content_type,
-                response.body.len(),
+                response.body.len() + usize::from(response.hold_open),
                 response.body
             );
             let _ = stream.flush();
+            if response.hold_open {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                let _ = reader.read_line(&mut String::new());
+            }
         }
     });
     (base, recorded)
