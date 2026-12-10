@@ -10,6 +10,8 @@ const activities: Record<string, string> = {
   video_search: 'Finding videos',
   place_search: 'Finding places',
   render_ui: 'Putting your answer together',
+  list_sandbox_files: 'Finding available files',
+  run_sandbox_code: 'Running code',
   create_document: 'Creating your file',
   create_document_illustration: 'Illustrating your file',
   create_image: 'Creating your image',

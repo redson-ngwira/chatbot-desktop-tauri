@@ -9,6 +9,8 @@ const labels: Record<string, string> = {
   search_chats: 'Search past chats',
   read_skill: 'Read a skill',
   read_skill_resource: 'Read a skill reference',
+  list_sandbox_files: 'Find available files',
+  run_sandbox_code: 'Run code',
   create_document: 'Create a document',
   create_document_illustration: 'Illustrate a document',
   create_image: 'Create an image',
