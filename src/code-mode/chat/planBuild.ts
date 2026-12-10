@@ -7,6 +7,7 @@ export type PlanBuildKind = 'build' | 'local' | 'parallel';
 export interface PlanBuildSource {
   title: string;
   summary: string;
+  documentId?: string;
 }
 
 export const PLAN_BUILD_LABELS: Record<PlanBuildKind, string> = {
@@ -17,10 +18,11 @@ export const PLAN_BUILD_LABELS: Record<PlanBuildKind, string> = {
 
 /** Match the card's display logic: a fixture titled "Created Plan" stores
  * the real title in `summary`, so the prompt must use that as its title. */
-export function planBuildSource(message: PlanBuildSource): PlanBuildSource {
+export function planBuildSource(message: PlanBuildSource & { id?: string }): PlanBuildSource {
   return /^created plan$/i.test(message.title.trim())
     ? { title: message.summary.trim(), summary: '' }
-    : { title: message.title, summary: message.summary };
+    : { title: message.title, summary: message.summary,
+        ...(message.id?.startsWith('plan-doc-') ? { documentId: message.id } : {}) };
 }
 
 const DIRECTIVE: Record<PlanBuildKind, string> = {

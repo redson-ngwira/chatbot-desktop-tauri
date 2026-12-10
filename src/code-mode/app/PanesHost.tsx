@@ -18,6 +18,7 @@ import { isTauriAvailable } from '../panes/browserPreview.ts';
 import { useWorkspaceState } from './workspaceRoot.ts';
 import type { TurnReview } from '../chat/turnChanges.ts';
 import TurnReviewPane from '../panes/TurnReviewPane.tsx';
+import { resolvePlanHandoff } from './planHandoff.ts';
 
 const DIFF_TAB: PaneTab = { id: 'tab-diff', label: 'Changes', kind: 'diff' };
 const SIDECHAT_TAB: PaneTab = { id: 'tab-sidechat', label: 'New Side Chat', kind: 'sidechat' };
@@ -94,6 +95,7 @@ export interface PanesHostProps {
    * pane-local id is used (browser preview/tests).
    */
   planSessionId?: string;
+  latestPlanDocument?: string;
   /** Real @-mention files for the side-chat composer; absent keeps Composer's fallback. */
   mentionFiles?: MentionFile[];
 }
@@ -135,7 +137,7 @@ function chipFromSelection(ref: SelectionRef): ContextChip {
  * tab with that selection attached as a reference chip. Pane bodies
  * are bridge-backed inside Tauri (fixture state outside it).
  */
-export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, parentLabel, sideChatTitle, accountId, data, mentionFiles, onSendBrowserAnnotations, turnReview, onOpenWorkspaceChanges, planSessionId: planSessionIdProp }: PanesHostProps) {
+export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, parentLabel, sideChatTitle, accountId, data, mentionFiles, onSendBrowserAnnotations, turnReview, onOpenWorkspaceChanges, latestPlanDocument, planSessionId: planSessionIdProp }: PanesHostProps) {
   const [tabState, setTabState] = useState<TabState>(initialTabs);
   const [sideChips, setSideChips] = useState<ContextChip[]>([]);
   const [sideChatFirstText, setSideChatFirstText] = useState<string | null>(null);
@@ -145,6 +147,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
   const [browserUrl, setBrowserUrl] = useState<string | null>(null);
   const [panePlanId] = useState(stablePlanSessionId);
   const planSessionId = planSessionIdProp ?? panePlanId;
+  const [planTarget, setPlanTarget] = useState<{ session: string; document?: string } | null>(null);
   const seenNonce = useRef(0);
 
   const active = tabState.tabs.find((t) => t.id === tabState.activeId) ?? tabState.tabs[0];
@@ -157,6 +160,9 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
     if (activateSignal.kind === 'editor' && activateSignal.target) setOpenFilePath(activateSignal.target);
     if (activateSignal.kind === 'files' && activateSignal.target) {
       setDirectoryTarget({ path: activateSignal.target, nonce: activateSignal.nonce, root: workspaceRoot });
+    }
+    if (activateSignal.kind === 'plan') {
+      setPlanTarget({ session: planSessionId, document: activateSignal.target });
     }
     setTabState((s) => {
       const tab = s.tabs.find((t) => t.kind === activateSignal.kind);
@@ -177,7 +183,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
       tabs.splice(idx < 0 ? tabs.length : idx + 1, 0, { ...creatable, label });
       return { tabs, activeId: creatable.id };
     });
-  }, [activateSignal, workspaceRoot]);
+  }, [activateSignal, workspaceRoot, planSessionId]);
 
   useEffect(() => {
     if (tabState.tabs.length === 0) onEmpty?.();
@@ -259,18 +265,20 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
           onSendAnnotations={onSendBrowserAnnotations}
         />
       );
-      case 'plan': return (
+      case 'plan': {
+        const document = (planTarget?.session === planSessionId ? planTarget.document : undefined) ?? latestPlanDocument;
+        return (
         <PlanDocPane
+          key={document ?? planSessionId}
           sessionId={planSessionId}
-          onBuild={data ? (text) => {
-            // Build into the plan's own session when it is a real
-            // session; a pane-local fallback id has no session yet,
-            // so a fresh one is created (same as BrowserPane sends).
-            const existing = data.sessions().find((s) => s.id === planSessionId);
-            data.send(existing?.id ?? data.createSession().id, text);
+          documentId={document}
+          onBuild={data && planSessionIdProp ? async (plan) => {
+            const prompt = await resolvePlanHandoff(plan, 'build');
+            data.send(planSessionId, prompt, { mode: 'code', titleText: `Build ${plan.title}` });
           } : undefined}
         />
-      );
+        );
+      }
       case 'files':
         return (
           <FilesPane directoryTarget={directoryTarget} onOpenFile={openFileInEditor} />

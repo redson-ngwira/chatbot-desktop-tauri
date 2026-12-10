@@ -35,6 +35,7 @@ pub(crate) mod cwd;
 mod deltas;
 mod dto;
 mod emit;
+mod plan_result;
 mod resolve;
 
 use resolve::resolve_ctx_model;
@@ -217,6 +218,11 @@ pub(crate) fn run_turn_inner_with_mode(
                 // The turn moved past any earlier pending approval.
                 if let Ok(mut pending) = state.lock_pending_approvals() {
                     pending.remove(session_id);
+                }
+                if mode == TurnMode::Plan
+                    && let Err(error) = plan_result::record_plan(state, &mut sessions, session_id, &text)
+                {
+                    sessions.complete_assistant(session_id, &format!("Could not save the plan document: {error}"), None, "now");
                 }
                 SendResult {
                     status: "completed".to_owned(),
@@ -459,6 +465,7 @@ async fn drive_turns(
                 tx: activity_tx.clone(),
                 session_id: session_for_turn.clone(),
                 message_id: tap_message_id,
+                plan_mode: mode_turn == TurnMode::Plan,
             };
             let observe = |message: &Message| {
                 let event = dto::event_for_message(&session_for_turn, message);

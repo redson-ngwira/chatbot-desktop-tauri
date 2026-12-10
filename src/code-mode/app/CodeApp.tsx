@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createDefaultDataSourceOnce, type CodeDataSource, type TauriDataSource } from './tauriDataSource.ts';
 import Composer, { type ComposerSendContext } from '../composer/Composer.tsx';
 import { augmentSendText, sendableAttachmentIds, withContextChip, withoutContextChip, type ComposerMode, type ContextChip } from '../composer/composerLogic.ts';
-import { planBuildPrompt, type PlanBuildKind, type PlanBuildSource } from '../chat/planBuild.ts';
+import { planBuildSource, type PlanBuildKind, type PlanBuildSource } from '../chat/planBuild.ts';
+import { resolvePlanHandoff } from './planHandoff.ts';
 import { useMentionFiles } from '../composer/useMentionFiles.ts';
 import SettingsShell, { useSessionUserLabel } from '../settings/page/SettingsShell.tsx';
 import { configureWorkspaceAccount } from './workspaceRoot.ts';
@@ -84,6 +85,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
 
   const activeSession = sessions.find((s) => s.id === activeSessionId);
   const messages = activeSessionId !== null ? data.messages(activeSessionId) : [];
+  const latestPlan = [...messages].reverse().find((message) => message.kind === 'plan');
   const mentionFiles = useMentionFiles();
   const rightPane = panes ?? children ?? (panesOpen ? (
     <PanesHost
@@ -94,6 +96,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
       onEmpty={() => setPanesOpen(false)}
       canvasDemo={canvasDemo} parentLabel={activeSession?.title} accountId={accountId} data={data} mentionFiles={mentionFiles}
       planSessionId={activeSessionId ?? undefined}
+      latestPlanDocument={latestPlan?.kind === 'plan' ? planBuildSource(latestPlan).documentId : undefined}
       onSendBrowserAnnotations={async (text) => {
         if (activeSessionId && tauriData.pendingApproval?.(activeSessionId)) {
           throw new Error('Resolve the pending command approval before sending browser feedback.');
@@ -163,8 +166,8 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
     refreshFromSource();
   }
 
-  function handleBuildPlan(kind: PlanBuildKind, plan: PlanBuildSource): void {
-    const text = planBuildPrompt(plan, kind);
+  async function handleBuildPlan(kind: PlanBuildKind, plan: PlanBuildSource): Promise<void> {
+    const text = await resolvePlanHandoff(plan, kind);
     const targetId = sendWithAutoCreate(data, activeSessionId, text, { mode: 'code', titleText: text });
     if (targetId !== activeSessionId) activateSession(targetId);
     refreshFromSource();

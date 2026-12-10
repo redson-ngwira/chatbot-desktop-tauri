@@ -3,7 +3,8 @@ import type { CodeDataSource, SessionItem } from './data.ts';
 import SplitPane from './SplitPane.tsx';
 import type { ComposerSendContext } from '../composer/Composer.tsx';
 import { augmentSendText, sendableAttachmentIds } from '../composer/composerLogic.ts';
-import { planBuildPrompt, type PlanBuildKind, type PlanBuildSource } from '../chat/planBuild.ts';
+import type { PlanBuildKind, PlanBuildSource } from '../chat/planBuild.ts';
+import { resolvePlanHandoff } from './planHandoff.ts';
 import type { CodeSendOptions } from './sendTarget.ts';
 import {
   closeLeaf, findLeaf, leaves, makeLeaf, setLeafSession, splitLeaf,
@@ -136,9 +137,9 @@ export function useChatSplits({
     data.send(sessionId, prompt, opts);
   }
 
-  function leafBuildPlan(leafId: string, kind: PlanBuildKind, plan: PlanBuildSource): void {
+  async function leafBuildPlan(leafId: string, kind: PlanBuildKind, plan: PlanBuildSource): Promise<void> {
     const sessionId = ensureLeafSession(leafId);
-    const text = planBuildPrompt(plan, kind);
+    const text = await resolvePlanHandoff(plan, kind);
     const opts: CodeSendOptions = { mode: 'code', titleText: text };
     data.send(sessionId, text, opts);
   }

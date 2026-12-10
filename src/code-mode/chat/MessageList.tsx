@@ -23,6 +23,8 @@ export default function MessageList({
   onOpenBrowser,
   onBranch,
   onBuildPlan,
+  onReviewPlan,
+  pinnedPlanId,
   planBuilding,
   isSending,
   pendingApprovalCallId,
@@ -44,7 +46,9 @@ export default function MessageList({
   /** Branches from an assistant message (host session fork), when wired. */
   onBranch?: () => void;
   /** Real host send for a PlanCard Build action. */
-  onBuildPlan?: (kind: PlanBuildKind, plan: PlanBuildSource) => void;
+  onBuildPlan?: (kind: PlanBuildKind, plan: PlanBuildSource) => void | Promise<void>;
+  onReviewPlan?: (plan: PlanBuildSource) => void;
+  pinnedPlanId?: string;
   /** Host sending state for the active session. */
   planBuilding?: boolean;
   /** Session turn in flight: the latest tool row renders running. */
@@ -121,10 +125,13 @@ export default function MessageList({
                 />
               );
             case 'plan':
+              if (message.id === pinnedPlanId) return null;
               return (
                 <PlanCard
                   key={message.id}
                   message={message}
+                  onReview={onReviewPlan && planBuildSource(message).documentId
+                    ? () => onReviewPlan(planBuildSource(message)) : undefined}
                   onBuild={onBuildPlan ? (kind) => onBuildPlan(kind, planBuildSource(message)) : undefined}
                   building={planBuilding}
                 />

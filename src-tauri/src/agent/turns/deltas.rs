@@ -12,6 +12,7 @@ pub(crate) struct DeltaTapClient {
     pub(crate) tx: std::sync::mpsc::Sender<AgentEvent>,
     pub(crate) session_id: String,
     pub(crate) message_id: String,
+    pub(crate) plan_mode: bool,
 }
 
 impl ModelClient for DeltaTapClient {
@@ -29,6 +30,8 @@ impl ModelClient for DeltaTapClient {
         let session_id = &self.session_id;
         let message_id = &self.message_id;
         let mut emitted = false;
+        let plan_history = self.plan_mode.then(|| super::plan_result::request_history(history));
+        let history = plan_history.as_deref().unwrap_or(history);
         let reply = self.inner.complete_streaming(history, tools, &mut |delta| {
             emitted = true;
             let _ = tx.send(AgentEvent::AssistantDelta {

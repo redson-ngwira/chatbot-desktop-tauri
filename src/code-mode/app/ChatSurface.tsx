@@ -34,7 +34,7 @@ export interface ChatSurfaceProps {
   /** Branches from an assistant message (host session fork). */
   onBranch?: () => void;
   /** Real host send for a PlanCard Build action. */
-  onBuildPlan?: (kind: PlanBuildKind, plan: PlanBuildSource) => void;
+  onBuildPlan?: (kind: PlanBuildKind, plan: PlanBuildSource) => void | Promise<void>;
   /** Host sending state for the active session (drives Build busy state). */
   planBuilding?: boolean;
   /** Split grid rendered instead of the single thread when active. */
@@ -73,6 +73,7 @@ export default function ChatSurface({
   // message (screenshots 23_07_49+); mid-thread plans render inline only.
   const lastMessage = messages[messages.length - 1];
   const lastPlan = lastMessage?.kind === 'plan' ? lastMessage : null;
+  const openPlan = (plan: PlanBuildSource) => onOpenPane('plan', plan.documentId);
   // Real context chip only: the latest browser artifact's own url (never a
   // generic/unconditional chip); absent artifact = no chip at all.
   const lastBrowser = [...messages].reverse().find((m) => m.kind === 'browser-artifact');
@@ -105,6 +106,8 @@ export default function ChatSurface({
               onOpenBrowser={onOpenBrowser}
               onBranch={onBranch}
               onBuildPlan={onBuildPlan}
+              onReviewPlan={openPlan}
+              pinnedPlanId={lastPlan?.id}
               planBuilding={planBuilding}
               isSending={planBuilding}
               pendingApprovalCallId={pendingApproval?.callId ?? null}
@@ -156,8 +159,10 @@ export default function ChatSurface({
             {lastPlan && lastPlan.kind === 'plan' ? (
               <div className="cm-plan-foot">
                 <PlanCard
+                  key={lastPlan.id}
                   message={lastPlan}
                   defaultOpen
+                  onReview={planBuildSource(lastPlan).documentId ? () => openPlan(planBuildSource(lastPlan)) : undefined}
                   onBuild={onBuildPlan ? (kind) => onBuildPlan(kind, planBuildSource(lastPlan)) : undefined}
                   building={planBuilding}
                 />

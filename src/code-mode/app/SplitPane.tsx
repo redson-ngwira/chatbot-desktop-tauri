@@ -27,7 +27,7 @@ export interface SplitPaneProps {
   /** Browser-artifact cards open the Browser pane at their url (host-wired). */
   onOpenBrowser?: (url?: string) => void;
   /** Real host send for a PlanCard Build action in this leaf. */
-  onBuildPlan?: (kind: PlanBuildKind, plan: PlanBuildSource) => void;
+  onBuildPlan?: (kind: PlanBuildKind, plan: PlanBuildSource) => void | Promise<void>;
   /** Host sending state for this leaf's session (Build busy state). */
   planBuilding?: boolean;
 }

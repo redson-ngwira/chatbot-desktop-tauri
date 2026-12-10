@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight, LoaderCircle, Save } from 'lucide-react';
+import { ChevronRight, LoaderCircle, Pencil, Save } from 'lucide-react';
 import type { PlanBlock } from './fixtures.ts';
 import { PLAN_BLOCKS, PLAN_CRUMBS, PLAN_TITLE } from './fixtures.ts';
 import { agentPlanGet, agentPlanSave } from '../bridge/ports/plan.ts';
 import { isTauriAvailable } from './browserPreview.ts';
 import MarkdownText from '../chat/MarkdownText.tsx';
+import type { PlanBuildSource } from '../chat/planBuild.ts';
 import './panes.css';
 
 export interface PlanDocPaneProps {
@@ -12,7 +13,8 @@ export interface PlanDocPaneProps {
   title?: string;
   blocks?: PlanBlock[];
   /** Host send for Build: receives the current plan markdown; must really send it. */
-  onBuild?: (text: string) => void;
+  onBuild?: (plan: PlanBuildSource) => void | Promise<void>;
+  documentId?: string;
   /**
    * Plan key for agent_plan_get/agent_plan_save in real mode (Tauri
    * without explicit fixture blocks). PanesHost supplies a stable id.
@@ -67,9 +69,12 @@ function errText(e: unknown): string {
  * Tauri, or with explicit `blocks`, it stays the labelled fixture
  * preview. Build without an `onBuild` host stays honestly disabled.
  */
-export function PlanDocPane({ crumbs, title, blocks, onBuild, sessionId }: PlanDocPaneProps) {
+export function PlanDocPane({ crumbs, title, blocks, onBuild, sessionId, documentId }: PlanDocPaneProps) {
   const preview = blocks !== undefined || !isTauriAvailable();
+  const planKey = documentId ?? sessionId;
   const [building, setBuilding] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [buildError, setBuildError] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState(title ?? '');
   const [draft, setDraft] = useState('');
   const [savedTitle, setSavedTitle] = useState('');
@@ -82,10 +87,13 @@ export function PlanDocPane({ crumbs, title, blocks, onBuild, sessionId }: PlanD
   const dirty = draft !== savedMarkdown || draftTitle !== savedTitle;
 
   useEffect(() => {
-    if (preview || !sessionId) return;
+    if (preview || !planKey) return;
     let cancelled = false;
     setLoadState('loading');
-    agentPlanGet({ sessionId })
+    setEditing(false);
+    setBuildError(null);
+    setSaveState('idle');
+    agentPlanGet({ sessionId: planKey })
       .then((plan) => {
         if (cancelled) return;
         const nextTitle = plan?.title ?? title ?? '';
@@ -101,15 +109,15 @@ export function PlanDocPane({ crumbs, title, blocks, onBuild, sessionId }: PlanD
     return () => { cancelled = true; };
     // `title` only seeds a brand-new plan; sessionId drives reloads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, sessionId]);
+  }, [preview, planKey]);
 
   const markEdited = () => setSaveState((s) => (s === 'saved' ? 'idle' : s));
 
   const save = async (): Promise<boolean> => {
-    if (preview || !sessionId || saveState === 'saving') return false;
+    if (preview || !planKey || saveState === 'saving') return false;
     setSaveState('saving'); setSaveError(null);
     try {
-      const plan = await agentPlanSave({ sessionId, title: draftTitle, markdown: draft });
+      const plan = await agentPlanSave({ sessionId: planKey, title: draftTitle, markdown: draft });
       setDraftTitle(plan.title); setDraft(plan.markdown);
       setSavedTitle(plan.title); setSavedMarkdown(plan.markdown);
       setSavedAt(plan.updatedAt ?? '');
@@ -122,11 +130,14 @@ export function PlanDocPane({ crumbs, title, blocks, onBuild, sessionId }: PlanD
   };
 
   const build = async () => {
-    if (building || !onBuild) return;
+    if (building || !onBuild || (!preview && (loadState !== 'ready' || !draft.trim()))) return;
     setBuilding(true);
+    setBuildError(null);
     try {
       if (!preview && dirty && !(await save())) return; // save error surfaces in the status row
-      onBuild(preview ? '' : draft);
+      await onBuild({ title: preview ? title ?? PLAN_TITLE : draftTitle, summary: preview ? '' : draft });
+    } catch (error) {
+      setBuildError(errText(error));
     } finally { setBuilding(false); }
   };
 
@@ -161,7 +172,7 @@ export function PlanDocPane({ crumbs, title, blocks, onBuild, sessionId }: PlanD
             type="button"
             className="rp-btn rp-btn-orange rp-build-main"
             onClick={() => void build()}
-            disabled={building || !onBuild}
+            disabled={building || !onBuild || (!preview && (loadState !== 'ready' || !draft.trim() || saveState === 'saving'))}
             title={onBuild ? undefined : preview ? 'Build needs the desktop app' : 'Build sends the plan to the agent — no agent connection is wired'}
             aria-label="Build plan"
           >
@@ -188,6 +199,12 @@ export function PlanDocPane({ crumbs, title, blocks, onBuild, sessionId }: PlanD
             <p role="alert">No plan session is configured for this pane, so there is no saved plan to load.</p>
           ) : (
             <>
+              {buildError ? <p role="alert">{buildError}</p> : null}
+              <button type="button" className="rp-btn" onClick={() => setEditing((value) => !value)}
+                aria-expanded={editing}>
+                <Pencil aria-hidden /> {editing ? 'Show plan' : 'Edit plan'}
+              </button>
+              {editing ? <>
               <label style={{ display: 'block', fontSize: 12.5, marginBottom: 8 }}>
                 Title
                 <input
@@ -217,10 +234,10 @@ export function PlanDocPane({ crumbs, title, blocks, onBuild, sessionId }: PlanD
                 </button>
                 <span role="status" style={{ fontSize: 12.5 }}>{statusText}</span>
               </div>
-              <h2>Rendered markdown</h2>
-              {draft.trim()
+              </> : null}
+              {!editing && (draft.trim()
                 ? <MarkdownText text={draft} />
-                : <p>No plan content yet — write markdown above, then Save.</p>}
+                : <p>This plan is empty. Choose Edit plan to add content.</p>)}
             </>
           )}
         </div>

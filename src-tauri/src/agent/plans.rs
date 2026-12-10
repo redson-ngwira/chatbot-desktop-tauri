@@ -6,15 +6,14 @@
 //! (`plans.json`, derived like `projects.json`/`grants.json`) and
 //! loaded at construction; with no store path the store is in-memory
 //! for the process lifetime. `agent_plan_save` is a full-replace
-//! upsert (no merge) and persists best-effort: write failures are
-//! swallowed like grants (the in-memory plan is still honoured this
-//! process and the save already succeeded; surfacing a storage
-//! error would misreport it). `updatedAt` is an RFC3339 UTC string
+//! upsert (no merge) and saves a fenced snapshot before updating the
+//! in-memory store. `updatedAt` is an RFC3339 UTC string
 //! built from `SystemTime` by a tiny dependency-free formatter
 //! (sessions stamp the literal `"now"`; a plan is a durable user
 //! document, so its stamp is a real time).
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -71,20 +70,17 @@ fn require_session_id(session_id: &str) -> CmdResult<()> {
     Ok(())
 }
 
-/// Persist the plans snapshot best-effort (parent create + pretty
-/// write; every failure swallowed, like grants/projects).
-fn persist_plans(state: &AgentState, plans: &HashMap<String, PlanDto>) {
+/// Persist a complete plans snapshot, without truncating the old store.
+fn persist_plans(state: &AgentState, plans: &HashMap<String, PlanDto>) -> CmdResult<()> {
     let Some(path) = state.plans_path.as_deref() else {
-        return;
+        return Ok(());
     };
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    if let Ok(text) = serde_json::to_string_pretty(plans) {
-        let _ = std::fs::write(path, text);
-    }
+    let parent = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let file = path.file_name().ok_or("Plan store filename is missing.")?;
+    std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let target = redchats_code_core::resolve(parent, Path::new(file)).map_err(|error| error.to_string())?;
+    let text = serde_json::to_string_pretty(plans).map_err(|error| error.to_string())?;
+    redchats_code_core::atomic_write_private(&target, &text).map_err(|error| error.to_string())
 }
 
 /// `agent_plan_get` core: the saved plan for `session_id`, if any.
@@ -94,7 +90,7 @@ pub(crate) fn get_inner(state: &AgentState, session_id: &str) -> CmdResult<Optio
 }
 
 /// `agent_plan_save` core: full-replace upsert of the plan for
-/// `session_id`, stamped now, persisted best-effort.
+/// `session_id`, stamped now and persisted before publishing.
 pub(crate) fn save_inner(
     state: &AgentState,
     session_id: &str,
@@ -114,12 +110,11 @@ pub(crate) fn save_inner(
         markdown: markdown.to_owned(),
         updated_at: now_rfc3339_utc(),
     };
-    let snapshot = {
-        let mut plans = state.lock_plans()?;
-        plans.insert(session_id.to_owned(), plan.clone());
-        plans.clone()
-    };
-    persist_plans(state, &snapshot);
+    let mut plans = state.lock_plans()?;
+    let mut next = plans.clone();
+    next.insert(session_id.to_owned(), plan.clone());
+    persist_plans(state, &next)?;
+    *plans = next;
     Ok(plan)
 }
 
