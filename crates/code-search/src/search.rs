@@ -21,7 +21,7 @@
 
 use crate::ast::StructuralTemplate;
 use crate::filter::{
-    IncludeFilter, LimitReason, collect_candidates, find_rank, prepare_overlay, retain_page,
+    IncludeFilter, LimitReason, find_rank, prepare_overlay, retain_page,
     walk_candidates,
 };
 use crate::scan::{Collector, Matcher};
@@ -366,32 +366,46 @@ pub fn find(request: &SearchRequest<'_>) -> Result<SearchOutcome, SearchError> {
 /// by shorter path then path. No contents are read; ranking is over
 /// the walked (possibly cap-bounded) prefix of a huge tree — stated.
 pub fn find_paths(request: &FindPathsRequest<'_>) -> Result<FindPathsOutcome, SearchError> {
-    validate_literal(request.query)?;
+    if request.query.is_empty() {
+        return Err(SearchError::EmptyQuery);
+    }
+    find_workspace_paths(request, MAX_FIND_PATHS_RESULTS)
+}
+
+/// List or rank paths for a workspace view. An empty query lists paths that
+/// match the include filter, ordered by path.
+pub fn find_workspace_paths(
+    request: &FindPathsRequest<'_>,
+    page_cap: usize,
+) -> Result<FindPathsOutcome, SearchError> {
+    if !request.query.is_empty() {
+        validate_literal(request.query)?;
+    }
     check_cancel(request.cancel)?;
     let root = canonical_root(request.root)?;
     let deadline = Instant::now() + request.limits.timeout;
-    let walk = collect_candidates(&root, request.cancel, deadline, request.limits.max_entries)?;
-    let mut reasons = walk.reasons;
     let query_lower = request.query.to_lowercase();
+    let listing = query_lower.is_empty();
     let mut ranked: Vec<(u8, usize, String)> = Vec::new();
-    for file in &walk.files {
-        check_cancel(request.cancel)?;
-        if Instant::now() >= deadline {
-            reasons.insert(LimitReason::Timeout);
-            break;
+    let mut reasons = walk_candidates(
+        &root, request.cancel, deadline, request.limits.max_entries, |file| {
+            if request.include.matches(&file.relative) {
+                if listing {
+                    ranked.push((0, 0, file.posix));
+                } else if let Some(rank) = find_rank(&file.posix, &query_lower) {
+                    ranked.push((rank, file.posix.len(), file.posix));
+                }
+            }
+            Ok(false)
         }
-        if request.include.matches(&file.relative)
-            && let Some(rank) = find_rank(&file.posix, &query_lower)
-        {
-            ranked.push((rank, file.posix.len(), file.posix.clone()));
-        }
-    }
+    )?;
+    check_cancel(request.cancel)?;
     ranked.sort();
     let total_matches = ranked.len();
     let page = request
         .limits
         .max_retained_matches
-        .min(MAX_FIND_PATHS_RESULTS);
+        .min(page_cap);
     ranked.truncate(page);
     let paths: Vec<String> = ranked.into_iter().map(|(_, _, posix)| posix).collect();
     let omitted_count = total_matches.saturating_sub(paths.len());

@@ -52,5 +52,5 @@ pub use search::{
     MAX_FILE_BYTES, MAX_FIND_PATHS_RESULTS, MAX_LITERAL_QUERY_CHARS, MAX_MATCHES_PER_FILE,
     MAX_REGEX_COMPILED_BYTES, MAX_REGEX_DFA_BYTES, MAX_REGEX_PATTERN_CHARS, MAX_SEARCH_DURATION,
     MAX_TOTAL_BYTES, SearchError, SearchLimits, SearchMatch, SearchMode, SearchOutcome,
-    SearchRequest, find, find_paths,
+    SearchRequest, find, find_paths, find_workspace_paths,
 };
