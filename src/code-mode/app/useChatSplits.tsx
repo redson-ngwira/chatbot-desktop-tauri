@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CodeDataSource, SessionItem } from './data.ts';
 import SplitPane from './SplitPane.tsx';
 import type { ComposerSendContext } from '../composer/Composer.tsx';
-import { augmentSendText, sendableAttachmentIds } from '../composer/composerLogic.ts';
+import { augmentSendText, workspaceContextFiles, sendableAttachmentIds } from '../composer/composerLogic.ts';
 import type { PlanBuildKind, PlanBuildSource } from '../chat/planBuild.ts';
 import { resolvePlanHandoff } from './planHandoff.ts';
 import type { CodeSendOptions } from './sendTarget.ts';
@@ -132,7 +132,7 @@ export function useChatSplits({
     const opts: CodeSendOptions = {
       model: ctx.modelId || undefined, mode: ctx.mode,
       attachmentIds: sendableAttachmentIds(ctx.attachments),
-      action: ctx.action, chips: ctx.chips, titleText: text,
+      action: ctx.action, chips: ctx.chips, contextFiles: workspaceContextFiles(ctx.chips), titleText: text,
     };
     data.send(sessionId, prompt, opts);
   }

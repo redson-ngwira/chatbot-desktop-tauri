@@ -92,6 +92,7 @@ pub(crate) struct PendingContinuation {
     pub(crate) row_id: String,
     pub(crate) model: String,
     pub(crate) mode: redchats_agent_core::session::TurnMode,
+    pub(crate) context_files: Vec<super::turns::project_context::FileReference>,
 }
 
 /// Managed Tauri state root (sessions, remembered projects and

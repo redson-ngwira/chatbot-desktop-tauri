@@ -133,6 +133,7 @@ pub struct GatewayConversationClient {
     cookie_header: Option<String>,
     model: Option<String>,
     system_prompt: String,
+    project_context: Option<std::sync::Arc<crate::agent::turns::project_context::ProjectContext>>,
     conversation_id: Option<String>,
     resolved_model: Option<String>,
     /// Round watermark kept for the call site; the preamble itself
@@ -156,12 +157,21 @@ impl GatewayConversationClient {
             cookie_header,
             model: model.filter(|value| !value.trim().is_empty()),
             system_prompt,
+            project_context: None,
             conversation_id: None,
             resolved_model: None,
             preamble_sent: false,
             tools_sent: 0,
             http: blocking_client()?,
         })
+    }
+
+    pub(crate) fn with_project_context(
+        mut self,
+        context: Option<std::sync::Arc<crate::agent::turns::project_context::ProjectContext>>,
+    ) -> Self {
+        self.project_context = context;
+        self
     }
 
     fn cookie_value(&self) -> Result<reqwest::header::HeaderValue, String> {

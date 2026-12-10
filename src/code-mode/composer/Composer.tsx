@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { ArrowUp, AudioLines, ChevronDown, Mic, Monitor, X } from 'lucide-react';
-import type { CodeDataSource, SendOptions } from '../app/data.ts';
+import type { CodeDataSource, QueueOptions } from '../app/data.ts';
 import AttachButton from './AttachButton.tsx';
 import { AttachmentChips, ContextChips, QueuedChips } from './AttachmentChips.tsx';
 import { uploadAttachment } from '../bridge/ports/upload.ts';
@@ -10,7 +10,7 @@ import McpPanel from './McpPanel.tsx';
 import ModelMenu, { DEMO_MODELS } from './ModelMenu.tsx';
 import SlashMenu from './SlashMenu.tsx';
 import {
-  MODE_CHIP_CLASS, MODE_PLACEHOLDERS, augmentSendText, cycleMode, detectTrigger, insertTokenAtCaret, resolveSendButton, resolveSendKey,
+  workspaceContextFiles, MODE_CHIP_CLASS, MODE_PLACEHOLDERS, augmentSendText, cycleMode, detectTrigger, insertTokenAtCaret, resolveSendButton, resolveSendKey,
   updateAttachment, withAttachment, withoutAttachment,
   type AttachmentChip, type ComposerMode, type ContextChip, type ModelOption, type SendAction, type TriggerKind,
 } from './composerLogic.ts';
@@ -52,7 +52,7 @@ export default function Composer({
   onRemoveChip?: (id: string) => void;
   /** Session for host-backed queueing + sending state; queue props below wire the controlled follow-up queue. */
   sessionId?: string | null; queuedMessages?: string[];
-  onQueueMessage?: (text: string, options?: Pick<SendOptions, 'mode' | 'model'>) => Promise<unknown> | void;
+  onQueueMessage?: (text: string, options?: QueueOptions) => Promise<unknown> | void;
   onRemoveQueued?: (index: number) => void;
   initialMode?: ComposerMode;
   initialModelId?: string;
@@ -123,7 +123,7 @@ export default function Composer({
     const value = text.trim();
     if (!value) return;
     if (value.startsWith('/canvas')) { onOpenCanvas?.(); clearInput(); return; }
-    if (queue.enqueue(augmentSendText(value, { mode, chips, attachments }), { mode, model: modelId || undefined })) clearInput();
+    if (queue.enqueue(augmentSendText(value, { mode, chips, attachments }), { mode, model: modelId || undefined, contextFiles: workspaceContextFiles(chips) })) clearInput();
   };
   const doStop = () => { setSending(false); onStop?.(); };
   /** Stage picked/pasted files through the upload port, chip per file. */

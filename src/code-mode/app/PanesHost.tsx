@@ -122,12 +122,13 @@ function stablePlanSessionId(): string {
   }
 }
 
-function chipFromSelection(ref: SelectionRef): ContextChip {
+function chipFromSelection(ref: SelectionRef, referenceOnly = false): ContextChip {
   return {
     id: `${ref.file}-${ref.startLine}-${ref.endLine}`,
     file: ref.file,
     startLine: ref.startLine,
     endLine: ref.endLine,
+    referenceOnly,
   };
 }
 
@@ -189,8 +190,8 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
     if (tabState.tabs.length === 0) onEmpty?.();
   }, [tabState.tabs.length, onEmpty]);
 
-  function addToSideChat(ref: SelectionRef): void {
-    setSideChips((chips) => withContextChip(chips, chipFromSelection(ref)));
+  function addToSideChat(ref: SelectionRef, referenceOnly = false): void {
+    setSideChips((chips) => withContextChip(chips, chipFromSelection(ref, referenceOnly)));
     setTabState((s) => {
       if (s.tabs.some((t) => t.kind === 'sidechat')) {
         return { ...s, activeId: SIDECHAT_TAB.id };
@@ -253,8 +254,8 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
         return (
           <DiffReviewPane
             account={accountId ?? undefined}
-            onAddToChat={(ref) => onAddToChat?.(chipFromSelection(ref))}
-            onAddToSideChat={addToSideChat}
+            onAddToChat={(ref) => onAddToChat?.(chipFromSelection(ref, true))}
+            onAddToSideChat={(ref) => addToSideChat(ref, true)}
           />
         );
       case 'terminal': return <TerminalPane />;

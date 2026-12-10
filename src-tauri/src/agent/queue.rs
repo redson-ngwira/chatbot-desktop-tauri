@@ -28,6 +28,7 @@ pub(crate) struct FollowUp {
     pub text: String,
     pub mode: Option<TurnMode>,
     pub model: Option<String>,
+    pub context_files: Vec<super::turns::project_context::FileReference>,
 }
 
 
@@ -59,7 +60,7 @@ impl AgentState {
     /// queue is left unchanged in both cases.
     #[cfg(test)]
     pub(crate) fn queue_message(&self, session_id: &str, text: &str) -> Result<usize, String> {
-        self.push_follow_up(session_id, FollowUp { text: text.to_owned(), mode: None, model: None })
+        self.push_follow_up(session_id, FollowUp { text: text.to_owned(), mode: None, model: None, context_files: Vec::new() })
     }
 
     fn push_follow_up(&self, session_id: &str, follow_up: FollowUp) -> Result<usize, String> {
@@ -242,10 +243,11 @@ pub fn agent_queue_message(
     text: String,
     mode: Option<String>,
     model: Option<String>,
+    context_files: Option<Vec<super::turns::project_context::FileReference>>,
 ) -> Result<usize, String> {
     let mode = mode.as_deref().map(super::turns::parse_mode).transpose()?;
     ensure_session_exists(agent_state.inner(), &session_id)?;
-    agent_state.push_follow_up(&session_id, FollowUp { text, mode, model })
+    agent_state.push_follow_up(&session_id, FollowUp { text, mode, model, context_files: super::turns::bounded_refs(context_files) })
 }
 
 /// Peek the session's queued follow-up messages in FIFO order.

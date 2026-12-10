@@ -22,6 +22,7 @@ fn build_client_is_always_gateway_regardless_of_env_key() {
             "http://127.0.0.1:1".into(),
             None,
             Some("/tmp/ws".into()),
+            None,
         )
         .expect("gateway client builds without an explicit model");
         client.complete(&[], &[]).unwrap_err()

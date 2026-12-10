@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { ArrowLeftRight, Check, FileDiff, X } from 'lucide-react';
 import type { ChangeFile, Decisions, Hunk, SelectionRef } from './paneModel.ts';
-import { acceptAll, fileBaseName, rejectAll, selectionRefFromLines, withDecision, withPathDecisions } from './paneModel.ts';
+import { acceptAll, rejectAll, selectionRefFromLines, withDecision, withPathDecisions } from './paneModel.ts';
 import { SelectionPill, useSelectionPill } from './selectionPill.tsx';
 import { CHANGES_FILES, DIFF_PATH } from './fixtures.ts';
 import { AGENT_PANE_ACCOUNT, resolveProjectRoot, useProjectChanges, useProjectGitStatus } from './projectScope.ts';
@@ -52,8 +52,10 @@ export function DiffReviewPane({ path, hunks, files: filesProp, account = AGENT_
   const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
   const [scopePref, setScopePref] = useState<ChangesScope>('agent');
   const rootRef = useRef<HTMLDivElement>(null);
-  const { pill, clearSelection } = useSelectionPill(rootRef, (start, end) =>
-    selectionRefFromLines(fileBaseName(start.file ?? end.file ?? path ?? DIFF_PATH), [start.line, end.line]));
+  const { pill, clearSelection } = useSelectionPill(rootRef, (start, end) => {
+    if (start.file && end.file && start.file !== end.file) return null;
+    return selectionRefFromLines(start.file ?? end.file ?? path ?? DIFF_PATH, [start.line, end.line]);
+  });
   const gitSummary = gitState.status === 'ready' ? gitState.summary : null;
   const derived = deriveChangesPane({ files: displayFiles, decisions, selectedPaths, scopePref, gitSummary });
   const { gitTotals, availableScopes, scope, primaryTotals, selectedEffective, scopedHunks, pending, reviewed, stageFiles } = derived;

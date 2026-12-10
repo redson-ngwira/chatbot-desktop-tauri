@@ -140,6 +140,12 @@ export interface ContextChip {
   file: string;
   startLine: number;
   endLine: number;
+  /** A diff reference may describe lines outside the current file version. */
+  referenceOnly?: boolean;
+}
+
+export function workspaceContextFiles(chips: ContextChip[]): ContextChip[] {
+  return chips.filter((chip) => !chip.referenceOnly).slice(0, 4);
 }
 
 export function contextChipLabel(chip: ContextChip): string {

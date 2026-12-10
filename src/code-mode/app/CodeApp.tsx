@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createDefaultDataSourceOnce, type CodeDataSource, type TauriDataSource } from './tauriDataSource.ts';
 import Composer, { type ComposerSendContext } from '../composer/Composer.tsx';
-import { augmentSendText, sendableAttachmentIds, withContextChip, withoutContextChip, type ComposerMode, type ContextChip } from '../composer/composerLogic.ts';
+import { augmentSendText, workspaceContextFiles, sendableAttachmentIds, withContextChip, withoutContextChip, type ComposerMode, type ContextChip } from '../composer/composerLogic.ts';
 import { planBuildSource, type PlanBuildKind, type PlanBuildSource } from '../chat/planBuild.ts';
 import { resolvePlanHandoff } from './planHandoff.ts';
 import { useMentionFiles } from '../composer/useMentionFiles.ts';
@@ -159,7 +159,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
     const opts: CodeSendOptions = {
       model: ctx.modelId || undefined, mode: ctx.mode,
       attachmentIds: sendableAttachmentIds(ctx.attachments),
-      action: ctx.action, chips: ctx.chips, titleText: text,
+      action: ctx.action, chips: ctx.chips, contextFiles: workspaceContextFiles(ctx.chips), titleText: text,
     };
     const targetId = sendWithAutoCreate(data, activeSessionId, prompt, opts);
     if (targetId !== activeSessionId) activateSession(targetId);

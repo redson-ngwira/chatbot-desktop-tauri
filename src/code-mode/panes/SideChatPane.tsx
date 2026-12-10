@@ -5,7 +5,7 @@ import { DATA_CHANGED_EVENT } from '../app/agentWire.ts';
 import AssistantTurn from '../chat/AssistantTurn.tsx';
 import UserBubble from '../chat/UserBubble.tsx';
 import Composer, { type ComposerSendContext } from '../composer/Composer.tsx';
-import { augmentSendText, sendableAttachmentIds, type ContextChip } from '../composer/composerLogic.ts';
+import { augmentSendText, workspaceContextFiles, sendableAttachmentIds, type ContextChip } from '../composer/composerLogic.ts';
 import type { CodeSendOptions } from '../app/sendTarget.ts';
 import type { MentionFile } from '../composer/MentionMenu.tsx';
 import './panes.css';
@@ -93,6 +93,7 @@ export function SideChatPane({
     const options: CodeSendOptions = {
       model: ctx?.modelId || undefined, mode: ctx?.mode,
       action: ctx?.action,
+      contextFiles: ctx ? workspaceContextFiles(ctx.chips) : undefined,
       attachmentIds: ctx ? sendableAttachmentIds(ctx.attachments) : undefined,
     };
     data.send(id, prompt, options);

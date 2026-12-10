@@ -20,7 +20,7 @@
 // rolls back. Refresh failures keep the current list silently (the
 // next settle/turn-done retries) so streaming never spams the note.
 import { useEffect, useRef, useState } from 'react';
-import type { CodeDataSource, SendOptions } from '../app/data.ts';
+import type { CodeDataSource, QueueOptions } from '../app/data.ts';
 import { DATA_CHANGED_EVENT } from '../app/agentWire.ts';
 import { fromCommandError } from '../bridge/faults.ts';
 import { agentQueueMessage, agentQueuedMessages } from '../bridge/ports/queue.ts';
@@ -37,7 +37,7 @@ export interface ComposerQueueControls {
   /** Inline fault note (formatted fault text only), or null. */
   note: string | null;
   /** Queue one (already context-augmented) text. False = refused locally (blank/full) so the composer keeps the input text. */
-  enqueue(text: string, options?: Pick<SendOptions, 'mode' | 'model'>): boolean;
+  enqueue(text: string, options?: QueueOptions): boolean;
   /** Remove one display item (host queue itself has no dequeue command). */
   remove(id: string): void;
 }
@@ -50,7 +50,7 @@ export function useComposerQueue(opts: {
   /** Parent-owned display texts (controlled mode). */
   queuedMessages?: string[];
   /** Parent queue delegate returning the host queue length (controlled mode). */
-  onQueueMessage?: (text: string, options?: Pick<SendOptions, 'mode' | 'model'>) => Promise<unknown> | void;
+  onQueueMessage?: (text: string, options?: QueueOptions) => Promise<unknown> | void;
   /** Parent display-removal delegate (controlled mode). */
   onRemoveQueued?: (index: number) => void;
 }): ComposerQueueControls {
@@ -104,7 +104,7 @@ export function useComposerQueue(opts: {
     return () => window.removeEventListener(DATA_CHANGED_EVENT, onChanged);
   }, [controlled, opts.inTauri, opts.sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const enqueue = (raw: string, options?: Pick<SendOptions, 'mode' | 'model'>): boolean => {
+  const enqueue = (raw: string, options?: QueueOptions): boolean => {
     const value = raw.trim();
     if (value === '') return false;
     if (items.length >= MAX_QUEUED_MESSAGES) {

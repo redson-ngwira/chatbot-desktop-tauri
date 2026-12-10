@@ -1,6 +1,6 @@
 import { createActiveTurns } from './activeTurns.ts';
 // Tauri-backed `CodeDataSource` (sync data.ts over async host commands; approvals/queue/editor/factory/events split out for size). Getters return cache copies; async results notify via DATA_CHANGED_EVENT. No reply fabricated.
-import { noteFirstSend, type ChatMessage, type CodeDataSource, type SendOptions, type SessionItem } from './data.ts';
+import { noteFirstSend, type ChatMessage, type CodeDataSource, type QueueOptions, type SendOptions, type SessionItem } from './data.ts';
 import { defaultInvoke, defaultListen, isTauriEnvironment, type TauriInvokeFn, type TauriListenFn } from './tauriEnv.ts';
 import { fromCommandError } from '../bridge/faults.ts';
 import { agentOpenInEditor } from '../bridge/ports/ide.ts'; import { createQueueStore } from './tauriQueue.ts';
@@ -216,7 +216,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
         void active.done.then(restart, restart);
       } else {
         const enqueue = () => queues.queueMessage(active.hostId ?? sessionId, trimmed, {
-          model: opts?.model, mode: opts?.mode,
+          model: opts?.model, mode: opts?.mode, contextFiles: opts?.contextFiles,
         }).catch((error: unknown) => reportTurnError(active.hostId ?? sessionId, 'Queue failed', error));
         if (active.hostId) void enqueue();
         else {
@@ -228,7 +228,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     }
     if (approvals?.get(sessionId)) {
       void queues.queueMessage(sessionId, trimmed, {
-        model: opts?.model, mode: opts?.mode,
+        model: opts?.model, mode: opts?.mode, contextFiles: opts?.contextFiles,
       }).catch((error: unknown) => reportTurnError(sessionId, 'Queue failed', error));
       return;
     }
@@ -246,6 +246,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     const args: Record<string, unknown> = { text: trimmed, cwd: getWorkspaceRoot() ?? '' };
     if (opts?.model) args.model = opts.model;
     if (opts?.mode) args.mode = opts.mode;
+    if (opts?.contextFiles?.length) args.contextFiles = opts.contextFiles;
     let settledId = sessionId;
     const job = activeTurns.start(sessionId, async (turn) => {
       const id = pending ? await pending : sessionId;
@@ -277,7 +278,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     },
     send,
     lastSendAction(sessionId: string): CodeSendOptions['action'] { return lastSendActions.get(sessionId); },
-    queueMessage(sessionId: string, text: string, options?: Pick<SendOptions, 'mode' | 'model'>): Promise<number> { return queues.queueMessage(sessionId, text, options); }, queuedMessages(sessionId: string): string[] { return queues.queuedMessages(sessionId); }, removeQueuedMessage(sessionId: string, index: number): boolean { return queues.removeQueuedMessage(sessionId, index); },
+    queueMessage(sessionId: string, text: string, options?: QueueOptions): Promise<number> { return queues.queueMessage(sessionId, text, options); }, queuedMessages(sessionId: string): string[] { return queues.queuedMessages(sessionId); }, removeQueuedMessage(sessionId: string, index: number): boolean { return queues.removeQueuedMessage(sessionId, index); },
     isSending(sessionId: string): boolean { return Boolean(activeTurns.get(sessionId)); },
     pendingApproval(sessionId: string): AgentPendingApproval | null { return approvals?.get(sessionId) ?? null; },
     async decideApproval(sessionId: string, decision: PendingApprovalDecision): Promise<void> {

@@ -36,6 +36,8 @@ mod deltas;
 mod dto;
 mod emit;
 mod plan_result;
+pub(crate) mod project_context;
+use project_context::FileReference;
 mod resolve;
 
 use resolve::resolve_ctx_model;
@@ -109,7 +111,7 @@ pub(crate) fn run_turn_inner(
     factory: Option<&ModelClientFactory>,
 ) -> Result<TurnRun, String> {
     run_turn_inner_with_mode(
-        state, session_id, Some(text), model, cwd, client, spill_dir, factory, TurnMode::Code, None, None, None,
+        state, session_id, Some(text), model, cwd, client, spill_dir, factory, TurnMode::Code, None, None, None, &[],
     )
 }
 
@@ -127,6 +129,7 @@ pub(crate) fn run_turn_inner_with_mode(
     observer: Option<&ToolObserver<'_>>,
     approval: Option<(PendingApprovalRecord, bool)>,
     request_cancel: Option<&TurnCancel>,
+    context_files: &[FileReference],
 ) -> Result<TurnRun, String> {
     // Session-root rule (see `resolve_send_cwd`); a fresh bind is
     // persisted by the `state.persist()` at the end of this fn.
@@ -240,7 +243,7 @@ pub(crate) fn run_turn_inner_with_mode(
                     kind: kind_wire(&call.name).to_owned(),
                     args_json: call.args_json.clone(),
                     command: Some(command.clone()),
-                    continuation: Some(PendingContinuation { row_id, model: model.to_owned(), mode }),
+                    continuation: Some(PendingContinuation { row_id, model: model.to_owned(), mode, context_files: context_files.to_vec() }),
                 };
                 if let Ok(mut pending) = state.lock_pending_approvals() {
                     pending.insert(session_id.to_owned(), record);
@@ -316,6 +319,10 @@ pub(crate) fn run_turn_inner_with_mode(
     })
 }
 
+pub(super) fn bounded_refs(references: Option<Vec<FileReference>>) -> Vec<FileReference> {
+    references.unwrap_or_default().into_iter().take(4).collect()
+}
+
 pub(super) fn parse_mode(value: &str) -> Result<TurnMode, String> {
     TurnMode::parse(value).ok_or_else(|| "unsupported agent mode".to_owned())
 }
@@ -338,13 +345,14 @@ pub async fn agent_send_message(
     model: Option<String>,
     mode: Option<String>,
     cwd: String,
+    context_files: Option<Vec<FileReference>>,
 ) -> Result<SendResult, String> {
     let turn_mode = mode.as_deref().map(parse_mode).transpose()?.unwrap_or_default();
     let request = TurnRequest::acquire(agent_state.inner(), &session_id)?;
     if agent_state.lock_pending_approvals()?.contains_key(&session_id) {
         return Err("Resolve the pending command before sending another message.".to_owned());
     }
-    drive_turns(app, agent_state, api_state, session_id, Some(text), model, turn_mode, cwd, None, request.cancellation()).await
+    drive_turns(app, agent_state, api_state, session_id, Some(text), model, turn_mode, cwd, None, request.cancellation(), bounded_refs(context_files)).await
 }
 
 /// Decide a pending tool call by host-minted ID and continue the same conversation.
@@ -367,9 +375,10 @@ pub async fn agent_decide_approval(
     let continuation = record.continuation.as_ref().ok_or("Approval has no associated turn.")?;
     let model = (!continuation.model.is_empty()).then(|| continuation.model.clone());
     let mode = continuation.mode;
+    let context_files = continuation.context_files.clone();
     drive_turns(
         app, agent_state, api_state, session_id, None, model, mode, String::new(),
-        Some((record, approved)), request.cancellation(),
+        Some((record, approved)), request.cancellation(), context_files,
     ).await
 }
 
@@ -385,10 +394,12 @@ async fn drive_turns(
     cwd: String,
     mut approval: Option<(PendingApprovalRecord, bool)>,
     cancel: TurnCancel,
+    mut context_files: Vec<FileReference>,
 ) -> Result<SendResult, String> {
     // Fail fast on a missing root; a fresh session bind persists
     // now so it survives even if the turn later fails to start.
-    let (_, newly_bound) = resolve_send_cwd(agent_state.inner(), &session_id, &cwd)?;
+    let (resolved_root, newly_bound) = resolve_send_cwd(agent_state.inner(), &session_id, &cwd)?;
+    let context_root = agent_state.lock_sessions()?.session_root(&session_id).map(|_| resolved_root);
     if newly_bound {
         agent_state.persist()?;
     }
@@ -435,30 +446,29 @@ async fn drive_turns(
         let cwd_turn = cwd.clone();
         let spill_turn = spill_dir.clone();
         let mode_turn = turn_mode;
-        // Sub-agent factory: each `task` child builds a fresh gateway
-        // client from the same backend/cookie/model (never shared
-        // mutable state).
-        let factory = {
-            let model = next_model.clone();
-            let backend = backend.clone();
-            let cookie_header = cookie_header.clone();
-            let cwd = cwd.clone();
-            move || {
-                client::build_client(
-                    model.clone(),
-                    backend.clone(),
-                    cookie_header.clone(),
-                    Some(cwd.clone()),
-                )
-            }
-        };
         let turn_cancel = cancel.clone();
+        let context_root_for_turn = context_root.clone();
+        let references = std::mem::take(&mut context_files);
         let joined = tauri::async_runtime::spawn_blocking(move || {
+            let project_context = context_root_for_turn.as_deref()
+                .and_then(|root| project_context::collect(root, &references))
+                .map(std::sync::Arc::new);
+            let factory = {
+                let model = model_turn.clone();
+                let backend = backend_turn.clone();
+                let cookie = cookie_turn.clone();
+                let cwd = cwd_turn.clone();
+                let context = project_context.clone();
+                move || client::build_client(
+                    model.clone(), backend.clone(), cookie.clone(), Some(cwd.clone()), context.clone(),
+                )
+            };
             let client_box = client::build_client(
                 model_turn,
                 backend_turn,
                 cookie_turn,
                 Some(cwd_turn.clone()),
+                project_context,
             )?;
             let mut tap_client = DeltaTapClient {
                 inner: client_box,
@@ -484,6 +494,7 @@ async fn drive_turns(
                 Some(&observe),
                 decision,
                 Some(&turn_cancel),
+                &references,
             )
         })
         .await
@@ -520,6 +531,7 @@ async fn drive_turns(
             Some(queued) => {
                 chained += 1;
                 next_text = Some(queued.text);
+                context_files = queued.context_files;
                 turn_mode = queued.mode.unwrap_or(turn_mode);
                 if queued.model.is_some() {
                     next_model = queued.model;

@@ -284,7 +284,7 @@ pub fn extract_tool_calls(value: &Value) -> Vec<ToolCallReq> {
 // The server-owned agent-turn builder/parser lives in
 // `agent_turn.rs` (size ratchet); re-exported here so existing
 // `mapping::…` call sites and tests keep their paths.
-pub use super::agent_turn::{agent_turn_request, agent_turn_transcript};
+pub use super::agent_turn::agent_turn_transcript;
 
 /// Parse a non-streaming agent-turn reply
 /// (`{message:{content, calls:[{id,name,arguments}]}}`). Server

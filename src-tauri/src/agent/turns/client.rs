@@ -194,11 +194,12 @@ impl ModelClient for GatewayEphemeralClient {
 /// process env. `model` is the caller's override (else the gateway
 /// resolves its model from `/api/session`); the system prompt is
 /// built from `cwd`.
-pub fn build_client(
+pub(crate) fn build_client(
     model: Option<String>,
     backend: String,
     cookie_header: Option<String>,
     cwd: Option<String>,
+    project_context: Option<std::sync::Arc<super::project_context::ProjectContext>>,
 ) -> Result<Box<dyn ModelClient + Send>, String> {
     let system_prompt = gateway::agent_system_prompt(cwd.as_deref());
     Ok(Box::new(gateway::GatewayConversationClient::new(
@@ -206,7 +207,7 @@ pub fn build_client(
         cookie_header,
         model,
         system_prompt,
-    )?))
+    )?.with_project_context(project_context)))
 }
 
 #[cfg(test)]

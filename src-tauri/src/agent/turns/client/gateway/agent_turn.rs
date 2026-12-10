@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use super::mapping::parse_agent_turn_response;
 use super::turn_stream::{MAX_FRAME_BYTES, MEDIA_TYPE, read_turn_stream};
 use super::{GatewayConversationClient, error_detail, retryable};
+use crate::agent::turns::project_context::ProjectContext;
 
 // --- server-owned agent turn (`POST /api/agent/turn`) ---
 
@@ -346,15 +347,16 @@ pub fn agent_turn_transcript(history: &[Message]) -> Result<Vec<Value>, String> 
 /// server owns the system prompt and tool definitions; no client
 /// `tools`/`system` fields exist. Enable the existing directory tool
 /// flag only when the local turn advertises that capability.
-pub fn agent_turn_request(
+pub(crate) fn agent_turn_request(
     model: &str,
     history: &[Message],
     create_directory: bool,
+    project_context: Option<&ProjectContext>,
 ) -> Result<Value, String> {
     Ok(json!({
         "model": model,
         "messages": agent_turn_transcript(history)?,
-        "projectContext": Value::Null,
+        "projectContext": project_context,
         "createDirectory": create_directory,
     }))
 }
@@ -376,7 +378,7 @@ impl GatewayConversationClient {
         on_delta: &mut dyn FnMut(String),
     ) -> Result<ModelReply, String> {
         let create_directory = tools.iter().any(|tool| tool.name == "create_directory");
-        let body = agent_turn_request(model, history, create_directory)
+        let body = agent_turn_request(model, history, create_directory, self.project_context.as_deref())
             .map_err(|error| format!("gateway agent turn error: {error}"))?;
         let url = format!("{}/api/agent/turn", self.backend);
         let mut attempt = 0u32;

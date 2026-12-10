@@ -3,6 +3,7 @@
 // follow-up texts here instead of sending them as ordinary messages;
 // the host drains them after each turn (queue-then-run). Only the
 // `main` webview may invoke (host label gate).
+import type { ContextChip } from '../../composer/composerLogic.ts';
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 
 type BridgeInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -15,7 +16,7 @@ const defaultInvoke: BridgeInvoke = tauriInvoke;
  * never as raw user text.
  */
 export function agentQueueMessage(
-  args: { sessionId: string; text: string; mode?: string; model?: string },
+  args: { sessionId: string; text: string; mode?: string; model?: string; contextFiles?: ContextChip[] },
   invoke: BridgeInvoke = defaultInvoke,
 ): Promise<number> {
   return invoke('agent_queue_message', args);

@@ -131,7 +131,7 @@ export function EditorPane({
   }, [currentMatch]);
   const fileName = crumbs[crumbs.length - 1] ?? 'file';
   const { pill, clearSelection } = useSelectionPill(rootRef, (start, end) =>
-    selectionRefFromLines(fileName, [start.line, end.line]));
+    selectionRefFromLines(selectionPath ?? fileName, [start.line, end.line]));
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!(e.metaKey || e.ctrlKey) || !pill) return;
