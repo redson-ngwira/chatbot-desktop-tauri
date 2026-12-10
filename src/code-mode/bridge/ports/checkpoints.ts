@@ -26,9 +26,10 @@ export function agentCheckpointSnapshot(
 }
 
 export function agentCheckpointList(
+  args: { root: string },
   invoke: BridgeInvoke = defaultInvoke,
 ): Promise<CheckpointInfo[]> {
-  return invoke('agent_checkpoint_list');
+  return invoke('agent_checkpoint_list', args);
 }
 
 export function agentCheckpointRestore(
@@ -39,8 +40,8 @@ export function agentCheckpointRestore(
 }
 
 export function agentCheckpointDelete(
-  args: { id: string },
+  args: { root: string; id: string },
   invoke: BridgeInvoke = defaultInvoke,
 ): Promise<boolean> {
-  return invoke('agent_checkpoint_delete', { id: args.id });
+  return invoke('agent_checkpoint_delete', args);
 }

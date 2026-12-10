@@ -364,7 +364,17 @@ pub fn atomic_write(target: &CheckedTarget, contents: &str) -> Result<(), PathEr
 /// Atomic write forcing `0o600` on unix (off-unix: mode distinction is a
 /// no-op and Windows ACL proof stays B-WIN; the write itself is atomic).
 pub fn atomic_write_private(target: &CheckedTarget, contents: &str) -> Result<(), PathError> {
-    write_atomic(target, contents.as_bytes(), WriteMode::Private, ExpectedText::Any).map(|_| ())
+    atomic_write_bytes_private(target, contents.as_bytes())
+}
+
+/// Atomically replace a file with raw bytes, preserving existing permissions on Unix.
+pub fn atomic_write_bytes(target: &CheckedTarget, bytes: &[u8]) -> Result<(), PathError> {
+    write_atomic(target, bytes, WriteMode::Preserve, ExpectedText::Any).map(|_| ())
+}
+
+/// Atomically write raw bytes with private permissions on Unix.
+pub fn atomic_write_bytes_private(target: &CheckedTarget, bytes: &[u8]) -> Result<(), PathError> {
+    write_atomic(target, bytes, WriteMode::Private, ExpectedText::Any).map(|_| ())
 }
 
 /// Write a text file if it still has the expected contents. `None` expects an absent file.

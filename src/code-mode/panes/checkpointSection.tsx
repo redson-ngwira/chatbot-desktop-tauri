@@ -2,6 +2,13 @@ import { useState } from 'react';
 import { History, RotateCcw, Trash2 } from 'lucide-react';
 import { deleteCheckpoint, restoreCheckpoint, useCheckpoints } from './checkpointHost.ts';
 
+function checkpointDate(label: string): string {
+  const epoch = /^unix-(\d+)$/.exec(label);
+  if (!epoch) return label;
+  const date = new Date(Number(epoch[1]) * 1_000);
+  return Number.isNaN(date.valueOf()) ? label : date.toLocaleString();
+}
+
 /**
  * Pre-edit checkpoints (Cursor timeline parity): the host snapshots
  * a file before the agent edits it; this section lists those
@@ -43,22 +50,21 @@ export function CheckpointSection({ onRestored }: { onRestored?: () => void }) {
       <div className="rp-checkpoints-head">
         <History size={13} aria-hidden />
         <span>Checkpoints</span>
-        <span className="rp-checkpoints-note">snapshots before agent edits · restore reverts files only</span>
       </div>
       {state.status === 'loading' ? <div className="rp-checkpoints-empty">Loading checkpoints…</div> : null}
       {state.status === 'error' ? (
         <div className="rp-checkpoints-empty" role="alert">{state.error}</div>
       ) : null}
       {state.status === 'ready' && state.checkpoints.length === 0 ? (
-        <div className="rp-checkpoints-empty">No checkpoints yet — the agent snapshots files before its first edit.</div>
+        <div className="rp-checkpoints-empty">No checkpoints for this workspace yet.</div>
       ) : null}
       {state.status === 'ready' ? state.checkpoints.map((checkpoint) => (
         <div className="rp-checkpoint-row" key={checkpoint.id}>
           <span className="rp-checkpoint-path">{checkpoint.path}</span>
-          <span className="rp-checkpoint-meta">{checkpoint.sizeBytes} B · {checkpoint.created}</span>
+          <span className="rp-checkpoint-meta">{checkpoint.sizeBytes.toLocaleString()} B · {checkpointDate(checkpoint.created)}</span>
           <button
             type="button" className="rp-btn" disabled={busyId !== null}
-            title="Restore this snapshot (files only; conversation untouched)"
+            title={`Restore ${checkpoint.path} from this checkpoint`}
             onClick={() => void run(checkpoint.id, 'restore')}
           >
             <RotateCcw size={12} aria-hidden /> Restore

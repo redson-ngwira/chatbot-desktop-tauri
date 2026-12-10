@@ -2,7 +2,7 @@
 //!
 //! [`snapshot`] copies a fenced file's current bytes into the
 //! checkpoints dir (`blobs/<id>.bin`) and appends a manifest entry
-//! (id, project-relative path, sha256, size, created label);
+//! (id, workspace digest, project-relative path, sha256, size, created label);
 //! [`restore`] writes the blob back under the same fence;
 //! [`list`] reads the manifest; [`delete`] removes blob + entry.
 //! All reads/writes of project files go through the
@@ -18,7 +18,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use redchats_code_core::{atomic_write_bytes, atomic_write_bytes_private, resolve, root_digest};
 use serde::{Deserialize, Serialize};
+use tauri::Emitter;
 
 use super::host::validate_root_dir;
 
@@ -35,6 +37,8 @@ pub struct CheckpointInfo {
     pub size_bytes: u64,
     /// Honest creation label (`unix-<secs since epoch>`).
     pub created: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    workspace: Option<String>,
 }
 
 static CHECKPOINT_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -77,37 +81,25 @@ fn load_manifest(dir: &Path) -> CmdResult<Vec<CheckpointInfo>> {
         .map_err(|e| format!("checkpoint manifest unreadable: {e}"))
 }
 
-/// Atomic-ish write: temp file in the destination dir, then rename.
-fn write_atomic(path: &Path, bytes: &[u8]) -> CmdResult<()> {
+fn write_private(path: &Path, bytes: &[u8]) -> CmdResult<()> {
     let parent = path.parent().ok_or("checkpoint path has no parent")?;
     std::fs::create_dir_all(parent)
         .map_err(|e| format!("checkpoint dir unavailable: {e}"))?;
-    let tmp = parent.join(format!(
-        ".{}-{}.tmp",
-        path.file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "checkpoint".into()),
-        std::process::id()
-    ));
-    std::fs::write(&tmp, bytes)
-        .map_err(|e| format!("checkpoint write failed: {e}"))?;
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        format!("checkpoint rename failed: {e}")
-    })
+    let name = path.file_name().ok_or("checkpoint path has no file name")?;
+    let target = resolve(parent, Path::new(name)).map_err(|error| error.to_string())?;
+    atomic_write_bytes_private(&target, bytes).map_err(|error| error.to_string())
 }
 
 fn save_manifest(dir: &Path, entries: &[CheckpointInfo]) -> CmdResult<()> {
     let text = serde_json::to_string_pretty(entries)
         .map_err(|e| format!("checkpoint manifest serialise failed: {e}"))?;
-    write_atomic(&manifest_path(dir), text.as_bytes())
+    write_private(&manifest_path(dir), text.as_bytes())
 }
 
 /// Snapshot `relative` under `root` into `dir`; returns the entry.
 pub fn snapshot(root: &Path, dir: &Path, relative: &str) -> CmdResult<CheckpointInfo> {
     let root = validate_root_dir(root)?;
-    let target = redchats_code_core::resolve(&root, Path::new(relative))
-        .map_err(|e| e.to_string())?;
+    let target = resolve(&root, Path::new(relative)).map_err(|e| e.to_string())?;
     let fresh = target.recheck().map_err(|e| e.to_string())?;
     if !fresh.path().is_file() {
         return Err(format!("checkpoint source not found: {relative}"));
@@ -116,24 +108,26 @@ pub fn snapshot(root: &Path, dir: &Path, relative: &str) -> CmdResult<Checkpoint
         .map_err(|e| format!("checkpoint source unavailable: {e}"))?;
     let sha256 = redchats_code_core::paths::sha256_hex(&bytes);
     let seq = CHECKPOINT_SEQ.fetch_add(1, Ordering::Relaxed) + 1;
-    let id = format!("checkpoint-{seq}-{}", &sha256[..16.min(sha256.len())]);
-    let secs = std::time::SystemTime::now()
+    let timestamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+        .unwrap_or_default();
+    let id = format!("checkpoint-{}-{}-{seq}-{}", timestamp.as_nanos(), std::process::id(), &sha256[..16]);
     let entry = CheckpointInfo {
         id: id.clone(),
         path: fresh.relative().to_string_lossy().replace('\\', "/"),
-        sha256: sha256.clone(),
+        sha256,
         size_bytes: bytes.len() as u64,
-        created: format!("unix-{secs}"),
+        created: format!("unix-{}", timestamp.as_secs()),
+        workspace: Some(root_digest(&root)),
     };
-    write_atomic(&blob_path(dir, &id), &bytes)?;
-    {
-        let _guard = MANIFEST_LOCK.lock().map_err(|e| format!("checkpoint lock poisoned: {e}"))?;
-        let mut entries = load_manifest(dir)?;
-        entries.push(entry.clone());
-        save_manifest(dir, &entries)?;
+    let _guard = MANIFEST_LOCK.lock().map_err(|e| format!("checkpoint lock poisoned: {e}"))?;
+    let mut entries = load_manifest(dir)?;
+    let blob = blob_path(dir, &id);
+    write_private(&blob, &bytes)?;
+    entries.push(entry.clone());
+    if let Err(error) = save_manifest(dir, &entries) {
+        let _ = std::fs::remove_file(&blob);
+        return Err(error);
     }
     Ok(entry)
 }
@@ -143,47 +137,54 @@ pub fn restore(root: &Path, dir: &Path, id: &str) -> CmdResult<CheckpointInfo> {
     if !valid_id(id) {
         return Err(format!("invalid checkpoint id: {id}"));
     }
+    let root = validate_root_dir(root)?;
+    let workspace = root_digest(&root);
+    let _guard = MANIFEST_LOCK.lock().map_err(|e| format!("checkpoint lock poisoned: {e}"))?;
     let entry = load_manifest(dir)?
         .into_iter()
-        .find(|e| e.id == id)
-        .ok_or_else(|| format!("checkpoint not found: {id}"))?;
-    let bytes = std::fs::read(blob_path(dir, id))
+        .find(|entry| entry.id == id && entry.workspace.as_deref() == Some(workspace.as_str()))
+        .ok_or_else(|| format!("checkpoint not found in this workspace: {id}"))?;
+    let blob = resolve(dir, &Path::new("blobs").join(format!("{id}.bin")))
+        .map_err(|error| error.to_string())?;
+    let bytes = std::fs::read(blob.path())
         .map_err(|e| format!("checkpoint blob unavailable: {e}"))?;
     let actual = redchats_code_core::paths::sha256_hex(&bytes);
     if actual != entry.sha256 {
         return Err(format!("checkpoint blob corrupt (sha256 mismatch): {id}"));
     }
-    let root = validate_root_dir(root)?;
-    let target = redchats_code_core::resolve(&root, Path::new(&entry.path))
+    let target = resolve(&root, Path::new(&entry.path))
         .map_err(|e| e.to_string())?;
-    let fresh = target.recheck().map_err(|e| e.to_string())?;
-    write_atomic(fresh.path(), &bytes)?;
+    if let Some(parent) = target.path().parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    atomic_write_bytes(&target, &bytes).map_err(|error| error.to_string())?;
     Ok(entry)
 }
 
-/// All checkpoints in `dir`, oldest first.
-pub fn list(dir: &Path) -> CmdResult<Vec<CheckpointInfo>> {
-    load_manifest(dir)
+/// Checkpoints belonging to this workspace, oldest first.
+pub fn list(root: &Path, dir: &Path) -> CmdResult<Vec<CheckpointInfo>> {
+    let workspace = root_digest(&validate_root_dir(root)?);
+    Ok(load_manifest(dir)?.into_iter()
+        .filter(|entry| entry.workspace.as_deref() == Some(workspace.as_str())).collect())
 }
 
 /// Delete checkpoint `id` (blob + manifest entry).
-pub fn delete(dir: &Path, id: &str) -> CmdResult<()> {
+pub fn delete(root: &Path, dir: &Path, id: &str) -> CmdResult<()> {
     if !valid_id(id) {
         return Err(format!("invalid checkpoint id: {id}"));
     }
+    let workspace = root_digest(&validate_root_dir(root)?);
     let _guard = MANIFEST_LOCK.lock().map_err(|e| format!("checkpoint lock poisoned: {e}"))?;
     let mut entries = load_manifest(dir)?;
     let before = entries.len();
-    entries.retain(|e| e.id != id);
+    entries.retain(|entry| entry.id != id || entry.workspace.as_deref() != Some(workspace.as_str()));
     if entries.len() == before {
-        return Err(format!("checkpoint not found: {id}"));
+        return Err(format!("checkpoint not found in this workspace: {id}"));
     }
     let blob = blob_path(dir, id);
-    if blob.exists() {
-        std::fs::remove_file(&blob)
-            .map_err(|e| format!("checkpoint blob delete failed: {e}"))?;
-    }
-    save_manifest(dir, &entries)
+    save_manifest(dir, &entries)?;
+    let _ = std::fs::remove_file(&blob);
+    Ok(())
 }
 
 // --- Tauri commands (thin wrappers; `main`-webview gate in lib.rs) ---
@@ -195,35 +196,49 @@ fn checkpoint_dir(app: &tauri::AppHandle) -> CmdResult<PathBuf> {
 
 /// Snapshot `path` under `root` (pre-edit copy, fenced reads).
 #[tauri::command]
-pub fn agent_checkpoint_snapshot(
+pub async fn agent_checkpoint_snapshot(
     app: tauri::AppHandle,
     root: String,
     path: String,
 ) -> CmdResult<CheckpointInfo> {
-    snapshot(Path::new(&root), &checkpoint_dir(&app)?, &path)
+    let dir = checkpoint_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || snapshot(Path::new(&root), &dir, &path))
+        .await.map_err(|error| error.to_string())?
 }
 
-/// List all checkpoint manifest entries.
+/// List checkpoints for the workspace requested by the Changes pane.
 #[tauri::command]
-pub fn agent_checkpoint_list(app: tauri::AppHandle) -> CmdResult<Vec<CheckpointInfo>> {
-    list(&checkpoint_dir(&app)?)
+pub async fn agent_checkpoint_list(app: tauri::AppHandle, root: String) -> CmdResult<Vec<CheckpointInfo>> {
+    let dir = checkpoint_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || list(Path::new(&root), &dir))
+        .await.map_err(|error| error.to_string())?
 }
 
 /// Restore checkpoint `id` under `root` (sha256-verified blob).
 #[tauri::command]
-pub fn agent_checkpoint_restore(
+pub async fn agent_checkpoint_restore(
     app: tauri::AppHandle,
+    state: tauri::State<'_, super::state::AgentState>,
     root: String,
     id: String,
 ) -> CmdResult<CheckpointInfo> {
-    restore(Path::new(&root), &checkpoint_dir(&app)?, &id)
+    let dir = checkpoint_dir(&app)?;
+    let state = state.inner().clone();
+    let entry = tauri::async_runtime::spawn_blocking(move || {
+        let _sessions = state.lock_sessions()?;
+        restore(Path::new(&root), &dir, &id)
+    }).await.map_err(|error| error.to_string())??;
+    let _ = app.emit(super::protocol::FILES_CHANGED_EVENT, serde_json::json!({ "paths": [&entry.path] }));
+    Ok(entry)
 }
 
 /// Delete checkpoint `id` (blob + manifest entry). Returns `true`
 /// on success; unknown/invalid ids are honest errors.
 #[tauri::command]
-pub fn agent_checkpoint_delete(app: tauri::AppHandle, id: String) -> CmdResult<bool> {
-    delete(&checkpoint_dir(&app)?, &id).map(|()| true)
+pub async fn agent_checkpoint_delete(app: tauri::AppHandle, root: String, id: String) -> CmdResult<bool> {
+    let dir = checkpoint_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || delete(Path::new(&root), &dir, &id).map(|()| true))
+        .await.map_err(|error| error.to_string())?
 }
 
 #[cfg(test)]
@@ -255,7 +270,7 @@ mod tests {
         assert_eq!(entry.path, "src/a.txt");
         assert_eq!(entry.size_bytes, 9);
         assert!(!entry.created.is_empty());
-        assert_eq!(list(&dir).expect("list"), vec![entry.clone()]);
+        assert_eq!(list(&root, &dir).expect("list"), vec![entry.clone()]);
 
         std::fs::write(root.join("src/a.txt"), "edited\n").expect("rewrite");
         let restored = restore(&root, &dir, &entry.id).expect("restore");
@@ -279,7 +294,7 @@ mod tests {
         assert!(missing.contains("not found"), "{missing}");
         for bad_id in ["", "../x", "other-1", "checkpoint-../x"] {
             assert!(restore(&root, &dir, bad_id).is_err(), "{bad_id:?}");
-            assert!(delete(&dir, bad_id).is_err(), "{bad_id:?}");
+            assert!(delete(&root, &dir, bad_id).is_err(), "{bad_id:?}");
         }
         assert!(restore(&root, &dir, "checkpoint-999-deadbeef").is_err());
         let _ = std::fs::remove_dir_all(root.parent().expect("base"));
@@ -292,10 +307,27 @@ mod tests {
         let entry = snapshot(&root, &dir, "a.txt").expect("snapshot");
         let blob = blob_path(&dir, &entry.id);
         assert!(blob.exists());
-        delete(&dir, &entry.id).expect("delete");
+        delete(&root, &dir, &entry.id).expect("delete");
         assert!(!blob.exists());
-        assert!(list(&dir).expect("list").is_empty());
-        assert!(delete(&dir, &entry.id).is_err(), "second delete errors");
+        assert!(list(&root, &dir).expect("list").is_empty());
+        assert!(delete(&root, &dir, &entry.id).is_err(), "second delete errors");
         let _ = std::fs::remove_dir_all(root.parent().expect("base"));
+    }
+
+    #[test]
+    fn checkpoint_isolated_from_other_workspaces_with_the_same_path() {
+        let (root, dir) = temp_root("scope");
+        let other = root.with_file_name("other");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(root.join("a.txt"), b"one").unwrap();
+        std::fs::write(other.join("a.txt"), b"two").unwrap();
+        let first = snapshot(&root, &dir, "a.txt").unwrap();
+        let second = snapshot(&other, &dir, "a.txt").unwrap();
+        assert_eq!(list(&other, &dir).unwrap(), vec![second]);
+        assert!(restore(&other, &dir, &first.id).is_err());
+        assert!(delete(&other, &dir, &first.id).is_err());
+        assert_eq!(std::fs::read(other.join("a.txt")).unwrap(), b"two");
+        assert_eq!(list(&root, &dir).unwrap(), vec![first]);
+        let _ = std::fs::remove_dir_all(root.parent().unwrap());
     }
 }

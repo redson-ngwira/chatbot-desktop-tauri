@@ -22,7 +22,7 @@ describe('checkpointHost', () => {
     const list = await loadCheckpoints(fakeInvoke(calls));
     assert.equal(list.length, 1);
     assert.equal(list[0]?.path, 'a.py');
-    assert.deepEqual(calls, [{ command: 'agent_checkpoint_list', args: undefined }]);
+    assert.deepEqual(calls.at(-1), { command: 'agent_checkpoint_list', args: { root: '/proj' } });
   });
 
   it('restores under the resolved workspace root', async () => {
@@ -33,9 +33,9 @@ describe('checkpointHost', () => {
       && c.args?.root === '/proj' && c.args?.id === 'checkpoint-1-ab'));
   });
 
-  it('deletes by id without a root', async () => {
+  it('deletes by id under the resolved workspace root', async () => {
     const calls: Call[] = [];
     assert.equal(await deleteCheckpoint('checkpoint-1-ab', fakeInvoke(calls)), true);
-    assert.deepEqual(calls, [{ command: 'agent_checkpoint_delete', args: { id: 'checkpoint-1-ab' } }]);
+    assert.deepEqual(calls.at(-1), { command: 'agent_checkpoint_delete', args: { root: '/proj', id: 'checkpoint-1-ab' } });
   });
 });

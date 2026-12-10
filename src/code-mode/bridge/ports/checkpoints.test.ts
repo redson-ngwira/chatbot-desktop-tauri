@@ -22,13 +22,13 @@ describe('checkpoint ports', () => {
     const invoke = fakeInvoke(calls);
     await agentCheckpointSnapshot({ root: '/proj', path: 'a.py' }, invoke);
     await agentCheckpointRestore({ root: '/proj', id: 'checkpoint-1-ab' }, invoke);
-    await agentCheckpointDelete({ id: 'checkpoint-1-ab' }, invoke);
-    await agentCheckpointList(invoke);
+    await agentCheckpointDelete({ root: '/proj', id: 'checkpoint-1-ab' }, invoke);
+    await agentCheckpointList({ root: '/proj' }, invoke);
     assert.deepEqual(calls, [
       { command: 'agent_checkpoint_snapshot', args: { root: '/proj', path: 'a.py' } },
       { command: 'agent_checkpoint_restore', args: { root: '/proj', id: 'checkpoint-1-ab' } },
-      { command: 'agent_checkpoint_delete', args: { id: 'checkpoint-1-ab' } },
-      { command: 'agent_checkpoint_list', args: undefined },
+      { command: 'agent_checkpoint_delete', args: { root: '/proj', id: 'checkpoint-1-ab' } },
+      { command: 'agent_checkpoint_list', args: { root: '/proj' } },
     ]);
   });
 });

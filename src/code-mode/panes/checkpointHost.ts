@@ -10,6 +10,8 @@ import {
 } from '../bridge/ports/checkpoints.ts';
 import { resolveProjectRoot } from './projectScope.ts';
 import { isTauriAvailable } from './browserPreview.ts';
+import { useWorkspaceState } from '../app/workspaceRoot.ts';
+import { useFilesChangedRefresh } from './useFilesChangedRefresh.ts';
 
 export { type CheckpointInfo };
 
@@ -17,13 +19,14 @@ type BridgeInvoke = <T>(command: string, args?: Record<string, unknown>) => Prom
 
 export type CheckpointsState =
   | { status: 'loading' }
-  | { status: 'ready'; checkpoints: CheckpointInfo[] }
+  | { status: 'ready'; checkpoints: CheckpointInfo[]; workspaceRoot: string | null }
   | { status: 'error'; error: string }
   | { status: 'fixture' };
 
 /** Load checkpoints newest-last (host manifest order), root resolved lazily. */
 export async function loadCheckpoints(invoke?: BridgeInvoke): Promise<CheckpointInfo[]> {
-  return agentCheckpointList(invoke);
+  const root = await resolveProjectRoot(invoke);
+  return agentCheckpointList({ root }, invoke);
 }
 
 /** Restore `id` under the workspace root (host verifies sha256 first). */
@@ -34,7 +37,8 @@ export async function restoreCheckpoint(id: string, invoke?: BridgeInvoke): Prom
 
 /** Delete `id` (blob + manifest entry host-side). */
 export async function deleteCheckpoint(id: string, invoke?: BridgeInvoke): Promise<boolean> {
-  return agentCheckpointDelete({ id }, invoke);
+  const root = await resolveProjectRoot(invoke);
+  return agentCheckpointDelete({ root, id }, invoke);
 }
 
 /** React loader: fixture outside Tauri, live list inside; `reloadNonce` refetches. */
@@ -42,18 +46,23 @@ export function useCheckpoints(reloadNonce = 0): CheckpointsState {
   const [state, setState] = useState<CheckpointsState>(
     () => (isTauriAvailable() ? { status: 'loading' } : { status: 'fixture' }),
   );
+  const { root: workspaceRoot } = useWorkspaceState();
+  const fileRevision = useFilesChangedRefresh();
   useEffect(() => {
     if (!isTauriAvailable()) return;
     let cancelled = false;
     setState({ status: 'loading' });
     loadCheckpoints()
-      .then((checkpoints) => { if (!cancelled) setState({ status: 'ready', checkpoints }); })
+      .then((checkpoints) => {
+        if (!cancelled) setState({ status: 'ready', checkpoints, workspaceRoot });
+      })
       .catch((error: unknown) => {
         if (!cancelled) {
           setState({ status: 'error', error: error instanceof Error ? error.message : String(error) });
         }
       });
     return () => { cancelled = true; };
-  }, [reloadNonce]);
-  return state;
+  }, [reloadNonce, workspaceRoot, fileRevision]);
+  return state.status === 'ready' && state.workspaceRoot !== workspaceRoot
+    ? { status: 'loading' } : state;
 }
