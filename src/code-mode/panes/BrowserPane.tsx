@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   ArrowLeft, ArrowRight, Box, Globe, MoreHorizontal,
@@ -25,10 +25,10 @@ export interface BrowserPaneProps {
    * Delivers composed annotate notes to the agent (host-wired in
    * PanesHost via a real session send). Absent: Send stays disabled.
    */
-  onSendAnnotations?: (text: string) => void;
+  onSendAnnotations?: (text: string) => Promise<void>;
 }
 interface Submitted { q: string; url: string }
-interface ShotState { text: string; dataUrl?: string; error?: boolean; width?: number; height?: number }
+interface ShotState { text: string; dataUrl?: string; error?: boolean; width?: number; height?: number; url?: string }
 
 const NAV_LABELS = ['Back', 'Forward'] as const;
 
@@ -52,11 +52,14 @@ export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps)
   const [promptText, setPromptText] = useState('');
   const [annotations, setAnnotations] = useState<BrowserAnnotation[]>([]);
   const [batchOn, setBatchOn] = useState(true);
+  const [sendingNotes, setSendingNotes] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const [addressFocused, setAddressFocused] = useState(false);
   const { openMenu, setOpenMenu, overflowRef, deviceRef, fitRef, toggleMenu } = useBrowserMenus();
   const [fitMode, setFitMode] = useState<FitMode>('Fit'); const [xray, setXray] = useState(false);
   const [rulers, setRulers] = useState(false); const [capturing, setCapturing] = useState(false);
   const [shot, setShot] = useState<ShotState | null>(null);
+  const captureId = useRef(0);
   const preview = useLivePreview();
   const nav = preview.nav;
   const { point, setPoint, pick, picking, pickFailed } = useElementPick(shot?.width && shot?.height ? { width: shot.width, height: shot.height } : null);
@@ -73,6 +76,8 @@ export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps)
   const submitValue = (raw: string) => {
     const q = raw.trim();
     if (!q) return;
+    ++captureId.current;
+    setCapturing(false);
     const url = searchUrlFor(q);
     const nextRecents = withRecent(recents, { title: q, url });
     setRecents(nextRecents); storeRecents(nextRecents);
@@ -83,11 +88,17 @@ export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps)
   };
   const onSubmit = (e: FormEvent) => { e.preventDefault(); submitValue(query); };
   const resetLanding = () => {
+    ++captureId.current;
+    setCapturing(false);
     setQuery(''); setSubmitted(null); setAnnotate(false); setDeviceMode(false); setPoint(null);
     setPromptText(''); setAnnotations([]); setShot(null); setOpenMenu(null); preview.close();
   };
   const clearHistory = () => { setRecents([]); clearStoredRecents(); resetLanding(); };
-  const closePreview = () => { preview.close(); setSubmitted(null); setPoint(null); setAnnotate(false); setOpenMenu(null); };
+  const closePreview = () => {
+    ++captureId.current;
+    setCapturing(false);
+    preview.close(); setSubmitted(null); setPoint(null); setAnnotate(false); setOpenMenu(null);
+  };
   const copyUrl = () => {
     const text = nav.url || submitted?.url || query.trim();
     if (text) navigator.clipboard?.writeText(text).catch(() => undefined);
@@ -95,18 +106,25 @@ export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps)
   };
   // Host capture: navigate then screenshot (no device name: boolean only).
   const captureScreenshot = async () => {
-    const url = urlFromQuery(nav.url ?? query, submitted?.url ?? null); setOpenMenu(null);
+    const url = urlFromQuery(query, nav.url || submitted?.url || null); setOpenMenu(null);
+    const id = ++captureId.current;
     if (!url) { setShot({ text: 'Enter a URL first', error: true }); return; }
     setCapturing(true); setShot(null);
     try {
       await agentBrowserNavigate({ url });
+      if (id !== captureId.current) return;
       const r = await agentBrowserScreenshot({});
-      setShot({ text: `Screenshot ${r.width}×${r.height} captured (${r.byteLen} bytes)`, dataUrl: `data:image/png;base64,${r.pngBase64}`, width: r.width, height: r.height });
-    } catch (e) { setShot({ text: e instanceof Error ? e.message : String(e), error: true }); } finally { setCapturing(false); }
+      if (id !== captureId.current) return;
+      setShot({ text: `Screenshot ${r.width}×${r.height} captured (${r.byteLen} bytes)`, dataUrl: `data:image/png;base64,${r.pngBase64}`, width: r.width, height: r.height, url });
+    } catch (e) {
+      if (id === captureId.current) setShot({ text: e instanceof Error ? e.message : String(e), error: true });
+    } finally {
+      if (id === captureId.current) setCapturing(false);
+    }
   };
   const enterAnnotate = () => {
-    setAnnotate(true); setOpenMenu(null);
-    if (!shot?.dataUrl) void captureScreenshot();
+    setAnnotate(true); setOpenMenu(null); setPoint(null);
+    void captureScreenshot();
   };
   const submitAnnotation = () => {
     if (!point) return;
@@ -114,13 +132,26 @@ export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps)
       ? { selector: pick.selector, tag: pick.tag, elementText: pick.text, xPct: point.xPct, yPct: point.yPct }
       : { xPct: point.xPct, yPct: point.yPct };
     const next = addAnnotation(annotations, draftLabel, promptText, identity);
-    if (next !== annotations) { setAnnotations(next); setPromptText(''); setPoint(null); }
+    if (next !== annotations) {
+      const note = next[next.length - 1];
+      if (note) setAnnotations([...next.slice(0, -1), { ...note, sourceUrl: shot?.url }]);
+      setPromptText('');
+      setPoint(null);
+    }
   };
-  const sendAnnotations = () => {
-    if (annotations.length === 0 || !onSendAnnotations) return;
-    const ctx = { url: nav.url ?? submitted?.url ?? null, query: submitted?.q };
-    for (const text of annotationMessages(annotations, ctx, batchOn)) onSendAnnotations(text);
-    setAnnotations([]); setPoint(null); setPromptText('');
+  const sendAnnotations = async () => {
+    if (annotations.length === 0 || !onSendAnnotations || sendingNotes) return;
+    setSendingNotes(true);
+    setSendError(null);
+    try {
+      // One enqueue/send keeps the batch attached to a single conversation.
+      await onSendAnnotations(annotationMessages(annotations, {}, batchOn).join('\n\n'));
+      setAnnotations((current) => current.filter((note) => !annotations.includes(note)));
+    } catch {
+      setSendError('Could not send browser feedback. Your notes are still here.');
+    } finally {
+      setSendingNotes(false);
+    }
   };
   const toggleXray = () => {
     const next = !xray; setXray(next);
@@ -198,10 +229,11 @@ export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps)
           <span className="brw-device-spacer" />
           {annotations.length > 0 ? (
             <span className="brw-send-wrap">
-              <button type="button" className="brw-send-btn" disabled={!onSendAnnotations}
-                title={onSendAnnotations ? 'Send annotations to the agent' : 'No agent session is connected for sending'} onClick={sendAnnotations}>
-                <span className="brw-send-count">{annotations.length}</span> Send
+              <button type="button" className="brw-send-btn" disabled={!onSendAnnotations || sendingNotes}
+                title={onSendAnnotations ? 'Send annotations to the agent' : 'No agent session is connected for sending'} onClick={() => void sendAnnotations()}>
+                <span className="brw-send-count">{annotations.length}</span> {sendingNotes ? 'Sending…' : 'Send'}
               </button>
+              {sendError ? <span role="alert">{sendError}</span> : null}
             </span>
           ) : null}
           {deviceToggle}

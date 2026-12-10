@@ -106,6 +106,7 @@ export const ANNOTATE_BLOCKS: AnnotateBlock[] = [
 export interface BrowserAnnotation {
   label: string;
   text: string;
+  sourceUrl?: string;
   selector?: string;
   tag?: string;
   elementText?: string;
@@ -248,6 +249,7 @@ function annotationHeader(context: { url?: string | null; query?: string }): str
 /** One numbered line: label + pick detail (when present), then note text. */
 function annotationLine(note: BrowserAnnotation, number: number): string {
   const details: string[] = [];
+  if (note.sourceUrl) details.push(note.sourceUrl);
   if (note.selector && note.selector !== note.label) details.push(`selector ${note.selector}`);
   if (note.tag) details.push(`tag ${note.tag}`);
   if (note.elementText) details.push(`"${note.elementText}"`);

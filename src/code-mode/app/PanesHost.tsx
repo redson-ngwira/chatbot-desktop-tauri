@@ -82,6 +82,7 @@ export interface PanesHostProps {
   sideChatTitle?: string;
   /** Shared CodeDataSource for SideChatPane (real send/models); absent = preview-only. */
   data?: CodeDataSource;
+  onSendBrowserAnnotations?: (text: string) => Promise<void>;
   /**
    * Plan document key (agent_plan_get/save). CodeApp threads the active
    * session id so real plans key to that session; when omitted, a stable
@@ -129,7 +130,7 @@ function chipFromSelection(ref: SelectionRef): ContextChip {
  * tab with that selection attached as a reference chip. Pane bodies
  * are bridge-backed inside Tauri (fixture state outside it).
  */
-export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, parentLabel, sideChatTitle, accountId, data, mentionFiles, planSessionId: planSessionIdProp }: PanesHostProps) {
+export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, parentLabel, sideChatTitle, accountId, data, mentionFiles, onSendBrowserAnnotations, planSessionId: planSessionIdProp }: PanesHostProps) {
   const [tabState, setTabState] = useState<TabState>(initialTabs);
   const [sideChips, setSideChips] = useState<ContextChip[]>([]);
   const [sideChatFirstText, setSideChatFirstText] = useState<string | null>(null);
@@ -238,10 +239,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
         <BrowserPane
           key={browserUrl ?? 'browser'}
           initialUrl={browserUrl ?? undefined}
-          onSendAnnotations={data ? (text) => {
-            const session = data.createSession();
-            data.send(session.id, text);
-          } : undefined}
+          onSendAnnotations={onSendBrowserAnnotations}
         />
       );
       case 'plan': return (

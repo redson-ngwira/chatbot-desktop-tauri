@@ -8,6 +8,7 @@ import SettingsShell, { useSessionUserLabel } from '../settings/page/SettingsShe
 import { configureWorkspaceAccount } from './workspaceRoot.ts';
 import MarketplacePage from '../settings/marketplace/MarketplacePage.tsx';
 import ChatSurface from './ChatSurface.tsx';
+import { sendBrowserAnnotations } from './sendBrowserAnnotations.ts';
 import { useChatSplits } from './useChatSplits.tsx';
 import { useHostTheme } from './useHostTheme.ts';
 import type { PaneKind } from '../panes/paneModel.ts';
@@ -89,6 +90,13 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
       onEmpty={() => setPanesOpen(false)}
       canvasDemo={canvasDemo} parentLabel={activeSession?.title} accountId={accountId} data={data} mentionFiles={mentionFiles}
       planSessionId={activeSessionId ?? undefined}
+      onSendBrowserAnnotations={async (text) => {
+        if (activeSessionId && tauriData.pendingApproval?.(activeSessionId)) {
+          throw new Error('Resolve the pending command approval before sending browser feedback.');
+        }
+        await sendBrowserAnnotations(data, activeSessionId, text, activateSession);
+        refreshFromSource();
+      }}
     />
   ) : null);
 

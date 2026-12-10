@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, Globe, ShieldAlert, X } from 'lucide-react';
 import type { ChatMessage } from './data.ts';
 import { planBuildSource, type PlanBuildKind, type PlanBuildSource } from '../chat/planBuild.ts';
@@ -12,6 +12,7 @@ import EmptyChat from '../chat/EmptyChat.tsx';
 import PlanCard from '../chat/PlanCard.tsx';
 import OnRepoRail from '../panes/OnRepoRail.tsx';
 import type { PaneKind } from '../panes/paneModel.ts';
+import { useThreadFollow } from '../chat/useThreadFollow.ts';
 
 export interface ChatSurfaceProps {
   /** External chat override slot (CodeApp `chat` prop). */
@@ -64,11 +65,7 @@ export default function ChatSurface({
   splitView, showRail, folderName, onOpenPane,
   activeSessionId, pendingApproval, onDecideApproval, onResume,
 }: ChatSurfaceProps) {
-  const threadScrollRef = useRef<HTMLDivElement | null>(null);
-  const atBottomRef = useRef(true);
-  const prevMsgCountRef = useRef(0);
-  const [newMsgCount, setNewMsgCount] = useState(0);
-  const [atBottom, setAtBottom] = useState(true);
+  const follow = useThreadFollow(activeSessionId, splitView || chatOverride ? 0 : messages.length);
   // Sticky "Review Plan" foot card (screenshot 23_07_49): the latest
   // plan message stays pinned above the composer while scrolling.
   // Sticky Review Plan foot shows only when the plan is the final
@@ -79,23 +76,6 @@ export default function ChatSurface({
   // generic/unconditional chip); absent artifact = no chip at all.
   const lastBrowser = [...messages].reverse().find((m) => m.kind === 'browser-artifact');
   const lastBrowserUrl = lastBrowser?.kind === 'browser-artifact' ? lastBrowser.url : undefined;
-
-  const scrollToBottom = () => {
-    threadScrollRef.current?.scrollTo({
-      top: threadScrollRef.current.scrollHeight,
-      behavior: 'smooth',
-    });
-    setNewMsgCount(0);
-    setAtBottom(true);
-  };
-
-  useEffect(() => {
-    const prev = prevMsgCountRef.current;
-    if (messages.length > prev && !atBottomRef.current) {
-      setNewMsgCount((c) => c + (messages.length - prev));
-    }
-    prevMsgCountRef.current = messages.length;
-  }, [messages.length]);
 
   return (
     <section className="cm-center" aria-label={activeTitle}>
@@ -110,17 +90,12 @@ export default function ChatSurface({
         <>
           <div
             className="cm-thread-scroll"
-            ref={threadScrollRef}
-            onScroll={(event) => {
-              const el = event.currentTarget;
-              const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-              atBottomRef.current = bottom;
-              setAtBottom(bottom);
-              if (bottom) setNewMsgCount(0);
-            }}
+            ref={follow.scrollRef}
+            onScroll={follow.onScroll}
           >
             <MessageList
               messages={messages}
+              contentRef={follow.contentRef}
               sessionId={activeSessionId}
               onReviewChanges={onReviewChanges}
               onOpenFile={(path) => onOpenPane('editor', path)}
@@ -134,35 +109,35 @@ export default function ChatSurface({
               onResume={onResume}
             />
           </div>
-          {newMsgCount > 0 ? (
+          {follow.newMsgCount > 0 ? (
             <div className="cm-newmsg-row">
               <span className="cm-newmsg-pill">
                 <button
                   type="button"
                   className="cm-newmsg-main"
-                  onClick={scrollToBottom}
+                  onClick={follow.scrollToBottom}
                 >
                   <ArrowDown size={13} aria-hidden="true" />
-                  {newMsgCount} New Message{newMsgCount === 1 ? '' : 's'}
+                  {follow.newMsgCount} New Message{follow.newMsgCount === 1 ? '' : 's'}
                 </button>
                 <button
                   type="button"
                   className="cm-newmsg-dismiss"
                   aria-label="Dismiss new messages"
-                  onClick={() => setNewMsgCount(0)}
+                  onClick={follow.dismissCount}
                 >
                   <X size={13} aria-hidden="true" />
                 </button>
               </span>
             </div>
           ) : null}
-          {!atBottom && newMsgCount === 0 ? (
+          {!follow.atBottom && follow.newMsgCount === 0 ? (
             <div className="cm-scrolldown-row">
               <button
                 type="button"
                 className="cm-scrolldown-btn"
                 aria-label="Scroll to bottom"
-                onClick={scrollToBottom}
+                onClick={follow.scrollToBottom}
               >
                 <ArrowDown size={14} aria-hidden="true" />
               </button>

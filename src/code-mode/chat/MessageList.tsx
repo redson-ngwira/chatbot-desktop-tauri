@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import type { ChatMessage } from '../app/data.ts';
 import AssistantTurn from './AssistantTurn.tsx';
 import BrowserCard from './BrowserCard.tsx';
@@ -14,6 +15,7 @@ import './chat.css';
 
 export default function MessageList({
   messages,
+  contentRef,
   timeLabel,
   sessionId,
   onReviewChanges, onOpenFile,
@@ -27,6 +29,7 @@ export default function MessageList({
   onResume,
 }: {
   messages: ChatMessage[];
+  contentRef?: Ref<HTMLDivElement>;
   timeLabel?: string;
   /** Session key for persisted assistant feedback votes. */
   sessionId?: string | null;
@@ -63,7 +66,7 @@ export default function MessageList({
   const usageBannerAt = usageLimitBannerIndex(messages);
   return (
     <div className="cm-chat">
-      <div className="cm-chat-list">
+      <div className="cm-chat-list" ref={contentRef}>
         {messages.map((message, index) => {
           switch (message.kind) {
             case 'user':
