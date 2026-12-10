@@ -98,7 +98,7 @@ pub(crate) fn dispatch_tool(
             cancel,
             before_edit,
         ),
-        "read_file" => dispatch_read_file(&args, handlers),
+        "read_file" => dispatch_read_file(&args, handlers, cancel),
         "create_directory" => {
             let Some(path) = string_field(&args, "path") else {
                 return invalid("create_directory requires a string \"path\"".to_owned());
@@ -190,7 +190,7 @@ fn dispatch_code_alias(
     let invalid =
         |detail: String| DispatchOutcome::Error(ToolError::InvalidArgs { detail }.to_string());
     let outcome = match name {
-        "read_document" => dispatch_read_file(args, handlers),
+        "read_document" => dispatch_read_file(args, handlers, cancel),
         "list_files" => {
             let scope = match optional_directory(args) {
                 Ok(scope) => scope,
@@ -300,7 +300,7 @@ fn command_from_args(args: &Value) -> Option<String> {
     Some(command)
 }
 
-fn dispatch_read_file(args: &Value, handlers: &ToolHandlers) -> DispatchOutcome {
+fn dispatch_read_file(args: &Value, handlers: &ToolHandlers, cancel: &TurnCancel) -> DispatchOutcome {
     let invalid =
         |detail: String| DispatchOutcome::Error(ToolError::InvalidArgs { detail }.to_string());
     let Some(path) = string_field(args, "path") else {
@@ -314,7 +314,7 @@ fn dispatch_read_file(args: &Value, handlers: &ToolHandlers) -> DispatchOutcome 
         Ok(end) => end,
         Err(detail) => return invalid(detail),
     };
-    match handlers.read_file(&path, start, end) {
+    match handlers.read_source_page(&path, start, end, cancel.flag()) {
         Ok(content) => DispatchOutcome::Done(content),
         Err(source) => DispatchOutcome::Error(source.to_string()),
     }

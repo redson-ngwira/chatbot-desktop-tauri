@@ -16,6 +16,8 @@ fn registry() -> ToolRegistry {
 fn code_catalogue_aliases_dispatch_and_host_tools_refuse() {
     let root = temp_root("dispatch-aliases");
     std::fs::write(root.join("hello.txt"), "needle here\n").expect("fixture");
+    let large_file = format!("{}\nsecond line\nthird line\n", "a".repeat(300 * 1024));
+    std::fs::write(root.join("large.txt"), large_file).expect("large source fixture");
     let source = root.join("source");
     std::fs::create_dir(&source).expect("fixture directory");
     std::fs::write(source.join(".gitignore"), "skip.txt\n").expect("ignore fixture");
@@ -60,6 +62,17 @@ fn code_catalogue_aliases_dispatch_and_host_tools_refuse() {
     match run(&call("read_document", r#"{"path":"hello.txt"}"#)) {
         DispatchOutcome::Done(text) => assert!(text.contains("needle here"), "{text}"),
         _ => panic!("read_document alias must succeed"),
+    }
+    match run(&call("read_file", r#"{"path":"large.txt","startLine":2,"lineCount":1}"#)) {
+        DispatchOutcome::Done(text) => assert_eq!(text, "Lines 2–2:\nsecond line"),
+        _ => panic!("a range inside a large source file must be readable"),
+    }
+    match run(&call("read_file", r#"{"path":"large.txt"}"#)) {
+        DispatchOutcome::Done(text) => {
+            assert!(text.contains("Long line clipped"), "{text}");
+            assert!(text.contains("startLine: 2"), "{text}");
+        }
+        _ => panic!("large source lines must return a bounded preview"),
     }
     // list_files opens the workspace root; searches use project paths.
     match run(&call("list_files", "{}")) {

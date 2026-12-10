@@ -24,9 +24,8 @@
 //! - `edit_file{oldText,newText}` → host `edit_file{find,replace}`.
 //! - `read_file{startLine,lineCount}` → the server field names are
 //!   stripped and their values mapped to host `start`/`end`
-//!   (1-based inclusive, clamped by the handler). Limitation: the
-//!   server's 200-line default window is not reproduced — with no
-//!   `startLine` the host returns the whole (handler-capped) file.
+//!   (1-based inclusive, clamped by the handler). The host returns
+//!   a bounded page and gives a continuation line when needed.
 //! - `search_files{query,path?}` keeps the directory scope.
 //! - `create_directory{path}` passes through to the workspace handler.
 //! - `run_project_check` — the server's isolated-snapshot check
@@ -148,9 +147,9 @@ fn read_file_args(args: &Value) -> Value {
     }
     let start = u64_field(args, "start").or_else(|| u64_field(args, "startLine"));
     let end = u64_field(args, "end").or_else(|| {
-        u64_field(args, "startLine")
-            .zip(u64_field(args, "lineCount"))
-            .map(|(first, count)| first.saturating_add(count).saturating_sub(1))
+        u64_field(args, "lineCount")
+            .filter(|count| *count > 0)
+            .map(|count| start.unwrap_or(1).max(1).saturating_add(count - 1))
     });
     if let Some(start) = start {
         out.insert("start".to_owned(), json!(start));
