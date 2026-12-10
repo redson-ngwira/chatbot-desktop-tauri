@@ -394,3 +394,11 @@
 .cm-import-text { display: flex; flex-direction: column; gap: 1px; }
 .cm-import-title { font-size: 12.5px; font-weight: 550; color: var(--cm-fg); }
 .cm-import-sub { font-size: 12px; color: var(--cm-muted); }
+.cm-context-notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 12px 6px;
+  color: var(--cm-muted);
+  font-size: 12px;
+}

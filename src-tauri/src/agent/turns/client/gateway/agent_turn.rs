@@ -226,10 +226,19 @@ fn tool_round(message: &Message) -> Option<(&str, &str)> {
 /// rows without call identity drop their whole group mid-history
 /// and fail the build at the end (see `flush_tool_group`).
 pub fn agent_turn_transcript(history: &[Message]) -> Result<Vec<Value>, String> {
-    transcript_with_budget(history, AGENT_TURN_MAX_TOTAL_BYTES)
+    transcript_with_budget(history, AGENT_TURN_MAX_TOTAL_BYTES).map(|(messages, _)| messages)
 }
 
-fn transcript_with_budget(history: &[Message], max_bytes: usize) -> Result<Vec<Value>, String> {
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct ContextCompaction {
+    pub(crate) older_turns: usize,
+    pub(crate) tool_rounds: usize,
+    pub(crate) carried_notes: bool,
+}
+
+pub(crate) type ContextObserver = Box<dyn FnMut(ContextCompaction) + Send>;
+
+fn transcript_with_budget(history: &[Message], max_bytes: usize) -> Result<(Vec<Value>, ContextCompaction), String> {
     let mut units: Vec<Proj> = Vec::new();
     let mut pending: Vec<&Message> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -296,6 +305,7 @@ fn transcript_with_budget(history: &[Message], max_bytes: usize) -> Result<Vec<V
     };
     entries.drain(..first_user);
     let mut total = entries.iter().map(entry_cost).sum::<usize>();
+    let mut compaction = ContextCompaction::default();
     if entries.len() > AGENT_TURN_MAX_ENTRIES || total > max_bytes {
         let mut notes = ContextNotes::default();
         let mut first = 0;
@@ -310,6 +320,7 @@ fn transcript_with_budget(history: &[Message], max_bytes: usize) -> Result<Vec<V
             let omitted = &entries[first..next];
             total -= omitted.iter().map(entry_cost).sum::<usize>();
             notes.remember(omitted);
+            compaction.older_turns += 1;
             first = next;
         }
         entries.drain(..first);
@@ -328,9 +339,10 @@ fn transcript_with_budget(history: &[Message], max_bytes: usize) -> Result<Vec<V
             let omitted = &entries[start..end];
             total -= omitted.iter().map(entry_cost).sum::<usize>();
             notes.remember(omitted);
+            compaction.tool_rounds += 1;
             entries.drain(start..end);
         }
-        notes.attach(&mut entries[0], max_bytes.saturating_sub(total));
+        compaction.carried_notes = notes.attach(&mut entries[0], max_bytes.saturating_sub(total));
         total = entries.iter().map(entry_cost).sum::<usize>();
     }
     let valid = !entries.is_empty()
@@ -360,7 +372,7 @@ fn transcript_with_budget(history: &[Message], max_bytes: usize) -> Result<Vec<V
                 .to_owned(),
         );
     }
-    Ok(entries)
+    Ok((entries, compaction))
 }
 
 /// `POST /api/agent/turn` request body: the strict DTO only —
@@ -374,17 +386,16 @@ pub(crate) fn agent_turn_request(
     create_directory: bool,
     project_context: Option<&ProjectContext>,
     model_budget: Option<usize>,
-) -> Result<Value, String> {
-    let messages = match model_budget {
-        Some(bytes) => transcript_with_budget(history, bytes.min(AGENT_TURN_MAX_TOTAL_BYTES))?,
-        None => agent_turn_transcript(history)?,
-    };
-    Ok(json!({
+) -> Result<(Value, ContextCompaction), String> {
+    let (messages, compaction) = transcript_with_budget(
+        history, model_budget.unwrap_or(AGENT_TURN_MAX_TOTAL_BYTES).min(AGENT_TURN_MAX_TOTAL_BYTES),
+    )?;
+    Ok((json!({
         "model": model,
         "messages": messages,
         "projectContext": project_context,
         "createDirectory": create_directory,
-    }))
+    }), compaction))
 }
 
 impl GatewayConversationClient {
@@ -406,8 +417,13 @@ impl GatewayConversationClient {
         let create_directory = tools.iter().any(|tool| tool.name == "create_directory");
         let project_context = self.project_context.as_deref();
         let model_budget = self.model_input_limits.transcript_budget(model, project_context.map_or(0, ProjectContext::input_bytes));
-        let body = agent_turn_request(model, history, create_directory, project_context, model_budget)
+        let (body, compaction) = agent_turn_request(model, history, create_directory, project_context, model_budget)
             .map_err(|error| format!("gateway agent turn error: {error}"))?;
+        if compaction != ContextCompaction::default()
+            && let Some(observe) = self.context_observer.as_mut()
+        {
+            observe(compaction);
+        }
         let url = format!("{}/api/agent/turn", self.backend);
         let mut attempt = 0u32;
         loop {

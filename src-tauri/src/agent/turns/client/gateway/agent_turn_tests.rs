@@ -301,7 +301,7 @@ fn transcript_requires_a_user_start_and_strips_trailing_assistant() {
 
 #[test]
 fn agent_turn_request_is_the_strict_dto_shape() {
-    let body = agent_turn_request("model-a", &super::tests::user_history(), false, None, None).unwrap();
+    let (body, _) = agent_turn_request("model-a", &super::tests::user_history(), false, None, None).unwrap();
     assert_eq!(
         body_keys(&body),
         ["createDirectory", "messages", "model", "projectContext"]
@@ -320,7 +320,9 @@ fn selected_model_budget_compacts_before_the_transport_limit() {
         assistant("reply", &"x".repeat(10_000)),
         user("latest", "Inspect src"),
     ];
-    let result = agent_turn_request("small", &history, false, None, Some(2_000)).unwrap();
+    let (result, compaction) = agent_turn_request("small", &history, false, None, Some(2_000)).unwrap();
+    assert_eq!(compaction.older_turns, 1);
+    assert!(compaction.carried_notes);
     let messages = result["messages"].as_array().unwrap();
     assert_eq!(messages.len(), 1);
     let content = messages[0]["content"].as_str().unwrap();

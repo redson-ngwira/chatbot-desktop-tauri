@@ -1,6 +1,6 @@
 import { createActiveTurns } from './activeTurns.ts';
 // Tauri-backed `CodeDataSource` (sync data.ts over async host commands; approvals/queue/editor/factory/events split out for size). Getters return cache copies; async results notify via DATA_CHANGED_EVENT. No reply fabricated.
-import { noteFirstSend, type ChatMessage, type CodeDataSource, type QueueOptions, type SendOptions, type SessionItem } from './data.ts';
+import { noteFirstSend, type ChatMessage, type CodeDataSource, type ContextCompactionNotice, type QueueOptions, type SendOptions, type SessionItem } from './data.ts';
 import { defaultInvoke, defaultListen, isTauriEnvironment, type TauriInvokeFn, type TauriListenFn } from './tauriEnv.ts';
 import { fromCommandError } from '../bridge/faults.ts';
 import { agentOpenInEditor } from '../bridge/ports/ide.ts'; import { createQueueStore } from './tauriQueue.ts';
@@ -46,6 +46,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
   const invoke: TauriInvokeFn | undefined = deps.invoke ?? (tauriDefault ? defaultInvoke : undefined);
   const listenFn: TauriListenFn | undefined = deps.listen ?? (tauriDefault ? defaultListen : undefined);
   let sessionsCache: SessionItem[] = []; const messagesBySession = new Map<string, ChatMessage[]>();
+  const contextCompactions = new Map<string, ContextCompactionNotice>();
   const fetchedSessions = new Set<string>(); const inFlightMessages = new Map<string, Promise<void>>();
   const archivedSessions = new Set<string>(); const pendingCreates = new Map<string, Promise<string>>();
   const activeTurns = createActiveTurns();
@@ -140,6 +141,8 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     setThread: (id, list) => { messagesBySession.set(id, list); },
     nextLocalId,
     refreshSessions, onTurnDone: (id) => { void queues.refresh(id); },
+    onUserTurn: (id) => { contextCompactions.delete(id); },
+    onContextCompacted: (id, notice) => { contextCompactions.set(id, notice); },
     notify: notifyChanged,
   });
   function reconcileSessionId(tempId: string, serverItem: SessionItem | null): void { // Swap temp id for host id.
@@ -280,6 +283,9 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     lastSendAction(sessionId: string): CodeSendOptions['action'] { return lastSendActions.get(sessionId); },
     queueMessage(sessionId: string, text: string, options?: QueueOptions): Promise<number> { return queues.queueMessage(sessionId, text, options); }, queuedMessages(sessionId: string): string[] { return queues.queuedMessages(sessionId); }, removeQueuedMessage(sessionId: string, index: number): boolean { return queues.removeQueuedMessage(sessionId, index); },
     isSending(sessionId: string): boolean { return Boolean(activeTurns.get(sessionId)); },
+    contextCompaction(sessionId: string): ContextCompactionNotice | undefined {
+      return contextCompactions.get(sessionId);
+    },
     pendingApproval(sessionId: string): AgentPendingApproval | null { return approvals?.get(sessionId) ?? null; },
     async decideApproval(sessionId: string, decision: PendingApprovalDecision): Promise<void> {
       if (activeTurns.get(sessionId)) throw new Error('This Agent turn is already running.');
@@ -350,6 +356,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       const idx = sessionsCache.findIndex((s) => s.id === sessionId);
       if (idx >= 0) sessionsCache.splice(idx, 1);
       messagesBySession.delete(sessionId);
+      contextCompactions.delete(sessionId);
       fetchedSessions.delete(sessionId);
       approvals?.clear(sessionId); queues.drop(sessionId);
       fire('agent_archive_session', { sessionId });

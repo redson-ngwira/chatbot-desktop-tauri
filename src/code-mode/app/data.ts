@@ -83,9 +83,16 @@ export interface SendOptions {
 
 export type QueueOptions = Pick<SendOptions, 'mode' | 'model' | 'contextFiles'>;
 
+export interface ContextCompactionNotice {
+  olderTurns: number;
+  toolRounds: number;
+  carriedNotes: boolean;
+}
+
 export interface CodeDataSource {
   sessions(): SessionItem[];
   messages(sessionId: string): ChatMessage[];
+  contextCompaction?(sessionId: string): ContextCompactionNotice | undefined;
   send(sessionId: string, text: string, opts?: SendOptions): void;
   /** True while a host turn for this session is in flight (stop-button state). */
   isSending?(sessionId: string): boolean;

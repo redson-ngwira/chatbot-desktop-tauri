@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, Globe, ShieldAlert, X } from 'lucide-react';
-import type { ChatMessage } from './data.ts';
+import type { ChatMessage, ContextCompactionNotice } from './data.ts';
 import { planBuildSource, type PlanBuildKind, type PlanBuildSource } from '../chat/planBuild.ts';
 import type {
   AgentPendingApproval,
@@ -14,6 +14,7 @@ import OnRepoRail from '../panes/OnRepoRail.tsx';
 import type { PaneKind } from '../panes/paneModel.ts';
 import { useThreadFollow } from '../chat/useThreadFollow.ts';
 import type { TurnReview } from '../chat/turnChanges.ts';
+import AgentContextNotice from '../chat/AgentContextNotice.tsx';
 
 export interface ChatSurfaceProps {
   /** External chat override slot (CodeApp `chat` prop). */
@@ -46,6 +47,7 @@ export interface ChatSurfaceProps {
   activeSessionId?: string | null;
   /** Pending needs-approval call for the active session, when one waits. */
   pendingApproval?: AgentPendingApproval | null;
+  contextCompaction?: ContextCompactionNotice;
   /** Wire a decision (`once` executes; `decline` clears the host approval); may return a promise. */
   onDecideApproval?(decision: PendingApprovalDecision): void | Promise<void>;
   /** Resends the last user text from a usage-limit banner (host send), when wired. */
@@ -65,6 +67,7 @@ export default function ChatSurface({
   onBuildPlan, planBuilding,
   splitView, showRail, folderName, onOpenPane,
   activeSessionId, pendingApproval, onDecideApproval, onResume,
+  contextCompaction,
 }: ChatSurfaceProps) {
   const follow = useThreadFollow(activeSessionId, splitView || chatOverride ? 0 : messages.length);
   // Sticky "Review Plan" foot card (screenshot 23_07_49): the latest
@@ -149,6 +152,7 @@ export default function ChatSurface({
             </div>
           ) : null}
           <div className="cm-composer-zone">
+            {contextCompaction ? <AgentContextNotice notice={contextCompaction} /> : null}
             {pendingApproval ? (
               <ApprovalCard
                 key={`${activeSessionId ?? ''}:${pendingApproval.callId}`}

@@ -69,8 +69,8 @@ impl ContextNotes {
     }
 
     /// Prepend notes within the available wire budget. The real user text remains intact.
-    pub(super) fn attach(self, first_user: &mut Value, available: usize) {
-        let Some(content) = first_user["content"].as_str() else { return };
+    pub(super) fn attach(self, first_user: &mut Value, available: usize) -> bool {
+        let Some(content) = first_user["content"].as_str() else { return false };
         let limit = available.min(MAX_NOTE_BYTES)
             .min(AGENT_TURN_MAX_CONTENT_BYTES.saturating_sub(content.len()));
         let mut remaining = limit.saturating_sub(INTRO.len() + OUTRO.len());
@@ -86,7 +86,7 @@ impl ContextNotes {
             }
         }
         if first.is_none() && recent.is_empty() {
-            return;
+            return false;
         }
         let mut framed = String::from(INTRO);
         for line in first.into_iter().chain(recent.into_iter().rev()) {
@@ -96,6 +96,7 @@ impl ContextNotes {
         framed.push_str(OUTRO);
         framed.push_str(content);
         first_user["content"] = json!(framed);
+        true
     }
 }
 

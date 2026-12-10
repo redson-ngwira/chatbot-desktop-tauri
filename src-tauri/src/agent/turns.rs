@@ -471,8 +471,25 @@ async fn drive_turns(
                 let context = project_context.clone();
                 let input_limits = model_input_limits.clone();
                 move || client::build_client(
-                    model.clone(), backend.clone(), cookie.clone(), Some(cwd.clone()), context.clone(), input_limits.clone(),
+                    model.clone(), backend.clone(), cookie.clone(), Some(cwd.clone()), context.clone(), input_limits.clone(), None,
                 )
+            };
+            let context_observer: client::gateway::agent_turn::ContextObserver = {
+                let tx = activity_tx.clone();
+                let session_id = session_for_turn.clone();
+                let mut last = None;
+                Box::new(move |compaction: client::gateway::agent_turn::ContextCompaction| {
+                    if last == Some(compaction) {
+                        return;
+                    }
+                    last = Some(compaction);
+                    let _ = tx.send(HostAgentEvent::ContextCompacted {
+                        session_id: session_id.clone(),
+                        older_turns: compaction.older_turns,
+                        tool_rounds: compaction.tool_rounds,
+                        carried_notes: compaction.carried_notes,
+                    });
+                })
             };
             let client_box = client::build_client(
                 model_turn,
@@ -481,6 +498,7 @@ async fn drive_turns(
                 Some(cwd_turn.clone()),
                 project_context,
                 model_input_limits,
+                Some(context_observer),
             )?;
             let mut tap_client = DeltaTapClient {
                 inner: client_box,

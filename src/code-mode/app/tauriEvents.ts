@@ -7,7 +7,7 @@
 // message/delta), turn-error {sessionId,message}, session-updated
 // {sessionId}. MessageDto tag "kind" = ChatMessage as-is.
 import { AGENT_EVENT, type AgentEventWire } from './agentWire.ts';
-import type { ChatMessage } from './data.ts';
+import type { ChatMessage, ContextCompactionNotice } from './data.ts';
 import type { TauriListenFn } from './tauriEnv.ts';
 
 export interface AgentEventDeps {
@@ -24,6 +24,8 @@ export interface AgentEventDeps {
   refreshSessions(): Promise<void>;
   /** A turn settled: refresh host-side follow-up queue display (host may have drained it). */
   onTurnDone?(sessionId: string): void;
+  onUserTurn?(sessionId: string): void;
+  onContextCompacted?(sessionId: string, notice: ContextCompactionNotice): void;
   notify(): void;
 }
 
@@ -42,6 +44,7 @@ export function startAgentEventBridge(deps: AgentEventDeps): AgentEventBridge {
     const list = deps.getThread(sessionId);
     let idx = list.findIndex((m) => m.id === message.id);
     if (idx < 0 && message.kind === 'user') {
+      deps.onUserTurn?.(sessionId);
       idx = list.findIndex((m) =>
         m.kind === 'user' && m.id.endsWith('-local') && m.text === message.text);
     }
@@ -75,6 +78,13 @@ export function startAgentEventBridge(deps: AgentEventDeps): AgentEventBridge {
       }
       case 'turn-error':
         if (ev.sessionId) upsert(ev.sessionId, { kind: 'assistant', id: deps.nextLocalId('error'), text: String(ev.message ?? 'Agent turn failed') });
+        break;
+      case 'context-compacted':
+        if (ev.sessionId && !deps.isArchived(ev.sessionId)) {
+          deps.onContextCompacted?.(ev.sessionId, {
+            olderTurns: ev.olderTurns, toolRounds: ev.toolRounds, carriedNotes: ev.carriedNotes,
+          });
+        }
         break;
       case 'turn-done':
         if (ev.sessionId) deps.onTurnDone?.(ev.sessionId);

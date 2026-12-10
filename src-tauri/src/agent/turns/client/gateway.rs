@@ -137,6 +137,7 @@ pub struct GatewayConversationClient {
     system_prompt: String,
     project_context: Option<std::sync::Arc<crate::agent::turns::project_context::ProjectContext>>,
     model_input_limits: ModelInputLimits,
+    context_observer: Option<agent_turn::ContextObserver>,
     conversation_id: Option<String>,
     resolved_model: Option<String>,
     /// Round watermark kept for the call site; the preamble itself
@@ -162,6 +163,7 @@ impl GatewayConversationClient {
             system_prompt,
             project_context: None,
             model_input_limits: ModelInputLimits::default(),
+            context_observer: None,
             conversation_id: None,
             resolved_model: None,
             preamble_sent: false,
@@ -180,6 +182,11 @@ impl GatewayConversationClient {
 
     pub(crate) fn with_model_input_limits(mut self, limits: ModelInputLimits) -> Self {
         self.model_input_limits = limits;
+        self
+    }
+
+    pub(crate) fn with_context_observer(mut self, observer: Option<agent_turn::ContextObserver>) -> Self {
+        self.context_observer = observer;
         self
     }
 

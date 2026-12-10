@@ -7,3 +7,5 @@ The first retained user message can carry a bounded historical excerpt. It inclu
 The inference gateway contract stays the same. The desktop also uses the signed-in catalogue's coding input allowance when available, or derives an estimate from the advertised context window and output reserve. It subtracts project guidance and framing and compacts earlier if the selected model has less room than the gateway ceiling. A short-lived in-memory cache reuses the model picker's catalogue and keys it to the current sign-in. If model metadata is unavailable, the transport limits apply.
 
 Regression fixtures cover historical excerpts, compaction inside an active turn, and a selected model with a smaller input budget. The estimate uses bytes per token. Builds, tests, and live inference verification remain pending.
+
+The desktop emits a `context-compacted` event when a prepared request omits earlier turns or tool rounds. The normal and split composers show the counts and whether earlier notes fit. The notice is kept in memory per session and clears when the next user turn starts. It is independent of the saved transcript.

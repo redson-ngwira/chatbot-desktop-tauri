@@ -301,6 +301,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
                 showRail={!chat && !splits.splitActive && !panesOpen && messages.length > 0}
                 folderName={data.folderName()}
                 activeSessionId={activeSessionId}
+                contextCompaction={activeSessionId ? data.contextCompaction?.(activeSessionId) : undefined}
                 pendingApproval={activeSessionId !== null ? tauriData.pendingApproval?.(activeSessionId) : undefined}
                 onDecideApproval={(decision) => {
                   if (activeSessionId !== null) return tauriData.decideApproval?.(activeSessionId, decision);

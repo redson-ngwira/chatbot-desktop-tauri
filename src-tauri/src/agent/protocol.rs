@@ -190,6 +190,12 @@ pub enum AgentEvent {
         session_id: String,
         message: MessageDto,
     },
+    ContextCompacted {
+        session_id: String,
+        older_turns: usize,
+        tool_rounds: usize,
+        carried_notes: bool,
+    },
     /// The turn finished (worked duration label included when known).
     TurnDone {
         session_id: String,

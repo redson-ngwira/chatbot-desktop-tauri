@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Columns2, Monitor, MoreHorizontal, Rows2, X } from 'lucide-react';
 import type { ChatMessage, CodeDataSource } from './data.ts';
 import MessageList from '../chat/MessageList.tsx';
+import AgentContextNotice from '../chat/AgentContextNotice.tsx';
 import EmptyChat from '../chat/EmptyChat.tsx';
 import Composer, { type ComposerSendContext } from '../composer/Composer.tsx';
 import type { ComposerMode } from '../composer/composerLogic.ts';
@@ -56,6 +57,7 @@ export default function SplitPane({
   );
   const keys = paneShortcuts();
   const empty = !hasSession || messages.length === 0;
+  const contextCompaction = sessionId ? data?.contextCompaction?.(sessionId) : undefined;
 
   const composer = (
     <Composer
@@ -157,7 +159,10 @@ export default function SplitPane({
           <div className="cm-thread-scroll">
             <MessageList messages={messages} sessionId={sessionId} onOpenCanvas={onOpenCanvas} onOpenBrowser={onOpenBrowser} onBuildPlan={onBuildPlan} planBuilding={planBuilding} />
           </div>
-          <div className="cm-composer-zone">{composer}</div>
+          <div className="cm-composer-zone">
+            {contextCompaction ? <AgentContextNotice notice={contextCompaction} /> : null}
+            {composer}
+          </div>
         </>
       )}
     </section>
