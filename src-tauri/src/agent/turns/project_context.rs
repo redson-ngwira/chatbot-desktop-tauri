@@ -30,6 +30,14 @@ pub(crate) struct ProjectContext {
     files: Vec<Source>,
 }
 
+impl ProjectContext {
+    pub(crate) fn input_bytes(&self) -> usize {
+        self.directory.len() + self.instructions.iter().chain(&self.files)
+            .map(|source| source.path.len() + source.text.len())
+            .sum::<usize>()
+    }
+}
+
 fn prefix(text: &str, budget: usize) -> &str {
     let mut end = budget.min(text.len());
     while !text.is_char_boundary(end) { end -= 1; }

@@ -282,8 +282,25 @@ async fn fetch_models_once(
     if !response.status().is_success() {
         return None;
     }
-    let models = models_from_session_value(&response.json::<Value>().await.ok()?);
+    let value = response.json::<Value>().await.ok()?;
+    app_state.model_context.lock().await.put(cookie, &value);
+    let models = models_from_session_value(&value);
     (!models.is_empty()).then_some(models)
+}
+
+pub(crate) async fn model_input_limits(
+    app_state: &crate::api::AppState,
+    app: &AppHandle,
+) -> super::model_context::ModelInputLimits {
+    let Some(cookie) = session_cookie_header(app_state, Some(app), "/api/session").await else {
+        return super::model_context::ModelInputLimits::default();
+    };
+    if let Some(limits) = app_state.model_context.lock().await.get(&cookie) {
+        return limits;
+    }
+    // The picker normally populates the cache; a restored turn may arrive first.
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), fetch_models_once(app_state, &cookie)).await;
+    app_state.model_context.lock().await.get(&cookie).unwrap_or_default()
 }
 
 /// Models for the picker: gateway `GET /api/session` with the Rust

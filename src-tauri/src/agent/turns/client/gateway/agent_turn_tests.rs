@@ -301,7 +301,7 @@ fn transcript_requires_a_user_start_and_strips_trailing_assistant() {
 
 #[test]
 fn agent_turn_request_is_the_strict_dto_shape() {
-    let body = agent_turn_request("model-a", &super::tests::user_history(), false, None).unwrap();
+    let body = agent_turn_request("model-a", &super::tests::user_history(), false, None, None).unwrap();
     assert_eq!(
         body_keys(&body),
         ["createDirectory", "messages", "model", "projectContext"]
@@ -311,6 +311,24 @@ fn agent_turn_request_is_the_strict_dto_shape() {
     assert_eq!(body["createDirectory"], false);
     assert_eq!(body["messages"], json!([{"role": "user", "content": "hi"}]));
     assert!(!body.to_string().contains("testsecretvalue"));
+}
+
+#[test]
+fn selected_model_budget_compacts_before_the_transport_limit() {
+    let history = vec![
+        user("old", "Earlier instructions"),
+        assistant("reply", &"x".repeat(10_000)),
+        user("latest", "Inspect src"),
+    ];
+    let result = agent_turn_request("small", &history, false, None, Some(2_000)).unwrap();
+    let messages = result["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 1);
+    let content = messages[0]["content"].as_str().unwrap();
+    assert!(content.contains("Earlier instructions"));
+    assert!(content.ends_with("Inspect src"));
+    assert!(content.len() <= 2_000);
+    let error = agent_turn_request("small", &history, false, None, Some(3)).unwrap_err();
+    assert!(error.contains("selected model"));
 }
 
 #[test]

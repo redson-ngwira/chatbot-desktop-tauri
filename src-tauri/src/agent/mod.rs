@@ -51,6 +51,7 @@ pub mod files;
 pub mod git;
 pub mod host;
 pub mod ide;
+pub(crate) mod model_context;
 pub mod observability;
 pub mod plans;
 pub mod preview;

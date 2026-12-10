@@ -43,6 +43,7 @@ pub struct AppState {
     pub(crate) origin_source: &'static str,
     pub(crate) session: OnceCell<(CookieJar, PathBuf)>,
     pub(crate) active: Arc<Mutex<HashMap<String, ActiveRequest>>>,
+    pub(crate) model_context: Arc<Mutex<crate::agent::model_context::ModelContextCache>>,
 }
 
 const DEFAULT_ORIGIN: &str = "https://redchat-api.onrender.com";
@@ -129,6 +130,7 @@ impl AppState {
             origin_source,
             session: OnceCell::new(),
             active: Arc::new(Mutex::new(HashMap::new())),
+            model_context: Arc::default(),
         })
     }
 

@@ -200,6 +200,7 @@ pub(crate) fn build_client(
     cookie_header: Option<String>,
     cwd: Option<String>,
     project_context: Option<std::sync::Arc<super::project_context::ProjectContext>>,
+    model_input_limits: crate::agent::model_context::ModelInputLimits,
 ) -> Result<Box<dyn ModelClient + Send>, String> {
     let system_prompt = gateway::agent_system_prompt(cwd.as_deref());
     Ok(Box::new(gateway::GatewayConversationClient::new(
@@ -207,7 +208,7 @@ pub(crate) fn build_client(
         cookie_header,
         model,
         system_prompt,
-    )?.with_project_context(project_context)))
+    )?.with_project_context(project_context).with_model_input_limits(model_input_limits)))
 }
 
 #[cfg(test)]

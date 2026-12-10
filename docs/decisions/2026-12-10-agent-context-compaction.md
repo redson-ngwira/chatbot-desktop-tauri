@@ -4,4 +4,6 @@ The desktop assembles the inference transcript from the local session. When it r
 
 The first retained user message can carry a bounded historical excerpt. It includes a short excerpt from the earliest omitted user request, recent omitted replies and requests, and tool names, statuses, and file paths when present. It leaves the retained user text intact. The notes omit raw tool output and arguments. The app keeps the original local conversation and uses no extra inference request.
 
-The inference gateway contract stays the same. This handles the transport limits, while model-specific token budgets remain separate. Regression fixtures cover historical excerpts and removal of an earlier round in an active turn. Builds, tests, and live inference verification remain pending.
+The inference gateway contract stays the same. The desktop also uses the signed-in catalogue's coding input allowance when available, or derives an estimate from the advertised context window and output reserve. It subtracts project guidance and framing and compacts earlier if the selected model has less room than the gateway ceiling. A short-lived in-memory cache reuses the model picker's catalogue and keys it to the current sign-in. If model metadata is unavailable, the transport limits apply.
+
+Regression fixtures cover historical excerpts, compaction inside an active turn, and a selected model with a smaller input budget. The estimate uses bytes per token. Builds, tests, and live inference verification remain pending.

@@ -38,6 +38,7 @@ use redchats_tools::ToolSpec;
 use serde_json::{Value, json};
 
 use super::{GatewayEphemeralClient, blocking_client, resolve_gateway_model, truncate};
+use crate::agent::model_context::ModelInputLimits;
 
 /// The single host-turn system prompt for the gateway client.
 /// `cwd` is the resolved workspace root.
@@ -135,6 +136,7 @@ pub struct GatewayConversationClient {
     model: Option<String>,
     system_prompt: String,
     project_context: Option<std::sync::Arc<crate::agent::turns::project_context::ProjectContext>>,
+    model_input_limits: ModelInputLimits,
     conversation_id: Option<String>,
     resolved_model: Option<String>,
     /// Round watermark kept for the call site; the preamble itself
@@ -159,6 +161,7 @@ impl GatewayConversationClient {
             model: model.filter(|value| !value.trim().is_empty()),
             system_prompt,
             project_context: None,
+            model_input_limits: ModelInputLimits::default(),
             conversation_id: None,
             resolved_model: None,
             preamble_sent: false,
@@ -172,6 +175,11 @@ impl GatewayConversationClient {
         context: Option<std::sync::Arc<crate::agent::turns::project_context::ProjectContext>>,
     ) -> Self {
         self.project_context = context;
+        self
+    }
+
+    pub(crate) fn with_model_input_limits(mut self, limits: ModelInputLimits) -> Self {
+        self.model_input_limits = limits;
         self
     }
 

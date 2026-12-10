@@ -414,8 +414,9 @@ async fn drive_turns(
     // The gateway cookie is fetched here (async) and handed to the
     // blocking client as an owned header string. It is never logged.
     let cookie_header =
-        sessions::session_cookie_header(api_state.inner(), Some(&app), "/api/conversations")
+        sessions::session_cookie_header(api_state.inner(), Some(&app), "/api/agent/turn")
             .await;
+    let model_input_limits = sessions::model_input_limits(api_state.inner(), &app).await;
     let backend = api_state.inner().backend.clone();
     let spill_dir = crate::agent::files::journal_dir(&app)
         .ok()
@@ -457,6 +458,7 @@ async fn drive_turns(
         let turn_cancel = cancel.clone();
         let context_root_for_turn = context_root.clone();
         let references = std::mem::take(&mut context_files);
+        let model_input_limits = model_input_limits.clone();
         let joined = tauri::async_runtime::spawn_blocking(move || {
             let project_context = context_root_for_turn.as_deref()
                 .and_then(|root| project_context::collect(root, &references))
@@ -467,8 +469,9 @@ async fn drive_turns(
                 let cookie = cookie_turn.clone();
                 let cwd = cwd_turn.clone();
                 let context = project_context.clone();
+                let input_limits = model_input_limits.clone();
                 move || client::build_client(
-                    model.clone(), backend.clone(), cookie.clone(), Some(cwd.clone()), context.clone(),
+                    model.clone(), backend.clone(), cookie.clone(), Some(cwd.clone()), context.clone(), input_limits.clone(),
                 )
             };
             let client_box = client::build_client(
@@ -477,6 +480,7 @@ async fn drive_turns(
                 cookie_turn,
                 Some(cwd_turn.clone()),
                 project_context,
+                model_input_limits,
             )?;
             let mut tap_client = DeltaTapClient {
                 inner: client_box,

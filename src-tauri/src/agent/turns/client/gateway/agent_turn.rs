@@ -226,6 +226,10 @@ fn tool_round(message: &Message) -> Option<(&str, &str)> {
 /// rows without call identity drop their whole group mid-history
 /// and fail the build at the end (see `flush_tool_group`).
 pub fn agent_turn_transcript(history: &[Message]) -> Result<Vec<Value>, String> {
+    transcript_with_budget(history, AGENT_TURN_MAX_TOTAL_BYTES)
+}
+
+fn transcript_with_budget(history: &[Message], max_bytes: usize) -> Result<Vec<Value>, String> {
     let mut units: Vec<Proj> = Vec::new();
     let mut pending: Vec<&Message> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -292,10 +296,10 @@ pub fn agent_turn_transcript(history: &[Message]) -> Result<Vec<Value>, String> 
     };
     entries.drain(..first_user);
     let mut total = entries.iter().map(entry_cost).sum::<usize>();
-    if entries.len() > AGENT_TURN_MAX_ENTRIES || total > AGENT_TURN_MAX_TOTAL_BYTES {
+    if entries.len() > AGENT_TURN_MAX_ENTRIES || total > max_bytes {
         let mut notes = ContextNotes::default();
         let mut first = 0;
-        let target_bytes = AGENT_TURN_MAX_TOTAL_BYTES - MAX_NOTE_BYTES;
+        let target_bytes = max_bytes - MAX_NOTE_BYTES.min(max_bytes / 4);
         // Advance a cursor over whole turns. Drain once: a long thread
         // should not shift or recount the remaining transcript per turn.
         while entries.len() - first > AGENT_TURN_MAX_ENTRIES || total > target_bytes {
@@ -312,7 +316,7 @@ pub fn agent_turn_transcript(history: &[Message]) -> Result<Vec<Value>, String> 
         // Sole remaining turn: drop old tool rounds, preserving the
         // latest results so the model cannot retry already-run work
         // simply because the current response did not fit.
-        while entries.len() > AGENT_TURN_MAX_ENTRIES || total > AGENT_TURN_MAX_TOTAL_BYTES {
+        while entries.len() > AGENT_TURN_MAX_ENTRIES || total > max_bytes {
             let Some(start) = entries.iter().position(|e| e.get("calls").is_some()) else { break };
             let mut end = start + 1;
             while entries.get(end).is_some_and(|e| e["role"].as_str() == Some("tool")) {
@@ -326,12 +330,12 @@ pub fn agent_turn_transcript(history: &[Message]) -> Result<Vec<Value>, String> 
             notes.remember(omitted);
             entries.drain(start..end);
         }
-        notes.attach(&mut entries[0], AGENT_TURN_MAX_TOTAL_BYTES.saturating_sub(total));
+        notes.attach(&mut entries[0], max_bytes.saturating_sub(total));
         total = entries.iter().map(entry_cost).sum::<usize>();
     }
     let valid = !entries.is_empty()
         && entries.len() <= AGENT_TURN_MAX_ENTRIES
-        && total <= AGENT_TURN_MAX_TOTAL_BYTES
+        && total <= max_bytes
         && entries[0].get("role").and_then(Value::as_str) == Some("user")
         && entries
             .last()
@@ -347,6 +351,9 @@ pub fn agent_turn_transcript(history: &[Message]) -> Result<Vec<Value>, String> 
                     <= AGENT_TURN_MAX_CONTENT_BYTES
         });
     if !valid {
+        if max_bytes < AGENT_TURN_MAX_TOTAL_BYTES && total > max_bytes {
+            return Err("The latest request and tool results exceed the selected model's estimated input budget. Shorten the request, remove attachments, or switch models.".to_owned());
+        }
         return Err(
             "transcript exceeds backend limits (80 entries / 200k bytes / 64k per message); \
              start a smaller task"
@@ -366,10 +373,15 @@ pub(crate) fn agent_turn_request(
     history: &[Message],
     create_directory: bool,
     project_context: Option<&ProjectContext>,
+    model_budget: Option<usize>,
 ) -> Result<Value, String> {
+    let messages = match model_budget {
+        Some(bytes) => transcript_with_budget(history, bytes.min(AGENT_TURN_MAX_TOTAL_BYTES))?,
+        None => agent_turn_transcript(history)?,
+    };
     Ok(json!({
         "model": model,
-        "messages": agent_turn_transcript(history)?,
+        "messages": messages,
         "projectContext": project_context,
         "createDirectory": create_directory,
     }))
@@ -392,7 +404,9 @@ impl GatewayConversationClient {
         on_delta: &mut dyn FnMut(String),
     ) -> Result<ModelReply, String> {
         let create_directory = tools.iter().any(|tool| tool.name == "create_directory");
-        let body = agent_turn_request(model, history, create_directory, self.project_context.as_deref())
+        let project_context = self.project_context.as_deref();
+        let model_budget = self.model_input_limits.transcript_budget(model, project_context.map_or(0, ProjectContext::input_bytes));
+        let body = agent_turn_request(model, history, create_directory, project_context, model_budget)
             .map_err(|error| format!("gateway agent turn error: {error}"))?;
         let url = format!("{}/api/agent/turn", self.backend);
         let mut attempt = 0u32;
