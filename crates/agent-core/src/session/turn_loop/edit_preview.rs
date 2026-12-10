@@ -11,6 +11,7 @@ use redchats_protocol::{DiffLine, DiffLineKind, Message};
 use serde_json::Value;
 
 use crate::{client::ToolCallReq, session::TurnContext};
+use super::EditObserver;
 
 const MAX_PREVIEW_LINES: usize = 180;
 const MAX_PREVIEW_BYTES: usize = 24 * 1024;
@@ -34,10 +35,16 @@ impl EditPreview {
 
     /// Attach only to a successful call and only after reading the actual
     /// on-disk result. Preview failures never change the tool's outcome.
-    pub(super) fn attach(self, message: &mut Message) {
-        let Message::Tool { diff, .. } = message else { return };
-        let Ok(after) = snapshot(&self.target) else { return };
-        *diff = inline_diff(self.before.as_deref(), after.as_deref());
+    pub(super) fn attach(self, message: &mut Message, observe: Option<&EditObserver<'_>>) {
+        let Message::Tool { id, diff, .. } = message else { return };
+        let Ok(Some(after)) = snapshot(&self.target) else { return };
+        let before = self.before.as_deref();
+        if before != Some(after.as_str()) {
+            if let Some(observe) = observe {
+                observe(id, self.target.relative(), before, &after);
+            }
+        }
+        *diff = inline_diff(before, Some(&after));
     }
 }
 

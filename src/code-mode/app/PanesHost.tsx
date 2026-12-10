@@ -248,7 +248,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
         );
       case 'diff':
         if (turnReview) return (
-          <TurnReviewPane review={turnReview} onOpenFile={openFileInEditor}
+          <TurnReviewPane key={planSessionIdProp} review={turnReview} sessionId={planSessionIdProp} onOpenFile={openFileInEditor}
             onOpenWorkspaceChanges={onOpenWorkspaceChanges} />
         );
         return (

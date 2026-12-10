@@ -46,6 +46,7 @@ pub mod browser;
 pub mod canvas;
 pub mod catalog;
 pub mod checkpoints;
+pub mod edit_undo;
 pub mod files;
 pub mod git;
 pub mod host;

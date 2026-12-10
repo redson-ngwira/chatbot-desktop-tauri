@@ -146,6 +146,7 @@ pub(crate) fn run_turn_inner_with_mode(
     let checkpoint_dir = spill_dir
         .as_ref()
         .and_then(|dir| dir.parent().map(|app_data| app_data.join("checkpoints")));
+    let undo_dir = checkpoint_dir.as_ref().map(|dir| dir.join("direct-edits"));
     if let Some(dir) = spill_dir {
         handlers = handlers.with_spiller(crate::agent::spill::spill_writer(dir));
     }
@@ -192,6 +193,7 @@ pub(crate) fn run_turn_inner_with_mode(
             return Err("session not found".to_owned());
         }
         let before = sessions.messages(session_id).len();
+        let undo_dir = undo_dir.as_deref().filter(|_| sessions.session_root(session_id).is_some());
         let ctx = sessions.begin_turn_with_mode(
             session_id,
             model,
@@ -199,6 +201,11 @@ pub(crate) fn run_turn_inner_with_mode(
             cwd_path,
             mode,
         );
+        let record_edit = |id: &str, path: &std::path::Path, before: Option<&str>, after: &str| {
+            if let Some(dir) = undo_dir {
+                let _ = super::edit_undo::record(dir, &ctx.cwd, session_id, id, path, before, after);
+            }
+        };
         let mut events = Vec::new();
         let outcome = run_turn_observed(
             &mut sessions,
@@ -215,6 +222,7 @@ pub(crate) fn run_turn_inner_with_mode(
             &cancel,
             before_edit.as_ref(),
             observer,
+            Some(&record_edit),
         );
         let result = match outcome {
             Ok(TurnOutcome::Completed { text }) => {

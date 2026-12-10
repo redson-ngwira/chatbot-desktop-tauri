@@ -39,6 +39,9 @@ pub use cancel::{BeforeEditHook, TurnCancel};
 
 /// Observes activity in execution order without changing the saved transcript.
 pub type ToolObserver<'a> = dyn Fn(&Message) + 'a;
+
+/// Successful fenced text edit, before the row is published to the UI.
+pub type EditObserver<'a> = dyn Fn(&str, &std::path::Path, Option<&str>, &str) + 'a;
 use dispatch::{DispatchOutcome, dispatch_tool, tool_message};
 use redchats_execpolicy_rules::Policy;
 use redchats_protocol::Message;
@@ -204,6 +207,7 @@ pub fn run_turn_ext(
         &TurnCancel::default(),
         None,
         None,
+        None,
     )
 }
 
@@ -230,7 +234,7 @@ pub fn run_turn_ext_hooked(
 ) -> Result<TurnOutcome, TurnError> {
     run_turn_observed(
         service, ctx, Some(user_text), model, handlers, guardian, policy, max_steps,
-        events, factory, depth, cancel, before_edit, None,
+        events, factory, depth, cancel, before_edit, None, None,
     )
 }
 
@@ -251,6 +255,7 @@ pub fn run_turn_observed(
     cancel: &TurnCancel,
     before_edit: Option<&BeforeEditHook>,
     observer: Option<&ToolObserver<'_>>,
+    edit_observer: Option<&EditObserver<'_>>,
 ) -> Result<TurnOutcome, TurnError> {
     run_turn_impl(
         service,
@@ -267,6 +272,7 @@ pub fn run_turn_observed(
         cancel,
         before_edit,
         observer,
+        edit_observer,
     )
 }
 
@@ -290,6 +296,7 @@ fn run_turn_impl(
     cancel: &TurnCancel,
     before_edit: Option<&BeforeEditHook>,
     observer: Option<&ToolObserver<'_>>,
+    edit_observer: Option<&EditObserver<'_>>,
 ) -> Result<TurnOutcome, TurnError> {
     if let Some(text) = user_text {
         if !service.append_user(&ctx.thread_id, text, "now") {
@@ -391,7 +398,7 @@ fn run_turn_impl(
                         &id, &call_id, call, "done", handlers.spill_or_truncate(&output),
                     );
                     if let Some(preview) = edit_preview {
-                        preview.attach(&mut message);
+                        preview.attach(&mut message, edit_observer);
                     }
                     append_tool_message(service, ctx, observer, message)?;
                     events.push(TurnEvent::ToolFinished {

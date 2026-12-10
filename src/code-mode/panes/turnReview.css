@@ -15,3 +15,6 @@
   cursor: pointer;
 }
 .agent-turn-review button:hover { background: var(--cm-border); }
+.agent-turn-review button.agent-turn-review-undo { margin-block: 6px; padding-inline: 8px; font-size: 12px; }
+.agent-turn-review button:disabled { opacity: 0.55; cursor: default; }
+.agent-turn-review-error { font-size: 13px; overflow-wrap: anywhere; }
