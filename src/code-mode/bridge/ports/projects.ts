@@ -78,6 +78,19 @@ export function codeReadFile(
   return invoke('code_read_file', { root: args.root, path: args.path });
 }
 
+export interface SourceMatchWindow {
+  startLine: number;
+  lines: string[];
+  clipped: boolean;
+}
+
+export function agentReadSourceMatch(
+  args: { sessionId: string; path: string; line: number },
+  invoke: BridgeInvoke = defaultInvoke,
+): Promise<SourceMatchWindow> {
+  return invoke('agent_read_source_match', args);
+}
+
 export function codeReadDocument(
   args: { root: string; path: string },
   invoke: BridgeInvoke = defaultInvoke,

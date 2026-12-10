@@ -311,6 +311,7 @@ pub fn run() {
         agent::files::code_list_files,
         agent::files::code_list_directory,
         agent::files::code_read_file,
+        agent::files::agent_read_source_match,
         agent::files::code_read_document,
         agent::files::code_changes,
         agent::search::code_find_paths,

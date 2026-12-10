@@ -291,6 +291,34 @@ pub fn code_read_file(root: String, path: String) -> Result<FileContent, String>
     read_inner(Path::new(&root), &path)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceMatchWindow {
+    start_line: u64,
+    lines: Vec<String>,
+    clipped: bool,
+}
+
+#[tauri::command]
+pub async fn agent_read_source_match(
+    state: tauri::State<'_, super::state::AgentState>,
+    session_id: String,
+    path: String,
+    line: u64,
+) -> Result<SourceMatchWindow, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = state.lock_sessions()?.session_root(&session_id)
+            .ok_or("This conversation has no bound workspace.")?;
+        let root = validate_root_dir(Path::new(&root))?;
+        let handlers = redchats_agent_core::tools::handlers::ToolHandlers::new(root)
+            .map_err(|error| error.to_string())?;
+        let (start_line, lines, clipped) = handlers.source_match_window(&path, line)
+            .map_err(|error| error.to_string())?;
+        Ok(SourceMatchWindow { start_line, lines, clipped })
+    }).await.map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 pub fn code_read_document(root: String, path: String) -> Result<DocumentContent, String> {
     read_document_inner(Path::new(&root), &path)

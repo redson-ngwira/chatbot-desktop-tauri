@@ -24,6 +24,35 @@ impl ToolHandlers {
         if end.is_some_and(|end| end < start) {
             return Err(invalid("The end line must be at or after the start line."));
         }
+        let mut scan = self.open_source(path, cancel)?;
+        scan.seek_line(start)?;
+        render_page(&mut scan, start, end.unwrap_or(u64::MAX))
+    }
+
+    /// Read editor context around a search hit without loading the whole file.
+    pub fn source_match_window(&self, path: &str, line: u64) -> Result<(u64, Vec<String>, bool), ToolError> {
+        const CONTEXT_LINES: u64 = 25;
+        if line == 0 {
+            return Err(invalid("Choose a positive line number."));
+        }
+        let start = line.saturating_sub(CONTEXT_LINES).max(1);
+        let cancel = AtomicBool::new(false);
+        let mut scan = self.open_source(path, &cancel)?;
+        scan.seek_line(start)?;
+        let mut lines = Vec::new();
+        let mut clipped = false;
+        for _ in start..=line.saturating_add(CONTEXT_LINES) {
+            let Some(text) = scan.next_line(true)? else { break };
+            clipped |= scan.clipped_line;
+            lines.push(text);
+        }
+        if (lines.len() as u64) <= line - start {
+            return Err(invalid("This search result's line is beyond the end of the file."));
+        }
+        Ok((start, lines, clipped))
+    }
+
+    fn open_source<'a>(&self, path: &'a str, cancel: &'a AtomicBool) -> Result<SourceScan<'a>, ToolError> {
         let target = redchats_code_core::resolve(self.root(), Path::new(path))
             .map_err(|error| invalid(&error.to_string()))?;
         let on_io = |source: io::Error| {
@@ -37,13 +66,7 @@ impl ToolHandlers {
             return Err(invalid("Choose a regular workspace file."));
         }
         let reader = BufReader::new(File::open(target.path()).map_err(on_io)?);
-        let mut scan = SourceScan { reader, cancel, path, remaining: MAX_SCAN_BYTES };
-        for previous in 1..start {
-            if scan.next_line(false)?.is_none() {
-                return Err(invalid(&format!("Line {start} is beyond the end of the file ({} lines).", previous - 1)));
-            }
-        }
-        render_page(&mut scan, start, end.unwrap_or(u64::MAX))
+        Ok(SourceScan { reader, cancel, path, remaining: MAX_SCAN_BYTES, clipped_line: false })
     }
 }
 
@@ -98,9 +121,19 @@ struct SourceScan<'a> {
     cancel: &'a AtomicBool,
     path: &'a str,
     remaining: usize,
+    clipped_line: bool,
 }
 
 impl SourceScan<'_> {
+    fn seek_line(&mut self, start: u64) -> Result<(), ToolError> {
+        for previous in 1..start {
+            if self.next_line(false)?.is_none() {
+                return Err(invalid(&format!("Line {start} is beyond the end of the file ({} lines).", previous - 1)));
+            }
+        }
+        Ok(())
+    }
+
     fn io_error(&self, source: io::Error) -> ToolError {
         ToolError::Io { path: self.path.to_owned(), source }
     }
@@ -111,6 +144,7 @@ impl SourceScan<'_> {
     }
 
     fn next_line(&mut self, keep: bool) -> Result<Option<String>, ToolError> {
+        self.clipped_line = false;
         let mut prefix = Vec::new();
         let mut started = false;
         let mut clipped = false;
@@ -158,6 +192,7 @@ impl SourceScan<'_> {
         } else if prefix.last() == Some(&b'\r') {
             prefix.pop();
         }
+        self.clipped_line = clipped;
         String::from_utf8(prefix).map(Some).map_err(|_| invalid("This file is not valid UTF-8 text."))
     }
 }

@@ -37,7 +37,7 @@ export default function MessageList({
   sessionId?: string | null;
   /** Opens the Changes review pane from a files-changed card, when wired. */
   onReviewChanges?: (review: TurnReview) => void;
-  onOpenFile?: (path: string) => void;
+  onOpenFile?: (path: string, line?: number) => void;
   onOpenDirectory?: (path: string) => void;
   /** Opens the named canvas/file from an artifact card or `canvas:` link. */
   onOpenCanvas?: (file?: string) => void;

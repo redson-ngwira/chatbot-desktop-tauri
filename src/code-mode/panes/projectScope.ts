@@ -9,7 +9,7 @@
 // tree. Loaders re-resolve on every call and the hooks reload when
 // the selected workspace changes.
 import { useEffect, useState } from 'react';
-import { codeListFiles, codeReadFile } from '../bridge/ports/projects.ts';
+import { agentReadSourceMatch, codeListFiles, codeReadFile } from '../bridge/ports/projects.ts';
 import { codeChanges } from '../bridge/ports/proposals.ts';
 import { codeGitStatus } from '../bridge/ports/versioning.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
@@ -104,8 +104,12 @@ export function filterFileRows(rows: ProjectFileRow[], query: string): ProjectFi
 export function textToEditorLines(text: string): EditorLine[] {
   const raw = text === '' ? [''] : text.split('\n');
   if (raw.length > 1 && raw[raw.length - 1] === '') raw.pop();
+  return numberedEditorLines(raw, 1);
+}
+
+function numberedEditorLines(raw: string[], startLine: number): EditorLine[] {
   return raw.map((line, i) => ({
-    no: i + 1,
+    no: i + startLine,
     kind: 'ctx' as EditorLine['kind'],
     sign: '' as EditorLine['sign'],
     toks: line === '' ? [] : [{ text: line }],
@@ -222,11 +226,17 @@ export function useProjectFiles(reloadNonce = 0): ProjectFilesState {
 
 export type ProjectFileState =
   | { status: 'fixture' }
-  | { status: 'loading'; path: string }
-  | { status: 'ready'; path: string; lines: EditorLine[] }
-  | { status: 'error'; path: string; error: string };
+  | { status: 'loading'; path: string; matchNonce?: number }
+  | { status: 'ready'; path: string; lines: EditorLine[]; matchNonce?: number; clipped?: boolean }
+  | { status: 'error'; path: string; error: string; matchNonce?: number };
 
-export function useProjectFile(path: string | null, reloadNonce = 0): ProjectFileState {
+export interface SourceMatchTarget {
+  line: number;
+  sessionId: string;
+  nonce: number;
+}
+
+export function useProjectFile(path: string | null, reloadNonce = 0, sourceMatch?: SourceMatchTarget): ProjectFileState {
   const [state, setState] = useState<ProjectFileState>(() => (
     path !== null && isTauriAvailable() ? { status: 'loading', path } : { status: 'fixture' }
   ));
@@ -237,14 +247,21 @@ export function useProjectFile(path: string | null, reloadNonce = 0): ProjectFil
       return;
     }
     let cancelled = false;
-    setState({ status: 'loading', path });
-    loadProjectFileLines(path)
-      .then((lines) => { if (!cancelled) setState({ status: 'ready', path, lines }); })
+    const matchNonce = sourceMatch?.nonce;
+    setState({ status: 'loading', path, matchNonce });
+    const load = sourceMatch
+      ? agentReadSourceMatch({ path, sessionId: sourceMatch.sessionId, line: sourceMatch.line })
+        .then(({ lines, startLine, clipped }) => ({
+          lines: highlightEditorLines(numberedEditorLines(lines, startLine), path), clipped,
+        }))
+      : loadProjectFileLines(path).then((lines) => ({ lines }));
+    load
+      .then((file) => { if (!cancelled) setState({ status: 'ready', path, matchNonce, ...file }); })
       .catch((e: unknown) => {
-        if (!cancelled) setState({ status: 'error', path, error: errText(e) });
+        if (!cancelled) setState({ status: 'error', path, matchNonce, error: errText(e) });
       });
     return () => { cancelled = true; };
-  }, [path, reloadNonce, workspaceRoot]);
+  }, [path, reloadNonce, workspaceRoot, sourceMatch]);
   return state;
 }
 

@@ -18,6 +18,7 @@ import { isTauriAvailable } from '../panes/browserPreview.ts';
 import { useWorkspaceState } from './workspaceRoot.ts';
 import type { TurnReview } from '../chat/turnChanges.ts';
 import TurnReviewPane from '../panes/TurnReviewPane.tsx';
+import type { SourceMatchTarget } from '../panes/projectScope.ts';
 import { resolvePlanHandoff } from './planHandoff.ts';
 
 const DIFF_TAB: PaneTab = { id: 'tab-diff', label: 'Changes', kind: 'diff' };
@@ -69,7 +70,7 @@ export interface PanesHostProps {
   onAddToChat?: (chip: ContextChip) => void;
   /** External request to activate a pane kind, with an optional real target:
    * browser url, or project-relative file path for the editor. */
-  activateSignal?: { kind: PaneKind; nonce: number; target?: string } | null;
+  activateSignal?: { kind: PaneKind; nonce: number; target?: string; line?: number; sessionId?: string } | null;
   /** Fired when the last tab closes so the parent can show the rail again. */
   onEmpty?: () => void;
   /** Open Canvas actions land on the created canvas, not the empty state. */
@@ -143,6 +144,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
   const [sideChips, setSideChips] = useState<ContextChip[]>([]);
   const [sideChatFirstText, setSideChatFirstText] = useState<string | null>(null);
   const [openFilePath, setOpenFilePath] = useState<string | null>(null);
+  const [sourceMatch, setSourceMatch] = useState<SourceMatchTarget>();
   const { root: workspaceRoot } = useWorkspaceState();
   const [directoryTarget, setDirectoryTarget] = useState<{ path: string; nonce: number; root: string | null } | null>(null);
   const [browserUrl, setBrowserUrl] = useState<string | null>(null);
@@ -158,7 +160,11 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
     seenNonce.current = activateSignal.nonce;
     // Artifact targets are real state, not generic pane opens.
     if (activateSignal.kind === 'browser' && activateSignal.target) setBrowserUrl(activateSignal.target);
-    if (activateSignal.kind === 'editor' && activateSignal.target) setOpenFilePath(activateSignal.target);
+    if (activateSignal.kind === 'editor' && activateSignal.target) {
+      setOpenFilePath(activateSignal.target);
+      const { line, sessionId, nonce } = activateSignal;
+      setSourceMatch(line && sessionId ? { line, sessionId, nonce } : undefined);
+    }
     if (activateSignal.kind === 'files' && activateSignal.target) {
       setDirectoryTarget({ path: activateSignal.target, nonce: activateSignal.nonce, root: workspaceRoot });
     }
@@ -206,6 +212,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
   /** Open a real file in the editor tab (files pane + artifact targets). */
   function openFileInEditor(path: string): void {
     setOpenFilePath(path);
+    setSourceMatch(undefined);
     setTabState((s) => {
       const editor = s.tabs.find((t) => t.kind === 'editor');
       if (!editor) {
@@ -240,6 +247,8 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
         return (
           <EditorPane
             filePath={openFilePath ?? undefined}
+            sourceMatch={sourceMatch}
+            activeSessionId={planSessionIdProp}
             diff
             selectedNo={openFilePath ? undefined : 73}
             onAddToChat={(ref) => onAddToChat?.(chipFromSelection(ref))}

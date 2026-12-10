@@ -15,7 +15,7 @@ import { useChatSplits } from './useChatSplits.tsx';
 import { useHostTheme } from './useHostTheme.ts';
 import type { PaneKind } from '../panes/paneModel.ts';
 import type { CustomizeTab } from '../settings/customizeData.ts';
-import PanesHost from './PanesHost.tsx';
+import PanesHost, { type PanesHostProps } from './PanesHost.tsx';
 import Appbar from './Appbar.tsx';
 import AutomationsPane from './automations.tsx';
 import { sendWithAutoCreate, type CodeSendOptions } from './sendTarget.ts';
@@ -66,7 +66,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   const [panesOpen, setPanesOpen] = useState(false);
   const [turnReview, setTurnReview] = useState<{ sessionId: string | null; review: TurnReview } | null>(null);
   const [canvasDemo, setCanvasDemo] = useState(false);
-  const [paneSignal, setPaneSignal] = useState<{ kind: PaneKind; nonce: number } | null>(null);
+  const [paneSignal, setPaneSignal] = useState<PanesHostProps['activateSignal']>(null);
   const [customizeTabHint, setCustomizeTabHint] = useState<CustomizeTab>('Rules');
   const [editingId, setEditingId] = useState<string | null>(null);
   const splits = useChatSplits({
@@ -107,9 +107,10 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
     />
   ) : null);
 
-  function openPane(kind: PaneKind, target?: string): void {
+  function openPane(kind: PaneKind, target?: string, line?: number): void {
     if (kind === 'diff') setTurnReview(null);
-    setPanesOpen(true); setPaneSignal((s) => ({ kind, target, nonce: (s?.nonce ?? 0) + 1 }));
+    setPanesOpen(true);
+    setPaneSignal((s) => ({ kind, target, line, sessionId: activeSessionId ?? undefined, nonce: (s?.nonce ?? 0) + 1 }));
   }
   function openCanvasDemo(): void { setCanvasDemo(true); openPane('canvas'); }
 

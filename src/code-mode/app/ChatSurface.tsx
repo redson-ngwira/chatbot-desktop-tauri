@@ -41,7 +41,7 @@ export interface ChatSurfaceProps {
   splitView: ReactNode | null;
   showRail: boolean;
   folderName: string;
-  onOpenPane(kind: PaneKind, target?: string): void;
+  onOpenPane(kind: PaneKind, target?: string, line?: number): void;
   /** Active session id (approval keying, feedback votes, plan/build send). */
   activeSessionId?: string | null;
   /** Pending needs-approval call for the active session, when one waits. */
@@ -100,7 +100,7 @@ export default function ChatSurface({
               contentRef={follow.contentRef}
               sessionId={activeSessionId}
               onReviewChanges={onReviewChanges}
-              onOpenFile={(path) => onOpenPane('editor', path)}
+              onOpenFile={(path, line) => onOpenPane('editor', path, line)}
               onOpenDirectory={(path) => onOpenPane('files', path)}
               onOpenCanvas={onOpenCanvas}
               onOpenBrowser={onOpenBrowser}

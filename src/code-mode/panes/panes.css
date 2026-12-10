@@ -141,6 +141,7 @@
 
 /* ---- editor ---- */
 .rp-code-scroll { flex: 1; overflow: auto; min-height: 0; }
+.rp-source-window { padding: 6px 12px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--cm-border); }
 .rp-code { font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 8px 0 24px; color: var(--text, #141412); }
 .rp-line { display: flex; align-items: baseline; padding: 0 12px 0 0; white-space: pre; }
 .rp-line.is-selected { background: var(--selection-bg, #b9d4f5); }

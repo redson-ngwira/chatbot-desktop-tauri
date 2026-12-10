@@ -7,7 +7,7 @@ import type { EditorLine, SelectionRef, Tok } from './paneModel.ts';
 import { selectionRefFromLines } from './paneModel.ts';
 import { SelectionPill, useSelectionPill } from './selectionPill.tsx';
 import { EDITOR_CRUMBS, EDITOR_LINES, MARKDOWN_PROPERTIES } from './fixtures.ts';
-import { useProjectFile } from './projectScope.ts';
+import { useProjectFile, type SourceMatchTarget } from './projectScope.ts';
 import { useFilesChangedRefresh } from './useFilesChangedRefresh.ts';
 import { isTauriAvailable } from './browserPreview.ts';
 import './panes.css';
@@ -23,6 +23,8 @@ export interface EditorPaneProps {
    * preview) the fixture lines render unchanged.
    */
   filePath?: string;
+  sourceMatch?: SourceMatchTarget;
+  activeSessionId?: string;
   /** Show +/- gutter signs (diff mode). */
   diff?: boolean;
   selectedNo?: number;
@@ -55,6 +57,8 @@ export function EditorPane({
   crumbs: crumbsProp,
   lines: linesProp,
   filePath,
+  sourceMatch,
+  activeSessionId,
   diff = false,
   selectedNo,
   properties,
@@ -67,21 +71,26 @@ export function EditorPane({
   // host opens in this pane is pushed; Back/Forward move the view
   // pointer and the pane re-reads that file for real. A new host
   // selection truncates the forward entries (browser semantics).
-  const histRef = useRef<{ list: string[]; idx: number }>({ list: [], idx: -1 });
-  const prevPropRef = useRef(propPath);
+  type Location = { path: string; match?: SourceMatchTarget };
+  const histRef = useRef<{ list: Location[]; idx: number }>(propPath
+    ? { list: [{ path: propPath, match: sourceMatch }], idx: 0 }
+    : { list: [], idx: -1 });
   const [, setHistTick] = useState(0);
   useEffect(() => {
-    if (prevPropRef.current === propPath) return;
-    prevPropRef.current = propPath;
     if (!propPath || linesProp) return;
     const cur = histRef.current;
-    if (cur.list[cur.idx] === propPath) return;
-    const list = [...cur.list.slice(0, cur.idx + 1), propPath];
+    const current = cur.list[cur.idx];
+    if (current?.path === propPath && current.match === sourceMatch) return;
+    const list = [...cur.list.slice(0, cur.idx + 1), { path: propPath, match: sourceMatch }];
     histRef.current = { list, idx: list.length - 1 };
     setHistTick((t) => t + 1);
-  }, [propPath, linesProp]);
+  }, [propPath, linesProp, sourceMatch]);
   const { list: histList, idx: histIdx } = histRef.current;
-  const selectionPath = !linesProp && histIdx >= 0 ? histList[histIdx] : propPath;
+  const location = !linesProp && histIdx >= 0 ? histList[histIdx] : undefined;
+  const selectionPath = location?.path ?? propPath;
+  const matchTarget = location?.match;
+  const addToChat = !matchTarget || matchTarget.sessionId === activeSessionId ? onAddToChat : undefined;
+  const addToSideChat = matchTarget ? undefined : onAddToSideChat;
   const canBack = !linesProp && histIdx > 0;
   const canForward = !linesProp && histIdx >= 0 && histIdx < histList.length - 1;
   const goHistory = (delta: number) => {
@@ -89,7 +98,7 @@ export function EditorPane({
     setHistTick((t) => t + 1);
   };
   const liveFile = useProjectFile(
-    linesProp ? null : selectionPath ?? null, useFilesChangedRefresh(),
+    linesProp ? null : selectionPath ?? null, useFilesChangedRefresh(), matchTarget,
   );
   // No selection inside Tauri: honest empty state, never fixture code
   // masquerading as a live file. Fixture lines remain browser-preview only.
@@ -97,16 +106,17 @@ export function EditorPane({
   const crumbs = showSelectFile ? []
     : selectionPath && liveFile.status !== 'fixture' ? selectionPath.split('/')
     : crumbsProp ?? EDITOR_CRUMBS;
-  const liveLines = liveFile.status === 'ready' && liveFile.path === selectionPath
+  const sameTarget = liveFile.status !== 'fixture'
+    && liveFile.path === selectionPath && liveFile.matchNonce === matchTarget?.nonce;
+  const liveLines = liveFile.status === 'ready' && sameTarget
     ? liveFile.lines
     : undefined;
   const lines = linesProp ?? liveLines ?? (showSelectFile ? [] : EDITOR_LINES);
-  const liveMismatch = selectionPath !== undefined
-    && liveFile.status !== 'fixture' && liveFile.path !== selectionPath;
+  const liveMismatch = selectionPath !== undefined && isTauriAvailable() && !sameTarget;
   const showLiveStatus = !linesProp && (liveMismatch
     || ((liveFile.status === 'loading' || liveFile.status === 'error')
       && liveFile.path === selectionPath));
-  const liveStatusText = liveFile.status === 'error' && liveFile.path === selectionPath
+  const liveStatusText = liveFile.status === 'error' && sameTarget
     ? liveFile.error
     : 'Loading file…';
   // Find in file over the loaded lines (local, real): counts matches,
@@ -129,6 +139,11 @@ export function EditorPane({
       ?.querySelector(`[data-line-no="${currentMatch}"]`)
       ?.scrollIntoView({ block: 'center' });
   }, [currentMatch]);
+  const targetLine = matchTarget?.line;
+  useEffect(() => {
+    if (!liveLines || targetLine === undefined) return;
+    rootRef.current?.querySelector(`[data-line-no="${targetLine}"]`)?.scrollIntoView({ block: 'center' });
+  }, [liveLines, targetLine]);
   const fileName = crumbs[crumbs.length - 1] ?? 'file';
   const { pill, clearSelection } = useSelectionPill(rootRef, (start, end) =>
     selectionRefFromLines(selectionPath ?? fileName, [start.line, end.line]));
@@ -138,11 +153,11 @@ export function EditorPane({
     const key = e.key.toLowerCase();
     if (key === 'l') {
       e.preventDefault();
-      onAddToChat?.(pill.ref);
+      addToChat?.(pill.ref);
       clearSelection();
     } else if (e.shiftKey && key === 's') {
       e.preventDefault();
-      onAddToSideChat?.(pill.ref);
+      addToSideChat?.(pill.ref);
       clearSelection();
     }
   };
@@ -158,14 +173,14 @@ export function EditorPane({
       <div className="rp-crumbs" aria-label="Breadcrumb">
         <button
           type="button" className="rp-icon-btn" aria-label="Editor back"
-          title={canBack ? `Back to ${histList[histIdx - 1]}` : 'No earlier file in this pane'}
+          title={canBack ? `Back to ${histList[histIdx - 1].path}` : 'No earlier file in this pane'}
           disabled={!canBack} onClick={() => goHistory(-1)}
         >
           <ArrowLeft aria-hidden />
         </button>
         <button
           type="button" className="rp-icon-btn" aria-label="Editor forward"
-          title={canForward ? `Forward to ${histList[histIdx + 1]}` : 'No later file in this pane'}
+          title={canForward ? `Forward to ${histList[histIdx + 1].path}` : 'No later file in this pane'}
           disabled={!canForward} onClick={() => goHistory(1)}
         >
           <ArrowRight aria-hidden />
@@ -263,6 +278,12 @@ export function EditorPane({
         </div>
       ) : (
         <div className="rp-code-scroll">
+          {matchTarget && liveLines ? (
+            <div className="rp-source-window">
+              Lines {liveLines[0]?.no}–{liveLines.at(-1)?.no}
+              {liveFile.status === 'ready' && liveFile.clipped ? ' · Long lines clipped' : ''}
+            </div>
+          ) : null}
           <div className="rp-code" role="presentation">
             {lines.map((line, i) => (
               <div
@@ -271,7 +292,7 @@ export function EditorPane({
                 style={line.no === currentMatch
                   ? { background: 'var(--hover, #f0f0f0)', outline: '1px solid var(--border, #e8e8e8)' }
                   : matchNos.includes(line.no) ? { background: 'var(--hover, #f0f0f0)' } : undefined}
-                className={`rp-line${line.no === selectedNo ? ' is-selected' : ''}${
+                className={`rp-line${line.no === (targetLine ?? selectedNo) ? ' is-selected' : ''}${
                   diff && line.kind === 'add' ? ' is-add' : diff && line.kind === 'del' ? ' is-del' : ''
                 }`}
               >
@@ -284,8 +305,8 @@ export function EditorPane({
         </div>
       )}
 
-      {pill && (onAddToChat || onAddToSideChat) ? (
-        <SelectionPill pill={pill} onAddToChat={onAddToChat} onAddToSideChat={onAddToSideChat}
+      {pill && (addToChat || addToSideChat) ? (
+        <SelectionPill pill={pill} onAddToChat={addToChat} onAddToSideChat={addToSideChat}
           onPick={() => clearSelection()} />
       ) : null}
     </div>

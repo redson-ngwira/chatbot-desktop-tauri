@@ -7,6 +7,7 @@ import type { ChatMessage } from '../app/data.ts';
 import DiffBlock from './DiffBlock.tsx';
 import { countDiffStat, parseStat } from './diffStat.ts';
 import { toolDirectoryPath, toolFilePath } from './turnChanges.ts';
+import { searchToolRows } from './searchMatches.ts';
 import { deriveToolCallState, isPastTenseVerb, type ToolCallState } from './toolCallState.ts';
 import './toolCall.css';
 
@@ -49,7 +50,7 @@ export default function ToolRow({
   running?: boolean;
   /** This row's callId is the host pending approval (ChatSurface-derived). */
   pendingApproval?: boolean;
-  onOpenFile?: (path: string) => void;
+  onOpenFile?: (path: string, line?: number) => void;
   onOpenDirectory?: (path: string) => void;
 }) {
   const state = deriveToolCallState(message, { running, pendingApproval });
@@ -67,6 +68,8 @@ export default function ToolRow({
   const path = folder ?? (state === 'done' ? toolFilePath(message) : undefined);
   const openTarget = folder ? onOpenDirectory : onOpenFile;
   const Header = expandable ? 'button' : 'div';
+  const searchRows = open && state === 'done' && message.detail && onOpenFile
+    ? searchToolRows(message.name, message.detail) : null;
 
   return (
     <div
@@ -120,7 +123,20 @@ export default function ToolRow({
           </ul>
         </div>
       ) : null}
-      {open && message.detail ? (
+      {searchRows && onOpenFile ? (
+        <ul className="cm-tool-search-results" aria-label="Search matches">
+          {searchRows.map(({ text, hit }, index) => (
+            <li key={index}>
+              {hit ? (
+                <button type="button" onClick={() => onOpenFile(hit.path, hit.line)}>
+                  <span className="cm-tool-search-location">{hit.path}:{hit.line}:{hit.column}</span>
+                  <span className="cm-tool-search-excerpt">{hit.excerpt}</span>
+                </button>
+              ) : <span className="cm-tool-search-note">{text}</span>}
+            </li>
+          ))}
+        </ul>
+      ) : open && message.detail ? (
         <div className="cm-tool-detail" data-state={state}>{message.detail}</div>
       ) : null}
       {open && message.diff && message.diff.length > 0 ? (
