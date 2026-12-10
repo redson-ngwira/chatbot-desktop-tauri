@@ -1,0 +1,16 @@
+[package]
+name = "redchats-linux-sandbox"
+version = "0.1.0"
+description = "Linux sandbox launcher (Landlock/seccomp/bubblewrap)"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+redchats-sandboxing = { version = "0.1.0", path = "../sandboxing" }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[lints]
+workspace = true

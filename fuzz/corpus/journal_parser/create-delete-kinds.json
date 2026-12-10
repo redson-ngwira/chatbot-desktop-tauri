@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "edits": [
+    {
+      "id": "synthetic-create-1",
+      "path": "docs/synthetic-new.md",
+      "before": null,
+      "after": "# Synthetic new doc\n",
+      "phase": "proposed",
+      "revision": 1
+    },
+    {
+      "id": "synthetic-delete-1",
+      "path": "docs/synthetic-old.md",
+      "before": "synthetic old doc\n",
+      "after": null,
+      "phase": "proposed",
+      "revision": 1
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+[package]
+name = "redchats-exec"
+version = "0.1.0"
+description = "Non-interactive exec runner and event processors"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+redchats-execpolicy-rules = { version = "0.1.0", path = "../execpolicy-rules" }
+redchats-shell-command = { version = "0.1.0", path = "../shell-command" }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[lints]
+workspace = true

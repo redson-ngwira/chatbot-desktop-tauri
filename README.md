@@ -14,13 +14,15 @@ multipart uploads, request cancellation and native file saving.
 ```text
 packages/chat-ui/       Verbatim snapshot of website/packages/chat-ui (do not edit here first)
 src/                    Vite host: mounts ChatApp, configures the Tauri ClientRuntime
-  runtime.ts            ClientRuntime over Tauri IPC + typed API helper
-  code/                 Native Code workspace React UI
-crates/local-model/     Ollama transport and model tool conversation adapter
+  host/                 App shell (menus, surfaces, folder picking)
+  runtime/              Typed API client over Tauri IPC (events, retry, diagnostics)
+  code-mode/            Code workspace UI (bridge, session, shell, panes)
+crates/                 code-core, code-review, code-search, code-vcs (pure Rust cores)
 src-tauri/              Rust Tauri application and API bridge
-  src/api.rs            api_request / cancel_request / save_file commands
-  src/cookies.rs        Scoped on-disk cookie jar shared by all requests
-  src/code.rs           Scoped local file tools, staged edits, approval and undo
+  src/api/              api_request / cancel_request / save_file commands + proxy
+  src/cookies/          Scoped on-disk cookie jar (Rust-only, mode 0600)
+  src/code/             Code host: protocol, execution, checks, actuation, extensions
+  src/terminal/         User PTY host; src/preview/ browser preview host
   src/lib.rs            Builder and command registration
 ```
 
@@ -61,7 +63,7 @@ SHA-256 checksums. See [the release guide](docs/releases.md) for installer forma
 
 ## How the bridge works
 
-`src/runtime.ts` implements the `ClientRuntime` interface exported by `chat-ui`:
+`src/runtime/api.ts` implements the `ClientRuntime` interface exported by `chat-ui`:
 
 - `request(path, options)` is forwarded to the Rust `api_request` command. The result is rebuilt as
   a browser `Response` with a `ReadableStream`, so `api()`, GraphQL, SSE generation, private media

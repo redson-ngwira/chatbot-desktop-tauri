@@ -1,0 +1,15 @@
+[package]
+name = "redchats-keyring-store"
+version = "0.1.0"
+description = "Local secret store: in-memory and JSON-file keyrings"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+serde_json = "1"
+thiserror = "2"
+
+[lints]
+workspace = true

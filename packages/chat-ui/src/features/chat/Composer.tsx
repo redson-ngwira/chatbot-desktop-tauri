@@ -301,7 +301,7 @@ export default function Composer({
               type="file"
               hidden
               multiple
-              accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.xlsx,.pptx,.mp4,.wav,.mp3,.m4a,.ogg,.webm,.flac,.aac,.txt,.md,.csv,.json,.js,.jsx,.ts,.tsx,.py,.go,.html,.css,.sql,.yaml,.yml,.xml,.log,.rs,.java,.c,.cpp,.sh"
+              accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.xlsx,.pptx,.zip,.mp4,.wav,.mp3,.m4a,.ogg,.webm,.flac,.aac,.txt,.md,.csv,.json,.js,.jsx,.ts,.tsx,.py,.go,.html,.css,.sql,.yaml,.yml,.xml,.log,.rs,.java,.c,.cpp,.sh"
               onChange={(e) => void attach(e.target.files)}
             />
             <ComposerTools

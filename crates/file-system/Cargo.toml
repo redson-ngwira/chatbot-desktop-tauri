@@ -1,0 +1,15 @@
+[package]
+name = "redchats-file-system"
+version = "0.1.0"
+description = "Fenced filesystem access delegating to redchats-code-core"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+redchats-code-core = { version = "0.1.0", path = "../code-core" }
+thiserror = "2"
+
+[lints]
+workspace = true

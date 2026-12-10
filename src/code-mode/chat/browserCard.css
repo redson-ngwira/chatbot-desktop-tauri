@@ -1,0 +1,122 @@
+/* Browser artifact card + composer context chips (02_06_12+). */
+
+.cm-browser-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--cm-border);
+  border-radius: 12px;
+  background: var(--cm-card-bg, #fff);
+  padding: 10px 12px;
+  max-width: 560px;
+}
+
+.cm-browser-thumb {
+  flex: none;
+  width: 64px;
+  height: 44px;
+  border: 1px solid var(--cm-border);
+  border-radius: 6px;
+  background: var(--cm-surface-2, #f2f2f2);
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+}
+
+.cm-browser-thumb-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--cm-faint, #a3a3a3);
+}
+
+.cm-browser-thumb-row { display: flex; gap: 3px; }
+
+.cm-browser-thumb-chip {
+  height: 7px;
+  flex: 1;
+  border-radius: 2px;
+  background: var(--cm-faint, #a3a3a3);
+  opacity: 0.55;
+}
+
+.cm-browser-thumb-chip--teal { background: #1a9e54; opacity: 0.8; }
+
+.cm-browser-thumb-line {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--cm-faint, #a3a3a3);
+  opacity: 0.6;
+}
+
+.cm-browser-thumb-line--short { width: 60%; }
+
+.cm-browser-meta { flex: 1; min-width: 0; }
+
+.cm-browser-title {
+  font-size: 13.5px;
+  font-weight: 550;
+}
+
+.cm-browser-url {
+  font-size: 12px;
+  color: var(--cm-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-browser-selector {
+  font: 11px ui-monospace, monospace;
+  color: #2f5bff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-browser-open {
+  flex: none;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: #fff;
+  background: #171717;
+  border: 0;
+  border-radius: var(--cm-r-pill, 999px);
+  padding: 6px 14px;
+  cursor: pointer;
+}
+
+.cm-browser-open:disabled { opacity: 0.45; cursor: default; }
+
+/* Context chips above the composer (real context only, e.g. Browser) */
+.cm-ctx-chips {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.cm-ctx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--cm-fg);
+  background: transparent;
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-r-pill, 999px);
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.cm-ctx-chip:hover { background: var(--cm-menu-bg, rgba(128,128,128,0.08)); }
+
+.cm-ctx-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2f6fed;
+  flex: none;
+}

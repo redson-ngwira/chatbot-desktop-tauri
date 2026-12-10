@@ -1,0 +1,14 @@
+[package]
+name = "redchats-agent-roles"
+version = "0.1.0"
+description = "Agent role definitions (primary/subagent profiles)"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[lints]
+workspace = true

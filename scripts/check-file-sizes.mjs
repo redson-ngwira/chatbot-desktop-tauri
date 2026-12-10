@@ -2,8 +2,12 @@
 // Zero-dependency file-size ratchet. See docs/file-size-guidelines/map.md.
 //
 // Walks:
-//   src/code-next/**/*.{ts,tsx,css}
-//   src-tauri/src/code/**/*.rs
+//   src/code-mode/**/*.{ts,tsx,css} (F2+ onward; extended per-folder per P6)
+//   src/runtime/**/*.{ts,tsx,css}, src/host/**/*.{ts,tsx,css} (P6, Folder 16b)
+//   src-tauri/src/api/**/*.rs (P6, Folder 16b)
+//   (src/code-next retired 2026-12-07: walk + its EXCEPTIONS removed, tree gone)
+//   src-tauri/src/agent/**/*.rs (agent rebuild 2026-12-08; was src/code)
+//   src-tauri/src/terminal/**/*.rs, src-tauri/src/preview/**/*.rs
 //   crates/*/src/**/*.rs
 //
 // Budgets (hard, lines per file):
@@ -35,61 +39,24 @@ const BUDGETS = {
   rust: 450,
 };
 
-// Baseline exceptions recorded 2026-12-06 from `wc -l` (all walked files end
-// with a newline, so this script's count matches). `lines` is the recorded
+// Baseline exceptions: shrink-only, dated, per file. `lines` is the recorded
 // baseline: the file may shrink freely but must not grow past it. Remove an
 // entry once the file is back within budget.
+//
+// 2026-12-07 (Folder 16b, P6 extension): the ten `src/code-next/*` baselines
+// recorded 2026-12-06 are REMOVED — that tree is retired and gone, so every
+// entry was stale ("excepted file not found" warnings). New roots measured
+// with `wc -l` the same day need NO baselines: src/runtime/** max 295 (pure
+// .ts, budget 300), src/host/** max 197 (CSS 400 / tsx 300), src-tauri/src/api/**
+// max 334 (Rust 450). No pre-existing platform file was over budget, so no
+// 2026-12-07 baselines were added — adding one would have raised nothing and
+// grandfathered nothing that exists.
+// 2026-12-08 (agent rebuild walk fix): two pre-existing agent test suites
+// exceed the 450 Rust budget; shrink-only baselines at their measured size
+// (split by topic when next touched). All production agent files <= 450.
 const EXCEPTIONS = {
-  'src/code-next/CodeWorkspaceNext.tsx': {
-    lines: 426,
-    date: '2026-12-06',
-    reason: 'Composition root wiring panes (+profile switch button 2026-12-06); extract embedded ProjectSearchNext opportunistically.',
-  },
-  'src/code-next/features/conversation/ComposerNext.tsx': {
-    lines: 414,
-    date: '2026-12-06',
-    reason: 'Wiring + textarea + queued chip after extracting controls/state/mention hook/types (was 886).',
-  },
-  'src/code-next/features/verification/TerminalSessionNext.tsx': {
-    lines: 310,
-    date: '2026-12-06',
-    reason: 'xterm lifecycle session component extracted from TerminalPaneNext (478); cohesive, 10 lines over tsx budget.',
-  },
-  'src/code-next/features/review/GitChangesNext.tsx': {
-    lines: 306,
-    date: '2026-12-06',
-    reason: 'Git working/staged lists + commit form extracted from ReviewPaneNext; 6 lines over tsx budget, split CommitForm when next touched.',
-  },
-  'src/code-next/features/session/useCodeSessionNext.ts': {
-    lines: 411,
-    date: '2026-12-06',
-    reason: 'Hook orchestration after transport/toolLoop/history extraction (was 1103); persistence wiring + approvals + wrappers. Split further only if it grows.',
-  },
-  'src/code-next/state/store.tsx': {
-    lines: 390,
-    date: '2026-12-06',
-    reason: 'Layout persistence extracted to layoutStorage.ts (was 425); provider/reducers/selectors remain. Split selectors/layout reducer if it grows.',
-  },
-  'src/code-next/styles/features/composer.css': {
-    lines: 419,
-    date: '2026-12-06',
-    reason: 'Focus rings + composer + mentions after approval.css split; watch band (400-600), monitor.',
-  },
-  'src/code-next/styles/features/review.css': {
-    lines: 514,
-    date: '2026-12-06',
-    reason: 'Review + diff after pr/worktrees splits; watch band (400-600), monitor.',
-  },
-  'src/code-next/styles/features/verification.css': {
-    lines: 499,
-    date: '2026-12-06',
-    reason: 'Split from the former features.css aggregator by banner; still over the 400 budget, split further by section.',
-  },
-  'src/code-next/styles/index.css': {
-    lines: 406,
-    date: '2026-12-06',
-    reason: 'Documented base layer (shell/panes/buttons/inputs/badges); 6 lines over the 400 CSS budget at baseline.',
-  },
+  'src-tauri/src/agent/tickets/tests.rs': { lines: 813, date: '2026-12-08', reason: 'ticket/turn test suite predates agent walk; split by topic when next touched' },
+  'src-tauri/src/agent/turns/tests.rs': { lines: 466, date: '2026-12-08', reason: 'turn-loop test suite predates agent walk; split by topic when next touched' },
 };
 
 const SKIP_DIRS = new Set(['node_modules', '.git']);
@@ -121,7 +88,7 @@ function classify(rel) {
   const base = rel.slice(rel.lastIndexOf('/') + 1);
   if (rel.endsWith('.rs')) return { category: 'rust', budget: BUDGETS.rust };
   if (rel.endsWith('.css')) {
-    if (rel === 'src/code-next/styles/features.css') {
+    if (rel.endsWith('/styles/features.css') || rel === 'styles/features.css') {
       return { category: 'css-barrel', budget: BUDGETS.cssBarrel };
     }
     return { category: 'css', budget: BUDGETS.css };
@@ -135,8 +102,13 @@ function classify(rel) {
 
 function collectFiles() {
   const files = [];
-  walk(join(repoRoot, 'src/code-next'), ['.ts', '.tsx', '.css'], files);
-  walk(join(repoRoot, 'src-tauri/src/code'), ['.rs'], files);
+  walk(join(repoRoot, 'src/code-mode'), ['.ts', '.tsx', '.css'], files);
+  walk(join(repoRoot, 'src/runtime'), ['.ts', '.tsx', '.css'], files);
+  walk(join(repoRoot, 'src/host'), ['.ts', '.tsx', '.css'], files);
+  walk(join(repoRoot, 'src-tauri/src/api'), ['.rs'], files);
+  walk(join(repoRoot, 'src-tauri/src/agent'), ['.rs'], files);
+  walk(join(repoRoot, 'src-tauri/src/terminal'), ['.rs'], files);
+  walk(join(repoRoot, 'src-tauri/src/preview'), ['.rs'], files);
   const crates = [];
   walk(join(repoRoot, 'crates'), ['.rs'], crates);
   // crates/*/src/**/*.rs only

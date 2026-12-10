@@ -1,0 +1,118 @@
+// Agent event fan-in for the Tauri data source (extracted from
+// tauriDataSource.ts for the size budget, mirroring tauriEnv.ts).
+// Listens on AGENT_EVENT ("agent://event"); AgentEvent is tag="type"
+// kebab-case with camelCase fields: message/tool-update
+// {sessionId,message}, assistant-delta {sessionId,messageId,text},
+// turn-done {sessionId,workedLabel?} (content arrived via
+// message/delta), turn-error {sessionId,message}, session-updated
+// {sessionId}. MessageDto tag "kind" = ChatMessage as-is.
+import { AGENT_EVENT, type AgentEventWire } from './agentWire.ts';
+import type { ChatMessage, ContextCompactionNotice } from './data.ts';
+import type { TauriListenFn } from './tauriEnv.ts';
+
+export interface AgentEventDeps {
+  listen: TauriListenFn | undefined;
+  /** True once the data source is disposed (events must drop). */
+  isDisposed(): boolean;
+  /** True for archived sessions (their threads must stay gone). */
+  isArchived(sessionId: string): boolean;
+  /** Thread cache access (upsert mirrors the data source's semantics). */
+  getThread(sessionId: string): ChatMessage[];
+  setThread(sessionId: string, messages: ChatMessage[]): void;
+  nextLocalId(prefix: string): string;
+  /** Re-list sessions after a session-updated event. */
+  refreshSessions(): Promise<void>;
+  /** A turn settled: refresh host-side follow-up queue display (host may have drained it). */
+  onTurnDone?(sessionId: string): void;
+  onUserTurn?(sessionId: string): void;
+  onContextCompacted?(sessionId: string, notice: ContextCompactionNotice): void;
+  notify(): void;
+}
+
+export interface AgentEventBridge {
+  /** Registration promise (settles when listen resolves/rejects). */
+  started: Promise<void>;
+  /** Tear down the listener (idempotent; late registration self-unlistens). */
+  dispose(): void;
+}
+
+export function startAgentEventBridge(deps: AgentEventDeps): AgentEventBridge {
+  let unlistenFn: (() => void) | null = null;
+  let disposed = false;
+  const upsert = (sessionId: string, message: ChatMessage): void => {
+    if (deps.isArchived(sessionId)) return;
+    const list = deps.getThread(sessionId);
+    let idx = list.findIndex((m) => m.id === message.id);
+    if (idx < 0 && message.kind === 'user') {
+      deps.onUserTurn?.(sessionId);
+      idx = list.findIndex((m) =>
+        m.kind === 'user' && m.id.endsWith('-local') && m.text === message.text);
+    }
+    if (idx >= 0) list[idx] = { ...message }; else list.push({ ...message });
+    deps.setThread(sessionId, list);
+  };
+  const handle = (payload: unknown): void => {
+    if (disposed || deps.isDisposed() || !payload || typeof payload !== 'object') return;
+    const ev = payload as AgentEventWire;
+    switch (ev.type) {
+      case 'message':
+      case 'tool-update':
+        if (ev.sessionId && ev.message && typeof ev.message === 'object') upsert(ev.sessionId, ev.message);
+        break;
+      case 'assistant-delta': {
+        if (!ev.sessionId || !ev.messageId || deps.isArchived(ev.sessionId)) break;
+        const list = deps.getThread(ev.sessionId);
+        const idx = list.findIndex((m) => m.id === ev.messageId);
+        const current = idx >= 0 ? list[idx] : undefined;
+        if (current?.kind === 'assistant') list[idx] = { ...current, text: current.text + ev.text };
+        else if (idx < 0) list.push({ kind: 'assistant', id: ev.messageId, text: ev.text });
+        deps.setThread(ev.sessionId, list);
+        break;
+      }
+      case 'assistant-draft-reset': {
+        if (!ev.sessionId || !ev.messageId || deps.isArchived(ev.sessionId)) break;
+        const list = deps.getThread(ev.sessionId);
+        const next = list.filter((message) => message.id !== ev.messageId);
+        if (next.length !== list.length) deps.setThread(ev.sessionId, next);
+        break;
+      }
+      case 'turn-error':
+        if (ev.sessionId) upsert(ev.sessionId, { kind: 'assistant', id: deps.nextLocalId('error'), text: String(ev.message ?? 'Agent turn failed') });
+        break;
+      case 'context-compacted':
+        if (ev.sessionId && !deps.isArchived(ev.sessionId)) {
+          deps.onContextCompacted?.(ev.sessionId, {
+            olderTurns: ev.olderTurns, toolRounds: ev.toolRounds, carriedNotes: ev.carriedNotes,
+          });
+        }
+        break;
+      case 'turn-done':
+        if (ev.sessionId) deps.onTurnDone?.(ev.sessionId);
+        break; // workedLabel only; content arrived via message/delta.
+      case 'session-updated': void deps.refreshSessions(); break;
+      default: break;
+    }
+    deps.notify();
+  };
+  const started = (async (): Promise<void> => {
+    if (!deps.listen) return;
+    try {
+      const unlisten = await deps.listen(AGENT_EVENT, (event) => {
+        const payload = (event as { payload?: unknown })?.payload ?? event;
+        handle(payload);
+      });
+      if (disposed) { try { unlisten?.(); } catch { /* already gone */ } }
+      else unlistenFn = typeof unlisten === 'function' ? unlisten : null;
+    } catch { /* No event stream: send() refetch still converges the thread. */ }
+  })();
+  return {
+    started,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      try { unlistenFn?.(); } catch { /* already gone */ }
+      unlistenFn = null;
+      // Pending listen self-unlistens when it settles (disposed check).
+    },
+  };
+}

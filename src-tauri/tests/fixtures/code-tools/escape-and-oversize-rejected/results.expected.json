@@ -1,0 +1,5 @@
+[
+  {"kind": "stageExpectPrepareError", "callId": "syn-eao-escape", "tool": "stage_document", "ok": false, "stage": "prepare", "errorContains": "is not a plain name"},
+  {"kind": "stageExpectPrepareError", "callId": "syn-eao-private", "tool": "stage_document", "ok": false, "stage": "prepare", "errorContains": "is excluded"},
+  {"kind": "stageExpectToolError", "callId": "syn-eao-oversize", "tool": "stage_document", "ok": false, "stage": "execute", "errorContains": "staged content is 65537 bytes (max 65536)"}
+]

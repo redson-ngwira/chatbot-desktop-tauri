@@ -1,0 +1,38 @@
+# Fixture-secret scanner lane (Folder 11, V-26 first creation).
+#
+# Tool decision + licence/free-tier evidence are recorded by
+# practices Folder 16a (P5); this file is the config home those
+# records point at. Default gitleaks rules are EXTENDED, never
+# dropped ([extend] useDefault = true), so the default lane keeps
+# firing alongside the narrow rules below.
+#
+# Allowlists are narrowest-first (specific secret/value > specific
+# path > global) with dated reasons, auditable in git history:
+#   - 2026-12-07 (Folder 11, V-25/V-26): synthetic placeholder
+#     secrets only (`sk-REDACTED-0001`-shaped) are allowlisted by
+#     VALUE. Committed fixtures must carry these placeholders,
+#     never a real secret protected by a path exemption.
+#   - No path allowlist for fixtures/: a deliberately planted
+#     synthetic-real-shaped secret in a scratch fixture must still
+#     trip `verification-planted-canary` after allowlisting
+#     (absence of findings is not evidence the lane fires).
+# The node-side proof lives in
+# src/code-mode/verification/SanitisationGate.ts (matchScannerRules)
+# and is re-gated at the 14b integration gate with errors E21.
+
+title = "redchats-desktop-tauri fixture scanner (Folder 11 V-26)"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic placeholder secrets only (V-25, 2026-12-07): recognisable redacted shapes, never real secrets"
+regexes = [
+    '''sk-REDACTED-[0-9]{4}''',
+]
+
+[[rules]]
+id = "verification-planted-canary"
+description = "Planted synthetic-real-shaped API key canary (V-26 proof): a long sk- token is never a placeholder"
+regex = '''\bsk-[A-Za-z0-9]{32,}\b'''
+tags = ["verification", "planted-secret-proof"]

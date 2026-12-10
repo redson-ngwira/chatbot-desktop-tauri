@@ -1,0 +1,328 @@
+/* Marketplace browse/detail/install (screenshots 00_15_41+). */
+
+.cm-marketplace {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--cm-bg);
+}
+
+.cm-marketplace-inner {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 22px 28px 48px;
+}
+
+.cm-mp-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.cm-mp-add-scope { border-radius: var(--cm-r-pill); }
+
+.cm-mp-section { margin-top: 30px; }
+
+.cm-mp-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cm-mp-section-title {
+  margin: 0 0 10px;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.cm-mp-discover-wrap { position: relative; }
+
+.cm-mp-discover {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.cm-mp-discover::-webkit-scrollbar { display: none; }
+
+.cm-mp-discover-next {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--cm-border);
+  background: var(--cm-surface-3);
+  color: var(--cm-muted);
+  cursor: pointer;
+}
+
+.cm-mp-discover-card {
+  flex: 0 0 31.5%;
+  min-width: 200px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  text-align: left;
+  font: inherit;
+  color: var(--cm-text);
+  background: var(--cm-surface);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-r-lg);
+  padding: 14px;
+  cursor: pointer;
+}
+
+.cm-mp-discover-card:hover { background: var(--cm-surface-2); }
+
+.cm-mp-discover-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cm-mp-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  flex: none;
+}
+
+.cm-mp-tile--lg {
+  width: 40px;
+  height: 40px;
+  font-size: 17px;
+  border-radius: 11px;
+}
+
+.cm-mp-plugin-name {
+  font-size: 13.5px;
+  font-weight: 550;
+}
+
+.cm-mp-plugin-desc {
+  font-size: 12.5px;
+  color: var(--cm-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cm-mp-publisher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--cm-faint);
+}
+
+.cm-mp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 44px;
+}
+
+.cm-mp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  min-width: 0;
+}
+
+.cm-mp-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+  text-align: left;
+  color: var(--cm-text);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+
+.cm-mp-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cm-mp-add-btn {
+  border-radius: var(--cm-r-pill);
+  flex: none;
+  background: #eeeeee;
+  border-color: transparent;
+  color: #2b2b2b;
+}
+.cm-mp-add-btn:hover { background: #e2e2e2; }
+:root[data-theme='dark'] .cm-mp-add-btn { background: #2a2a2a; color: #ededed; }
+:root[data-theme='dark'] .cm-mp-add-btn:hover { background: #343434; }
+.cm-mp-manage { border-radius: 8px; }
+.cm-mp-added { color: var(--cm-muted); flex: none; }
+
+.cm-mp-empty {
+  margin-top: 34px;
+  padding: 22px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--cm-muted);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-r-lg);
+  background: var(--cm-surface-2);
+}
+
+.cm-mp-add-primary { background: #2f6fed; border-color: #2f6fed; }
+.cm-mp-add-primary:hover { background: #2b62cf; border-color: #2b62cf; }
+
+.cm-mp-detail-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--cm-border);
+  color: var(--cm-muted);
+}
+
+.cm-mp-detail-row:last-child { border-bottom: 0; }
+
+.cm-mp-added-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--cm-muted);
+}
+
+/* Install dialog */
+.cm-install-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(20 20 20 / 45%);
+}
+
+.cm-install-dialog {
+  position: relative;
+  width: min(460px, calc(100vw - 48px));
+  background: var(--cm-surface);
+  color: var(--cm-text);
+  border: 1px solid var(--cm-border);
+  border-radius: 16px;
+  box-shadow: var(--cm-shadow-lg);
+  padding: 22px;
+}
+
+.cm-install-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: none;
+  border: 0;
+  border-radius: var(--cm-r-md);
+  color: var(--cm-muted);
+  cursor: pointer;
+}
+
+.cm-install-close:hover:not(:disabled) { background: var(--cm-surface-2); color: var(--cm-text); }
+
+.cm-install-name {
+  margin: 12px 0 2px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.cm-install-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--cm-muted);
+}
+
+.cm-install-desc {
+  margin: 14px 0 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.cm-install-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 18px;
+}
+
+.cm-install-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.cm-install-option.is-selected { background: var(--cm-surface-2); }
+
+.cm-install-option:not(.is-selected),
+.cm-install-option:not(.is-selected) .cm-install-option-sub { color: var(--cm-faint); }
+
+.cm-install-option input {
+  margin-top: 2px;
+  accent-color: #2f6fed;
+}
+
+.cm-install-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cm-install-option-sub {
+  font-size: 12px;
+  color: var(--cm-muted);
+}
+
+.cm-install-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cm-border);
+}
+
+.cm-install-confirm:disabled { background: #eeeeee; border-color: transparent; color: #9a9a9a; }
+:root[data-theme='dark'] .cm-install-confirm:disabled { background: #2a2a2a; color: #8a8a8a; }

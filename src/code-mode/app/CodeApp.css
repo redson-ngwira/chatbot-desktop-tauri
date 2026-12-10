@@ -1,0 +1,332 @@
+/* CodeApp layout: appbar row over a sidebar | center | right-pane grid,
+   pixel-matched to the Cursor Agents Window screenshots (264px sidebar,
+   white center, hairline dividers). */
+
+.cm-shell-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cm-appbar {
+  display: grid;
+  grid-template-columns: var(--cm-sidebar-w) minmax(0, 1fr) auto;
+  align-items: center;
+  height: var(--cm-topbar-h);
+  flex-shrink: 0;
+  padding: 0 8px;
+  background: var(--cm-bg);
+  border-bottom: 1px solid var(--cm-border);
+}
+
+.cm-appbar--sidebar-closed {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.cm-appbar-left,
+.cm-appbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cm-appbar-right {
+  justify-content: flex-end;
+  padding-right: 2px;
+}
+
+.cm-appbar-center {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding-left: 6px;
+}
+
+.cm-session-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 320px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--cm-text);
+  background: var(--cm-surface-2);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-r-md);
+}
+
+.cm-session-pill svg {
+  color: var(--cm-muted);
+  flex-shrink: 0;
+}
+
+.cm-session-pill-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-session-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cm-session-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  color: var(--cm-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--cm-r-md);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cm-session-tab.is-active {
+  color: var(--cm-text);
+  background: var(--cm-surface-2);
+  border-color: var(--cm-border);
+  font-weight: 500;
+}
+
+.cm-session-tab:not(.is-active) .cm-session-tab-title {
+  font-style: italic;
+}
+
+.cm-session-tab:hover {
+  color: var(--cm-text);
+  background: var(--cm-surface-2);
+}
+
+.cm-session-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cm-session-tab-rename {
+  font: inherit;
+  font-size: 12.5px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--cm-border-strong);
+  border-radius: 6px;
+  padding: 2px 6px;
+  width: 150px;
+  outline: none;
+}
+
+.cm-session-tab--new {
+  flex: none;
+  padding: 0 7px;
+  color: var(--cm-muted);
+}
+
+.cm-appbar-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--cm-text);
+}
+
+.cm-appbar-mode {
+  font-size: 12px;
+  color: var(--cm-faint);
+}
+
+/* "IDE ↗" handoff label at the appbar right (screenshots 23_04_00+) */
+.cm-ide-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--cm-muted);
+  background: none;
+  border: 0;
+  padding: 4px 6px;
+  border-radius: var(--cm-r-md);
+  cursor: pointer;
+}
+.cm-ide-btn:hover:not(:disabled) { background: var(--cm-surface-2); }
+.cm-ide-btn:disabled { cursor: not-allowed; opacity: 0.65; }
+
+.cm-layout {
+  display: grid;
+  grid-template-columns: var(--cm-sidebar-w) minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.cm-layout--sidebar-closed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cm-sidebar-col {
+  min-height: 0;
+  border-right: 1px solid var(--cm-border);
+  background: var(--cm-sidebar);
+}
+
+.cm-settings-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.cm-settings-wrap > .cm-settings-shell {
+  flex: 1 1 auto;
+}
+
+.cm-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cm-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.cm-content--with-panes {
+  grid-template-columns: minmax(360px, 1.15fr) minmax(320px, 1fr);
+}
+
+.cm-center {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--cm-bg);
+  position: relative;
+}
+
+.cm-panes {
+  min-height: 0;
+  min-width: 0;
+  border-left: 1px solid var(--cm-border);
+  background: var(--cm-bg);
+  overflow: hidden;
+}
+
+/* Centre column: thread scrolls, composer pinned below (chat/** and
+   composer/** own their visuals; this file only lays them out). */
+
+.cm-thread-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.cm-composer-zone {
+  flex-shrink: 0;
+  padding: 8px 24px 14px;
+}
+
+.cm-panes-host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cm-panes-host-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+
+/* New-messages pill (screenshot 01_03_49) */
+.cm-newmsg-row {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  justify-content: center;
+  margin-top: -18px;
+  pointer-events: none;
+}
+
+.cm-newmsg-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: #e8f0fe;
+  border: 1px solid #c7dbfc;
+  border-radius: var(--cm-r-pill);
+  box-shadow: var(--cm-shadow-sm);
+  padding: 3px 6px 3px 12px;
+}
+
+.cm-newmsg-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: #1a56db;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.cm-newmsg-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  color: #1a56db;
+  background: none;
+  border: 0;
+  padding: 2px;
+  cursor: pointer;
+}
+
+:root[data-theme='dark'] .cm-newmsg-pill { background: #1d2b45; border-color: #2b3f63; }
+:root[data-theme='dark'] .cm-newmsg-main,
+:root[data-theme='dark'] .cm-newmsg-dismiss { color: #8ab4f8; }
+
+/* Lone scroll-to-bottom arrow when scrolled up with no new messages
+   (screenshot 23_07_10) */
+.cm-scrolldown-row {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  justify-content: center;
+  margin-top: -18px;
+  pointer-events: none;
+}
+.cm-scrolldown-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--cm-border);
+  background: var(--cm-surface);
+  color: var(--cm-muted);
+  box-shadow: var(--cm-shadow-sm);
+  cursor: pointer;
+  padding: 0;
+}
+.cm-scrolldown-btn:hover { color: var(--cm-text); }

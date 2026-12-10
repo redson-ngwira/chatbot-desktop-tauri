@@ -14,6 +14,9 @@ use super::state::{ActiveRequest, AppState, check_origin, check_path};
 /// Proxy one website API request to the Go service. The body is streamed back
 /// to the webview so SSE generation and downloads keep working.
 #[tauri::command]
+// Tauri command signature is fixed by the IPC contract (8 injected/passed
+// args); bundling them would break the frozen frontend call shape.
+#[allow(clippy::too_many_arguments)]
 pub async fn api_request(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
@@ -95,15 +98,22 @@ pub async fn cancel_request(state: State<'_, AppState>, request_id: String) -> R
 }
 
 #[tauri::command]
-pub async fn save_file(name: String, data: String) -> Result<(), String> {
+pub async fn save_file(
+    window: tauri::WebviewWindow,
+    name: String,
+    data: String,
+) -> Result<(), String> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data)
         .map_err(|error| error.to_string())?;
     if bytes.len() > 256 * 1024 * 1024 {
         return Err("This file is too large to save (256 MiB limit).".into());
     }
+    // Parented like the agent host pickers so the portal backend
+    // raises/transients the chooser above the app window.
     let path = rfd::AsyncFileDialog::new()
         .set_file_name(&name)
+        .set_parent(&window)
         .save_file()
         .await
         .ok_or_else(|| "Save cancelled.".to_string())?;

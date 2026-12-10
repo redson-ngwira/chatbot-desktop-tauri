@@ -1,0 +1,35 @@
+.cm-worker-review {
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  color: var(--cm-text);
+  font-size: 0.8125rem;
+}
+.cm-worker-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.cm-worker-review button {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-r-md);
+  background: var(--cm-bg);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cm-worker-review button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.cm-worker-review p {
+  margin: 0.375rem 0;
+  overflow-wrap: anywhere;
+}
+.cm-worker-review pre {
+  padding: 0.5rem;
+  max-height: 24rem;
+  overflow: auto;
+  background: var(--cm-surface-2);
+  border-radius: var(--cm-r-md);
+}

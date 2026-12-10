@@ -1,0 +1,17 @@
+[package]
+name = "redchats-host-client"
+version = "0.1.0"
+description = "Client for the app-server surface"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+redchats-host-protocol = { version = "0.1.0", path = "../host-protocol" }
+redchats-host-transport = { version = "0.1.0", path = "../host-transport" }
+serde_json = "1"
+thiserror = "2"
+
+[lints]
+workspace = true

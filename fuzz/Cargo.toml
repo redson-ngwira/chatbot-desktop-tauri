@@ -1,0 +1,63 @@
+# Fuzz crate for the parsers we own (RP-U13, PLAN F21-T1).
+#
+# Standalone workspace (the empty [workspace] table detaches it from
+# the root workspace, per cargo-fuzz convention): `cargo test
+# --workspace` at the repo root never builds this crate, and the root
+# manifest needs no fuzz member. Targets are thin libFuzzer bins over
+# the probe functions in src/lib.rs; the same probes run under plain
+# cargo as the seed-corpus smoke test (tests/smoke.rs), so the logic
+# is exercised even where cargo-fuzz itself is unavailable.
+#
+# Toolchain honesty (2026-12-06, this host): `cargo-fuzz` is NOT
+# installed and `libfuzzer-sys` is NOT in the offline registry cache,
+# so no fuzz run is claimed. `libfuzzer-sys` is therefore an optional
+# dependency behind the `fuzz` feature and each bin requires it:
+#   cargo fuzz run journal_parser --features fuzz   (intended, unrun)
+# Plain `cargo test --offline --manifest-path fuzz/Cargo.toml` runs
+# the smoke test with no new downloads.
+
+[package]
+name = "redchats-code-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[features]
+fuzz = ["dep:libfuzzer-sys"]
+
+[dependencies]
+redchats-code-core = { path = "../crates/code-core" }
+redchats-code-review = { path = "../crates/code-review" }
+redchats-code-search = { path = "../crates/code-search" }
+libfuzzer-sys = { version = "0.4", optional = true }
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "journal_parser"
+path = "fuzz_targets/journal_parser.rs"
+test = false
+doc = false
+required-features = ["fuzz"]
+
+[[bin]]
+name = "search_parser"
+path = "fuzz_targets/search_parser.rs"
+test = false
+doc = false
+required-features = ["fuzz"]
+
+[[bin]]
+name = "path_parser"
+path = "fuzz_targets/path_parser.rs"
+test = false
+doc = false
+required-features = ["fuzz"]

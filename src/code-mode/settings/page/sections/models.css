@@ -1,0 +1,25 @@
+/* Models: add-or-search row. */
+.cm-model-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 12px;
+}
+
+.cm-model-search {
+  position: relative;
+  flex: 1;
+}
+
+.cm-model-search .cm-input { padding-left: 30px; }
+
+.cm-model-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--cm-faint);
+  pointer-events: none;
+}
+
+

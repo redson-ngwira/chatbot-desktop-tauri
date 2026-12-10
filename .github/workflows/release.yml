@@ -71,6 +71,9 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: stable
           APPIMAGE_EXTRACT_AND_RUN: '1'
+          # Workspace target dir is repo-root target/; pin back so
+          # scripts/release/collect.mjs finds bundles under src-tauri/target/.
+          CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
         run: |
           config="$(node -p 'JSON.stringify({version: process.env.RELEASE_VERSION})')"
           npm run tauri -- build --ci --target "$RELEASE_TARGET" --bundles "$RELEASE_BUNDLES" --config "$config" -- --locked

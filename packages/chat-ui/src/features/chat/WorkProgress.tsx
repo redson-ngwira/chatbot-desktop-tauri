@@ -12,6 +12,8 @@ const stepNames: Record<string, string> = {
   image_search: 'Find images',
   video_search: 'Find videos',
   place_search: 'Find places',
+  list_sandbox_files: 'Find available files',
+  run_sandbox_code: 'Run code',
   create_document: 'Create a file',
   create_document_illustration: 'Illustrate a file',
   website_retry: 'Retry with a smaller website',

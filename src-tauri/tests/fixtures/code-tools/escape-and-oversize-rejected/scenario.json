@@ -1,0 +1,10 @@
+{
+  "provenance": "synthetic+hand-authored",
+  "stamp": "RP-A12 v1, 2026-12-06, F1 owner",
+  "name": "escape-and-oversize-rejected",
+  "steps": [
+    {"kind": "stageExpectPrepareError", "callId": "syn-eao-escape", "path": "../secret.txt", "content": "synthetic secret\n", "errorContains": "is not a plain name"},
+    {"kind": "stageExpectPrepareError", "callId": "syn-eao-private", "path": ".ssh/id_rsa", "content": "synthetic key\n", "errorContains": "is excluded"},
+    {"kind": "stageExpectToolError", "callId": "syn-eao-oversize", "path": "big.txt", "oversizeBytes": 65537, "errorContains": "staged content is 65537 bytes (max 65536)"}
+  ]
+}

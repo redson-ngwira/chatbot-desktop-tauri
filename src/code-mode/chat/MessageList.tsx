@@ -1,0 +1,158 @@
+import type { Ref } from 'react';
+import type { ChatMessage } from '../app/data.ts';
+import AssistantTurn from './AssistantTurn.tsx';
+import BrowserCard from './BrowserCard.tsx';
+import CanvasCard from './CanvasCard.tsx';
+import FilesChangedCard from './FilesChangedCard.tsx';
+import PlanCard from './PlanCard.tsx';
+import ToolRow from './ToolRow.tsx';
+import { turnReviewAt, withTurnChanges, type TurnReview } from './turnChanges.ts';
+import UserBubble from './UserBubble.tsx';
+import { lastAssistantIndex, lastToolIndex } from './messageListModel.ts';
+import { lastUserTextBefore, usageLimitBannerIndex } from './usageLimit.ts';
+import { planBuildSource, type PlanBuildKind, type PlanBuildSource } from './planBuild.ts';
+import './chat.css';
+
+export default function MessageList({
+  messages,
+  contentRef,
+  timeLabel,
+  sessionId,
+  onReviewChanges, onOpenFile, onOpenDirectory,
+  onOpenSession,
+  onOpenCanvas,
+  onOpenBrowser,
+  onBranch,
+  onBuildPlan,
+  onReviewPlan,
+  pinnedPlanId,
+  planBuilding,
+  isSending,
+  pendingApprovalCallId,
+  onResume,
+}: {
+  messages: ChatMessage[];
+  contentRef?: Ref<HTMLDivElement>;
+  timeLabel?: string;
+  /** Session key for persisted assistant feedback votes. */
+  sessionId?: string | null;
+  /** Opens the Changes review pane from a files-changed card, when wired. */
+  onReviewChanges?: (review: TurnReview) => void;
+  onOpenFile?: (path: string, line?: number) => void;
+  onOpenDirectory?: (path: string) => void;
+  onOpenSession?: (id: string) => void;
+  /** Opens the named canvas/file from an artifact card or `canvas:` link. */
+  onOpenCanvas?: (file?: string) => void;
+  /** Opens the Browser pane at an artifact card's url, when wired. */
+  onOpenBrowser?: (url?: string) => void;
+  /** Branches from an assistant message (host session fork), when wired. */
+  onBranch?: () => void;
+  /** Real host send for a PlanCard Build action. */
+  onBuildPlan?: (kind: PlanBuildKind, plan: PlanBuildSource) => void | Promise<void>;
+  onReviewPlan?: (plan: PlanBuildSource) => void;
+  pinnedPlanId?: string;
+  /** Host sending state for the active session. */
+  planBuilding?: boolean;
+  /** Session turn in flight: the latest tool row renders running. */
+  isSending?: boolean;
+  /** callId of the host pending approval: its tool row renders waiting-approval. */
+  pendingApprovalCallId?: string | null;
+  /** Resends the last user text from a usage-limit banner, when wired. */
+  onResume?: (text: string) => void;
+}) {
+  // Empty state is owned by EmptyChat (CodeApp renders it instead of
+  // the thread) — MessageList renders nothing until first message.
+  if (messages.length === 0) return <div className="cm-chat" />;
+  messages = withTurnChanges(messages);
+  // Feedback timestamp shows only under the last assistant group
+  // (screenshots 23_04_00 / 23_05_01 / 00_43_24); earlier groups keep
+  // the vote/copy/fork icons with no time. Callers may override the
+  // label ("1m ago"); the mock thread defaults to "Just now".
+  const lastAssistant = lastAssistantIndex(messages);
+  const lastTool = lastToolIndex(messages);
+  const usageBannerAt = usageLimitBannerIndex(messages);
+  return (
+    <div className="cm-chat">
+      <div className="cm-chat-list" ref={contentRef}>
+        {messages.map((message, index) => {
+          switch (message.kind) {
+            case 'user':
+              return <UserBubble key={message.id} text={message.text} />;
+            case 'assistant':
+              return (
+                <AssistantTurn
+                  key={`${sessionId ?? ''}:${message.id}`}
+                  message={message}
+                  sessionId={sessionId}
+                  timeLabel={index === lastAssistant ? (timeLabel ?? 'Just now') : undefined}
+                  onOpenCanvas={onOpenCanvas}
+                  onBranch={onBranch}
+                  showUsageBanner={index === usageBannerAt}
+                  resumeText={index === usageBannerAt ? lastUserTextBefore(messages, index) : null}
+                  onResume={onResume}
+                />
+              );
+            case 'canvas-artifact':
+              return (
+                <CanvasCard
+                  key={message.id}
+                  title={message.title}
+                  file={message.file}
+                  onOpenCanvas={onOpenCanvas}
+                />
+              );
+            case 'browser-artifact':
+              return (
+                <BrowserCard
+                  key={message.id}
+                  title={message.title}
+                  url={message.url}
+                  selector={message.selector}
+                  onOpenBrowser={onOpenBrowser}
+                />
+              );
+            case 'tool':
+              return (
+                <ToolRow
+                  key={message.id}
+                  message={message}
+                  onOpenFile={onOpenFile}
+                  onOpenDirectory={onOpenDirectory}
+                  onOpenSession={onOpenSession}
+                  running={Boolean(isSending) && index === lastTool}
+                  pendingApproval={
+                    pendingApprovalCallId != null
+                    && pendingApprovalCallId !== ''
+                    && message.callId === pendingApprovalCallId
+                  }
+                />
+              );
+            case 'plan':
+              if (message.id === pinnedPlanId) return null;
+              return (
+                <PlanCard
+                  key={message.id}
+                  message={message}
+                  onReview={onReviewPlan && planBuildSource(message).documentId
+                    ? () => onReviewPlan(planBuildSource(message)) : undefined}
+                  onBuild={onBuildPlan ? (kind) => onBuildPlan(kind, planBuildSource(message)) : undefined}
+                  building={planBuilding}
+                />
+              );
+            case 'files-changed':
+              return (
+                <FilesChangedCard
+                  key={message.id}
+                  files={message.files}
+                  onReview={onReviewChanges ? () => onReviewChanges(turnReviewAt(messages, index, message)) : undefined}
+                  onOpenFile={onOpenFile}
+                />
+              );
+            default:
+              return null;
+          }
+        })}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,14 @@
+[package]
+name = "redchats-core-plugins"
+version = "0.1.0"
+description = "Core plugin implementations"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+redchats-plugin = { version = "0.1.0", path = "../plugin" }
+
+[lints]
+workspace = true

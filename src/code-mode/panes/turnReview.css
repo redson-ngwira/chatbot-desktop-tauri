@@ -1,0 +1,20 @@
+.agent-turn-review { overflow: auto; padding: 12px 16px; }
+.agent-turn-review-title { display: flex; align-items: center; gap: 8px; }
+.agent-turn-review-title h2 { flex: 1; margin: 0; font-size: 15px; }
+.agent-turn-review-file { margin-block: 14px; border-top: 1px solid var(--cm-border); }
+.agent-turn-review-file h3 { margin: 8px 0; font-size: 13px; overflow-wrap: anywhere; }
+.agent-turn-review-file p { font-size: 12px; color: var(--cm-muted); }
+.agent-turn-review button {
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  padding: 4px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.agent-turn-review button:hover { background: var(--cm-border); }
+.agent-turn-review button.agent-turn-review-undo { margin-block: 6px; padding-inline: 8px; font-size: 12px; }
+.agent-turn-review button:disabled { opacity: 0.55; cursor: default; }
+.agent-turn-review-error { font-size: 13px; overflow-wrap: anywhere; }

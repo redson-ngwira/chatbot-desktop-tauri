@@ -1,0 +1,37 @@
+.rp-folder-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 520px;
+  margin: 12px auto 6px;
+  color: var(--muted, #737373);
+  font-size: 12px;
+}
+
+.rp-folder-path span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rp-folder-path button {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  padding: 4px;
+  font: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.rp-folder-path button:hover {
+  background: var(--hover, #f0f0f0);
+}
+
+.rp-folder-path button[aria-current='location'] {
+  color: var(--cm-fg);
+  font-weight: 600;
+}

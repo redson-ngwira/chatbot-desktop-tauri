@@ -1,42 +1,60 @@
 (() => {
-  const documentRoot = document.documentElement;
-  if (!documentRoot || !document.body || document.readyState === 'loading') return null;
-
-  const width = documentRoot.clientWidth;
-  const height = documentRoot.clientHeight;
+  // Fixed host probe (RP-F8 / eng-12a): no inputs, no interpolation.
+  // Pull-only: reads the bounded console ring installed by the
+  // initialization script and measures layout. The page can forge
+  // this report; Rust re-validates every field (origin/path pinned
+  // across the call, counts cross-checked, sizes capped pre-parse).
+  const MAX_SCAN = 750;
+  const MAX_SHOWN = 12;
+  const finite = (value, fallback) => {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : fallback;
+  };
+  const root = document.documentElement;
+  const clientWidth = Math.max(0, finite(root.clientWidth, 0));
+  const elements = document.getElementsByTagName("*");
+  const scanned = Math.min(elements.length, MAX_SCAN);
   const overflow = [];
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
-  let scanned = 0;
-  let element;
-  while (scanned < 750 && (element = walker.nextNode())) {
-    scanned += 1;
-    if (overflow.length >= 12) continue;
+  let overflowTotal = 0;
+  for (let i = 0; i < scanned; i += 1) {
+    const element = elements[i];
     const rect = element.getBoundingClientRect();
-    if (!rect.width || !rect.height) continue;
-    const left = rect.left + window.scrollX;
-    const right = rect.right + window.scrollX;
-    if (left >= -1 && right <= width + 1) continue;
-    overflow.push({
-      tag: element.localName.slice(0, 64),
-      left: Math.round(left),
-      right: Math.round(right),
-    });
+    if (rect.right > clientWidth + 1) {
+      overflowTotal += 1;
+      if (overflow.length < MAX_SHOWN) {
+        overflow.push({
+          tag: String(element.tagName || "?").slice(0, 64),
+          left: finite(rect.left, 0),
+          right: finite(rect.right, 0),
+          width: finite(rect.width, 0),
+        });
+      }
+    }
   }
-
-  const navigation = performance.getEntriesByType('navigation')[0];
-  const duration = (value) => Number.isFinite(value) && value > 0 ? Math.round(value) : null;
+  const capture = window.__redchatsConsoleCapture;
+  const consoleEntries = capture
+    ? capture.entries.slice(-50).map((entry) => ({
+        level: String(entry.level),
+        message: String(entry.message).slice(0, 256),
+      }))
+    : [];
+  const navEntries = performance.getEntriesByType("navigation");
+  const nav = navEntries && navEntries[0] ? navEntries[0] : null;
   return {
-    origin: location.origin,
-    path: location.pathname,
-    width,
-    height,
-    documentWidth: Math.max(documentRoot.scrollWidth, document.body.scrollWidth),
-    documentHeight: Math.max(documentRoot.scrollHeight, document.body.scrollHeight),
-    pixelRatio: window.devicePixelRatio,
-    scanned,
-    truncated: scanned === 750 && Boolean(walker.nextNode()),
+    origin: window.location.origin,
+    path: window.location.pathname + window.location.search,
+    width: clientWidth,
+    height: Math.max(0, finite(root.clientHeight, 0)),
+    documentWidth: Math.max(0, finite(root.scrollWidth, 0)),
+    documentHeight: Math.max(0, finite(root.scrollHeight, 0)),
+    dpr: finite(window.devicePixelRatio, 1),
+    domReadyMs: nav ? finite(nav.domContentLoadedEventEnd, 0) : 0,
+    loadMs: nav ? finite(nav.loadEventEnd, 0) : 0,
+    scanCount: scanned,
+    overflowTotal,
     overflow,
-    domReadyMs: duration(navigation?.domContentLoadedEventEnd),
-    loadMs: duration(navigation?.loadEventEnd),
+    consoleEntries,
+    consoleTotal: capture ? finite(capture.total, consoleEntries.length) : 0,
+    consoleDropped: capture ? finite(capture.dropped, 0) : 0,
   };
 })()

@@ -1,0 +1,14 @@
+[package]
+name = "redchats-apply-patch"
+version = "0.1.0"
+description = "Patch application for edit tooling"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+thiserror = "2"
+
+[lints]
+workspace = true

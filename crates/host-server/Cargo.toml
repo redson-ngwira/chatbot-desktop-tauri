@@ -1,0 +1,24 @@
+[package]
+name = "redchats-host-server"
+version = "0.1.0"
+description = "Host adapter server: request processors over the engine crates"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+redchats-agent-core = { version = "0.1.0", path = "../agent-core" }
+redchats-host-protocol = { version = "0.1.0", path = "../host-protocol" }
+redchats-host-transport = { version = "0.1.0", path = "../host-transport" }
+redchats-protocol = { version = "0.1.0", path = "../protocol" }
+redchats-state = { version = "0.1.0", path = "../state" }
+redchats-thread-store = { version = "0.1.0", path = "../thread-store" }
+serde_json = "1"
+thiserror = "2"
+
+[dev-dependencies]
+redchats-host-client = { version = "0.1.0", path = "../host-client" }
+
+[lints]
+workspace = true

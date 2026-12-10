@@ -15,23 +15,54 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
-tauri = { version = "2.13", features = [] }
+redchats-agent-browser = { version = "0.1.0", path = "../crates/agent-browser" }
+redchats-agent-canvas = { version = "0.1.0", path = "../crates/agent-canvas" }
+redchats-agent-core = { version = "0.1.0", path = "../crates/agent-core" }
+redchats-agent-terminal = { version = "0.1.0", path = "../crates/agent-terminal" }
+redchats-code-core = { version = "0.1.0", path = "../crates/code-core" }
+redchats-code-review = { version = "0.1.0", path = "../crates/code-review" }
+redchats-code-search = { version = "0.1.0", path = "../crates/code-search" }
+redchats-code-vcs = { version = "0.1.0", path = "../crates/code-vcs" }
+redchats-config = { version = "0.1.0", path = "../crates/config" }
+redchats-execpolicy-rules = { version = "0.1.0", path = "../crates/execpolicy-rules" }
+redchats-file-search = { version = "0.1.0", path = "../crates/file-search" }
+redchats-git-utils = { version = "0.1.0", path = "../crates/git-utils" }
+redchats-mcp = { version = "0.1.0", path = "../crates/mcp" }
+redchats-model-api = { version = "0.1.0", path = "../crates/model-api" }
+redchats-protocol = { version = "0.1.0", path = "../crates/protocol" }
+redchats-sandboxing = { version = "0.1.0", path = "../crates/sandboxing" }
+redchats-skills = { version = "0.1.0", path = "../crates/skills" }
+redchats-state = { version = "0.1.0", path = "../crates/state" }
+redchats-thread-store = { version = "0.1.0", path = "../crates/thread-store" }
+redchats-tools = { version = "0.1.0", path = "../crates/tools" }
+tauri = { version = "2.13", features = ["unstable"] }
+url = "2"
 base64 = "0.22"
 futures-util = "0.3"
 httpdate = "1"
-reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "stream"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls", "stream"] }
 rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11.2"
-tokio = { version = "1", features = ["fs", "macros", "rt", "sync", "time"] }
-portable-pty = "0.9.0"
-redchats-local-model = { path = "../crates/local-model" }
-redchats-code-search = { path = "../crates/code-search" }
+# RP-U15 (F21): bounded redacting tracing subscriber (facade already
+# transitive at 0.1.44; promoted here for the observability module).
+tracing = "0.1"
+# RP-U15: typed errors inside the new observability module only.
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
+# RP-U23-adjacent/wiring occasion: host file watcher → `code:files-changed`
+# events (notify 8 already in the lock via `redchats-code-search` BM25
+# index invalidation; no new crate enters the tree).
+notify = "8"
+
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# RP-U14 (F21): named cfg(windows) Job Objects probe for RP-I7 only.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_JobObjects"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
-tempfile = "3.27"

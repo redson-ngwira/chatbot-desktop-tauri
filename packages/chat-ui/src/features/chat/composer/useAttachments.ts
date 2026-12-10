@@ -30,7 +30,7 @@ type Options = {
   onError: (message: string) => void;
 };
 const supported =
-  /\.(png|jpe?g|webp|pdf|docx|xlsx|pptx|mp4|wav|mp3|m4a|ogg|webm|flac|aac|txt|md|csv|json|js|jsx|ts|tsx|py|go|html|css|sql|yaml|yml|xml|log|rs|java|c|cpp|sh)$/i;
+  /\.(png|jpe?g|webp|pdf|docx|xlsx|pptx|zip|mp4|wav|mp3|m4a|ogg|webm|flac|aac|txt|md|csv|json|js|jsx|ts|tsx|py|go|html|css|sql|yaml|yml|xml|log|rs|java|c|cpp|sh)$/i;
 const audioExtension = /\.(wav|mp3|m4a|ogg|webm|flac|aac)$/i;
 export function useAttachments(options: Options) {
   const latest = useRef(options);

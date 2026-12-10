@@ -1,0 +1,20 @@
+[package]
+name = "redchats-agent-terminal"
+version = "0.1.0"
+description = "Desktop terminal registry, PTY process handling, and read-only session primitives"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+portable-pty = "0.9"
+redchats-code-core = { version = "0.1.0", path = "../code-core" }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[lints]
+workspace = true

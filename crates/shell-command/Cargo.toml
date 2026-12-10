@@ -1,0 +1,15 @@
+[package]
+name = "redchats-shell-command"
+version = "0.1.0"
+description = "Shell command parsing and classification"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+shlex = "1"
+thiserror = "2"
+
+[lints]
+workspace = true

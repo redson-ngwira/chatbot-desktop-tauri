@@ -1,0 +1,15 @@
+[package]
+name = "redchats-state"
+version = "0.1.0"
+description = "Engine state stores (threads, sessions, tasks)"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+redchats-thread-store = { version = "0.1.0", path = "../thread-store" }
+serde = { version = "1", features = ["derive"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,142 @@
+/* Tool-call six-state cards + usage banner + thought two-tone +
+   files-changed totals (UI-SPEC transcript grammar). Loaded by
+   ToolRow/AssistantTurn/ThoughtRow/FilesChangedCard so each state
+   keeps its look wherever the row renders; colors use the chat
+   tokens (--cm-*) with literals as in chat.css. */
+
+/* Past-tense narration greys (Edited…, Ran…) vs progressive
+   (Running…, Exploring…) which stays full strength. */
+.cm-tool-card[data-past='true'] .cm-tool-verb { color: var(--cm-muted); font-weight: 500; }
+.cm-tool-card[data-past='true'] .cm-tool-row { color: var(--cm-muted); }
+
+/* Thought two-tone meta: verb muted, duration/qualifier lighter. */
+.cm-thought-verb { color: var(--cm-muted); font-weight: 550; }
+.cm-thought-rest { color: var(--cm-faint); }
+.cm-thought-body { color: var(--cm-muted); }
+
+/* Card chrome only for the states that are not one-line narration. */
+.cm-tool-card[data-state='failed'],
+.cm-tool-card[data-state='approval'] {
+  border: 1px solid var(--cm-border);
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: var(--cm-card-bg);
+}
+.cm-tool-card[data-state='queued'] {
+  border: 1px dashed var(--cm-border);
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+.cm-tool-card[data-state='cancelled'] {
+  border: 1px dashed var(--cm-border);
+  border-radius: 10px;
+  padding: 6px 10px;
+  color: var(--cm-faint);
+}
+.cm-tool-card[data-state='cancelled'] .cm-tool-verb,
+.cm-tool-card[data-state='cancelled'] .cm-tool-target { text-decoration: line-through; }
+.cm-tool-card[data-state='failed'] { border-color: #e0a49b; background: #fdf3f1; }
+.cm-tool-card[data-state='approval'] { border-color: #e3c288; background: #fdf6e7; }
+.cm-tool-card[data-state='running'] .cm-tool-row { color: var(--cm-fg); }
+
+.cm-tool-state-icon { display: inline-flex; align-items: center; flex: none; align-self: center; color: var(--cm-faint); }
+.cm-tool-state-icon[data-state='done'] { color: var(--cm-add-fg); }
+.cm-tool-state-icon[data-state='failed'] { color: var(--cm-del-fg); }
+.cm-tool-state-icon[data-state='approval'] { color: #b7791f; }
+.cm-tool-card[data-state='running'] .cm-tool-state-icon svg { animation: cm-tool-spin 1s linear infinite; }
+@keyframes cm-tool-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .cm-tool-card[data-state='running'] .cm-tool-state-icon svg { animation: none; }
+}
+
+.cm-tool-state-label { font-size: 12px; font-weight: 550; color: var(--cm-muted); }
+.cm-tool-state-label[data-state='failed'] { color: var(--cm-del-fg); }
+.cm-tool-state-label[data-state='approval'] { color: #b7791f; }
+.cm-tool-detail[data-state='failed'] { color: var(--cm-del-fg); }
+
+:root[data-theme='dark'] .cm-tool-card[data-state='failed'] { border-color: #7a352c; background: #2b1714; }
+:root[data-theme='dark'] .cm-tool-card[data-state='approval'] { border-color: #6e5426; background: #2a2113; }
+:root[data-theme='dark'] .cm-tool-state-icon[data-state='approval'],
+:root[data-theme='dark'] .cm-tool-state-label[data-state='approval'] { color: #e3b341; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .cm-tool-card[data-state='failed'] { border-color: #7a352c; background: #2b1714; }
+  :root:not([data-theme='light']) .cm-tool-card[data-state='approval'] { border-color: #6e5426; background: #2a2113; }
+  :root:not([data-theme='light']) .cm-tool-state-icon[data-state='approval'],
+  :root:not([data-theme='light']) .cm-tool-state-label[data-state='approval'] { color: #e3b341; }
+}
+
+/* Usage-limit banner (in-flow card, never a dialog) + Resume. */
+.cm-usage-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #e3c288;
+  border-radius: 12px;
+  background: #fdf6e7;
+  padding: 10px 14px;
+  margin: 8px 0;
+  font-size: 13px;
+  max-width: 560px;
+}
+.cm-usage-banner-icon { color: #b7791f; flex: none; display: inline-flex; }
+.cm-usage-banner-text { flex: 1; }
+.cm-usage-resume {
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cm-fg, #141412);
+  color: var(--cm-card-bg, #fff);
+  padding: 4px 14px;
+  cursor: pointer;
+  flex: none;
+}
+.cm-usage-resume:disabled { opacity: 0.5; cursor: not-allowed; }
+:root[data-theme='dark'] .cm-usage-banner { border-color: #6e5426; background: #2a2113; }
+:root[data-theme='dark'] .cm-usage-banner-icon { color: #e3b341; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .cm-usage-banner { border-color: #6e5426; background: #2a2113; }
+  :root:not([data-theme='light']) .cm-usage-banner-icon { color: #e3b341; }
+}
+
+/* Files-changed quantitative totals next to the title. */
+.cm-fc-totals { display: inline-flex; gap: 6px; margin-left: 8px; font-size: 12.5px; }
+
+.cm-tool-heading { display: flex; align-items: center; gap: 4px; }
+.cm-tool-heading .cm-tool-row { flex: 1; min-width: 0; }
+.cm-tool-open-file,
+.cm-fc-file-button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 5px;
+}
+.cm-tool-open-file { display: inline-flex; padding: 4px; flex: none; }
+.cm-fc-file-button { width: 100%; text-align: left; }
+.cm-tool-open-file:hover,
+.cm-fc-file-button:hover { background: var(--cm-border); }
+.cm-tool-open-file:focus-visible,
+.cm-fc-file-button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+
+.cm-tool-search-results { margin: 0; padding: 4px 6px; list-style: none; border-top: 1px solid var(--cm-border); }
+.cm-tool-search-results button {
+  width: 100%;
+  padding: 5px 8px;
+  display: grid;
+  gap: 2px;
+  border: 0;
+  border-radius: 5px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+.cm-tool-search-results button:hover { background: var(--cm-border); }
+.cm-tool-search-results button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.cm-tool-search-location { font-size: 12px; overflow-wrap: anywhere; }
+.cm-tool-search-excerpt { font: 11px/1.45 ui-monospace, monospace; overflow-wrap: anywhere; }
+.cm-tool-search-note { display: block; padding: 5px 8px; color: var(--cm-muted); font-size: 12px; }

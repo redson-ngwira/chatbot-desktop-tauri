@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "edits": [
+    {
+      "id": "synthetic-undoing-1",
+      "path": "src/legacy-synthetic.rs",
+      "before": "legacy synthetic text\n",
+      "after": "replacement synthetic text\n",
+      "phase": "undoing",
+      "revision": 2
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "edits": [
+    {
+      "id": "synthetic-applying-1",
+      "path": "src/synthetic.rs",
+      "before": "fn synthetic_before() {}\n",
+      "after": "fn synthetic_after() {}\n",
+      "phase": "applying",
+      "revision": 1
+    }
+  ]
+}

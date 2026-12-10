@@ -1,13 +1,21 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { abortError, type ApiEvent, type Status } from './events';
+import { abortError, TransportError, type ApiEvent, type Status } from './events';
 import { encodeBody, fromBase64 } from './encoding';
 import { newId } from './id';
-import { notifyTransportError } from './diagnostics';
+import { recordTransportRecovery } from './diagnostics';
 import {
-  isRetryableError,
-  isRetryableResponse,
+  normalizeTransportError,
+  recordAttemptFailure,
+  type AttemptContext,
+  type AttemptState,
+  type FailureInfo,
+} from './transportError';
+import {
+  classifyResponseFailure,
+  decideRetry,
   retryCount,
   waitBeforeRetry,
+  type RetryDecision,
 } from './retry';
 
 const STRIP = [
@@ -24,7 +32,13 @@ const STRIP = [
 
 const EMPTY_BODY = new Set([204, 205, 304]);
 
-async function attempt(path: string, options: RequestInit = {}): Promise<Response> {
+async function attempt(
+  path: string,
+  options: RequestInit,
+  ctx: AttemptContext,
+  state: AttemptState,
+  onPostResponseFailure: (failure: FailureInfo) => void,
+): Promise<Response> {
   const requestId = newId();
   const headers = new Headers(options.headers);
   for (const name of STRIP) headers.delete(name);
@@ -94,6 +108,7 @@ async function attempt(path: string, options: RequestInit = {}): Promise<Respons
     if (terminal && event.type !== 'error') return;
     switch (event.type) {
       case 'status':
+        state.statusSeen = true;
         resolveStatus({
           status: event.status,
           statusText: event.statusText,
@@ -101,6 +116,7 @@ async function attempt(path: string, options: RequestInit = {}): Promise<Respons
         });
         break;
       case 'chunk':
+        state.seenChunk = true;
         try {
           controller?.enqueue(fromBase64(event.data));
         } catch {
@@ -116,10 +132,33 @@ async function attempt(path: string, options: RequestInit = {}): Promise<Respons
           // Already closed or cancelled by the consumer.
         }
         break;
-      case 'error':
-        notifyTransportError(event.message);
-        fail(new Error(event.message));
+      case 'error': {
+        const failure: FailureInfo = {
+          code: event.code ?? 'unknown',
+          phase: event.phase ?? 'stream',
+          status: event.status,
+          retryAfterMs: event.retryAfterMs,
+        };
+        // Post-response failures reject the body stream the consumer
+        // already holds; the loop cannot retry them (response handed
+        // out), so record once here with willRetry=false.
+        if (state.statusSeen && !state.notified) {
+          state.notified = true;
+          onPostResponseFailure(failure);
+        }
+        fail(
+          new TransportError({
+            ...failure,
+            wireMessage: event.message,
+            attempt: ctx.attempt,
+            logicalId: ctx.logicalId,
+            attemptId: ctx.attemptId,
+            seenChunk: state.seenChunk,
+            aborted: !!signal?.aborted,
+          }),
+        );
         break;
+      }
     }
   });
 
@@ -131,9 +170,23 @@ async function attempt(path: string, options: RequestInit = {}): Promise<Respons
     body,
     channel,
   }).catch((error: unknown) => {
-    const failure = error instanceof Error ? error : new Error(String(error));
-    notifyTransportError(failure.message);
-    fail(failure);
+    // A rejected invoke never reached the proxy (Tauri ACL / command
+    // validation), so it is capability-denied, not a network failure.
+    // Network failures arrive as channel error events instead.
+    const aborted = !!signal?.aborted;
+    const wireMessage = error instanceof Error ? error.message : String(error);
+    fail(
+      new TransportError({
+        code: aborted ? 'cancelled' : 'capability-denied',
+        phase: 'connect',
+        wireMessage,
+        attempt: ctx.attempt,
+        logicalId: ctx.logicalId,
+        attemptId: ctx.attemptId,
+        seenChunk: state.seenChunk,
+        aborted,
+      }),
+    );
   });
 
   return response;
@@ -141,29 +194,101 @@ async function attempt(path: string, options: RequestInit = {}): Promise<Respons
 
 // A Render free-tier cold start can return an HTML page or a 5xx response.
 // Retry idempotent GraphQL reads before the UI collapses them into a generic
-// "couldn't connect" error.
+// "couldn't connect" error. One attempt counter per logical request
+// (all phases); each request() call is a NEW logical request with a
+// fresh logicalId and counter -- session overflow-recovery rides that
+// rule, at most once per user turn at the session layer (X-11).
 export async function request(path: string, options: RequestInit = {}): Promise<Response> {
+  const logicalId = newId();
   const maximum = retryCount(path, options.body);
   let lastError: unknown;
+  let lastFailure: FailureInfo | undefined;
+  let failures = 0;
   for (let index = 0; index < maximum; index += 1) {
+    const ctx: AttemptContext = { logicalId, attemptId: newId(), attempt: index };
+    const state: AttemptState = { seenChunk: false, statusSeen: false, notified: false };
     try {
-      const response = await attempt(path, options);
-      if (index < maximum - 1 && isRetryableResponse(response, path)) {
+      const response = await attempt(path, options, ctx, state, (failure) =>
+        recordAttemptFailure(ctx, path, failure, false, 'terminal'),
+      );
+      const statusFailure = classifyResponseFailure(
+        response.status,
+        response.headers.get('content-type'),
+        response.headers.get('retry-after'),
+        path,
+      );
+      if (statusFailure && maximum > 1) {
+        const decision: RetryDecision = decideRetry({
+          ...statusFailure,
+          attempt: index,
+          maxAttempts: maximum,
+          seenChunk: state.seenChunk,
+          aborted: !!options.signal?.aborted,
+        });
+        if (!state.notified) {
+          state.notified = true;
+          recordAttemptFailure(
+            ctx,
+            path,
+            statusFailure,
+            decision.kind !== 'never',
+            decision.kind === 'never' ? 'terminal' : undefined,
+            decision.kind !== 'never' ? decision.delayMs : undefined,
+          );
+        }
+        if (decision.kind === 'never') return response;
+        failures += 1;
+        lastFailure = statusFailure;
         void response.body?.cancel().catch(() => undefined);
-        if (await waitBeforeRetry(index, options.signal ?? undefined)) continue;
+        if (await waitBeforeRetry(index, options.signal ?? undefined, decision.delayMs)) continue;
+        return response;
+      }
+      if (failures > 0 && response.status < 400 && lastFailure) {
+        recordTransportRecovery({
+          logicalId,
+          attemptId: ctx.attemptId,
+          path,
+          code: lastFailure.code,
+          status: lastFailure.status,
+          attempt: index + 1,
+          phase: lastFailure.phase,
+        });
       }
       return response;
     } catch (error) {
-      lastError = error;
+      const transport = normalizeTransportError(error, state, ctx, options.signal ?? undefined);
+      const decision: RetryDecision = decideRetry({
+        code: transport.code,
+        phase: transport.phase,
+        status: transport.status,
+        retryAfterMs: transport.retryAfterMs,
+        attempt: index,
+        maxAttempts: maximum,
+        seenChunk: state.seenChunk,
+        aborted: !!options.signal?.aborted,
+      });
+      transport.willRetry = decision.kind !== 'never';
+      if (!state.notified) {
+        state.notified = true;
+        recordAttemptFailure(
+          ctx,
+          path,
+          transport,
+          transport.willRetry,
+          transport.willRetry ? undefined : 'terminal',
+          decision.kind !== 'never' ? decision.delayMs : undefined,
+        );
+      }
+      failures += 1;
+      lastFailure = transport;
+      lastError = transport;
       if (
-        index < maximum - 1 &&
-        isRetryableError(error) &&
-        !options.signal?.aborted &&
-        (await waitBeforeRetry(index, options.signal ?? undefined))
+        decision.kind !== 'never' &&
+        (await waitBeforeRetry(index, options.signal ?? undefined, decision.delayMs))
       ) {
         continue;
       }
-      throw error;
+      throw transport;
     }
   }
   throw lastError;

@@ -1,0 +1,41 @@
+# cargo-deny configuration — dependency lane (practices P5, gate closed
+# 2026-12-07; see docs/decisions/2026-12-06-dependency-lane-gate.md addendum).
+#
+# Minimal by design: advisories + licences + bans are checked in CI
+# (.github/workflows/dependency-lane.yml). Unused/duplicate sources are
+# warnings in cargo-deny, not hard failures here, until a folder gate
+# promotes them against recorded evidence.
+
+[advisories]
+# RustSec advisory database (public, no key required).
+db-urls = ["https://github.com/rustsec/advisory-db"]
+
+[licenses]
+# Permissive licences the tree already ships under; anything else must be
+# added here with the inspect-before-adding evidence in its decision note.
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Unicode-DFS-2016",
+  "Unicode-3.0",
+  "Zlib",
+  "MPL-2.0",
+  # Transitive-only additions (2026-12-09 addendum in the gate note):
+  # clipboard-win/error-code (BSL-1.0), notify (CC0-1.0),
+  # webpki-root-certs (CDLA-Permissive-2.0) — permissive or
+  # public-domain-dedication terms on transitive crates.
+  "BSL-1.0",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+]
+# Unknown-licence crates fail closed rather than passing silently.
+# (cargo-deny >=0.18 removed the `unlicensed`/`default` keys; both
+# default to Deny when absent — migrated 2026-12-09, see gate note.)
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
