@@ -60,11 +60,11 @@ impl SessionService {
     /// `user-{n}`/`assistant-{n}` message ids so appended messages
     /// cannot collide with seeded ones.
     pub fn from_engine(engine: EngineState) -> Self {
-        let next_message_counter = initial_message_counter(&engine);
+        let (next_message_counter, next_turn_id) = initial_counters(&engine);
         Self {
             engine,
             next_message_counter,
-            next_turn_id: 0,
+            next_turn_id,
             reserved_assistant_id: None,
             assistant_ids_by_thread: HashMap::new(),
         }
@@ -314,17 +314,20 @@ impl SessionService {
     }
 }
 
-/// Highest `user-{n}`/`assistant-{n}` suffix already present in the
-/// engine, so [`SessionService::from_engine`] continues the shared
-/// message counter instead of reissuing ids.
-fn initial_message_counter(engine: &EngineState) -> u64 {
+/// Resume the message and turn sequences from existing transcript IDs.
+fn initial_counters(engine: &EngineState) -> (u64, u64) {
     engine
         .list_sessions()
         .iter()
         .flat_map(|summary| engine.messages(&summary.id))
-        .filter_map(|record| message_counter_suffix(record.id()))
-        .max()
-        .unwrap_or(0)
+        .fold((0, 0), |(message, turn), record| {
+            let id = record.id();
+            let tool_turn = id.strip_prefix("tool-")
+                .and_then(|rest| rest.split_once('-'))
+                .and_then(|(turn, _)| turn.parse::<u64>().ok())
+                .unwrap_or(0);
+            (message.max(message_counter_suffix(id).unwrap_or(0)), turn.max(tool_turn))
+        })
 }
 
 fn message_counter_suffix(id: &str) -> Option<u64> {

@@ -194,7 +194,7 @@ fn read_file_tool_call_executes_then_second_reply_completes() {
     let messages = fx.messages();
     assert_eq!(messages.len(), 3, "{messages:?}");
     let (id, verb_target, stat_detail) = tool_message_at(&messages, 1);
-    assert_eq!(id, "tool-1-1");
+    assert_eq!(id, "tool-1-1-r1");
     assert_eq!(verb_target, "Read:notes.txt");
     assert_eq!(stat_detail, "done:alpha\nbeta");
     assert!(matches!(messages[2], Message::Assistant { .. }));
@@ -285,7 +285,7 @@ fn shell_touch_needs_approval_and_does_not_run() {
                 args_json: r#"{"command":"touch marker.txt"}"#.to_owned(),
                 id: None,
             },
-            row_id: "tool-1-1".to_owned(),
+            row_id: "tool-1-1-r1".to_owned(),
             command: "touch marker.txt".to_owned(),
         }
     );

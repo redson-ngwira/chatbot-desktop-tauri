@@ -202,14 +202,24 @@ fn flush_tool_group(
     }
 }
 
+/// Newly stored tool rows include the model round that issued their calls.
+/// Older rows did not record that boundary.
+fn tool_round(message: &Message) -> Option<(&str, &str)> {
+    let Message::Tool { id, .. } = message else { return None };
+    let (turn, call_and_round) = id.strip_prefix("tool-")?.split_once('-')?;
+    let (call, round) = call_and_round.split_once("-r")?;
+    let numeric = |value: &str| !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit());
+    (numeric(turn) && numeric(call) && numeric(round)).then_some((turn, round))
+}
+
 /// Build a backend-valid `/api/agent/turn` transcript from protocol
 /// history. Pure. Rules mirror `DesktopContext`: first entry user,
 /// ≤80 entries / ≤200k counted bytes (oldest complete groups
 /// dropped first), every call completed by its tool result, last
-/// entry never assistant. Consecutive tool rows become one
+/// entry never assistant. Each recorded model round becomes one
 /// synthesised assistant entry (`content: ""`, stored calls echoed
-/// verbatim) followed by tool entries (`failed` iff stat is
-/// `"error"`); final assistant rows pass through (thoughts/diffs
+/// verbatim) followed by its tool results. Final assistant rows pass
+/// through (thoughts/diffs
 /// are not sent) and trailing finals are stripped. Legacy tool
 /// rows without call identity drop their whole group mid-history
 /// and fail the build at the end (see `flush_tool_group`).
@@ -217,9 +227,18 @@ pub fn agent_turn_transcript(history: &[Message]) -> Result<Vec<Value>, String> 
     let mut units: Vec<Proj> = Vec::new();
     let mut pending: Vec<&Message> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
-    for message in history {
+    let newest_user = history.iter().rposition(|message| matches!(message, Message::User { .. }));
+    for (index, message) in history.iter().enumerate() {
         match message {
-            Message::Tool { .. } => pending.push(message),
+            Message::Tool { .. } => {
+                if let Some(previous) = pending.last()
+                    && tool_round(previous) != tool_round(message)
+                {
+                    let current_turn = newest_user.is_some_and(|user_index| index > user_index);
+                    flush_tool_group(&mut pending, &mut units, &mut seen, current_turn)?;
+                }
+                pending.push(message);
+            }
             Message::User { text, .. } => {
                 flush_tool_group(&mut pending, &mut units, &mut seen, false)?;
                 if !text.trim().is_empty() {
@@ -277,7 +296,9 @@ pub fn agent_turn_transcript(history: &[Message]) -> Result<Vec<Value>, String> 
             entries.drain(..second);
             continue;
         }
-        // Sole remaining group: drop its oldest tool-call segment whole.
+        // Sole remaining turn: drop old tool rounds, preserving the
+        // latest results so the model cannot retry already-run work
+        // simply because the current response did not fit.
         let Some(start) = entries.iter().position(|e| e.get("calls").is_some()) else {
             break;
         };
@@ -287,6 +308,9 @@ pub fn agent_turn_transcript(history: &[Message]) -> Result<Vec<Value>, String> 
             .is_some_and(|e| e.get("role").and_then(Value::as_str) == Some("tool"))
         {
             end += 1;
+        }
+        if !entries[end..].iter().any(|e| e.get("calls").is_some()) {
+            break;
         }
         entries.drain(start..end);
     }

@@ -245,11 +245,15 @@ pub(crate) fn run_turn_inner_with_mode(
                     }),
                 }
             }
-            Ok(TurnOutcome::MaxStepsExceeded) => SendResult {
-                status: "max_steps".to_owned(),
-                text: None,
-                pending_approval: None,
-            },
+            Ok(TurnOutcome::MaxStepsExceeded) => {
+                let text = "I reached this turn’s action limit. Completed tool results and edits are above. Send a follow-up to continue.".to_owned();
+                sessions.complete_assistant(session_id, &text, None, "now");
+                SendResult {
+                    status: "max_steps".to_owned(),
+                    text: Some(text),
+                    pending_approval: None,
+                }
+            }
             Ok(TurnOutcome::Cancelled) => SendResult {
                 // No completion appended for the cancellation itself.
                 status: "cancelled".to_owned(),

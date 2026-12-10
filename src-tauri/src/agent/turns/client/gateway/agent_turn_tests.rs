@@ -154,6 +154,27 @@ fn transcript_legacy_group_drops_mid_history_but_fails_at_end() {
 }
 
 #[test]
+fn transcript_keeps_two_successive_model_rounds_separate() {
+    let mut history = vec![user("u1", "inspect the workspace")];
+    for index in 1..=10 {
+        let round = if index <= 5 { 1 } else { 2 };
+        history.push(call_row(
+            &format!("tool-12-{index}-r{round}"),
+            &format!("call-{index}"),
+            "list_files",
+            "{}",
+            "done",
+            "src/",
+        ));
+    }
+    let entries = agent_turn_transcript(&history).unwrap();
+    assert_eq!(entries.len(), 13);
+    assert_eq!(entries[1]["calls"].as_array().unwrap().len(), 5);
+    assert_eq!(entries[7]["calls"].as_array().unwrap().len(), 5);
+    assert_eq!(entries[12]["toolId"], "call-10");
+}
+
+#[test]
 fn transcript_rejects_bad_args_duplicates_and_oversized_groups() {
     let bad_args = vec![
         user("u1", "go"),

@@ -319,7 +319,7 @@ fn run_turn_impl(
     specs.retain(|spec| dispatch::mode_policy::permits(ctx.mode, &spec.name));
 
     let mut tool_seq: u64 = 0;
-    for _round in 0..max_steps {
+    for round in 1..=max_steps {
         // Deterministic seams only: in-flight work is not preempted.
         if cancel.is_cancelled() {
             return cancelled(events);
@@ -355,7 +355,7 @@ fn run_turn_impl(
             events.push(TurnEvent::ToolStarted {
                 name: call.name.clone(),
             });
-            let id = format!("tool-{}-{tool_seq}", ctx.turn_id);
+            let id = format!("tool-{}-{tool_seq}-r{round}", ctx.turn_id);
             // Call identity stored on the tool row: the client's id
             // when supplied (gateway server ids), else a stable
             // synthesised `call-{turn_id}-{seq}` (unique per turn).
