@@ -143,6 +143,9 @@ pub(crate) fn run_turn_inner_with_mode(
     // a missing backend fails closed in the shell tool, never direct.
     let mut handlers = ToolHandlers::try_sandboxed_from_config(cwd_path.clone(), &config, &[])
         .map_err(|error| error.to_string())?;
+    if let Some(home) = spill_dir.as_ref().and_then(|path| path.parent()).map(|path| path.join("agent-worktrees")) {
+        handlers = handlers.with_worker_allocator(super::worktree_workers::allocator(home));
+    }
     // Checkpoint dir is the spill dir's sibling (app-data derived).
     let checkpoint_dir = spill_dir
         .as_ref()

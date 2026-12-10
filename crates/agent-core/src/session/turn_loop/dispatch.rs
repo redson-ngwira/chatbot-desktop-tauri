@@ -454,6 +454,7 @@ fn verb_for(name: &str) -> &str {
         "task" => "Delegated",
         super::INSPECT_PREVIEW => "Inspected",
         super::INTERACT_WITH_PREVIEW => "Operated",
+        super::START_DEV_SERVER => "Started",
         other => other,
     }
 }
@@ -461,6 +462,9 @@ fn verb_for(name: &str) -> &str {
 /// Best-effort display target: the call's path/command/pattern
 /// argument, or the tool name when none is recoverable.
 fn target_for(call: &ToolCallReq) -> String {
+    if call.name == super::START_DEV_SERVER {
+        return "development server".to_owned();
+    }
     if matches!(call.name.as_str(), super::INSPECT_PREVIEW | super::INTERACT_WITH_PREVIEW) {
         return "browser preview".to_owned();
     }

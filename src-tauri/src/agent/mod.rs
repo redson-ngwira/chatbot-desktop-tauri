@@ -66,3 +66,4 @@ pub mod tickets;
 pub mod tools;
 pub mod turns;
 pub mod worktree_create;
+pub(crate) mod worktree_workers;

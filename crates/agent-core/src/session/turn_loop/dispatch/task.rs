@@ -10,7 +10,7 @@ use crate::session::turn_loop::{
     TurnCancel, TurnEvent, TurnOutcome, run_turn_ext_hooked,
 };
 use crate::session::{SessionService, TurnContext, TurnMode};
-use crate::tools::handlers::{ToolError, ToolHandlers};
+use crate::tools::handlers::{ToolError, ToolHandlers, WorkerWorkspace};
 
 use super::{DispatchOutcome, string_field};
 
@@ -30,6 +30,7 @@ struct PreparedTask {
     context: TurnContext,
     prompt: String,
     client: Box<dyn ModelClient + Send>,
+    workspace: Option<WorkerWorkspace>,
 }
 
 /// `task` tool: run a delegated sub-agent in its own session
@@ -82,19 +83,30 @@ fn prepare_task(
         ));
     };
     let client = factory().map_err(DispatchOutcome::Error)?;
+    let workspace = match args.get("mode").and_then(Value::as_str) {
+        None | Some("explore") => None,
+        Some("implement") if ctx.mode == TurnMode::Multitask => Some(
+            runtime.handlers.allocate_worker_workspace(&ctx.thread_id).map_err(DispatchOutcome::Error)?,
+        ),
+        Some("implement") => return Err(DispatchOutcome::Error(
+            "Switch to Multitask to delegate file edits to a separate worktree.".into(),
+        )),
+        Some(_) => return Err(invalid("Choose explore or implement for the subagent mode.".into())),
+    };
     let title = string_field(args, "description")
         .filter(|d| !d.trim().is_empty())
         .map(|title| title.chars().take(120).collect())
         .unwrap_or_else(|| "Subagent".to_owned());
-    let child = service.create(&title, "now", ctx.cwd.to_str());
+    let cwd = workspace.as_ref().map_or(&ctx.cwd, |worker| &worker.root);
+    let child = service.create(&title, "now", cwd.to_str());
     let context = service.begin_turn_with_mode(
         &child.id,
         &ctx.model,
         ctx.approval_mode,
-        ctx.cwd.clone(),
-        TurnMode::Ask,
+        cwd.clone(),
+        if workspace.is_some() { TurnMode::WorktreeWorker } else { TurnMode::Ask },
     );
-    Ok(PreparedTask { context, prompt, client })
+    Ok(PreparedTask { context, prompt, client, workspace })
 }
 
 fn run_task(
@@ -104,15 +116,26 @@ fn run_task(
     events: &mut Vec<TurnEvent>,
 ) -> DispatchOutcome {
     let id = &task.context.thread_id;
+    let worker_handlers = match &task.workspace {
+        Some(worker) => match ToolHandlers::new(worker.root.clone()) {
+            Ok(handlers) => Some(handlers),
+            Err(error) => return DispatchOutcome::Error(format!("subagent {id} failed: {error}")),
+        },
+        None => None,
+    };
+    let review = task.workspace.as_ref().map_or(String::new(), |worker| {
+        format!(" worktree {}. Review and apply its changes from the conversation.", worker.review_id)
+    });
+    let completion = if review.is_empty() { ": ".to_owned() } else { format!("{review}\n") };
     match run_turn_ext_hooked(
         service,
         &task.context,
         &task.prompt,
         &mut *task.client,
-        runtime.handlers,
+        worker_handlers.as_ref().unwrap_or(runtime.handlers),
         runtime.guardian,
         runtime.policy,
-        4,
+        if worker_handlers.is_some() { 8 } else { 4 },
         events,
         None,
         runtime.depth + 1,
@@ -120,7 +143,7 @@ fn run_task(
         None,
     ) {
         Ok(TurnOutcome::Completed { text }) => {
-            DispatchOutcome::Done(format!("subagent {id} completed: {text}"))
+            DispatchOutcome::Done(format!("subagent {id} completed{completion}{text}"))
         }
         Ok(TurnOutcome::NeedsApproval { call, .. }) => {
             let command = serde_json::from_str::<Value>(&call.args_json)
@@ -132,12 +155,12 @@ fn run_task(
             ))
         }
         Ok(TurnOutcome::MaxStepsExceeded) => {
-            DispatchOutcome::Error(format!("subagent {id} exceeded its step limit"))
+            DispatchOutcome::Error(format!("subagent {id} exceeded its step limit{review}"))
         }
         Ok(TurnOutcome::Cancelled) => {
-            DispatchOutcome::Error(format!("subagent {id} stopped: cancelled"))
+            DispatchOutcome::Error(format!("subagent {id} stopped: cancelled{review}"))
         }
-        Err(source) => DispatchOutcome::Error(format!("subagent {id} failed: {source}")),
+        Err(source) => DispatchOutcome::Error(format!("subagent {id} failed{review}\n{source}")),
     }
 }
 

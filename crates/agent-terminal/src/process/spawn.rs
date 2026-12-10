@@ -140,13 +140,23 @@ pub fn spawn_pty(
     cols: u16,
     rows: u16,
 ) -> Result<(PtyProcess, SpawnedChild, PtyReader), ProcessError> {
+    spawn_program(&profile.path, &profile.args, cwd, cols, rows)
+}
+
+pub fn spawn_program(
+    program: &Path,
+    args: &[String],
+    cwd: &Path,
+    cols: u16,
+    rows: u16,
+) -> Result<(PtyProcess, SpawnedChild, PtyReader), ProcessError> {
     if !cwd.is_dir() {
         return Err(ProcessError::InvalidCwd(cwd.to_path_buf()));
     }
     let system = portable_pty::native_pty_system();
     let pair = system.openpty(pty_size(cols, rows)).map_err(pty_err)?;
-    let mut cmd = CommandBuilder::new(&profile.path);
-    for arg in &profile.args {
+    let mut cmd = CommandBuilder::new(program);
+    for arg in args {
         cmd.arg(arg);
     }
     cmd.cwd(cwd);
@@ -156,8 +166,14 @@ pub fn spawn_pty(
     drop(slave);
     #[cfg(unix)]
     let process_group_leader = master.process_group_leader();
-    let reader = master.try_clone_reader().map_err(pty_err)?;
-    let writer = master.take_writer().map_err(pty_err)?;
+    let reader = master.try_clone_reader().map_err(|error| {
+        let _ = child.clone_killer().kill();
+        pty_err(error)
+    })?;
+    let writer = master.take_writer().map_err(|error| {
+        let _ = child.clone_killer().kill();
+        pty_err(error)
+    })?;
     let killer = child.clone_killer();
     Ok((
         PtyProcess {

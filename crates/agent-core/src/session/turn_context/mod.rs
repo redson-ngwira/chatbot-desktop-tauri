@@ -30,6 +30,8 @@ pub enum TurnMode {
     Debug,
     /// Delegation-enabled build mode.
     Multitask,
+    /// Internal file-editing worker bound to an isolated worktree.
+    WorktreeWorker,
 }
 
 impl TurnMode {
@@ -60,6 +62,7 @@ impl TurnMode {
             Self::Plan => "plan",
             Self::Debug => "debug",
             Self::Multitask => "multitask",
+            Self::WorktreeWorker => "worktree-worker",
         }
     }
 }

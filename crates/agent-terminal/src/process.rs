@@ -18,5 +18,5 @@ pub use shell::{
     ShellKind, ShellProfile, is_executable_file, path_dirs, select_shell, select_shell_from_env,
 };
 pub use spawn::{
-    ProcessError, PtyProcess, PtyReader, SpawnedChild, clamp_size, pty_size, spawn_pty,
+    ProcessError, PtyProcess, PtyReader, SpawnedChild, clamp_size, pty_size, spawn_program, spawn_pty,
 };

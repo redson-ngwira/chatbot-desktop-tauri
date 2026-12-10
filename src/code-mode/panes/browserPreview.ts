@@ -14,6 +14,7 @@ import {
 } from '../bridge/ports/preview.ts';
 import type { PaneBounds, PreviewAction, PreviewOpened, PreviewStatus } from '../bridge/shapes/preview.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
+import { attachDevPreview, type DevPreview } from '../bridge/ports/devPreview.ts';
 import { agentBrowserPick } from '../bridge/ports/browser.ts';
 import type { BrowserPick } from '../bridge/ports/browser.ts';
 import { pagePointForPercent } from './browserModel.ts';
@@ -262,13 +263,22 @@ export function useLivePreview() {
       setState({ text: errText(error), error: true });
     }
   };
+  const attachServer = async (server: DevPreview): Promise<void> => {
+    if (!scopeRef.current || !status?.url) return;
+    await attachDevPreview(server, {
+      ...scopeRef.current, previewId: status.id, expectedUrl: status.url,
+    });
+    setStatus((current) => current?.id === status.id && current.url === status.url
+      ? { ...current, inspectionConversation: server.sessionId }
+      : current);
+  };
   const close = (): void => {
     retirePreview();
     boundsRef.current = null; pendingBoundsRef.current = null;
     setLive(false); setStatus(null); setWentBack(false); setState(null);
   };
   const nav = navStatusFrom(status, wentBack);
-  return { state, live, launch, control, inspect, allowAgentInspection, close, status, nav, setBounds };
+  return { state, live, launch, control, inspect, allowAgentInspection, attachServer, close, status, nav, setBounds };
 }
 
 // ---- annotate element pick (agent_browser_pick over the CDP driver) ----

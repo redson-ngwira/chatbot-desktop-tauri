@@ -179,6 +179,9 @@ pub fn open_preview(
         .on_navigation(move |target: &url::Url| {
             let mut guard = nav_state.lock().expect("preview state lock poisoned");
             guard.agent_inspection = None;
+            if guard.agent_navigation.as_ref().is_some_and(|pending| !pending.matches(target)) {
+                guard.agent_navigation = None;
+            }
             match classify_manual_navigation(target) {
                 Ok(()) => true,
                 Err(reason) => {
@@ -203,6 +206,11 @@ pub fn open_preview(
                         guard.current_url = Some(address.clone());
                         guard.address = Some(address.clone());
                         guard.push(PreviewEvent::Loaded { address });
+                        if let Some(navigation) = guard.agent_navigation.take()
+                            && guard.visible && navigation.matches(payload.url())
+                        {
+                            guard.agent_inspection = Some(navigation.grant);
+                        }
                     }
                 }
             }
@@ -341,6 +349,7 @@ pub fn control_preview(
             guard.visible = *visible && applied.2 >= 1.0 && applied.3 >= 1.0;
             if !guard.visible {
                 guard.agent_inspection = None;
+                guard.agent_navigation = None;
             }
         }
         PreviewAction::ClearData => webview

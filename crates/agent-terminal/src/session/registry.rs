@@ -1,6 +1,6 @@
 use super::types::{SessionId, SessionInfo, Shared};
 use super::{MAX_SESSIONS, SessionError};
-use crate::process::{PtyProcess, clamp_size, select_shell_from_env, spawn_pty};
+use crate::process::{PtyProcess, clamp_size, select_shell_from_env, spawn_program};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -113,6 +113,32 @@ impl TerminalRegistry {
         cols: u16,
         rows: u16,
     ) -> Result<SessionId, SessionError> {
+        let profile = select_shell_from_env();
+        self.start_process(owner, project, cols, rows, profile.id, &profile.path, &profile.args)
+    }
+
+    /// Start an approved preview process in a scope separate from the user shell.
+    pub fn start_preview_process(
+        &self,
+        owner: &str,
+        project: &Path,
+        program: &Path,
+        args: &[String],
+    ) -> Result<SessionId, SessionError> {
+        self.start_process(owner, project, 100, 26, "preview".to_owned(), program, args)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn start_process(
+        &self,
+        owner: &str,
+        project: &Path,
+        cols: u16,
+        rows: u16,
+        shell_id: String,
+        program: &Path,
+        args: &[String],
+    ) -> Result<SessionId, SessionError> {
         Self::validate_owner(owner)?;
         Self::validate_project(project)?;
         {
@@ -131,13 +157,12 @@ impl TerminalRegistry {
             project: project.to_path_buf(),
             generation,
         };
-        let profile = select_shell_from_env();
-        let (process, child, reader) = spawn_pty(&profile, project, cols, rows)?;
+        let (process, child, reader) = spawn_program(program, args, project, cols, rows)?;
         let (cols, rows) = clamp_size(cols, rows);
         let handle = Arc::new(SessionHandle {
             id: id.clone(),
-            shell_id: profile.id.clone(),
-            shell_path: profile.path.clone(),
+            shell_id,
+            shell_path: program.to_path_buf(),
             process,
             shared: Mutex::new(Shared::new(cols, rows)),
         });

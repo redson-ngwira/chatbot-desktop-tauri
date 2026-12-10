@@ -69,6 +69,18 @@
       height: document.documentElement.scrollHeight,
     },
     elements,
+    consoleErrorCount: Number(window.__redchatsConsoleCapture?.total) || 0,
+    failedResources: performance.getEntriesByType('resource').slice(-120).flatMap((entry) => {
+      if (!(entry.responseStatus >= 400)) return [];
+      try {
+        const url = new URL(entry.name);
+        if (url.origin !== location.origin) return [];
+        const file = url.pathname.split('/').at(-1) || '/';
+        return [[entry.responseStatus, file.replace(/[^a-z0-9_.-]/gi, '').slice(0, 48)]];
+      } catch {
+        return [];
+      }
+    }).slice(-5),
     truncated: inspected > 4500 || elements.length === 24,
   };
   while (elements.length && JSON.stringify(report).length > 1580) {

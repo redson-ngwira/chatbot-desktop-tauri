@@ -105,7 +105,18 @@ pub struct ToolHandlers {
     /// (host-owned store; returns the locator). `None` = plain
     /// truncation.
     spiller: Option<spill::Spiller>,
+    worker_allocator: Option<WorkerAllocator>,
 }
+
+#[derive(Clone)]
+pub struct WorkerWorkspace {
+    pub root: PathBuf,
+    pub review_id: String,
+}
+
+pub type WorkerAllocator = std::sync::Arc<
+    dyn Fn(&Path, &str) -> Result<WorkerWorkspace, String> + Send + Sync,
+>;
 
 impl std::fmt::Debug for ToolHandlers {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -149,12 +160,23 @@ impl ToolHandlers {
             root: canonical,
             sandbox_policy: None,
             spiller: None,
+            worker_allocator: None,
         })
     }
 
     /// The canonical workspace root every handler is fenced to.
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    pub fn with_worker_allocator(mut self, allocator: WorkerAllocator) -> Self {
+        self.worker_allocator = Some(allocator);
+        self
+    }
+
+    pub fn allocate_worker_workspace(&self, parent_session: &str) -> Result<WorkerWorkspace, String> {
+        let allocate = self.worker_allocator.as_ref().ok_or("This host does not create worker worktrees.")?;
+        allocate(&self.root, parent_session)
     }
 
     /// The sandbox policy applied to allowed shell commands, if any.

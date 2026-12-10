@@ -36,7 +36,7 @@ export const MODE_META: Record<ComposerMode, ModeMeta> = {
   },
   multitask: {
     label: 'Multitask',
-    desc: 'Coordinate investigations and changes across the project',
+    desc: 'Delegate independent edits in Git worktrees',
     icon: Orbit,
     iconClass: 'cm-mode-icon--multitask',
   },

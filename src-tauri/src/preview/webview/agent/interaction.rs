@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 
-use super::{PreviewStore, evaluate, granted_preview, origin_of};
+use super::{NavigationGrant, PreviewStore, evaluate, granted_preview, origin_of};
 
 const MAX_ACTION_ATTEMPTS: u8 = 6;
 
@@ -15,6 +15,8 @@ const MAX_ACTION_ATTEMPTS: u8 = 6;
 enum Action {
     Click { snapshot: u64, element: u8 },
     Type { snapshot: u64, element: u8, text: String },
+    Navigate { snapshot: u64, path: String },
+    Reload { snapshot: u64 },
 }
 
 pub(crate) fn act_on_preview(
@@ -27,7 +29,17 @@ pub(crate) fn act_on_preview(
         return Err("Browser action was cancelled or exceeded its size limit.".into());
     }
     let action: Action = serde_json::from_str(arguments)
-        .map_err(|_| "Use a click or type action with the snapshot and element number from inspection.")?;
+        .map_err(|_| "Use click, type, navigate, or reload with a fresh browser snapshot.")?;
+    let store = app.state::<PreviewStore>();
+    match &action {
+        Action::Navigate { snapshot, path } => {
+            return navigate(app, &store, conversation, *snapshot, Some(path), cancel);
+        }
+        Action::Reload { snapshot } => {
+            return navigate(app, &store, conversation, *snapshot, None, cancel);
+        }
+        _ => {}
+    }
     let (name, snapshot, element, text) = match &action {
         Action::Click { snapshot, element } => ("click", *snapshot, *element, None),
         Action::Type { snapshot, element, text } => {
@@ -36,12 +48,12 @@ pub(crate) fn act_on_preview(
             }
             ("type", *snapshot, *element, Some(text.as_str()))
         }
+        Action::Navigate { .. } | Action::Reload { .. } => unreachable!("handled before element actions"),
     };
     if !(1..=24).contains(&element) {
         return Err("Choose an element number from a fresh browser inspection.".into());
     }
 
-    let store = app.state::<PreviewStore>();
     let (session, grant) = granted_preview(&store, conversation)?;
     if grant.snapshot != Some(snapshot) {
         return Err("The browser snapshot expired. Inspect the page again.".into());
@@ -94,6 +106,88 @@ pub(crate) fn act_on_preview(
         return Err(stale.into());
     }
     Ok(format!("The approved {name} action ran on “{label}”. Inspect the page to verify the effect."))
+}
+
+fn navigate(
+    app: &AppHandle, store: &PreviewStore, conversation: &str,
+    snapshot: u64, path: Option<&str>, cancel: &TurnCancel,
+) -> Result<String, String> {
+    let (session, original) = granted_preview(store, conversation)?;
+    if original.snapshot != Some(snapshot) {
+        return Err("The browser snapshot expired. Inspect the page again.".into());
+    }
+    let target = if let Some(path) = path {
+        if !path.starts_with('/') || path.starts_with("//") || path.contains(['\\', '?', '#'])
+            || path.len() > 512 || path.chars().any(char::is_control)
+        {
+            return Err("Provide a local path such as /dashboard on the shared preview origin.".into());
+        }
+        let url = original.url.join(path).map_err(|_| "The local route is invalid.")?;
+        if url.origin() != original.url.origin() {
+            return Err("Navigation must stay on the shared preview origin.".into());
+        }
+        url
+    } else {
+        original.url.clone()
+    };
+    {
+        let mut state = session.state.lock().map_err(|_| "Browser state is unavailable.")?;
+        let active = state.agent_inspection.as_mut()
+            .filter(|active| active.expires == original.expires && active.snapshot == Some(snapshot))
+            .ok_or("The preview changed. Inspect the page again.")?;
+        if active.action_attempts >= MAX_ACTION_ATTEMPTS {
+            return Err("This preview grant reached its action limit. Renew access in Browser.".into());
+        }
+        active.action_attempts += 1;
+        active.snapshot = None;
+    }
+    let description = match path {
+        Some(_) => format!("Open the local route {}?", target.path()),
+        None => "Reload the current local preview?".into(),
+    };
+    super::approval::confirm(app, store, conversation, origin_of(&target), description, cancel, || {
+        granted_preview(store, conversation).is_ok_and(|(current, grant)| {
+            Arc::ptr_eq(&current, &session) && grant.expires == original.expires && grant.snapshot.is_none()
+        })
+    })?;
+    let (current, mut grant) = granted_preview(store, conversation)?;
+    if cancel.is_cancelled() || !Arc::ptr_eq(&current, &session) || grant.expires != original.expires {
+        return Err("The browser changed before navigation started.".into());
+    }
+    grant.url = target.clone();
+    let expires = grant.expires;
+    let until = std::time::Instant::now() + Duration::from_secs(8);
+    {
+        let mut state = session.state.lock().map_err(|_| "Browser state is unavailable.")?;
+        if !state.visible || state.agent_inspection.as_ref().is_none_or(|active| active.expires != expires) {
+            return Err("The browser changed before navigation started.".into());
+        }
+        state.agent_inspection = None;
+        state.agent_navigation = Some(NavigationGrant { grant, until });
+    }
+    let result = if path.is_some() {
+        session.webview.navigate(target.clone())
+    } else {
+        session.webview.reload()
+    };
+    let outcome = match result {
+        Err(_) => Err("The browser refused the navigation.".into()),
+        Ok(()) => loop {
+            if cancel.is_cancelled() || std::time::Instant::now() >= until {
+                break Err("The approved page did not finish loading. Check Browser and inspect again.".into());
+            }
+            if granted_preview(store, conversation).is_ok_and(|(current, grant)| {
+                Arc::ptr_eq(&current, &session) && grant.url == target
+            }) {
+                break Ok(format!("Loaded {}. Inspect the new page to verify the result.", target.path()));
+            }
+            std::thread::sleep(Duration::from_millis(120));
+        },
+    };
+    if let Ok(mut state) = session.state.lock() {
+        state.agent_navigation = None;
+    }
+    outcome
 }
 
 fn dialog_text(text: &str) -> String {

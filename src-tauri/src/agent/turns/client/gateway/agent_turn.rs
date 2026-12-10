@@ -34,7 +34,7 @@ pub(crate) const AGENT_TURN_MAX_CONTENT_BYTES: usize = 64_000;
 const AGENT_TURN_MAX_CALLS: usize = 8;
 /// The only tool names the backend transcript validator accepts
 /// (base and conditional definitions).
-const AGENT_TURN_ALLOWED_NAMES: [&str; 12] = [
+const AGENT_TURN_ALLOWED_NAMES: [&str; 13] = [
     "list_files",
     "read_file",
     "search_files",
@@ -47,6 +47,7 @@ const AGENT_TURN_ALLOWED_NAMES: [&str; 12] = [
     "task",
     "inspect_browser_preview",
     "interact_with_browser_preview",
+    "start_dev_server",
 ];
 
 pub(super) fn cap_atom_bytes(text: &str, max: usize) -> String {
@@ -438,9 +439,11 @@ impl GatewayConversationClient {
             .ok_or("No configured coding model is available. Sign in or choose a model.")?;
         let create_directory = tools.iter().any(|tool| tool.name == "create_directory");
         let read_only = !tools.iter().any(|tool| tool.name == "edit_file");
+        let worktree_worker = self.mode == redchats_agent_core::session::TurnMode::WorktreeWorker;
         let delegation = tools.iter().any(|tool| tool.name == "task");
         let preview_inspection = tools.iter().any(|tool| tool.name == "inspect_browser_preview");
         let preview_interaction = tools.iter().any(|tool| tool.name == "interact_with_browser_preview");
+        let dev_server = tools.iter().any(|tool| tool.name == "start_dev_server");
         let project_context = self.project_context.as_deref();
         let model_budget = self.model_input_limits.transcript_budget(&model, project_context.map_or(0, ProjectContext::input_bytes));
         let (body, compaction) = agent_turn_request(&model, history, create_directory, project_context, model_budget)
@@ -463,13 +466,20 @@ impl GatewayConversationClient {
             if read_only {
                 request = request.header("X-Redchats-Desktop-Tool-Mode", "read-only");
             }
+            if worktree_worker {
+                request = request.header("X-Redchats-Desktop-Tool-Mode", "worktree");
+            }
             if delegation {
-                request = request.header("X-Redchats-Desktop-Delegation", "1");
+                let mode = if self.mode == redchats_agent_core::session::TurnMode::Multitask { "worktrees" } else { "1" };
+                request = request.header("X-Redchats-Desktop-Delegation", mode);
             }
             if preview_interaction {
                 request = request.header("X-Redchats-Desktop-Preview", "interact");
             } else if preview_inspection {
                 request = request.header("X-Redchats-Desktop-Preview", "1");
+            }
+            if dev_server {
+                request = request.header("X-Redchats-Desktop-Dev-Server", "1");
             }
             let response = match request.send().await {
                 Ok(response) => response,

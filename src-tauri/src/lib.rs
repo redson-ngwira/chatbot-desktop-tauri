@@ -300,6 +300,9 @@ pub fn run() {
         host_commands::code_allow_agent_inspection,
         preview::webview::agent::approval::code_browser_pending_approval,
         preview::webview::agent::approval::code_decide_browser_action,
+        preview::dev_server::code_dev_preview_status,
+        preview::dev_server::code_stop_dev_preview,
+        preview::dev_server::code_attach_dev_preview,
         host_commands::code_close_preview,
         // Terminal additive pins (5, sibling-owned delegates).
         host_commands::terminal_start,
@@ -348,6 +351,8 @@ pub fn run() {
         agent::git::pull_requests::code_browse_pull_request,
         agent::git::pull_requests::changes::code_create_pull_request,
         agent::git::pull_requests::changes::code_pull_request_details,
+        agent::worktree_workers::code_review_worker_changes,
+        agent::worktree_workers::code_apply_worker_changes,
         agent::host::code_worktrees,
         agent::host::code_switch_worktree,
         agent::host::code_root,
@@ -428,6 +433,7 @@ pub fn run() {
         })
         .manage(terminal::TerminalRegistry::new())
         .manage(preview::PreviewStore::new())
+        .manage(preview::dev_server::DevServers::default())
         .invoke_handler(move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
             // Only the main Redchats webview may invoke host commands; any
             // future secondary webview gets no access by default.

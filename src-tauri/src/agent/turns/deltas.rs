@@ -1,6 +1,6 @@
 //! Live delta tap for the turn runner (moved from `turns.rs`).
 
-use redchats_agent_core::client::{ModelClient, ModelReply};
+use redchats_agent_core::client::{DevServerResult, ModelClient, ModelReply};
 use redchats_protocol::Message;
 use redchats_tools::ToolSpec;
 use tauri::Manager;
@@ -18,6 +18,24 @@ pub(crate) struct DeltaTapClient {
 }
 
 impl ModelClient for DeltaTapClient {
+    fn set_turn_mode(&mut self, mode: redchats_agent_core::session::TurnMode) {
+        self.inner.set_turn_mode(mode);
+    }
+
+    fn can_start_dev_server(&self) -> bool {
+        self.app.is_some()
+    }
+
+    fn start_dev_server(
+        &self,
+        workspace: &std::path::Path,
+        arguments: &str,
+        cancel: &redchats_agent_core::session::turn_loop::TurnCancel,
+    ) -> Result<DevServerResult, String> {
+        let app = self.app.as_ref().ok_or("The desktop host is unavailable.")?;
+        crate::preview::dev_server::start_for_agent(app, &self.session_id, workspace, arguments, cancel)
+    }
+
     fn can_inspect_preview(&self) -> bool {
         self.app.as_ref().is_some_and(|app| {
             let store = app.state::<crate::preview::PreviewStore>();

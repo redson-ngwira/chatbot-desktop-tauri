@@ -10,6 +10,7 @@ import {
   storeRecents, urlFromQuery, withRecent,
 } from './browserModel.ts';
 import { agentBrowserNavigate, agentBrowserScreenshot } from '../bridge/ports/browser.ts';
+import type { DevPreview } from '../bridge/ports/devPreview.ts';
 import { isTauriAvailable, useElementPick, useLivePreview } from './browserPreview.ts';
 import { usePaneBounds } from './usePaneBounds.ts';
 import { useBrowserMenus } from './browserMenus.ts';
@@ -22,6 +23,8 @@ export interface BrowserPaneProps {
   /** Optional starting address/query; landing state when omitted. */
   initialUrl?: string;
   conversation?: string | null;
+  devPreview?: DevPreview;
+  onStopDevPreview?: (preview: DevPreview) => Promise<void>;
   /**
    * Delivers composed annotate notes to the agent (host-wired in
    * PanesHost via a real session send). Absent: Send stays disabled.
@@ -53,7 +56,7 @@ function isLocalPreview(address: string): boolean {
  * describe, send. Recents persist in localStorage; DevTools stays honestly
  * disabled (no devtools feature in this build).
  */
-export function BrowserPane({ initialUrl, conversation, onSendAnnotations }: BrowserPaneProps) {
+export function BrowserPane({ initialUrl, conversation, devPreview, onStopDevPreview, onSendAnnotations }: BrowserPaneProps) {
   const [query, setQuery] = useState(initialUrl ?? '');
   const [submitted, setSubmitted] = useState<Submitted | null>(() =>
     initialUrl?.trim() ? { q: initialUrl.trim(), url: searchUrlFor(initialUrl) } : null);
@@ -77,10 +80,39 @@ export function BrowserPane({ initialUrl, conversation, onSendAnnotations }: Bro
     if (initialUrl?.trim()) launchPreview(searchUrlFor(initialUrl));
   }, [initialUrl, launchPreview]);
   const nav = preview.nav;
+  const attached = useRef<string | null>(null);
+  const declinedServer = useRef<string | null>(null);
+  const [serverError, setServerError] = useState<string>();
+  const [stopping, setStopping] = useState(false);
+  const attachServer = useRef(preview.attachServer);
+  attachServer.current = preview.attachServer;
+  useEffect(() => {
+    if (!devPreview || !nav.loaded || !nav.url || declinedServer.current === devPreview.id ||
+        preview.status?.inspectionConversation === devPreview.sessionId) return;
+    if (new URL(nav.url).origin !== new URL(devPreview.url).origin) return;
+    const key = devPreview.id;
+    if (attached.current === key) return;
+    attached.current = key;
+    void attachServer.current(devPreview).catch((error: unknown) => setServerError(String(error)));
+  }, [devPreview, nav.loaded, nav.url, preview.status?.inspectionConversation]);
+  const stopServer = async () => {
+    if (!devPreview || !onStopDevPreview) return;
+    setStopping(true);
+    setServerError(undefined);
+    try {
+      await onStopDevPreview(devPreview);
+      if (initialUrl === devPreview.url) closePreview();
+    } catch (error) {
+      setServerError(String(error));
+    } finally {
+      setStopping(false);
+    }
+  };
   const [settingInspection, setSettingInspection] = useState(false);
   const inspectionAllowed = Boolean(conversation && preview.status?.inspectionConversation === conversation);
   const toggleInspection = async () => {
     if (!conversation) return;
+    if (inspectionAllowed && devPreview) declinedServer.current = devPreview.id;
     setSettingInspection(true);
     try {
       await preview.allowAgentInspection(conversation, !inspectionAllowed);
@@ -311,6 +343,15 @@ export function BrowserPane({ initialUrl, conversation, onSendAnnotations }: Bro
 
       {deviceBar}
       {statusLine}
+      {devPreview ? (
+        <div className="brw-info-bar">
+          <span>Development server</span>
+          <button type="button" className="rp-btn" onClick={() => submitValue(devPreview.url)}>Open preview</button>
+          <button type="button" className="rp-btn" disabled={stopping || !onStopDevPreview}
+            onClick={() => void stopServer()}>{stopping ? 'Stopping…' : 'Stop server'}</button>
+        </div>
+      ) : null}
+      {serverError ? <div className="brw-shot-status is-error" role="alert">{serverError}</div> : null}
       {annotate ? (
         <AnnotateStage
           shot={shot}

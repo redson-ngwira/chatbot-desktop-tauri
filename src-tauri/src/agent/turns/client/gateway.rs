@@ -150,6 +150,7 @@ pub struct GatewayConversationClient {
     http: reqwest::blocking::Client,
     agent_http: reqwest::Client,
     cancel: TurnCancel,
+    mode: redchats_agent_core::session::TurnMode,
 }
 
 impl GatewayConversationClient {
@@ -179,6 +180,7 @@ impl GatewayConversationClient {
                 .build()
                 .map_err(|error| format!("Agent HTTP client configuration: {error}"))?,
             cancel: TurnCancel::default(),
+            mode: redchats_agent_core::session::TurnMode::default(),
         })
     }
 
@@ -449,6 +451,10 @@ async fn wait_for_stop(cancel: &TurnCancel) {
 }
 
 impl ModelClient for GatewayConversationClient {
+    fn set_turn_mode(&mut self, mode: redchats_agent_core::session::TurnMode) {
+        self.mode = mode;
+    }
+
     fn complete(&mut self, history: &[Message], tools: &[ToolSpec]) -> Result<ModelReply, String> {
         self.round(history, tools, &mut |_| {})
     }

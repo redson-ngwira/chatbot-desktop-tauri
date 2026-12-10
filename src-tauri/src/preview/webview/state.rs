@@ -51,6 +51,7 @@ pub struct PreviewStatusDto {
 #[derive(Debug)]
 pub(super) struct PreviewState {
     pub(super) agent_inspection: Option<super::agent::InspectionGrant>,
+    pub(super) agent_navigation: Option<super::agent::NavigationGrant>,
     pub(super) visible: bool,
     pub(super) phase: PreviewPhase,
     pub(super) address: Option<String>,
@@ -66,6 +67,7 @@ impl PreviewState {
     pub(super) fn new() -> Self {
         Self {
             agent_inspection: None,
+            agent_navigation: None,
             visible: false,
             phase: PreviewPhase::Loading,
             address: None,

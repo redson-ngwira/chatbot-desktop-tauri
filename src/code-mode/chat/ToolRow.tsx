@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import type { ChatMessage } from '../app/data.ts';
 import DiffBlock from './DiffBlock.tsx';
+import { WorkerPatchReview } from './WorkerPatchReview.tsx';
 import { countDiffStat, parseStat } from './diffStat.ts';
 import { toolDirectoryPath, toolFilePath } from './turnChanges.ts';
 import { searchToolRows } from './searchMatches.ts';
@@ -72,6 +73,9 @@ export default function ToolRow({
   const Header = expandable ? 'button' : 'div';
   const childId = message.name === 'task'
     ? /^subagent (new-chat-\d+) /.exec(message.detail ?? '')?.[1] : undefined;
+  const workerReview = childId
+    ? /^subagent new-chat-\d+ [^\n]*? worktree ([a-f0-9-]+)\./.exec(message.detail ?? '')?.[1]
+    : undefined;
   const searchRows = open && state === 'done' && message.detail && onOpenFile
     ? searchToolRows(message.name, message.detail) : null;
 
@@ -120,6 +124,7 @@ export default function ToolRow({
         </button>
       ) : null}
       </div>
+      {workerReview ? <WorkerPatchReview reviewId={workerReview} /> : null}
       {open && message.files && message.files.length > 0 ? (
         <div className="cm-tool-files">
           <ul className="cm-tool-files-list">

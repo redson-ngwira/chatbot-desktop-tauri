@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { DevPreview } from '../bridge/ports/devPreview.ts';
 import { MousePointer2 } from 'lucide-react';
 import {
   BrowserPane, CanvasPane, DiffReviewPane, EditorPane, FilesPane, PaneTabs,
@@ -100,6 +101,8 @@ export interface PanesHostProps {
   latestPlanDocument?: string;
   /** Real @-mention files for the side-chat composer; absent keeps Composer's fallback. */
   mentionFiles?: MentionFile[];
+  devPreview?: DevPreview;
+  onStopDevPreview?: (preview: DevPreview) => Promise<void>;
 }
 
 const PLAN_SESSION_STORAGE_KEY = 'redchats.plan.sessionId';
@@ -140,7 +143,7 @@ function chipFromSelection(ref: SelectionRef, referenceOnly = false): ContextChi
  * tab with that selection attached as a reference chip. Pane bodies
  * are bridge-backed inside Tauri (fixture state outside it).
  */
-export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, onNewCanvas, parentLabel, sideChatTitle, accountId, data, mentionFiles, onSendBrowserAnnotations, turnReview, onOpenWorkspaceChanges, latestPlanDocument, planSessionId: planSessionIdProp }: PanesHostProps) {
+export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, onNewCanvas, parentLabel, sideChatTitle, accountId, data, mentionFiles, onSendBrowserAnnotations, turnReview, onOpenWorkspaceChanges, latestPlanDocument, planSessionId: planSessionIdProp, devPreview, onStopDevPreview }: PanesHostProps) {
   const [tabState, setTabState] = useState<TabState>(initialTabs);
   const [sideChips, setSideChips] = useState<ContextChip[]>([]);
   const [sideChatFirstText, setSideChatFirstText] = useState<string | null>(null);
@@ -278,6 +281,8 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
           key={browserUrl ?? 'browser'}
           initialUrl={browserUrl ?? undefined}
           conversation={planSessionIdProp}
+          devPreview={devPreview}
+          onStopDevPreview={onStopDevPreview}
           onSendAnnotations={onSendBrowserAnnotations}
         />
       );

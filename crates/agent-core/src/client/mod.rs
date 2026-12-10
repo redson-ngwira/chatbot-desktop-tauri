@@ -45,8 +45,28 @@ pub struct ModelReply {
     pub tool_calls: Vec<ToolCallReq>,
 }
 
+pub struct DevServerResult {
+    pub url: String,
+    pub detail: String,
+}
+
 /// Object-safe model client used by the turn loop.
 pub trait ModelClient {
+    fn set_turn_mode(&mut self, _mode: crate::session::TurnMode) {}
+
+    fn can_start_dev_server(&self) -> bool {
+        false
+    }
+
+    fn start_dev_server(
+        &self,
+        _workspace: &std::path::Path,
+        _arguments: &str,
+        _cancel: &crate::session::turn_loop::TurnCancel,
+    ) -> Result<DevServerResult, String> {
+        Err("Development servers are unavailable in this host.".into())
+    }
+
     /// Whether the host has permission to inspect a preview for this turn.
     fn can_inspect_preview(&self) -> bool {
         false

@@ -12,6 +12,7 @@
 //! (`webview::PICKER_SCRIPT`, [`validate_pick_payload`]) is F11-only.
 
 pub mod webview;
+pub(crate) mod dev_server;
 
 mod address;
 mod dto;

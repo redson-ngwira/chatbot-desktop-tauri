@@ -26,7 +26,7 @@ pub(in crate::preview::webview) struct PendingApproval {
     decide: mpsc::SyncSender<bool>,
 }
 
-pub(super) fn confirm(
+pub(crate) fn confirm(
     app: &AppHandle,
     store: &PreviewStore,
     conversation: &str,

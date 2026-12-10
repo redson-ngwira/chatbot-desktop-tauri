@@ -66,6 +66,7 @@ pub const MAX_SUBAGENT_DEPTH: u8 = 1;
 const MAX_SUBAGENTS_PER_TURN: usize = 2;
 const INSPECT_PREVIEW: &str = "inspect_browser_preview";
 const INTERACT_WITH_PREVIEW: &str = "interact_with_browser_preview";
+const START_DEV_SERVER: &str = "start_dev_server";
 
 /// One observable step of a turn, in emission order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -318,6 +319,7 @@ fn run_turn_impl(
     events.push(TurnEvent::Started {
         turn_id: ctx.turn_id,
     });
+    model.set_turn_mode(ctx.mode);
     if cancel.is_cancelled() {
         return cancelled(events);
     }
@@ -349,6 +351,13 @@ fn run_turn_impl(
         }
         let history = service.messages(&ctx.thread_id);
         let mut round_specs = specs.clone();
+        if ctx.mode.permits_mutations() && model.can_start_dev_server() {
+            round_specs.push(ToolSpec {
+                name: START_DEV_SERVER.into(),
+                description: "Start the project's development server on an explicit local port and open Browser after it responds.".into(),
+                input_schema_json: r#"{"type":"object","properties":{"program":{"type":"string"},"args":{"type":"array","items":{"type":"string"}},"port":{"type":"integer","minimum":1024,"maximum":65535},"directory":{"type":"string"}},"required":["program","port"],"additionalProperties":false}"#.into(),
+            });
+        }
         if model.can_inspect_preview() {
             round_specs.push(ToolSpec {
                 name: INSPECT_PREVIEW.to_owned(),
@@ -358,8 +367,8 @@ fn run_turn_impl(
             if ctx.mode.permits_mutations() {
                 round_specs.push(ToolSpec {
                     name: INTERACT_WITH_PREVIEW.to_owned(),
-                    description: "Ask the user to approve a click or test text on a control returned by browser inspection.".to_owned(),
-                    input_schema_json: r#"{"type":"object","properties":{"action":{"enum":["click","type"]},"snapshot":{"type":"integer"},"element":{"type":"integer"},"text":{"type":"string","maxLength":200}},"required":["action","snapshot","element"],"additionalProperties":false}"#.to_owned(),
+                    description: "Request an approved local route, reload, click, or text input in the connected browser.".to_owned(),
+                    input_schema_json: r#"{"type":"object","properties":{"action":{"type":"string","enum":["click","type","navigate","reload"]},"snapshot":{"type":"integer"},"element":{"type":"integer"},"text":{"type":"string","maxLength":200},"path":{"type":"string","maxLength":512}},"required":["action","snapshot"],"additionalProperties":false}"#.to_owned(),
                 });
             }
         }
@@ -396,6 +405,7 @@ fn run_turn_impl(
                 None => (start_tool(call, ctx, round, tool_seq, observer, events), None),
             };
             let mut applied_edit = None;
+            let mut browser_url = None;
             let next_task = reply.tool_calls.get(index + 1).filter(|next| next.name == "task");
             let outcome = if let Some(outcome) = prepared {
                 outcome
@@ -423,6 +433,18 @@ fn run_turn_impl(
                 } else {
                     match model.inspect_preview() {
                         Ok(output) => DispatchOutcome::Done(output),
+                        Err(error) => DispatchOutcome::Error(error),
+                    }
+                }
+            } else if call.name == START_DEV_SERVER {
+                if !round_specs.iter().any(|spec| spec.name == START_DEV_SERVER) {
+                    DispatchOutcome::Error("This turn cannot start a development server.".into())
+                } else {
+                    match model.start_dev_server(&ctx.cwd, &call.args_json, cancel) {
+                        Ok(result) => {
+                            browser_url = Some(result.url);
+                            DispatchOutcome::Done(result.detail)
+                        }
                         Err(error) => DispatchOutcome::Error(error),
                     }
                 }
@@ -469,6 +491,13 @@ fn run_turn_impl(
                         edit_preview::attach(&edit, &mut message, edit_observer);
                     }
                     append_tool_message(service, ctx, observer, message)?;
+                    if let Some(url) = browser_url {
+                        append_tool_message(service, ctx, observer, Message::BrowserArtifact {
+                            id: format!("{id}-preview"),
+                            title: "Development preview".into(),
+                            url,
+                        })?;
+                    }
                     events.push(TurnEvent::ToolFinished {
                         name: call.name.clone(),
                         stat: "done".to_owned(),

@@ -23,6 +23,7 @@ import { canGoBack, canGoForward, initialHistory, navBack, navForward, navPush, 
 import type { SessionItem } from './data.ts';
 import DeleteSessionDialog from './DeleteSessionDialog.tsx';
 import BrowserActionApproval from './BrowserActionApproval.tsx';
+import { useDevPreview } from './useDevPreview.ts';
 import Sidebar, { type SidebarView } from '../sidebar/Sidebar.tsx';
 import CustomizePage from '../settings/CustomizePage.tsx';
 import './theme/tokens.css';
@@ -91,6 +92,10 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   const messages = activeSessionId !== null ? data.messages(activeSessionId) : [];
   const latestPlan = [...messages].reverse().find((message) => message.kind === 'plan');
   const mentionFiles = useMentionFiles();
+  const devServer = useDevPreview(activeSessionId, (preview) => {
+    setView('chat');
+    openPane('browser', preview.url);
+  });
   const rightPane = panes ?? children ?? (panesOpen ? (
     <PanesHost
       onAddToChat={(chip) => setMainChips((chips) => withContextChip(chips, chip))}
@@ -101,6 +106,8 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
       canvasDemo={canvasDemo} parentLabel={activeSession?.title} accountId={accountId} data={data} mentionFiles={mentionFiles}
       onNewCanvas={() => setComposerSeed((seed) => ({ text: '/canvas ', mode: 'code', nonce: seed.nonce + 1 }))}
       planSessionId={activeSessionId ?? undefined}
+      devPreview={devServer.preview}
+      onStopDevPreview={devServer.stop}
       latestPlanDocument={latestPlan?.kind === 'plan' ? planBuildSource(latestPlan).documentId : undefined}
       onSendBrowserAnnotations={async (text) => {
         if (activeSessionId && tauriData.pendingApproval?.(activeSessionId)) {

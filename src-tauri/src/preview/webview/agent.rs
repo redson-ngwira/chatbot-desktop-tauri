@@ -23,6 +23,18 @@ pub(super) struct InspectionGrant {
     action_attempts: u8,
 }
 
+#[derive(Debug)]
+pub(super) struct NavigationGrant {
+    pub(super) grant: InspectionGrant,
+    until: Instant,
+}
+
+impl NavigationGrant {
+    pub(super) fn matches(&self, target: &Url) -> bool {
+        self.until > Instant::now() && self.grant.url == *target
+    }
+}
+
 impl InspectionGrant {
     pub(super) fn active_conversation<'a>(&'a self, state: &PreviewState, url: Option<&str>) -> Option<&'a str> {
         (state.visible && state.phase == PreviewPhase::Loaded && self.expires > Instant::now()
@@ -48,6 +60,9 @@ pub(crate) fn set_agent_inspection(
         if state.agent_inspection.as_ref().is_some_and(|grant| grant.conversation == conversation) {
             state.agent_inspection = None;
         }
+        if state.agent_navigation.as_ref().is_some_and(|pending| pending.grant.conversation == conversation) {
+            state.agent_navigation = None;
+        }
         return Ok(());
     }
     let url = live_url(&session)?;
@@ -70,6 +85,11 @@ pub(crate) fn set_agent_inspection(
 
 pub(crate) fn inspection_available(store: &PreviewStore, conversation: &str) -> bool {
     granted_preview(store, conversation).is_ok()
+}
+
+pub(crate) fn inspection_available_at(store: &PreviewStore, conversation: &str, address: &str) -> bool {
+    let Ok(expected) = Url::parse(address) else { return false };
+    granted_preview(store, conversation).is_ok_and(|(_, grant)| grant.url.origin() == expected.origin())
 }
 
 pub(crate) fn inspect_for_agent(store: &PreviewStore, conversation: &str) -> Result<String, String> {
