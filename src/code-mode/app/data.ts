@@ -3,6 +3,7 @@
 // "General chat" vs the `nsx` repo, MT5 plan card, Edited/Ran rows, green diff (23_11_56).
 // Client-only in-memory state; the coordinator wires the real bridge source later.
 
+import type { ComposerMode } from '../composer/composerLogic.ts';
 import { INITIAL_MESSAGES, INITIAL_SESSIONS, MODELS } from './mockFixtures.ts';
 import {
   queuedMessageTexts, withQueuedMessage, withoutQueuedMessage, type QueuedMessage,
@@ -71,12 +72,11 @@ export type ChatMessage =
   | { kind: 'canvas-artifact'; id: string; title: string; file: string }
   | { kind: 'browser-artifact'; id: string; title: string; url: string; selector?: string };
 
-/** Per-send options from the composer. `model` is forwarded to the host;
- * `mode`/`attachmentIds` ride along for sources that support them (the
- * Tauri host's agent_send_message has no mode/attachment params today). */
+/** Per-send options from the composer. `model` and `mode` are forwarded
+ * to the Tauri host; `attachmentIds` remain source-specific context. */
 export interface SendOptions {
   model?: string;
-  mode?: string;
+  mode?: ComposerMode;
   attachmentIds?: string[];
 }
 
@@ -89,7 +89,7 @@ export interface CodeDataSource {
   /** Cancel the session's turn: host `agent_cancel_turn` where available, plus local sending-state clearing. */
   cancel?(sessionId: string): void;
   /** Queue a follow-up while a turn runs (the host drains it after the turn). Resolves the queue length; rejects on host failure so the composer can surface a fault note. Absent = local preview queue in the composer. */
-  queueMessage?(sessionId: string, text: string): Promise<number>;
+  queueMessage?(sessionId: string, text: string, options?: Pick<SendOptions, 'mode' | 'model'>): Promise<number>;
   /** Queued texts for display (host peek cache in Tauri; local list in preview). */
   queuedMessages?(sessionId: string): string[];
   /** Remove one displayed queued text by index (display cache only — the host surface has no dequeue command). */

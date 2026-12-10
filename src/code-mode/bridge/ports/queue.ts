@@ -15,10 +15,10 @@ const defaultInvoke: BridgeInvoke = tauriInvoke;
  * never as raw user text.
  */
 export function agentQueueMessage(
-  args: { sessionId: string; text: string },
+  args: { sessionId: string; text: string; mode?: string; model?: string },
   invoke: BridgeInvoke = defaultInvoke,
 ): Promise<number> {
-  return invoke('agent_queue_message', { sessionId: args.sessionId, text: args.text });
+  return invoke('agent_queue_message', args);
 }
 
 /**

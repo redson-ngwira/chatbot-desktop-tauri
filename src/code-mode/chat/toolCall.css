@@ -102,3 +102,21 @@
 
 /* Files-changed quantitative totals next to the title. */
 .cm-fc-totals { display: inline-flex; gap: 6px; margin-left: 8px; font-size: 12.5px; }
+
+.cm-tool-heading { display: flex; align-items: center; gap: 4px; }
+.cm-tool-heading .cm-tool-row { flex: 1; min-width: 0; }
+.cm-tool-open-file,
+.cm-fc-file-button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 5px;
+}
+.cm-tool-open-file { display: inline-flex; padding: 4px; flex: none; }
+.cm-fc-file-button { width: 100%; text-align: left; }
+.cm-tool-open-file:hover,
+.cm-fc-file-button:hover { background: var(--cm-border); }
+.cm-tool-open-file:focus-visible,
+.cm-fc-file-button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }

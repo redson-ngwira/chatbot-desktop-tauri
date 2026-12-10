@@ -56,7 +56,13 @@ pub(crate) fn dispatch_task(
         .filter(|d| !d.trim().is_empty())
         .unwrap_or_else(|| "Subagent".to_owned());
     let child = service.create(&title, "now", ctx.cwd.to_str());
-    let child_ctx = service.begin_turn(&child.id, &ctx.model, ctx.approval_mode, ctx.cwd.clone());
+    let child_ctx = service.begin_turn_with_mode(
+        &child.id,
+        &ctx.model,
+        ctx.approval_mode,
+        ctx.cwd.clone(),
+        ctx.mode,
+    );
     match run_turn_ext_hooked(
         service,
         &child_ctx,

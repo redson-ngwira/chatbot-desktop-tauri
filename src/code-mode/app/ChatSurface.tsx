@@ -123,6 +123,7 @@ export default function ChatSurface({
               messages={messages}
               sessionId={activeSessionId}
               onReviewChanges={onReviewChanges}
+              onOpenFile={(path) => onOpenPane('editor', path)}
               onOpenCanvas={onOpenCanvas}
               onOpenBrowser={onOpenBrowser}
               onBranch={onBranch}

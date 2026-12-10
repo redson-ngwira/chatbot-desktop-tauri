@@ -21,7 +21,7 @@ pub mod snapshots;
 pub mod turn_context;
 pub mod turn_loop;
 
-pub use turn_context::{ApprovalMode, TurnContext};
+pub use turn_context::{ApprovalMode, TurnContext, TurnMode};
 
 use std::path::PathBuf;
 
@@ -268,12 +268,26 @@ impl SessionService {
         approval_mode: ApprovalMode,
         cwd: PathBuf,
     ) -> TurnContext {
+        self.begin_turn_with_mode(thread_id, model, approval_mode, cwd, TurnMode::Code)
+    }
+
+    /// Begin a turn with an explicit composer mode. Existing callers
+    /// use [`Self::begin_turn`] and retain the Build-capable Code default.
+    pub fn begin_turn_with_mode(
+        &mut self,
+        thread_id: &str,
+        model: &str,
+        approval_mode: ApprovalMode,
+        cwd: PathBuf,
+        mode: TurnMode,
+    ) -> TurnContext {
         self.next_turn_id += 1;
         TurnContext {
             turn_id: self.next_turn_id,
             thread_id: thread_id.to_owned(),
             model: model.to_owned(),
             approval_mode,
+            mode,
             cwd,
         }
     }

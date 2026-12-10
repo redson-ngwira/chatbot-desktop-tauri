@@ -35,6 +35,9 @@ mod dispatch;
 mod tests;
 
 pub use cancel::{BeforeEditHook, TurnCancel};
+
+/// Observes activity in execution order without changing the saved transcript.
+pub type ToolObserver<'a> = dyn Fn(&Message) + 'a;
 use dispatch::{DispatchOutcome, dispatch_tool, tool_message};
 use redchats_execpolicy_rules::Policy;
 use redchats_protocol::Message;
@@ -195,6 +198,7 @@ pub fn run_turn_ext(
         depth,
         &TurnCancel::default(),
         None,
+        None,
     )
 }
 
@@ -219,6 +223,30 @@ pub fn run_turn_ext_hooked(
     cancel: &TurnCancel,
     before_edit: Option<&BeforeEditHook>,
 ) -> Result<TurnOutcome, TurnError> {
+    run_turn_observed(
+        service, ctx, user_text, model, handlers, guardian, policy, max_steps,
+        events, factory, depth, cancel, before_edit, None,
+    )
+}
+
+/// Run a turn with a host observer for tool starts and persisted results.
+#[allow(clippy::too_many_arguments)]
+pub fn run_turn_observed(
+    service: &mut SessionService,
+    ctx: &TurnContext,
+    user_text: &str,
+    model: &mut dyn ModelClient,
+    handlers: &ToolHandlers,
+    guardian: &Guardian,
+    policy: &Policy,
+    max_steps: usize,
+    events: &mut Vec<TurnEvent>,
+    factory: Option<&ModelClientFactory>,
+    depth: u8,
+    cancel: &TurnCancel,
+    before_edit: Option<&BeforeEditHook>,
+    observer: Option<&ToolObserver<'_>>,
+) -> Result<TurnOutcome, TurnError> {
     run_turn_impl(
         service,
         ctx,
@@ -233,6 +261,7 @@ pub fn run_turn_ext_hooked(
         depth,
         cancel,
         before_edit,
+        observer,
     )
 }
 
@@ -255,9 +284,15 @@ fn run_turn_impl(
     depth: u8,
     cancel: &TurnCancel,
     before_edit: Option<&BeforeEditHook>,
+    observer: Option<&ToolObserver<'_>>,
 ) -> Result<TurnOutcome, TurnError> {
     if !service.append_user(&ctx.thread_id, user_text, "now") {
         return Err(TurnError::UnknownThread(ctx.thread_id.clone()));
+    }
+    if let Some(observe) = observer
+        && let Some(message) = service.messages(&ctx.thread_id).last()
+    {
+        observe(message);
     }
     events.push(TurnEvent::Started {
         turn_id: ctx.turn_id,
@@ -319,6 +354,13 @@ fn run_turn_impl(
                 .clone()
                 .filter(|value| !value.trim().is_empty())
                 .unwrap_or_else(|| format!("call-{}-{tool_seq}", ctx.turn_id));
+            if let Some(observe) = observer {
+                let mut row = tool_message(&id, &call_id, call, "running", String::new());
+                if let Message::Tool { args_json, .. } = &mut row {
+                    *args_json = None;
+                }
+                observe(&row);
+            }
             match dispatch_tool(
                 call,
                 handlers,
@@ -337,6 +379,7 @@ fn run_turn_impl(
                     append_tool_message(
                         service,
                         ctx,
+                        observer,
                         tool_message(
                             &id,
                             &call_id,
@@ -354,6 +397,7 @@ fn run_turn_impl(
                     append_tool_message(
                         service,
                         ctx,
+                        observer,
                         tool_message(
                             &id,
                             &call_id,
@@ -372,6 +416,7 @@ fn run_turn_impl(
                     append_tool_message(
                         service,
                         ctx,
+                        observer,
                         tool_message(&id, &call_id, call, "error", detail),
                     )?;
                     events.push(TurnEvent::ToolFinished {
@@ -383,6 +428,7 @@ fn run_turn_impl(
                     append_tool_message(
                         service,
                         ctx,
+                        observer,
                         tool_message(
                             &id,
                             &call_id,
@@ -420,13 +466,17 @@ fn cancelled(events: &mut Vec<TurnEvent>) -> Result<TurnOutcome, TurnError> {
 fn append_tool_message(
     service: &mut SessionService,
     ctx: &TurnContext,
+    observer: Option<&ToolObserver<'_>>,
     message: Message,
 ) -> Result<(), TurnError> {
-    let record = protocol_message_to_record(message);
+    let record = protocol_message_to_record(message.clone());
     if service
         .engine_mut()
         .append_message(&ctx.thread_id, record, "now")
     {
+        if let Some(observe) = observer {
+            observe(&message);
+        }
         Ok(())
     } else {
         Err(TurnError::UnknownThread(ctx.thread_id.clone()))

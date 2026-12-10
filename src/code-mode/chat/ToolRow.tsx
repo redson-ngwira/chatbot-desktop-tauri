@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import {
-  Ban, Check, ChevronRight, Clock, File, LoaderCircle, ShieldAlert, XCircle,
+  ArrowUpRight, Ban, Check, ChevronRight, Clock, File, LoaderCircle, ShieldAlert, XCircle,
   type LucideIcon,
 } from 'lucide-react';
 import type { ChatMessage } from '../app/data.ts';
 import DiffBlock from './DiffBlock.tsx';
 import { parseStat } from './diffStat.ts';
+import { toolFilePath } from './turnChanges.ts';
 import { deriveToolCallState, isPastTenseVerb, type ToolCallState } from './toolCallState.ts';
 import './toolCall.css';
 
@@ -40,12 +41,14 @@ export default function ToolRow({
   message,
   running = false,
   pendingApproval = false,
+  onOpenFile,
 }: {
   message: ToolMessage;
   /** Latest tool row while the session is sending (MessageList-derived). */
   running?: boolean;
   /** This row's callId is the host pending approval (ChatSurface-derived). */
   pendingApproval?: boolean;
+  onOpenFile?: (path: string) => void;
 }) {
   const state = deriveToolCallState(message, { running, pendingApproval });
   // Failed rows open by default (including rows that settle into
@@ -58,6 +61,8 @@ export default function ToolRow({
   );
   const StateIcon = STATE_ICON[state];
   const stateLabel = STATE_LABEL[state];
+  const path = state === 'done' ? toolFilePath(message) : undefined;
+  const Header = expandable ? 'button' : 'div';
 
   return (
     <div
@@ -65,8 +70,9 @@ export default function ToolRow({
       data-state={state}
       data-past={isPastTenseVerb(message.verb) || undefined}
     >
-      <button
-        type="button"
+      <div className="cm-tool-heading">
+      <Header
+        type={expandable ? 'button' : undefined}
         className="cm-tool-row"
         data-verb={message.verb}
         data-state={state}
@@ -90,7 +96,14 @@ export default function ToolRow({
         {expandable ? (
           <ChevronRight size={13} className="cm-tool-chevron" data-open={open || undefined} aria-hidden />
         ) : null}
-      </button>
+      </Header>
+      {path && onOpenFile ? (
+        <button type="button" className="cm-tool-open-file" onClick={() => onOpenFile(path)}
+          title={`Open ${path}`} aria-label={`Open ${path}`}>
+          <ArrowUpRight size={14} aria-hidden />
+        </button>
+      ) : null}
+      </div>
       {open && message.files && message.files.length > 0 ? (
         <div className="cm-tool-files">
           <ul className="cm-tool-files-list">

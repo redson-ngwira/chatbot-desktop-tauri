@@ -40,7 +40,11 @@ export function startAgentEventBridge(deps: AgentEventDeps): AgentEventBridge {
   const upsert = (sessionId: string, message: ChatMessage): void => {
     if (deps.isArchived(sessionId)) return;
     const list = deps.getThread(sessionId);
-    const idx = list.findIndex((m) => m.id === message.id);
+    let idx = list.findIndex((m) => m.id === message.id);
+    if (idx < 0 && message.kind === 'user') {
+      idx = list.findIndex((m) =>
+        m.kind === 'user' && m.id.endsWith('-local') && m.text === message.text);
+    }
     if (idx >= 0) list[idx] = { ...message }; else list.push({ ...message });
     deps.setThread(sessionId, list);
   };

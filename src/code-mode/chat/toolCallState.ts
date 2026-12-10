@@ -29,7 +29,7 @@ export interface ToolCallStateOptions {
   pendingApproval?: boolean;
 }
 
-const APPROVAL_STATS = new Set(['waiting', 'needs_approval', 'pending_approval', 'awaiting_approval', 'approval']);
+const APPROVAL_STATS = new Set(['waiting', 'needs approval', 'needs_approval', 'pending_approval', 'awaiting_approval', 'approval']);
 const FAILED_STATS = new Set(['error', 'failed', 'failure']);
 const CANCELLED_STATS = new Set(['cancelled', 'canceled']);
 const QUEUED_STATS = new Set(['queued', 'pending']);

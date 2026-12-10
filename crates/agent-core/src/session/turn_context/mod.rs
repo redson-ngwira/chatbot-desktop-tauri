@@ -12,6 +12,58 @@ use std::path::PathBuf;
 
 pub use redchats_config::ApprovalMode;
 
+/// Composer mode captured by the host at the start of a turn.
+///
+/// This is an execution boundary as well as a prompt hint: read-only
+/// modes are enforced by tool dispatch, even when a gateway model
+/// requests a write-capable tool.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TurnMode {
+    /// Normal code/build mode.
+    #[default]
+    Code,
+    /// Read-only questions and exploration.
+    Ask,
+    /// Read-only implementation planning.
+    Plan,
+    /// Read-only diagnosis.
+    Debug,
+    /// Delegation-enabled build mode.
+    Multitask,
+}
+
+impl TurnMode {
+    /// Parse the stable composer wire value. Missing values are handled
+    /// by the caller as [`TurnMode::Code`]; unknown values are errors.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "code" => Some(Self::Code),
+            "ask" => Some(Self::Ask),
+            "plan" => Some(Self::Plan),
+            "debug" => Some(Self::Debug),
+            "multitask" => Some(Self::Multitask),
+            _ => None,
+        }
+    }
+
+    /// Whether this mode may modify the workspace or delegate to an
+    /// agent that can. Yolo/approval settings cannot override this.
+    pub const fn permits_mutations(self) -> bool {
+        matches!(self, Self::Code | Self::Multitask)
+    }
+
+    /// Stable wire spelling used in diagnostics.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Code => "code",
+            Self::Ask => "ask",
+            Self::Plan => "plan",
+            Self::Debug => "debug",
+            Self::Multitask => "multitask",
+        }
+    }
+}
+
 /// Snapshot of everything one turn needs at its start.
 ///
 /// `turn_id` is monotonic per `SessionService` (starting at 1), not
@@ -23,6 +75,7 @@ pub struct TurnContext {
     pub thread_id: String,
     pub model: String,
     pub approval_mode: ApprovalMode,
+    pub mode: TurnMode,
     pub cwd: PathBuf,
 }
 
@@ -45,12 +98,14 @@ mod tests {
             thread_id: "new-chat-1".into(),
             model: "model-a".into(),
             approval_mode: ApprovalMode::Allowlist,
+            mode: TurnMode::Plan,
             cwd: PathBuf::from("/tmp/work"),
         };
         assert_eq!(ctx.turn_id, 3);
         assert_eq!(ctx.thread_id, "new-chat-1");
         assert_eq!(ctx.model, "model-a");
         assert_eq!(ctx.approval_mode, ApprovalMode::Allowlist);
+        assert_eq!(ctx.mode, TurnMode::Plan);
         assert_eq!(ctx.cwd, PathBuf::from("/tmp/work"));
     }
 }

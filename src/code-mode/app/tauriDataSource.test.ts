@@ -182,11 +182,11 @@ describe('tauri data source: create / send', () => {
     if (last?.kind === 'assistant') assert.equal(last.text, 'Send failed: Something went wrong. Try again.'); // fault text only: raw 'boom' prose never shown
     source.dispose();
   });
-  it('send forwards opts.model only; isSending/cancel track the turn', async () => {
+  it('send forwards the model and mode; isSending/cancel track the turn', async () => {
     const host = createFakeHost(); const source = makeSource(host); await source.ready();
     source.send('s1', 'with model', { model: 'auto/best-free', mode: 'plan', attachmentIds: ['u1'] });
     assert.equal(source.isSending('s1'), true); await flush();
-    assert.deepEqual(host.calls.find((c) => c.command === 'agent_send_message')?.args, { sessionId: 's1', text: 'with model', cwd: '/home/vincent/projects/chatbot/desktop-tauri', model: 'auto/best-free' });
+    assert.deepEqual(host.calls.find((c) => c.command === 'agent_send_message')?.args, { sessionId: 's1', text: 'with model', cwd: '/home/vincent/projects/chatbot/desktop-tauri', model: 'auto/best-free', mode: 'plan' });
     assert.equal(source.isSending('s1'), false);
     source.send('s1', 'again'); assert.equal(source.isSending('s1'), true);
     source.cancel('s1'); assert.equal(source.isSending('s1'), false);

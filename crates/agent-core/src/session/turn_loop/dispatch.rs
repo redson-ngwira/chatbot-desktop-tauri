@@ -13,6 +13,7 @@ use crate::session::turn_loop::{BeforeEditHook, TurnCancel, TurnEvent};
 use crate::session::{SessionService, TurnContext};
 use crate::tools::handlers::{ShellOutcome, ToolError, ToolHandlers};
 
+mod mode_policy;
 mod server;
 mod task;
 
@@ -71,6 +72,9 @@ pub(crate) fn dispatch_tool(
         server::Translation::Host(name, args) => (name, args),
         server::Translation::Error(detail) => return DispatchOutcome::Error(detail),
     };
+    if let Some(reason) = mode_policy::refusal(ctx.mode, &name) {
+        return DispatchOutcome::Error(reason);
+    }
     if let Err(source) = registry.validate_args(&name, &args.to_string()) {
         return DispatchOutcome::Error(source.to_string());
     }
@@ -303,7 +307,14 @@ fn dispatch_shell(
             stdout,
             stderr,
             code,
-        } => DispatchOutcome::Done(format_executed(&stdout, &stderr, code)),
+        } => {
+            let output = format_executed(&stdout, &stderr, code);
+            if code == Some(0) {
+                DispatchOutcome::Done(output)
+            } else {
+                DispatchOutcome::Error(output)
+            }
+        }
         ShellOutcome::NeedsApproval { command, reason } => {
             DispatchOutcome::NeedsApproval { command, reason }
         }

@@ -10,6 +10,7 @@ export interface FilesChangedCardProps {
   files: ChangedFile[];
   /** Opens the Changes review pane (wired by the app host when present). */
   onReview?: () => void;
+  onOpenFile?: (path: string) => void;
 }
 
 function fileIcon(path: string) {
@@ -31,7 +32,7 @@ const INITIAL_ROWS = 4;
  * tail ("Show 16 more") that expands in place. Stats render only from
  * the payload stat strings — nothing is invented here.
  */
-export default function FilesChangedCard({ files, onReview }: FilesChangedCardProps) {
+export default function FilesChangedCard({ files, onReview, onOpenFile }: FilesChangedCardProps) {
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? files : files.slice(0, INITIAL_ROWS);
   const remaining = files.length - shown.length;
@@ -68,25 +69,35 @@ export default function FilesChangedCard({ files, onReview }: FilesChangedCardPr
         {shown.map((file) => {
           const { Icon, cls } = fileIcon(file.path);
           const stat = parseStat(file.stat);
-          return (
-            <li key={file.path} className="cm-fc-row">
+          const content = (
+            <>
               <Icon size={13} className={cls} aria-hidden />
               <span className="cm-fc-path">{file.path}</span>
               {stat?.add ? <span className="cm-tool-stat-add">{stat.add}</span> : null}
               {stat?.del ? <span className="cm-tool-stat-del">{stat.del}</span> : null}
+            </>
+          );
+          return (
+            <li key={file.path}>
+              {onOpenFile ? (
+                <button type="button" className="cm-fc-row cm-fc-file-button"
+                  onClick={() => onOpenFile(file.path)} title={file.path}>
+                  {content}
+                </button>
+              ) : <div className="cm-fc-row">{content}</div>}
             </li>
           );
         })}
       </ul>
-      {remaining > 0 ? (
+      {files.length > INITIAL_ROWS ? (
         <button
           type="button"
           className="cm-fc-more"
           aria-expanded={expanded}
-          onClick={() => setExpanded(true)}
+          onClick={() => setExpanded((current) => !current)}
         >
           <MoreHorizontal size={13} aria-hidden />
-          Show {remaining} more
+          {expanded ? 'Show fewer files' : `Show ${remaining} more`}
         </button>
       ) : null}
     </div>

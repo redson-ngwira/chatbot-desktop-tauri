@@ -192,11 +192,13 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       const session = sessionsCache.find((s) => s.id === sessionId);
       // Title comes from the plain text, never from augmented context lines.
       if (session) { session.updatedLabel = 'now'; noteFirstSend(session, extra?.titleText ?? trimmed, getWorkspaceRoot()); }
-      // Only model has a host param; mode/chips/attachments ride in the prompt (augmentSendText). Queue-or-steer never reaches send (composer queues host-side); force-send arrives after a cancel.
+      // Mode is a typed host argument so Rust can enforce read-only
+      // modes at tool dispatch. Chips/uploads remain prompt context.
       const pending = pendingCreates.get(sessionId); pendingCreates.delete(sessionId);
       inFlightSends.add(sessionId);
       const sendArgs: Record<string, unknown> = { sessionId: '', text: trimmed, cwd: getWorkspaceRoot() ?? '' };
       if (opts?.model) sendArgs.model = opts.model;
+      if (opts?.mode) sendArgs.mode = opts.mode;
       const sendTo = (id: string): Promise<void> => {
         lastSendActions.set(id, action);
         inFlightSends.add(id); inFlightSends.add(sessionId);
@@ -213,7 +215,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
         }).finally(() => { inFlightSends.delete(sessionId); void queues.refresh(sessionId); notifyChanged(); });
     },
     lastSendAction(sessionId: string): CodeSendOptions['action'] { return lastSendActions.get(sessionId); },
-    queueMessage(sessionId: string, text: string): Promise<number> { return queues.queueMessage(sessionId, text); }, queuedMessages(sessionId: string): string[] { return queues.queuedMessages(sessionId); }, removeQueuedMessage(sessionId: string, index: number): boolean { return queues.removeQueuedMessage(sessionId, index); },
+    queueMessage(sessionId: string, text: string, options?: Pick<SendOptions, 'mode' | 'model'>): Promise<number> { return queues.queueMessage(sessionId, text, options); }, queuedMessages(sessionId: string): string[] { return queues.queuedMessages(sessionId); }, removeQueuedMessage(sessionId: string, index: number): boolean { return queues.removeQueuedMessage(sessionId, index); },
     isSending(sessionId: string): boolean { return inFlightSends.has(sessionId); },
     pendingApproval(sessionId: string): AgentPendingApproval | null { return approvals?.get(sessionId) ?? null; },
     decideApproval(sessionId: string, decision: PendingApprovalDecision): Promise<void> { return ensureApprovals().decide(sessionId, decision); },

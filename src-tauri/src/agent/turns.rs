@@ -57,8 +57,9 @@ use tauri::{AppHandle, Emitter, State};
 use redchats_agent_core::client::{ModelClient, ModelClientFactory};
 use redchats_agent_core::guardian::Guardian;
 use redchats_agent_core::session::turn_loop::{
-    BeforeEditHook, TurnCancel, TurnError, TurnEvent, TurnOutcome, run_turn_ext_hooked,
+    BeforeEditHook, TurnCancel, TurnError, ToolObserver, TurnEvent, TurnOutcome, run_turn_observed,
 };
+use redchats_agent_core::session::TurnMode;
 use redchats_agent_core::tools::handlers::ToolHandlers;
 use redchats_config::AgentConfig;
 use redchats_execpolicy_rules::Policy;
@@ -100,6 +101,7 @@ pub(crate) struct TurnRun {
     pub events: Vec<TurnEvent>,
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_turn_inner(
     state: &AgentState,
@@ -110,6 +112,24 @@ pub(crate) fn run_turn_inner(
     client: &mut (dyn ModelClient + Send),
     spill_dir: Option<std::path::PathBuf>,
     factory: Option<&ModelClientFactory>,
+) -> Result<TurnRun, String> {
+    run_turn_inner_with_mode(
+        state, session_id, text, model, cwd, client, spill_dir, factory, TurnMode::Code, None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_turn_inner_with_mode(
+    state: &AgentState,
+    session_id: &str,
+    text: &str,
+    model: &str,
+    cwd: &str,
+    client: &mut (dyn ModelClient + Send),
+    spill_dir: Option<std::path::PathBuf>,
+    factory: Option<&ModelClientFactory>,
+    mode: TurnMode,
+    observer: Option<&ToolObserver<'_>>,
 ) -> Result<TurnRun, String> {
     // Session-root rule (see `resolve_send_cwd`); a fresh bind is
     // persisted by the `state.persist()` at the end of this fn.
@@ -159,9 +179,15 @@ pub(crate) fn run_turn_inner(
             return Err("session not found".to_owned());
         }
         let before = sessions.messages(session_id).len();
-        let ctx = sessions.begin_turn(session_id, model, config.approval_mode, cwd_path);
+        let ctx = sessions.begin_turn_with_mode(
+            session_id,
+            model,
+            config.approval_mode,
+            cwd_path,
+            mode,
+        );
         let mut events = Vec::new();
-        let outcome = run_turn_ext_hooked(
+        let outcome = run_turn_observed(
             &mut sessions,
             &ctx,
             text,
@@ -175,6 +201,7 @@ pub(crate) fn run_turn_inner(
             0,
             &cancel,
             before_edit.as_ref(),
+            observer,
         );
         let result = match outcome {
             Ok(TurnOutcome::Completed { text }) => {
@@ -271,6 +298,10 @@ pub(crate) fn run_turn_inner(
     })
 }
 
+pub(super) fn parse_mode(value: &str) -> Result<TurnMode, String> {
+    TurnMode::parse(value).ok_or_else(|| "unsupported agent mode".to_owned())
+}
+
 /// Send one user message and run the turn to completion. Validates
 /// the session/`cwd` before any model call, builds the gateway
 /// client (the only model provider; the cookie is fetched here on
@@ -287,15 +318,17 @@ pub async fn agent_send_message(
     session_id: String,
     text: String,
     model: Option<String>,
+    mode: Option<String>,
     cwd: String,
 ) -> Result<SendResult, String> {
+    let mut turn_mode = mode.as_deref().map(parse_mode).transpose()?.unwrap_or_default();
+    let mut next_model = model;
     // Fail fast on a missing root; a fresh session bind persists
     // now so it survives even if the turn later fails to start.
     let (_, newly_bound) = resolve_send_cwd(agent_state.inner(), &session_id, &cwd)?;
     if newly_bound {
         agent_state.persist()?;
     }
-    let ctx_model = resolve_ctx_model(model.clone());
     // The gateway cookie is fetched here (async) and handed to the
     // blocking client as an owned header string. It is never logged.
     let cookie_header =
@@ -340,19 +373,20 @@ pub async fn agent_send_message(
             }
         });
         let turn_text = std::mem::take(&mut next_text);
-        let ctx_model_turn = ctx_model.clone();
+        let ctx_model_turn = resolve_ctx_model(next_model.clone());
         let state_clone = agent_state.inner().clone();
         let session_for_turn = session_id.clone();
-        let model_turn = model.clone();
+        let model_turn = next_model.clone();
         let backend_turn = backend.clone();
         let cookie_turn = cookie_header.clone();
         let cwd_turn = cwd.clone();
         let spill_turn = spill_dir.clone();
+        let mode_turn = turn_mode;
         // Sub-agent factory: each `task` child builds a fresh gateway
         // client from the same backend/cookie/model (never shared
         // mutable state).
         let factory = {
-            let model = model.clone();
+            let model = next_model.clone();
             let backend = backend.clone();
             let cookie_header = cookie_header.clone();
             let cwd = cwd.clone();
@@ -365,6 +399,7 @@ pub async fn agent_send_message(
                 )
             }
         };
+        let activity_app = app.clone();
         let joined = tauri::async_runtime::spawn_blocking(move || {
             let client_box = client::build_client(
                 model_turn,
@@ -378,7 +413,11 @@ pub async fn agent_send_message(
                 session_id: session_for_turn.clone(),
                 message_id: tap_message_id,
             };
-            run_turn_inner(
+            let observe = |message: &Message| {
+                let event = dto::event_for_message(&session_for_turn, message);
+                let _ = activity_app.emit(AGENT_EVENT, event);
+            };
+            run_turn_inner_with_mode(
                 &state_clone,
                 &session_for_turn,
                 &turn_text,
@@ -387,6 +426,8 @@ pub async fn agent_send_message(
                 &mut tap_client,
                 spill_turn,
                 Some(&factory),
+                mode_turn,
+                Some(&observe),
             )
         })
         .await
@@ -399,7 +440,7 @@ pub async fn agent_send_message(
         // Chain the next queued follow-up, if any, as a subsequent
         // turn in this invocation (fresh cancel flag inside
         // `run_turn_inner`); otherwise return this turn's result.
-        match super::queue::advance_after_turn(
+        match super::queue::advance_follow_up(
             agent_state.inner(),
             &session_id,
             &run.result.status,
@@ -407,7 +448,11 @@ pub async fn agent_send_message(
         )? {
             Some(queued) => {
                 chained += 1;
-                next_text = queued;
+                next_text = queued.text;
+                turn_mode = queued.mode.unwrap_or(turn_mode);
+                if queued.model.is_some() {
+                    next_model = queued.model;
+                }
             }
             None => return Ok(run.result),
         }

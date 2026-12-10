@@ -121,7 +121,7 @@ pub struct AgentState {
     /// Queued follow-up messages by session id (FIFO; see `queue`).
     /// In-memory only: like cancellations, queued texts are lost on
     /// restart and are never persisted to the thread store.
-    pub(crate) follow_up_queue: Arc<Mutex<HashMap<String, VecDeque<String>>>>,
+    pub(crate) follow_up_queue: Arc<Mutex<HashMap<String, VecDeque<super::queue::FollowUp>>>>,
     /// Saved plan documents by session id (see `plans`); loaded from
     /// `plans_path` at construction (corrupt/unreadable → empty) and
     /// rewritten best-effort on save.
@@ -341,6 +341,10 @@ impl AgentState {
         if let Ok(mut flags) = self.lock_cancellations() {
             flags.remove(session_id);
         }
+    }
+
+    pub(crate) fn has_live_turn(&self, session_id: &str) -> Result<bool, String> {
+        Ok(self.lock_cancellations()?.contains_key(session_id))
     }
 
     /// Lock the cancel registry (same poison policy as sessions).

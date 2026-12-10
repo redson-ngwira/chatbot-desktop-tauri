@@ -149,12 +149,21 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
     if (activateSignal.kind === 'editor' && activateSignal.target) setOpenFilePath(activateSignal.target);
     setTabState((s) => {
       const tab = s.tabs.find((t) => t.kind === activateSignal.kind);
-      if (tab) return { ...s, activeId: tab.id };
+      if (tab) return {
+        ...s,
+        activeId: tab.id,
+        tabs: tab.kind === 'editor' && activateSignal.target
+          ? s.tabs.map((entry) => entry.id === tab.id ? { ...entry, label: fileBaseName(activateSignal.target!) } : entry)
+          : s.tabs,
+      };
       const creatable = CREATABLE_TABS[activateSignal.kind];
       if (!creatable) return s;
       const idx = s.tabs.findIndex((t) => t.id === s.activeId);
       const tabs = [...s.tabs];
-      tabs.splice(idx < 0 ? tabs.length : idx + 1, 0, creatable);
+      const label = creatable.kind === 'editor' && activateSignal.target
+        ? fileBaseName(activateSignal.target)
+        : creatable.label;
+      tabs.splice(idx < 0 ? tabs.length : idx + 1, 0, { ...creatable, label });
       return { tabs, activeId: creatable.id };
     });
   }, [activateSignal]);

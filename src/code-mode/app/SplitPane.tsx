@@ -69,7 +69,7 @@ export default function SplitPane({
       onStop={() => { if (sessionId) data?.cancel?.(sessionId); }}
       sessionId={sessionId}
       queuedMessages={sessionId ? data?.queuedMessages?.(sessionId) : undefined}
-      onQueueMessage={sessionId && data?.queueMessage ? (text) => { const queued = data?.queueMessage?.(sessionId, text); setVersion((v) => v + 1); return queued; } : undefined}
+      onQueueMessage={sessionId && data?.queueMessage ? (text, options) => { const queued = data?.queueMessage?.(sessionId, text, options); setVersion((v) => v + 1); return queued; } : undefined}
       onRemoveQueued={(index) => { if (sessionId) { data?.removeQueuedMessage?.(sessionId, index); setVersion((v) => v + 1); } }}
       onSend={(text, ctx) => onSend(text, ctx)}
     />

@@ -160,11 +160,9 @@ export function withoutContextChip(chips: ContextChip[], id: string): ContextChi
 
 /**
  * Serialise composer context into the text sent to the model. The host
- * `agent_send_message` command has no mode/attachment arguments, so the
- * only way a reference or upload reaches the model today is in the
- * prompt. Keeping this pure makes the wire format testable; the
- * original typed context is still passed as SendOptions for a future
- * structured host param.
+ * `agent_send_message` takes mode as a typed execution argument. File
+ * references and uploads are still prompt context, so keeping this
+ * serializer pure makes that wire format predictable.
  *
  * Format: a short `[mode: x]` directive (non-code modes only), then
  * `@path:Lx-Ly` reference lines, then `attachment: name (id)` lines.

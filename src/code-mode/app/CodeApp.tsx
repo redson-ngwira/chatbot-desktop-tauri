@@ -137,7 +137,8 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   }
 
   function handleSend(text: string, ctx: ComposerSendContext): void {
-    // No host mode/attachment params: serialise into the prompt (typed options kept for a future param).
+    // Keep file context in the prompt and send the selected mode as a
+    // typed option for Rust-side policy enforcement.
     const prompt = augmentSendText(text, { mode: ctx.mode, chips: ctx.chips, attachments: ctx.attachments });
     const opts: CodeSendOptions = {
       model: ctx.modelId || undefined, mode: ctx.mode,
@@ -177,7 +178,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
         externalSending={activeSessionId !== null ? data.isSending?.(activeSessionId) : undefined}
         onStop={() => { if (activeSessionId !== null) data.cancel?.(activeSessionId); refreshFromSource(); }}
         queuedMessages={activeSessionId !== null ? data.queuedMessages?.(activeSessionId) : undefined}
-        onQueueMessage={activeSessionId !== null && data.queueMessage ? (text) => { const queued = data.queueMessage?.(activeSessionId, text); setMainChips([]); refreshFromSource(); return queued; } : undefined}
+        onQueueMessage={activeSessionId !== null && data.queueMessage ? (text, options) => { const queued = data.queueMessage?.(activeSessionId, text, options); setMainChips([]); refreshFromSource(); return queued; } : undefined}
         onRemoveQueued={(index) => { if (activeSessionId !== null) { data.removeQueuedMessage?.(activeSessionId, index); refreshFromSource(); } }}
         onSend={(text, ctx) => { handleSend(text, ctx); setMainChips([]); }}
       />

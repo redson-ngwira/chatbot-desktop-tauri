@@ -7,10 +7,9 @@
 import type { ComposerMode, ContextChip, SendAction } from '../composer/composerLogic.ts';
 import type { CodeDataSource, SendOptions } from './data.ts';
 
-/** Composer options carried with a send. The host agent_send_message has
- * no mode/attachment/action params, so mode/chips/attachments reach the
- * model through `augmentSendText` in the prompt; these typed fields ride
- * along for a future structured host param and for local metadata. */
+/** Composer options carried with a send. Mode is a structured host
+ * argument for Rust-side enforcement; chips and attachments are prompt
+ * context, while send action remains a host-side queue/cancel choice. */
 export interface CodeSendOptions extends SendOptions {
   /** Plain text before augmentation; drives the optimistic session title. */
   titleText?: string;

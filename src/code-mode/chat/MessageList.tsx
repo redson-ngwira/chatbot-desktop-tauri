@@ -5,6 +5,7 @@ import CanvasCard from './CanvasCard.tsx';
 import FilesChangedCard from './FilesChangedCard.tsx';
 import PlanCard from './PlanCard.tsx';
 import ToolRow from './ToolRow.tsx';
+import { withTurnChanges } from './turnChanges.ts';
 import UserBubble from './UserBubble.tsx';
 import { lastAssistantIndex, lastToolIndex } from './messageListModel.ts';
 import { lastUserTextBefore, usageLimitBannerIndex } from './usageLimit.ts';
@@ -15,7 +16,7 @@ export default function MessageList({
   messages,
   timeLabel,
   sessionId,
-  onReviewChanges,
+  onReviewChanges, onOpenFile,
   onOpenCanvas,
   onOpenBrowser,
   onBranch,
@@ -31,6 +32,7 @@ export default function MessageList({
   sessionId?: string | null;
   /** Opens the Changes review pane from a files-changed card, when wired. */
   onReviewChanges?: () => void;
+  onOpenFile?: (path: string) => void;
   /** Opens the named canvas/file from an artifact card or `canvas:` link. */
   onOpenCanvas?: (file?: string) => void;
   /** Opens the Browser pane at an artifact card's url, when wired. */
@@ -51,6 +53,7 @@ export default function MessageList({
   // Empty state is owned by EmptyChat (CodeApp renders it instead of
   // the thread) — MessageList renders nothing until first message.
   if (messages.length === 0) return <div className="cm-chat" />;
+  messages = withTurnChanges(messages);
   // Feedback timestamp shows only under the last assistant group
   // (screenshots 23_04_00 / 23_05_01 / 00_43_24); earlier groups keep
   // the vote/copy/fork icons with no time. Callers may override the
@@ -103,6 +106,7 @@ export default function MessageList({
                 <ToolRow
                   key={message.id}
                   message={message}
+                  onOpenFile={onOpenFile}
                   running={Boolean(isSending) && index === lastTool}
                   pendingApproval={
                     pendingApprovalCallId != null
@@ -126,6 +130,7 @@ export default function MessageList({
                   key={message.id}
                   files={message.files}
                   onReview={onReviewChanges}
+                  onOpenFile={onOpenFile}
                 />
               );
             default:

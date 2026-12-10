@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  BugOff, Check, ChevronRight, ListOrdered, MessageCircle,
+  BugOff, Check, ChevronRight, Code2, ListOrdered, MessageCircle,
   Orbit, Paperclip, Search, Server, type LucideIcon,
 } from 'lucide-react';
 import type { ComposerMode } from './composerLogic.ts';
@@ -15,22 +15,28 @@ export interface ModeMeta {
 }
 
 /** Mode rows offered by the composer panel (screenshot 00_43_37). */
-export const MODE_META: Record<Exclude<ComposerMode, 'code'>, ModeMeta> = {
+export const MODE_META: Record<ComposerMode, ModeMeta> = {
+  code: {
+    label: 'Build',
+    desc: 'Edit files and run project commands',
+    icon: Code2,
+    iconClass: 'cm-mode-icon--muted',
+  },
   plan: {
     label: 'Plan',
-    desc: 'Generate an implementation plan',
+    desc: 'Inspect the project and propose changes',
     icon: ListOrdered,
     iconClass: 'cm-mode-icon--plan',
   },
   debug: {
     label: 'Debug',
-    desc: 'Pinpoint the root cause of an issue',
+    desc: 'Investigate an issue without making edits',
     icon: BugOff,
     iconClass: 'cm-mode-icon--debug',
   },
   multitask: {
     label: 'Multitask',
-    desc: 'Orchestrate multiple subagents in parallel',
+    desc: 'Coordinate a task across the project',
     icon: Orbit,
     iconClass: 'cm-mode-icon--multitask',
   },
@@ -42,7 +48,7 @@ export const MODE_META: Record<Exclude<ComposerMode, 'code'>, ModeMeta> = {
   },
 };
 
-const PANEL_MODES = Object.keys(MODE_META) as Array<Exclude<ComposerMode, 'code'>>;
+const PANEL_MODES = Object.keys(MODE_META) as ComposerMode[];
 
 export interface ModePanelProps {
   mode: ComposerMode;

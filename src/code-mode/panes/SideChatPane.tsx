@@ -85,8 +85,7 @@ export function SideChatPane({
       pendingIndexRef.current = data.sessions().findIndex((s) => s.id === id);
       setSessionId(id);
     }
-    // Same send seam as the main column: mode/@chips/done uploads are
-    // serialised into the prompt (the host has no structured params).
+    // File context goes in the prompt. Rust receives the selected mode separately.
     const prompt = ctx
       ? augmentSendText(text, { mode: ctx.mode, chips: ctx.chips, attachments: ctx.attachments })
       : text;
@@ -140,7 +139,7 @@ export function SideChatPane({
           sessionId={sessionId}
           queuedMessages={data && sessionId ? data.queuedMessages?.(sessionId) : undefined}
           onQueueMessage={data && sessionRef.current && data.queueMessage
-            ? (text) => { const queued = data.queueMessage?.(sessionRef.current as string, text); onConsumeChips(); return queued; }
+            ? (text, options) => { const queued = data.queueMessage?.(sessionRef.current as string, text, options); onConsumeChips(); return queued; }
             : undefined}
           onRemoveQueued={(index) => {
             if (data && sessionRef.current) data.removeQueuedMessage?.(sessionRef.current, index);

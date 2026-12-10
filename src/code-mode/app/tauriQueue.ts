@@ -10,6 +10,7 @@
 // via bridge/faults as a note); they never enter the thread as prose.
 import { agentDequeueQueued, agentQueueMessage, agentQueuedMessages } from '../bridge/ports/queue.ts';
 import { MAX_QUEUED_MESSAGES } from '../composer/composerLogic.ts';
+import type { SendOptions } from './data.ts';
 import type { TauriInvokeFn } from './tauriEnv.ts';
 
 export interface QueueStoreDeps {
@@ -21,7 +22,7 @@ export interface QueueStoreDeps {
 
 export interface QueueStore {
   /** Queue one text host-side; resolves the host queue length. Optimistic cache append, rolled back on rejection. */
-  queueMessage(sessionId: string, text: string): Promise<number>;
+  queueMessage(sessionId: string, text: string, options?: Pick<SendOptions, 'mode' | 'model'>): Promise<number>;
   /** Display-cache copy for a session (possibly empty/stale until refresh). */
   queuedMessages(sessionId: string): string[];
   /** Remove one entry by FIFO index (host dequeue + optimistic cache). False when out of range. */
@@ -69,7 +70,7 @@ export function createQueueStore(deps: QueueStoreDeps): QueueStore {
       }
       return true;
     },
-    async queueMessage(sessionId: string, text: string): Promise<number> {
+    async queueMessage(sessionId: string, text: string, options?: Pick<SendOptions, 'mode' | 'model'>): Promise<number> {
       const value = text.trim();
       if (value === '') throw new Error('queued message text must not be empty');
       if (!deps.invoke) throw new Error('Queue is only available in the desktop app');
@@ -79,7 +80,7 @@ export function createQueueStore(deps: QueueStoreDeps): QueueStore {
       const optimisticIndex = before.length < MAX_QUEUED_MESSAGES ? before.length : -1;
       if (optimisticIndex >= 0) setTexts(sessionId, [...before, value]);
       try {
-        const length = await agentQueueMessage({ sessionId, text: value }, deps.invoke);
+        const length = await agentQueueMessage({ sessionId, text: value, ...options }, deps.invoke);
         if (optimisticIndex >= 0 && !deps.isDropped(sessionId)) void refresh(sessionId);
         return length;
       } catch (error) {
