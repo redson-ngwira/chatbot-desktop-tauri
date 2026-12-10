@@ -277,6 +277,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
         <BrowserPane
           key={browserUrl ?? 'browser'}
           initialUrl={browserUrl ?? undefined}
+          conversation={planSessionIdProp}
           onSendAnnotations={onSendBrowserAnnotations}
         />
       );

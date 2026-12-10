@@ -33,8 +33,8 @@ pub(crate) const AGENT_TURN_MAX_TOTAL_BYTES: usize = 200_000;
 pub(crate) const AGENT_TURN_MAX_CONTENT_BYTES: usize = 64_000;
 const AGENT_TURN_MAX_CALLS: usize = 8;
 /// The only tool names the backend transcript validator accepts
-/// (6 base definitions + the 3 conditional ones).
-const AGENT_TURN_ALLOWED_NAMES: [&str; 10] = [
+/// (base and conditional definitions).
+const AGENT_TURN_ALLOWED_NAMES: [&str; 11] = [
     "list_files",
     "read_file",
     "search_files",
@@ -45,6 +45,7 @@ const AGENT_TURN_ALLOWED_NAMES: [&str; 10] = [
     "run_project_command",
     "create_directory",
     "task",
+    "inspect_browser_preview",
 ];
 
 pub(super) fn cap_atom_bytes(text: &str, max: usize) -> String {
@@ -437,6 +438,7 @@ impl GatewayConversationClient {
         let create_directory = tools.iter().any(|tool| tool.name == "create_directory");
         let read_only = !tools.iter().any(|tool| tool.name == "edit_file");
         let delegation = tools.iter().any(|tool| tool.name == "task");
+        let preview_inspection = tools.iter().any(|tool| tool.name == "inspect_browser_preview");
         let project_context = self.project_context.as_deref();
         let model_budget = self.model_input_limits.transcript_budget(&model, project_context.map_or(0, ProjectContext::input_bytes));
         let (body, compaction) = agent_turn_request(&model, history, create_directory, project_context, model_budget)
@@ -461,6 +463,9 @@ impl GatewayConversationClient {
             }
             if delegation {
                 request = request.header("X-Redchats-Desktop-Delegation", "1");
+            }
+            if preview_inspection {
+                request = request.header("X-Redchats-Desktop-Preview", "1");
             }
             let response = match request.send().await {
                 Ok(response) => response,

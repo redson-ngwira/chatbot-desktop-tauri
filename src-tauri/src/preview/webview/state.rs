@@ -45,10 +45,13 @@ pub struct PreviewStatusDto {
     pub blocked_reason: Option<BlockedReason>,
     pub host_width: Option<f64>,
     pub host_height: Option<f64>,
+    pub inspection_conversation: Option<String>,
 }
 
 #[derive(Debug)]
 pub(super) struct PreviewState {
+    pub(super) agent_inspection: Option<super::agent::InspectionGrant>,
+    pub(super) visible: bool,
     pub(super) phase: PreviewPhase,
     pub(super) address: Option<String>,
     pub(super) current_url: Option<String>,
@@ -62,6 +65,8 @@ pub(super) struct PreviewState {
 impl PreviewState {
     pub(super) fn new() -> Self {
         Self {
+            agent_inspection: None,
+            visible: false,
             phase: PreviewPhase::Loading,
             address: None,
             current_url: None,

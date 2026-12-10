@@ -190,6 +190,25 @@ mod host_commands {
     }
 
     #[tauri::command]
+    pub async fn code_allow_agent_inspection(
+        webview: tauri::Webview,
+        state: State<'_, crate::preview::PreviewStore>,
+        owner: String,
+        project: String,
+        preview_id: String,
+        expected_url: String,
+        conversation: String,
+        allowed: bool,
+    ) -> Result<(), String> {
+        if webview.label() != "main" || conversation.is_empty() || conversation.len() > 200 {
+            return Err("Browser access must be set from the main Agent window.".into());
+        }
+        crate::preview::webview::set_agent_inspection(
+            &state, &owner, Path::new(&project), &preview_id, &expected_url, conversation, allowed,
+        )
+    }
+
+    #[tauri::command]
     pub fn code_control_preview(
         state: State<'_, crate::preview::PreviewStore>,
         owner: String,
@@ -278,6 +297,7 @@ pub fn run() {
         host_commands::code_control_preview,
         host_commands::code_inspect_preview,
         host_commands::code_preview_status,
+        host_commands::code_allow_agent_inspection,
         host_commands::code_close_preview,
         // Terminal additive pins (5, sibling-owned delegates).
         host_commands::terminal_start,

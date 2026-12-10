@@ -47,6 +47,16 @@ pub struct ModelReply {
 
 /// Object-safe model client used by the turn loop.
 pub trait ModelClient {
+    /// Whether the host has permission to inspect a preview for this turn.
+    fn can_inspect_preview(&self) -> bool {
+        false
+    }
+
+    /// Return a read-only snapshot from the host's current preview.
+    fn inspect_preview(&self) -> Result<String, String> {
+        Err("No browser preview is connected to this conversation.".into())
+    }
+
     /// Complete one model round over `history`, offering `tools`.
     ///
     /// Errors are plain strings: this seam intentionally does not

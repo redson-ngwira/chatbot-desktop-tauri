@@ -154,3 +154,11 @@ Behavioural:
 | V-12 | blocked | to-implement (experiment+implementation behind the seven-gate checklist; T2 claim still gated) |
 | V-22 | deferred | to-implement (USER OVERRIDE: picker implemented on rust RP-U27 picker injection (rust-platform folder, pre-F11 sequence in PLAN F11, strictly earlier); checked at PLAN F11 gate; images out) |
 | V-24…V-27 (fixture sanitisation) | absent (referenced by errors E21/practices/PLAN as V-23…V-27) | to-implement (new tasks V-24…V-27 from research-gaps §d; existing V-23 is terminal-selection, renumbering noted in header) |
+
+## Desktop Agent preview inspection
+
+In the desktop Browser pane, open a local development page and choose **Allow Agent inspection** from the toolbar. The active conversation can then ask the Agent to inspect the preview. The inference gateway advertises the tool only for desktop requests with a current grant.
+
+The snapshot includes viewport and document dimensions and a bounded list of page headings and controls. It excludes form values, password and hidden inputs, browser storage, and console output. Page labels are untrusted. Browser inspection activity appears in the conversation and its result follows the normal saved tool transcript. Revoke access in the toolbar or close the pane. Access also expires after five minutes and is cleared on document navigation or when the native preview is hidden.
+
+This path covers read-only diagnostics. V-12 tracks the separate browser control feature. Native smoke checks are pending on Linux, macOS, and Windows. Open a Browser artifact, confirm its saved URL loads, grant inspection, send a prompt about the page, and verify the returned snapshot describes the visible preview. Confirm the tool becomes unavailable after hiding the pane, reload, and permission expiry. Deploy the matching Go inference definition before validating against production.

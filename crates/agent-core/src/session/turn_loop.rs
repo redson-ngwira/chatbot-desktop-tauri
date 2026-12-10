@@ -47,7 +47,7 @@ pub use crate::tools::handlers::fs::MAX_EDIT_SNAPSHOT_BYTES;
 use dispatch::{DispatchOutcome, dispatch_tool, tool_message};
 use redchats_execpolicy_rules::Policy;
 use redchats_protocol::Message;
-use redchats_tools::{ToolRegistry, builtin_specs};
+use redchats_tools::{ToolRegistry, ToolSpec, builtin_specs};
 
 use crate::client::{ModelClient, ModelClientFactory, ToolCallReq};
 use crate::guardian::Guardian;
@@ -64,6 +64,7 @@ pub use crate::tools::handlers::MAX_TOOL_DETAIL_CHARS;
 /// (2); a `task` call at depth 2 is refused.
 pub const MAX_SUBAGENT_DEPTH: u8 = 1;
 const MAX_SUBAGENTS_PER_TURN: usize = 2;
+const INSPECT_PREVIEW: &str = "inspect_browser_preview";
 
 /// One observable step of a turn, in emission order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -346,6 +347,14 @@ fn run_turn_impl(
             return cancelled(events);
         }
         let history = service.messages(&ctx.thread_id);
+        let mut round_specs = specs.clone();
+        if model.can_inspect_preview() {
+            round_specs.push(ToolSpec {
+                name: INSPECT_PREVIEW.to_owned(),
+                description: "Inspect the local browser page the user shared with this conversation.".to_owned(),
+                input_schema_json: r#"{"type":"object","properties":{},"additionalProperties":false}"#.to_owned(),
+            });
+        }
         // Streaming seam: each reported piece becomes an
         // AssistantDelta immediately, before this round's finish.
         let reply = {
@@ -353,7 +362,7 @@ fn run_turn_impl(
                 events.push(TurnEvent::AssistantDelta { text });
             };
             model
-                .complete_streaming(&history, &specs, &mut on_delta)
+                .complete_streaming(&history, &round_specs, &mut on_delta)
         };
         // Cancel during the round stops before dispatching its tools.
         if cancel.is_cancelled() {
@@ -393,7 +402,20 @@ fn run_turn_impl(
                 observe(&row);
             }
             let mut applied_edit = None;
-            let outcome = if call.name == "task" && subagents >= MAX_SUBAGENTS_PER_TURN {
+            let outcome = if call.name == INSPECT_PREVIEW {
+                let empty_object = serde_json::from_str::<serde_json::Value>(&call.args_json)
+                    .is_ok_and(|value| value.as_object().is_some_and(|object| object.is_empty()));
+                if !empty_object {
+                    DispatchOutcome::Error("Browser inspection takes an empty argument object.".into())
+                } else if !round_specs.iter().any(|spec| spec.name == INSPECT_PREVIEW) {
+                    DispatchOutcome::Error("No browser preview was shared for this request.".into())
+                } else {
+                    match model.inspect_preview() {
+                        Ok(output) => DispatchOutcome::Done(output),
+                        Err(error) => DispatchOutcome::Error(error),
+                    }
+                }
+            } else if call.name == "task" && subagents >= MAX_SUBAGENTS_PER_TURN {
                 DispatchOutcome::Error("This turn has reached its subagent limit.".to_owned())
             } else {
                 if call.name == "task" {

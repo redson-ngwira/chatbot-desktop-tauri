@@ -61,6 +61,7 @@ fn delta_tap_client_forwards_deltas_to_channel_and_caller_in_order() {
         session_id: "new-chat-1".to_owned(),
         message_id: "assistant-1".to_owned(),
         plan_mode: false,
+        app: None,
     };
     let mut seen: Vec<String> = Vec::new();
     let reply = tap
@@ -89,6 +90,7 @@ fn delta_tap_client_carries_default_single_delta_for_plain_stub() {
         session_id: "new-chat-1".to_owned(),
         message_id: "assistant-1".to_owned(),
         plan_mode: false,
+        app: None,
     };
     let mut seen: Vec<String> = Vec::new();
     tap.complete_streaming(&[], &[], &mut |delta| seen.push(delta))

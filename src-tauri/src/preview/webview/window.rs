@@ -177,13 +177,12 @@ pub fn open_preview(
         .incognito(false)
         .initialization_script(console_init_script(&origin))
         .on_navigation(move |target: &url::Url| {
+            let mut guard = nav_state.lock().expect("preview state lock poisoned");
+            guard.agent_inspection = None;
             match classify_manual_navigation(target) {
                 Ok(()) => true,
                 Err(reason) => {
-                    nav_state
-                        .lock()
-                        .expect("preview state lock poisoned")
-                        .blocked(reason);
+                    guard.blocked(reason);
                     false
                 }
             }
@@ -192,6 +191,7 @@ pub fn open_preview(
             let mut guard = load_state.lock().expect("preview state lock poisoned");
             match payload.event() {
                 PageLoadEvent::Started => {
+                    guard.agent_inspection = None;
                     guard.phase = PreviewPhase::Loading;
                     guard.blocked_reason = None;
                 }
@@ -253,6 +253,7 @@ pub fn open_preview(
     {
         let mut guard = state.lock().expect("preview state lock poisoned");
         guard.last_bounds = Some(applied);
+        guard.visible = visible && applied.2 >= 1.0 && applied.3 >= 1.0;
     }
     let session = Arc::new(PreviewSession {
         id: id.to_owned(),
@@ -316,6 +317,7 @@ pub fn control_preview(
             )?;
             let mut guard = session.state.lock().expect("preview state lock poisoned");
             guard.last_bounds = Some(applied);
+            guard.visible = true;
         }
         PreviewAction::SetBounds {
             x,
@@ -336,6 +338,10 @@ pub fn control_preview(
             )?;
             let mut guard = session.state.lock().expect("preview state lock poisoned");
             guard.last_bounds = Some(applied);
+            guard.visible = *visible && applied.2 >= 1.0 && applied.3 >= 1.0;
+            if !guard.visible {
+                guard.agent_inspection = None;
+            }
         }
         PreviewAction::ClearData => webview
             .clear_all_browsing_data()

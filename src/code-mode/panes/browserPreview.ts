@@ -7,9 +7,9 @@
 // loading/history) into React state, and closes on unmount.
 // Outside Tauri (browser dev) launch is a no-op and the pane
 // keeps its simulated placeholder text, honestly.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  agentCurrentDir, codeClosePreview, codeControlPreview,
+  agentCurrentDir, codeAllowAgentInspection, codeClosePreview, codeControlPreview,
   codeInspectPreview, codeOpenPreview, codePreviewStatus,
 } from '../bridge/ports/preview.ts';
 import type { PaneBounds, PreviewAction, PreviewOpened, PreviewStatus } from '../bridge/shapes/preview.ts';
@@ -150,12 +150,20 @@ function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+// The host owns one child webview. Finish retiring the old pane before
+// another pane opens a replacement with the same browser scope.
+let previewLifecycle = Promise.resolve();
+function enqueuePreviewLifecycle(operation: () => Promise<void>): void {
+  previewLifecycle = previewLifecycle.then(operation, operation);
+}
+
 export function useLivePreview() {
   const [state, setState] = useState<LivePreviewState | null>(null);
   const [live, setLive] = useState(false);
   const [status, setStatus] = useState<PreviewStatus | null>(null);
   const [wentBack, setWentBack] = useState(false);
   const scopeRef = useRef<LivePreviewScope | null>(null);
+  const generation = useRef(0);
   const boundsRef = useRef<PaneBounds | null>(null);
   // Bounds measured before the preview scope exists (stage mounts
   // and measures on the first rAF, while openPreview's two IPC
@@ -164,9 +172,13 @@ export function useLivePreview() {
   // parked hidden forever (blank white pane, live title) until a
   // resize happened to re-emit. Held pending and flushed on launch.
   const pendingBoundsRef = useRef<PaneBounds | null>(null);
-  useEffect(() => () => {
-    if (scopeRef.current) void closeLivePreview(scopeRef.current);
+  const retirePreview = useCallback(() => {
+    generation.current += 1;
+    const scope = scopeRef.current;
+    scopeRef.current = null;
+    if (scope) enqueuePreviewLifecycle(() => closeLivePreview(scope));
   }, []);
+  useEffect(() => retirePreview, [retirePreview]);
   // Status poll while live: address-bar URL/title/loading/history.
   useEffect(() => {
     if (!live || !scopeRef.current) return;
@@ -183,12 +195,19 @@ export function useLivePreview() {
     const timer = window.setInterval(poll, 1500);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [live]);
-  const launch = (address: string, bounds?: PaneBounds): void => {
+  const launch = useCallback((address: string, bounds?: PaneBounds): void => {
     if (!isTauriAvailable()) return;
+    const request = ++generation.current;
     boundsRef.current = bounds ?? null;
     if (bounds) pendingBoundsRef.current = bounds;
-    void openLivePreview(address, undefined, bounds)
-      .then(({ scope, opened }) => {
+    enqueuePreviewLifecycle(async () => {
+      if (request !== generation.current) return;
+      try {
+        const { scope, opened } = await openLivePreview(address, undefined, bounds);
+        if (request !== generation.current) {
+          await closeLivePreview(scope);
+          return;
+        }
         scopeRef.current = scope; setLive(true); setWentBack(false);
         setState({ text: `Live preview opened — ${opened.origin}` });
         // Flush bounds measured while opening (see pendingBoundsRef).
@@ -199,9 +218,11 @@ export function useLivePreview() {
           void controlLivePreview(scope, { kind: 'setBounds', ...pending })
             .catch((e: unknown) => setState({ text: errText(e), error: true }));
         }
-      })
-      .catch((e: unknown) => setState({ text: errText(e), error: true }));
-  };
+      } catch (error) {
+        if (request === generation.current) setState({ text: errText(error), error: true });
+      }
+    });
+  }, []);
   const control = async (action: PreviewAction): Promise<void> => {
     if (!scopeRef.current) return;
     if (action.kind === 'back') setWentBack(true);
@@ -227,13 +248,27 @@ export function useLivePreview() {
     try { setState({ text: await inspectLivePreview(scopeRef.current) }); }
     catch (e) { setState({ text: errText(e), error: true }); }
   };
+  const allowAgentInspection = async (conversation: string, allowed: boolean): Promise<void> => {
+    if (!scopeRef.current || !status?.url) return;
+    try {
+      await codeAllowAgentInspection({
+        ...scopeRef.current, previewId: status.id, expectedUrl: status.url, conversation, allowed,
+      });
+      setState(null);
+      setStatus((current) => current?.id === status.id && current.url === status.url
+        ? { ...current, inspectionConversation: allowed ? conversation : null }
+        : current);
+    } catch (error) {
+      setState({ text: errText(error), error: true });
+    }
+  };
   const close = (): void => {
-    if (scopeRef.current) void closeLivePreview(scopeRef.current);
-    scopeRef.current = null; boundsRef.current = null; pendingBoundsRef.current = null;
+    retirePreview();
+    boundsRef.current = null; pendingBoundsRef.current = null;
     setLive(false); setStatus(null); setWentBack(false); setState(null);
   };
   const nav = navStatusFrom(status, wentBack);
-  return { state, live, launch, control, inspect, close, status, nav, setBounds };
+  return { state, live, launch, control, inspect, allowAgentInspection, close, status, nav, setBounds };
 }
 
 // ---- annotate element pick (agent_browser_pick over the CDP driver) ----

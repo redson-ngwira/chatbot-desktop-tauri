@@ -443,6 +443,7 @@ async fn drive_turns(
         // worker deadlocks.
         let (activity_tx, activity_rx) = std::sync::mpsc::channel::<HostAgentEvent>();
         let drain_app = app.clone();
+        let turn_app = app.clone();
         let tap_message_id = reserved_id.clone();
         let drain_handle = std::thread::spawn(move || {
             while let Ok(event) = activity_rx.recv() {
@@ -513,6 +514,7 @@ async fn drive_turns(
                 session_id: session_for_turn.clone(),
                 message_id: tap_message_id,
                 plan_mode: mode_turn == TurnMode::Plan,
+                app: Some(turn_app),
             };
             let observe = |message: &Message| {
                 let event = dto::event_for_message(&session_for_turn, message);

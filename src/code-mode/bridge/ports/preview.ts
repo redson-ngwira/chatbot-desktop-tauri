@@ -48,6 +48,12 @@ export function codePreviewStatus(
   });
 }
 
+export function codeAllowAgentInspection(
+  args: { owner: string; project: string; previewId: string; expectedUrl: string; conversation: string; allowed: boolean },
+): Promise<void> {
+  return defaultInvoke('code_allow_agent_inspection', args);
+}
+
 export function codeControlPreview(
   args: { owner: string; project: string; action: PreviewAction },
   invoke: BridgeInvoke = defaultInvoke,

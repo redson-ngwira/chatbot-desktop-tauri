@@ -453,6 +453,7 @@ fn verb_for(name: &str) -> &str {
         "shell" | "run_command" | "run_project_command" | "run_project_check" => "Ran",
         "create_directory" => "Created",
         "task" => "Delegated",
+        super::INSPECT_PREVIEW => "Inspected",
         other => other,
     }
 }
@@ -460,6 +461,9 @@ fn verb_for(name: &str) -> &str {
 /// Best-effort display target: the call's path/command/pattern
 /// argument, or the tool name when none is recoverable.
 fn target_for(call: &ToolCallReq) -> String {
+    if call.name == super::INSPECT_PREVIEW {
+        return "browser preview".to_owned();
+    }
     let Ok(args) = serde_json::from_str::<Value>(&call.args_json) else {
         return call.name.clone();
     };

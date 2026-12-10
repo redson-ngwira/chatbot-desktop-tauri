@@ -3,6 +3,7 @@
 use redchats_agent_core::client::{ModelClient, ModelReply};
 use redchats_protocol::Message;
 use redchats_tools::ToolSpec;
+use tauri::Manager;
 
 use crate::agent::protocol::AgentEvent;
 
@@ -13,9 +14,23 @@ pub(crate) struct DeltaTapClient {
     pub(crate) session_id: String,
     pub(crate) message_id: String,
     pub(crate) plan_mode: bool,
+    pub(crate) app: Option<tauri::AppHandle>,
 }
 
 impl ModelClient for DeltaTapClient {
+    fn can_inspect_preview(&self) -> bool {
+        self.app.as_ref().is_some_and(|app| {
+            let store = app.state::<crate::preview::PreviewStore>();
+            crate::preview::webview::inspection_available(&store, &self.session_id)
+        })
+    }
+
+    fn inspect_preview(&self) -> Result<String, String> {
+        let app = self.app.as_ref().ok_or("No browser preview is connected.")?;
+        let store = app.state::<crate::preview::PreviewStore>();
+        crate::preview::webview::inspect_for_agent(&store, &self.session_id)
+    }
+
     fn complete(&mut self, history: &[Message], tools: &[ToolSpec]) -> Result<ModelReply, String> {
         self.inner.complete(history, tools)
     }

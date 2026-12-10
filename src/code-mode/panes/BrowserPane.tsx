@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   ArrowLeft, ArrowRight, Box, Globe, MoreHorizontal,
-  MousePointerClick, RotateCw, Search, Smartphone, X,
+  MousePointerClick, RotateCw, ScanEye, Search, Smartphone, X,
 } from 'lucide-react';
 import {
   RECENTS, addAnnotation, annotationMessages, clearStoredRecents,
@@ -21,6 +21,7 @@ import './browser.css';
 export interface BrowserPaneProps {
   /** Optional starting address/query; landing state when omitted. */
   initialUrl?: string;
+  conversation?: string | null;
   /**
    * Delivers composed annotate notes to the agent (host-wired in
    * PanesHost via a real session send). Absent: Send stays disabled.
@@ -32,6 +33,16 @@ interface ShotState { text: string; dataUrl?: string; error?: boolean; width?: n
 
 const NAV_LABELS = ['Back', 'Forward'] as const;
 
+function isLocalPreview(address: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(address);
+    return (protocol === 'http:' || protocol === 'https:') &&
+      ['localhost', '127.0.0.1', '0.0.0.0', '[::1]', '[::]'].includes(hostname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Browser pane: a real embedded browser. The page renders in a native
  * child webview positioned exactly over the stage div (bounds emitted on
@@ -42,7 +53,7 @@ const NAV_LABELS = ['Back', 'Forward'] as const;
  * describe, send. Recents persist in localStorage; DevTools stays honestly
  * disabled (no devtools feature in this build).
  */
-export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps) {
+export function BrowserPane({ initialUrl, conversation, onSendAnnotations }: BrowserPaneProps) {
   const [query, setQuery] = useState(initialUrl ?? '');
   const [submitted, setSubmitted] = useState<Submitted | null>(() =>
     initialUrl?.trim() ? { q: initialUrl.trim(), url: searchUrlFor(initialUrl) } : null);
@@ -61,7 +72,22 @@ export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps)
   const [shot, setShot] = useState<ShotState | null>(null);
   const captureId = useRef(0);
   const preview = useLivePreview();
+  const launchPreview = preview.launch;
+  useEffect(() => {
+    if (initialUrl?.trim()) launchPreview(searchUrlFor(initialUrl));
+  }, [initialUrl, launchPreview]);
   const nav = preview.nav;
+  const [settingInspection, setSettingInspection] = useState(false);
+  const inspectionAllowed = Boolean(conversation && preview.status?.inspectionConversation === conversation);
+  const toggleInspection = async () => {
+    if (!conversation) return;
+    setSettingInspection(true);
+    try {
+      await preview.allowAgentInspection(conversation, !inspectionAllowed);
+    } finally {
+      setSettingInspection(false);
+    }
+  };
   const { point, setPoint, pick, picking, pickFailed } = useElementPick(shot?.width && shot?.height ? { width: shot.width, height: shot.height } : null);
   const draftLabel = point ? (pick ? pickChipLabel(pick) : pointLabel(point.xPct, point.yPct)) : '';
   const pickBox = pick && shot?.width && shot?.height ? pickRectPercents(pick.rect, { width: shot.width, height: shot.height }) : null;
@@ -265,6 +291,14 @@ export function BrowserPane({ initialUrl, onSendAnnotations }: BrowserPaneProps)
           {nav.title ? <span className="brw-page-title" title={nav.title}>{nav.title}</span> : null}
           {submitted ? (
             <>
+              {!annotate && conversation && nav.loaded && nav.url && isLocalPreview(nav.url) ? (
+                <button type="button" className={`rp-icon-btn brw-icon-toggle${inspectionAllowed ? ' is-on' : ''}`}
+                  title={inspectionAllowed ? 'Stop Agent inspection' : 'Allow Agent inspection for five minutes'}
+                  aria-label={inspectionAllowed ? 'Stop Agent inspection' : 'Allow Agent inspection'}
+                  aria-pressed={inspectionAllowed} disabled={settingInspection} onClick={() => void toggleInspection()}>
+                  <ScanEye aria-hidden />
+                </button>
+              ) : null}
               <button type="button" className={`brw-annotate-btn${annotate ? ' is-active' : ''}`} aria-pressed={annotate} onClick={enterAnnotate}>
                 <MousePointerClick aria-hidden /> Annotate
               </button>

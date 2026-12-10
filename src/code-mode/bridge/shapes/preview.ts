@@ -65,6 +65,7 @@ export interface PreviewStatus {
   blockedReason: string | null;
   hostWidth: number | null;
   hostHeight: number | null;
+  inspectionConversation?: string | null;
 }
 
 /** One overflow element as reported by the fixed probe. */

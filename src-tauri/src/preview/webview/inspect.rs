@@ -292,12 +292,15 @@ pub fn status(
         Some(probe) => (probe.back, probe.entries),
         None => (loaded, 0),
     };
-    {
+    let inspection_conversation = {
         let mut guard = session.state.lock().expect("preview state lock poisoned");
         if history_length > 0 {
             guard.history_length = history_length;
         }
-    }
+        guard.agent_inspection.as_ref()
+            .and_then(|grant| grant.active_conversation(&guard, live_url.as_deref()))
+            .map(str::to_owned)
+    };
     Ok(Some(PreviewStatusDto {
         id: session.id.clone(),
         phase: phase.clone(),
@@ -312,6 +315,7 @@ pub fn status(
         blocked_reason,
         host_width,
         host_height,
+        inspection_conversation,
     }))
 }
 /// Drain queued pane events (bounded 128, drop-oldest).
