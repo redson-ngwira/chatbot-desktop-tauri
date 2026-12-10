@@ -6,6 +6,7 @@ import AssistantTurn from '../chat/AssistantTurn.tsx';
 import UserBubble from '../chat/UserBubble.tsx';
 import Composer, { type ComposerSendContext } from '../composer/Composer.tsx';
 import { augmentSendText, sendableAttachmentIds, type ContextChip } from '../composer/composerLogic.ts';
+import type { CodeSendOptions } from '../app/sendTarget.ts';
 import type { MentionFile } from '../composer/MentionMenu.tsx';
 import './panes.css';
 
@@ -89,10 +90,12 @@ export function SideChatPane({
     const prompt = ctx
       ? augmentSendText(text, { mode: ctx.mode, chips: ctx.chips, attachments: ctx.attachments })
       : text;
-    data.send(id, prompt, {
+    const options: CodeSendOptions = {
       model: ctx?.modelId || undefined, mode: ctx?.mode,
+      action: ctx?.action,
       attachmentIds: ctx ? sendableAttachmentIds(ctx.attachments) : undefined,
-    });
+    };
+    data.send(id, prompt, options);
     setVersion((v) => v + 1);
     onConsumeChips();
   };

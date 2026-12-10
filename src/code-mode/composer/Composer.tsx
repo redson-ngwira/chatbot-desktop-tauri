@@ -112,8 +112,7 @@ export default function Composer({
     // `/canvas …` is a pane command, not chat text: open Canvas instead of sending.
     if (value.startsWith('/canvas')) onOpenCanvas?.();
     else {
-      // Force-send interrupts: cancel the running turn first (existing data.cancel seam), then send now.
-      if (action === 'force-send' && isSending) onStop?.();
+      // The data source sequences a force send after the host turn settles.
       onSend?.(value, { mode, modelId, action, chips, attachments });
       setSending(true);
     }

@@ -1,7 +1,7 @@
 // Host-cancel tests for the Tauri data source (split from
 // tauriDataSource.test.ts for the file-size ratchet): cancel() must ask
-// the host (`agent_cancel_turn {sessionId}`) in addition to clearing
-// local sending state, and a host failure must surface as formatted
+// the host (`agent_cancel_turn {sessionId}`) while the original request
+// settles, and a host failure must surface as formatted
 // fault text only — raw command prose never reaches the thread.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -50,15 +50,16 @@ function makeSource(host: ReturnType<typeof makeHost>) {
 }
 
 describe('tauri data source: cancel', () => {
-  it('cancel calls agent_cancel_turn {sessionId} and clears local sending state', async () => {
+  it('cancel calls agent_cancel_turn {sessionId} and waits for the active send', async () => {
     const host = makeHost();
     const source = makeSource(host);
     await source.ready();
     host.controls.sendGate = true;
     source.send('s1', 'long turn');
+    await flush();
     assert.equal(source.isSending('s1'), true);
     source.cancel('s1');
-    assert.equal(source.isSending('s1'), false);
+    assert.equal(source.isSending('s1'), true);
     assert.deepEqual(
       host.calls.find((c) => c.command === 'agent_cancel_turn')?.args,
       { sessionId: 's1' },
@@ -68,6 +69,7 @@ describe('tauri data source: cancel', () => {
     assert.equal(source.messages('s1').some((m) => m.kind === 'assistant' && m.text.includes('Cancel failed')), false);
     host.releaseSend();
     await flush();
+    assert.equal(source.isSending('s1'), false);
     source.dispose();
   });
 

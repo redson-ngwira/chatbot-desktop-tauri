@@ -189,8 +189,10 @@ describe('tauri data source: create / send', () => {
     assert.deepEqual(host.calls.find((c) => c.command === 'agent_send_message')?.args, { sessionId: 's1', text: 'with model', cwd: '/home/vincent/projects/chatbot/desktop-tauri', model: 'auto/best-free', mode: 'plan' });
     assert.equal(source.isSending('s1'), false);
     source.send('s1', 'again'); assert.equal(source.isSending('s1'), true);
-    source.cancel('s1'); assert.equal(source.isSending('s1'), false);
-    await flush(); source.dispose();
+    source.cancel('s1');
+    await flush();
+    assert.equal(source.isSending('s1'), false);
+    source.dispose();
   });
 
   it('send settle dispatches the data-changed window event', async () => {

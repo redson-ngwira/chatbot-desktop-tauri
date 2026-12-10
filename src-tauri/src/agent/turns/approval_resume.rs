@@ -15,6 +15,7 @@ use super::super::state::{AgentState, PendingApprovalRecord};
 pub(super) struct TurnRequest {
     state: AgentState,
     session_id: String,
+    cancel: redchats_agent_core::session::turn_loop::TurnCancel,
 }
 
 impl TurnRequest {
@@ -23,13 +24,29 @@ impl TurnRequest {
         if !active.insert(session_id.to_owned()) {
             return Err("An Agent turn is already running for this conversation.".to_owned());
         }
-        Ok(Self { state: state.clone(), session_id: session_id.to_owned() })
+        let flag = match state.begin_cancellation(session_id) {
+            Ok(flag) => flag,
+            Err(error) => {
+                active.remove(session_id);
+                return Err(error);
+            }
+        };
+        Ok(Self {
+            state: state.clone(),
+            session_id: session_id.to_owned(),
+            cancel: redchats_agent_core::session::turn_loop::TurnCancel::from_flag(flag),
+        })
+    }
+
+    pub(super) fn cancellation(&self) -> redchats_agent_core::session::turn_loop::TurnCancel {
+        self.cancel.clone()
     }
 }
 
 impl Drop for TurnRequest {
     fn drop(&mut self) {
         if let Ok(mut active) = self.state.turn_requests.lock() {
+            self.state.end_cancellation(&self.session_id);
             active.remove(&self.session_id);
         }
     }

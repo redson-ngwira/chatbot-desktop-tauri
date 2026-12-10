@@ -108,7 +108,7 @@ pub(crate) fn run_turn_inner(
     factory: Option<&ModelClientFactory>,
 ) -> Result<TurnRun, String> {
     run_turn_inner_with_mode(
-        state, session_id, Some(text), model, cwd, client, spill_dir, factory, TurnMode::Code, None, None,
+        state, session_id, Some(text), model, cwd, client, spill_dir, factory, TurnMode::Code, None, None, None,
     )
 }
 
@@ -125,6 +125,7 @@ pub(crate) fn run_turn_inner_with_mode(
     mode: TurnMode,
     observer: Option<&ToolObserver<'_>>,
     approval: Option<(PendingApprovalRecord, bool)>,
+    request_cancel: Option<&TurnCancel>,
 ) -> Result<TurnRun, String> {
     // Session-root rule (see `resolve_send_cwd`); a fresh bind is
     // persisted by the `state.persist()` at the end of this fn.
@@ -147,6 +148,9 @@ pub(crate) fn run_turn_inner_with_mode(
     let guardian = Guardian::from_config(&config);
     let policy: Policy = guardian.policy.clone();
     if let Some((record, approved)) = approval {
+        if request_cancel.is_some_and(TurnCancel::is_cancelled) {
+            return Err("The approval was stopped before the command started.".to_owned());
+        }
         let result = resolve_approval(state, record, approved, &handlers, &guardian)?;
         state.persist()?;
         if let Some(observe) = observer {
@@ -155,8 +159,10 @@ pub(crate) fn run_turn_inner_with_mode(
     }
     // Cooperative cancel flag in the state registry (cleared on settle).
 
-    let cancel_flag = state.begin_cancellation(session_id)?;
-    let cancel = TurnCancel::from_flag(cancel_flag);
+    let cancel = match request_cancel {
+        Some(cancel) => cancel.clone(),
+        None => TurnCancel::from_flag(state.begin_cancellation(session_id)?),
+    };
     // Pre-edit hook: snapshot an existing file before writing it;
     // a failed snapshot refuses the edit (no write without rollback).
     let before_edit: Option<BeforeEditHook> = checkpoint_dir.map(|checkpoint_dir| {
@@ -178,7 +184,7 @@ pub(crate) fn run_turn_inner_with_mode(
             sessions.clear_reserved_assistant_for(session_id);
             sessions.clear_reserved_assistant();
             drop(sessions);
-            state.end_cancellation(session_id);
+            if request_cancel.is_none() { state.end_cancellation(session_id); }
             return Err("session not found".to_owned());
         }
         let before = sessions.messages(session_id).len();
@@ -264,7 +270,7 @@ pub(crate) fn run_turn_inner_with_mode(
                 sessions.clear_reserved_assistant_for(session_id);
                 sessions.clear_reserved_assistant();
                 drop(sessions);
-                state.end_cancellation(session_id);
+                if request_cancel.is_none() { state.end_cancellation(session_id); }
                 return Err("session not found".to_owned());
             }
             Err(TurnError::Model(message)) => {
@@ -295,7 +301,7 @@ pub(crate) fn run_turn_inner_with_mode(
         };
         (result, new_messages, events)
     };
-    state.end_cancellation(session_id);
+    if request_cancel.is_none() { state.end_cancellation(session_id); }
     state.persist()?;
     Ok(TurnRun {
         result,
@@ -328,11 +334,11 @@ pub async fn agent_send_message(
     cwd: String,
 ) -> Result<SendResult, String> {
     let turn_mode = mode.as_deref().map(parse_mode).transpose()?.unwrap_or_default();
-    let _request = TurnRequest::acquire(agent_state.inner(), &session_id)?;
+    let request = TurnRequest::acquire(agent_state.inner(), &session_id)?;
     if agent_state.lock_pending_approvals()?.contains_key(&session_id) {
         return Err("Resolve the pending command before sending another message.".to_owned());
     }
-    drive_turns(app, agent_state, api_state, session_id, Some(text), model, turn_mode, cwd, None).await
+    drive_turns(app, agent_state, api_state, session_id, Some(text), model, turn_mode, cwd, None, request.cancellation()).await
 }
 
 /// Decide a pending tool call by host-minted ID and continue the same conversation.
@@ -350,14 +356,14 @@ pub async fn agent_decide_approval(
         "decline" => false,
         _ => return Err("Unsupported command approval decision.".to_owned()),
     };
-    let _request = TurnRequest::acquire(agent_state.inner(), &session_id)?;
+    let request = TurnRequest::acquire(agent_state.inner(), &session_id)?;
     let record = pending_record(agent_state.inner(), &session_id, &call_id)?;
     let continuation = record.continuation.as_ref().ok_or("Approval has no associated turn.")?;
     let model = (!continuation.model.is_empty()).then(|| continuation.model.clone());
     let mode = continuation.mode;
     drive_turns(
         app, agent_state, api_state, session_id, None, model, mode, String::new(),
-        Some((record, approved)),
+        Some((record, approved)), request.cancellation(),
     ).await
 }
 
@@ -372,6 +378,7 @@ async fn drive_turns(
     mut turn_mode: TurnMode,
     cwd: String,
     mut approval: Option<(PendingApprovalRecord, bool)>,
+    cancel: TurnCancel,
 ) -> Result<SendResult, String> {
     // Fail fast on a missing root; a fresh session bind persists
     // now so it survives even if the turn later fails to start.
@@ -439,6 +446,7 @@ async fn drive_turns(
                 )
             }
         };
+        let turn_cancel = cancel.clone();
         let joined = tauri::async_runtime::spawn_blocking(move || {
             let client_box = client::build_client(
                 model_turn,
@@ -468,6 +476,7 @@ async fn drive_turns(
                 mode_turn,
                 Some(&observe),
                 decision,
+                Some(&turn_cancel),
             )
         })
         .await
@@ -489,6 +498,9 @@ async fn drive_turns(
         }
         let run = run?;
         emit::emit_run_events(&app, &session_id, &run);
+        if cancel.is_cancelled() {
+            return Ok(run.result);
+        }
         // Chain the next queued follow-up, if any, as a subsequent
         // turn in this invocation (fresh cancel flag inside
         // `run_turn_inner`); otherwise return this turn's result.

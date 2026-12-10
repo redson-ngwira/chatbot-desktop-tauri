@@ -1,3 +1,4 @@
+import { createActiveTurns } from './activeTurns.ts';
 // Tauri-backed `CodeDataSource` (sync data.ts over async host commands; approvals/queue/editor/factory/events split out for size). Getters return cache copies; async results notify via DATA_CHANGED_EVENT. No reply fabricated.
 import { noteFirstSend, type ChatMessage, type CodeDataSource, type SendOptions, type SessionItem } from './data.ts';
 import { defaultInvoke, defaultListen, isTauriEnvironment, type TauriInvokeFn, type TauriListenFn } from './tauriEnv.ts';
@@ -18,7 +19,7 @@ export interface TauriDataSource extends CodeDataSource {
   /** Last local send action for a session (metadata only). Undefined until a send is attempted. */
   lastSendAction?(sessionId: string): CodeSendOptions['action'];
   isSending(sessionId: string): boolean;
-  /** Ask the host to cancel the turn (`agent_cancel_turn`) and clear local sending state. */
+  /** Ask the host to cancel the turn (`agent_cancel_turn`) and wait for it to settle. */
   cancel(sessionId: string): void;
   /** Host-backed follow-up queue (tauriQueue.ts): queue/peeks are host commands; errors reject for a composer fault note. */
   queueMessage(sessionId: string, text: string): Promise<number>; queuedMessages(sessionId: string): string[]; removeQueuedMessage(sessionId: string, index: number): boolean;
@@ -47,7 +48,9 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
   let sessionsCache: SessionItem[] = []; const messagesBySession = new Map<string, ChatMessage[]>();
   const fetchedSessions = new Set<string>(); const inFlightMessages = new Map<string, Promise<void>>();
   const archivedSessions = new Set<string>(); const pendingCreates = new Map<string, Promise<string>>();
-  const inFlightSends = new Set<string>(); const lastSendActions = new Map<string, NonNullable<CodeSendOptions['action']>>();
+  const activeTurns = createActiveTurns();
+  const steering = new Set<Promise<void>>();
+  const lastSendActions = new Map<string, NonNullable<CodeSendOptions['action']>>();
   let modelsCache: AgentModelItem[] = []; let modelsFailed = false; let modelsRetryPromise: Promise<void> | null = null;
   let hydratePromise: Promise<void> | null = null; let sessionsRefreshPromise: Promise<void> | null = null; let disposed = false;
   let pendingCounter = 0; let messageCounter = 0; let eventBridge: ReturnType<typeof startAgentEventBridge> | null = null;
@@ -166,6 +169,105 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       .then((server) => { if (!disposed && server) reconcileSessionId(tempId, server); return server.id; }).catch(() => tempId));
     return { ...item };
   }
+  function reportTurnError(sessionId: string, label: string, err: unknown): void {
+    if (disposed || archivedSessions.has(sessionId)) return;
+    const current = messagesBySession.get(sessionId) ?? [];
+    current.push({ kind: 'assistant', id: nextLocalId('assistant'), text: `${label}: ${fromCommandError(err).message}` });
+    messagesBySession.set(sessionId, current);
+    notifyChanged();
+  }
+
+  async function requestStop(sessionId: string): Promise<void> {
+    const turn = activeTurns.get(sessionId);
+    if (turn?.stopRequested) return;
+    if (turn) {
+      turn.stopRequested = true;
+      if (!turn.hostId) return; // The send is still resolving an optimistic session.
+    }
+    if (!invoke) return;
+    try {
+      const stopId = turn?.hostId ?? sessionId;
+      for (const delay of [0, 50, 100, 200]) {
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+        if (turn && activeTurns.get(stopId) !== turn) return;
+        const stopped = await call<boolean>('agent_cancel_turn', { sessionId: stopId });
+        if (stopped || !turn) return;
+      }
+    } catch (error) {
+      if (turn) turn.stopRequested = false;
+      reportTurnError(sessionId, 'Cancel failed', error);
+    }
+  }
+
+  function send(sessionId: string, text: string, opts?: SendOptions): void {
+    const trimmed = text.trim();
+    if (!trimmed || disposed || archivedSessions.has(sessionId)) return;
+    const extra = opts as CodeSendOptions | undefined;
+    const action = extra?.action ?? 'send';
+    const active = activeTurns.get(sessionId);
+    if (active) {
+      if (action === 'force-send' && !steering.has(active.done)) {
+        steering.add(active.done);
+        void requestStop(sessionId);
+        const restart = () => {
+          steering.delete(active.done);
+          send(active.hostId ?? sessionId, trimmed, opts);
+        };
+        void active.done.then(restart, restart);
+      } else {
+        const enqueue = () => queues.queueMessage(active.hostId ?? sessionId, trimmed, {
+          model: opts?.model, mode: opts?.mode,
+        }).catch((error: unknown) => reportTurnError(active.hostId ?? sessionId, 'Queue failed', error));
+        if (active.hostId) void enqueue();
+        else {
+          const resume = () => send(active.hostId ?? sessionId, trimmed, opts);
+          void active.done.then(resume, resume);
+        }
+      }
+      return;
+    }
+    if (approvals?.get(sessionId)) {
+      void queues.queueMessage(sessionId, trimmed, {
+        model: opts?.model, mode: opts?.mode,
+      }).catch((error: unknown) => reportTurnError(sessionId, 'Queue failed', error));
+      return;
+    }
+    lastSendActions.set(sessionId, action);
+    const list = messagesBySession.get(sessionId) ?? [];
+    const localId = nextLocalId('user');
+    list.push({ kind: 'user', id: localId, text: trimmed });
+    messagesBySession.set(sessionId, list);
+    const session = sessionsCache.find((item) => item.id === sessionId);
+    if (session) {
+      session.updatedLabel = 'now';
+      noteFirstSend(session, extra?.titleText ?? trimmed, getWorkspaceRoot());
+    }
+    const pending = pendingCreates.get(sessionId);
+    const args: Record<string, unknown> = { text: trimmed, cwd: getWorkspaceRoot() ?? '' };
+    if (opts?.model) args.model = opts.model;
+    if (opts?.mode) args.mode = opts.mode;
+    let settledId = sessionId;
+    const job = activeTurns.start(sessionId, async (turn) => {
+      const id = pending ? await pending : sessionId;
+      settledId = id;
+      if (pendingCreates.get(sessionId) === pending) pendingCreates.delete(sessionId);
+      if (disposed || archivedSessions.has(sessionId) || archivedSessions.has(id)) return;
+      if (!activeTurns.attach(turn, id)) {
+        const messages = messagesBySession.get(id) ?? [];
+        messagesBySession.set(id, messages.filter((message) => message.id !== localId));
+        return;
+      }
+      lastSendActions.set(id, action);
+      const result = await call<AgentSendResult>('agent_send_message', { ...args, sessionId: id });
+      ensureApprovals().capture(id, result);
+      await fetchMessages(id, true);
+    });
+    void job.catch((error: unknown) => reportTurnError(settledId, 'Send failed', error)).finally(() => {
+      void queues.refresh(settledId);
+      notifyChanged();
+    });
+  }
+
   return {
     sessions(): SessionItem[] { if (!disposed) void ensureHydrate(); return sessionsCache.map((s) => ({ ...s })); },
     messages(sessionId: string): ChatMessage[] {
@@ -173,52 +275,21 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       if (!disposed && !isPendingId(sessionId)) void fetchMessages(sessionId);
       return (messagesBySession.get(sessionId) ?? []).map((m) => ({ ...m }));
     },
-    send(sessionId: string, text: string, opts?: SendOptions): void {
-      const trimmed = text.trim();
-      if (trimmed === '') return;
-      const extra = opts as CodeSendOptions | undefined;
-      const action = extra?.action ?? 'send';
-      lastSendActions.set(sessionId, action);
-      const list = messagesBySession.get(sessionId) ?? [];
-      list.push({ kind: 'user', id: nextLocalId('user'), text: trimmed });
-      messagesBySession.set(sessionId, list);
-      const session = sessionsCache.find((s) => s.id === sessionId);
-      // Title comes from the plain text, never from augmented context lines.
-      if (session) { session.updatedLabel = 'now'; noteFirstSend(session, extra?.titleText ?? trimmed, getWorkspaceRoot()); }
-      // Mode is a typed host argument so Rust can enforce read-only
-      // modes at tool dispatch. Chips/uploads remain prompt context.
-      const pending = pendingCreates.get(sessionId); pendingCreates.delete(sessionId);
-      inFlightSends.add(sessionId);
-      const sendArgs: Record<string, unknown> = { sessionId: '', text: trimmed, cwd: getWorkspaceRoot() ?? '' };
-      if (opts?.model) sendArgs.model = opts.model;
-      if (opts?.mode) sendArgs.mode = opts.mode;
-      const sendTo = (id: string): Promise<void> => {
-        lastSendActions.set(id, action);
-        inFlightSends.add(id); inFlightSends.add(sessionId);
-        return call<AgentSendResult>('agent_send_message', { ...sendArgs, sessionId: id })
-          .then((result) => { ensureApprovals().capture(id, result); return fetchMessages(id, true); })
-          .finally(() => { inFlightSends.delete(id); inFlightSends.delete(sessionId); });
-      };
-      void (pending ?? Promise.resolve(sessionId)).then(sendTo)
-        .catch((err: unknown) => {
-          const fault = fromCommandError(err);
-          const current = messagesBySession.get(sessionId) ?? [];
-          current.push({ kind: 'assistant', id: nextLocalId('assistant'), text: `Send failed: ${fault.message}` });
-          messagesBySession.set(sessionId, current);
-        }).finally(() => { inFlightSends.delete(sessionId); void queues.refresh(sessionId); notifyChanged(); });
-    },
+    send,
     lastSendAction(sessionId: string): CodeSendOptions['action'] { return lastSendActions.get(sessionId); },
     queueMessage(sessionId: string, text: string, options?: Pick<SendOptions, 'mode' | 'model'>): Promise<number> { return queues.queueMessage(sessionId, text, options); }, queuedMessages(sessionId: string): string[] { return queues.queuedMessages(sessionId); }, removeQueuedMessage(sessionId: string, index: number): boolean { return queues.removeQueuedMessage(sessionId, index); },
-    isSending(sessionId: string): boolean { return inFlightSends.has(sessionId); },
+    isSending(sessionId: string): boolean { return Boolean(activeTurns.get(sessionId)); },
     pendingApproval(sessionId: string): AgentPendingApproval | null { return approvals?.get(sessionId) ?? null; },
     async decideApproval(sessionId: string, decision: PendingApprovalDecision): Promise<void> {
-      if (inFlightSends.has(sessionId)) throw new Error('This Agent turn is already running.');
-      inFlightSends.add(sessionId);
+      if (activeTurns.get(sessionId)) throw new Error('This Agent turn is already running.');
+      const job = activeTurns.start(sessionId, (turn) => {
+        if (!activeTurns.attach(turn, sessionId)) return Promise.resolve();
+        return ensureApprovals().decide(sessionId, decision);
+      });
       notifyChanged();
       try {
-        await ensureApprovals().decide(sessionId, decision);
+        await job;
       } finally {
-        inFlightSends.delete(sessionId);
         void queues.refresh(sessionId);
         notifyChanged();
       }
@@ -236,17 +307,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
       return agentOpenInEditor(path, invoker);
     },
     cancel(sessionId: string): void {
-      inFlightSends.delete(sessionId);
-      // Cooperative host cancel in addition to local clearing; a late host
-      // reply/delta may still upsert. Failures surface as formatted fault
-      // text only (raw command prose stays in fault.wireMessage, never shown).
-      if (invoke) void call<boolean>('agent_cancel_turn', { sessionId }).catch((err: unknown) => {
-        if (disposed || archivedSessions.has(sessionId)) return;
-        const current = messagesBySession.get(sessionId) ?? [];
-        current.push({ kind: 'assistant', id: nextLocalId('assistant'), text: `Cancel failed: ${fromCommandError(err).message}` });
-        messagesBySession.set(sessionId, current); notifyChanged();
-      });
-      notifyChanged();
+      void requestStop(sessionId);
     },
     // Central binding: every creation path files under the selected root.
     createSession(): SessionItem { return createSessionWithRoot(getWorkspaceRoot()); },
