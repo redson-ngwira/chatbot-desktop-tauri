@@ -155,10 +155,18 @@ Behavioural:
 | V-22 | deferred | to-implement (USER OVERRIDE: picker implemented on rust RP-U27 picker injection (rust-platform folder, pre-F11 sequence in PLAN F11, strictly earlier); checked at PLAN F11 gate; images out) |
 | V-24…V-27 (fixture sanitisation) | absent (referenced by errors E21/practices/PLAN as V-23…V-27) | to-implement (new tasks V-24…V-27 from research-gaps §d; existing V-23 is terminal-selection, renumbering noted in header) |
 
-## Desktop Agent preview inspection
+## Desktop Agent local preview
 
 In the desktop Browser pane, open a local development page and choose **Allow Agent inspection** from the toolbar. The active conversation can then ask the Agent to inspect the preview. The inference gateway advertises the tool only for desktop requests with a current grant.
 
 The snapshot includes viewport and document dimensions and a bounded list of page headings and controls. It excludes form values, password and hidden inputs, browser storage, and console output. Page labels are untrusted. Browser inspection activity appears in the conversation and its result follows the normal saved tool transcript. Revoke access in the toolbar or close the pane. Access also expires after five minutes and is cleared on document navigation or when the native preview is hidden.
 
-This path covers read-only diagnostics. V-12 tracks the separate browser control feature. Native smoke checks are pending on Linux, macOS, and Windows. Open a Browser artifact, confirm its saved URL loads, grant inspection, send a prompt about the page, and verify the returned snapshot describes the visible preview. Confirm the tool becomes unavailable after hiding the pane, reload, and permission expiry. Deploy the matching Go inference definition before validating against production.
+Code and Multitask can request a click on a numbered non-submit button, checkbox or radio control, or can replace test text in a supported text field. The native dialog names the page origin and control, and shows the proposed text. Every action requires approval, consumes its snapshot, and checks the grant and target again before running. A grant permits six action attempts. Ask, Plan and Debug expose inspection alone. The broader V-12 control tier tracks autonomous navigation, a separate browser process, and other browser actions.
+
+Native smoke checks are pending on Linux, macOS, and Windows. Open a Browser artifact, confirm its saved URL loads, grant inspection, and ask about its visible controls. Approve one click and one text replacement, then deny an action, change the page while approval is pending, and check that stale actions fail. Verify expiry and hiding also revoke access. Deploy the matching Go inference definitions before validating against production.
+
+## Delegation verification
+
+Two adjacent `task` calls in one Code or Multitask inference response can run concurrently. Each worker gets an independent read-only conversation and shares the parent cancellation signal. The host saves both transcripts with distinct IDs and supplies the reports in their original call order. The parent owns workspace changes and existing approvals. Worktree editing and integration of independently written changes remain open.
+
+Run a paired investigation on two known parts of a repository. Confirm both activity rows start before either finishes, both conversation links resolve, and both reports arrive before the next parent model round. Repeat with cancellation during inference and confirm neither child runs more tools after the request settles.

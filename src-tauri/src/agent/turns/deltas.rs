@@ -31,6 +31,15 @@ impl ModelClient for DeltaTapClient {
         crate::preview::webview::inspect_for_agent(&store, &self.session_id)
     }
 
+    fn interact_with_preview(
+        &self,
+        arguments: &str,
+        cancel: &redchats_agent_core::session::turn_loop::TurnCancel,
+    ) -> Result<String, String> {
+        let app = self.app.as_ref().ok_or("No browser preview is connected.")?;
+        crate::preview::webview::act_on_preview(app, &self.session_id, arguments, cancel)
+    }
+
     fn complete(&mut self, history: &[Message], tools: &[ToolSpec]) -> Result<ModelReply, String> {
         self.inner.complete(history, tools)
     }

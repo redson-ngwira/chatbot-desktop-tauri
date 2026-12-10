@@ -19,7 +19,7 @@ mod search;
 mod server;
 mod task;
 
-pub(super) use task::{dispatch_task, format_executed};
+pub(super) use task::{TaskRuntime, dispatch_task, dispatch_task_pair, format_executed};
 
 /// What one dispatched tool call produced.
 pub(crate) enum DispatchOutcome {
@@ -98,7 +98,6 @@ pub(crate) fn dispatch_tool(
             depth,
             events,
             cancel,
-            before_edit,
         ),
         "read_file" => dispatch_read_file(&args, handlers, cancel),
         "create_directory" => {
@@ -454,6 +453,7 @@ fn verb_for(name: &str) -> &str {
         "create_directory" => "Created",
         "task" => "Delegated",
         super::INSPECT_PREVIEW => "Inspected",
+        super::INTERACT_WITH_PREVIEW => "Operated",
         other => other,
     }
 }
@@ -461,7 +461,7 @@ fn verb_for(name: &str) -> &str {
 /// Best-effort display target: the call's path/command/pattern
 /// argument, or the tool name when none is recoverable.
 fn target_for(call: &ToolCallReq) -> String {
-    if call.name == super::INSPECT_PREVIEW {
+    if matches!(call.name.as_str(), super::INSPECT_PREVIEW | super::INTERACT_WITH_PREVIEW) {
         return "browser preview".to_owned();
     }
     let Ok(args) = serde_json::from_str::<Value>(&call.args_json) else {

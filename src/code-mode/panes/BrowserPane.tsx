@@ -293,7 +293,7 @@ export function BrowserPane({ initialUrl, conversation, onSendAnnotations }: Bro
             <>
               {!annotate && conversation && nav.loaded && nav.url && isLocalPreview(nav.url) ? (
                 <button type="button" className={`rp-icon-btn brw-icon-toggle${inspectionAllowed ? ' is-on' : ''}`}
-                  title={inspectionAllowed ? 'Stop Agent inspection' : 'Allow Agent inspection for five minutes'}
+                  title={inspectionAllowed ? 'Stop Agent inspection' : 'Share this local preview for five minutes. Each action asks for approval.'}
                   aria-label={inspectionAllowed ? 'Stop Agent inspection' : 'Allow Agent inspection'}
                   aria-pressed={inspectionAllowed} disabled={settingInspection} onClick={() => void toggleInspection()}>
                   <ScanEye aria-hidden />

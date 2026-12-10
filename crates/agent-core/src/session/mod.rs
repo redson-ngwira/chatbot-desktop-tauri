@@ -157,6 +157,24 @@ impl SessionService {
             .collect()
     }
 
+    /// A worker owns one fresh child thread. Reserve its user and final
+    /// assistant IDs here so parallel transcripts keep the shared sequence.
+    fn isolate_delegated_turn(&mut self, thread_id: &str) -> Self {
+        let mut child = Self::new();
+        if let Some(thread) = self.engine.get(thread_id) {
+            child.engine.create_session_with_id(thread_id, &thread.title, thread.root.as_deref());
+        }
+        child.next_message_counter = self.next_message_counter;
+        self.next_message_counter += 2;
+        child
+    }
+
+    fn adopt_delegated_messages(&mut self, thread_id: &str, child: &Self) {
+        for record in child.engine.messages(thread_id) {
+            self.engine.append_message(thread_id, record, "now");
+        }
+    }
+
     /// Append a user message (built as a protocol `Message::User`,
     /// then converted to the record vocabulary). Returns `false`
     /// for an unknown session, without consuming a message id.

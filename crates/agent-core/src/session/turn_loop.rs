@@ -44,7 +44,7 @@ pub type ToolObserver<'a> = dyn Fn(&Message) + 'a;
 pub type EditObserver<'a> = dyn Fn(&str, &std::path::Path, Option<&str>, &str) + 'a;
 
 pub use crate::tools::handlers::fs::MAX_EDIT_SNAPSHOT_BYTES;
-use dispatch::{DispatchOutcome, dispatch_tool, tool_message};
+use dispatch::{DispatchOutcome, TaskRuntime, dispatch_task_pair, dispatch_tool, tool_message};
 use redchats_execpolicy_rules::Policy;
 use redchats_protocol::Message;
 use redchats_tools::{ToolRegistry, ToolSpec, builtin_specs};
@@ -65,6 +65,7 @@ pub use crate::tools::handlers::MAX_TOOL_DETAIL_CHARS;
 pub const MAX_SUBAGENT_DEPTH: u8 = 1;
 const MAX_SUBAGENTS_PER_TURN: usize = 2;
 const INSPECT_PREVIEW: &str = "inspect_browser_preview";
+const INTERACT_WITH_PREVIEW: &str = "interact_with_browser_preview";
 
 /// One observable step of a turn, in emission order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -354,6 +355,13 @@ fn run_turn_impl(
                 description: "Inspect the local browser page the user shared with this conversation.".to_owned(),
                 input_schema_json: r#"{"type":"object","properties":{},"additionalProperties":false}"#.to_owned(),
             });
+            if ctx.mode.permits_mutations() {
+                round_specs.push(ToolSpec {
+                    name: INTERACT_WITH_PREVIEW.to_owned(),
+                    description: "Ask the user to approve a click or test text on a control returned by browser inspection.".to_owned(),
+                    input_schema_json: r#"{"type":"object","properties":{"action":{"enum":["click","type"]},"snapshot":{"type":"integer"},"element":{"type":"integer"},"text":{"type":"string","maxLength":200}},"required":["action","snapshot","element"],"additionalProperties":false}"#.to_owned(),
+                });
+            }
         }
         // Streaming seam: each reported piece becomes an
         // AssistantDelta immediately, before this round's finish.
@@ -377,32 +385,35 @@ fn run_turn_impl(
             events.push(TurnEvent::Finished { text: text.clone() });
             return Ok(TurnOutcome::Completed { text });
         }
-        for call in &reply.tool_calls {
-            if cancel.is_cancelled() {
+        let mut pending_parallel = None;
+        for (index, call) in reply.tool_calls.iter().enumerate() {
+            if pending_parallel.is_none() && cancel.is_cancelled() {
                 return cancelled(events);
             }
             tool_seq += 1;
-            events.push(TurnEvent::ToolStarted {
-                name: call.name.clone(),
-            });
-            let id = format!("tool-{}-{tool_seq}-r{round}", ctx.turn_id);
-            // Call identity stored on the tool row: the client's id
-            // when supplied (gateway server ids), else a stable
-            // synthesised `call-{turn_id}-{seq}` (unique per turn).
-            let call_id = call
-                .id
-                .clone()
-                .filter(|value| !value.trim().is_empty())
-                .unwrap_or_else(|| format!("call-{}-{tool_seq}", ctx.turn_id));
-            if let Some(observe) = observer {
-                let mut row = tool_message(&id, &call_id, call, "running", String::new());
-                if let Message::Tool { args_json, .. } = &mut row {
-                    *args_json = None;
-                }
-                observe(&row);
-            }
+            let ((id, call_id), prepared) = match pending_parallel.take() {
+                Some((keys, outcome)) => (keys, Some(outcome)),
+                None => (start_tool(call, ctx, round, tool_seq, observer, events), None),
+            };
             let mut applied_edit = None;
-            let outcome = if call.name == INSPECT_PREVIEW {
+            let next_task = reply.tool_calls.get(index + 1).filter(|next| next.name == "task");
+            let outcome = if let Some(outcome) = prepared {
+                outcome
+            } else if ctx.mode.permits_mutations()
+                && depth == 0
+                && factory.is_some()
+                && call.name == "task"
+                && subagents + 2 <= MAX_SUBAGENTS_PER_TURN
+                && let Some(next) = next_task
+            {
+                let next_keys = start_tool(next, ctx, round, tool_seq + 1, observer, events);
+                let runtime = TaskRuntime { handlers, guardian, policy, factory, depth, cancel };
+                let [first, second] = dispatch_task_pair([call, next], service, ctx, &runtime);
+                pending_parallel = Some((next_keys, second));
+                subagents += 2;
+                specs.retain(|spec| spec.name != "task");
+                first
+            } else if call.name == INSPECT_PREVIEW {
                 let empty_object = serde_json::from_str::<serde_json::Value>(&call.args_json)
                     .is_ok_and(|value| value.as_object().is_some_and(|object| object.is_empty()));
                 if !empty_object {
@@ -411,6 +422,15 @@ fn run_turn_impl(
                     DispatchOutcome::Error("No browser preview was shared for this request.".into())
                 } else {
                     match model.inspect_preview() {
+                        Ok(output) => DispatchOutcome::Done(output),
+                        Err(error) => DispatchOutcome::Error(error),
+                    }
+                }
+            } else if call.name == INTERACT_WITH_PREVIEW {
+                if !round_specs.iter().any(|spec| spec.name == INTERACT_WITH_PREVIEW) {
+                    DispatchOutcome::Error("Preview interaction is unavailable in this turn.".into())
+                } else {
+                    match model.interact_with_preview(&call.args_json, cancel) {
                         Ok(output) => DispatchOutcome::Done(output),
                         Err(error) => DispatchOutcome::Error(error),
                     }
@@ -510,8 +530,33 @@ fn run_turn_impl(
                 }
             }
         }
+        if cancel.is_cancelled() {
+            return cancelled(events);
+        }
     }
     Ok(TurnOutcome::MaxStepsExceeded)
+}
+
+fn start_tool(
+    call: &ToolCallReq,
+    ctx: &TurnContext,
+    round: usize,
+    sequence: u64,
+    observer: Option<&ToolObserver<'_>>,
+    events: &mut Vec<TurnEvent>,
+) -> (String, String) {
+    events.push(TurnEvent::ToolStarted { name: call.name.clone() });
+    let id = format!("tool-{}-{sequence}-r{round}", ctx.turn_id);
+    let call_id = call.id.clone().filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| format!("call-{}-{sequence}", ctx.turn_id));
+    if let Some(observe) = observer {
+        let mut row = tool_message(&id, &call_id, call, "running", String::new());
+        if let Message::Tool { args_json, .. } = &mut row {
+            *args_json = None;
+        }
+        observe(&row);
+    }
+    (id, call_id)
 }
 
 /// Finish a cancelled turn at a loop seam. No assistant completion

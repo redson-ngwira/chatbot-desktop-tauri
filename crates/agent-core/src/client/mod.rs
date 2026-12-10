@@ -57,6 +57,15 @@ pub trait ModelClient {
         Err("No browser preview is connected to this conversation.".into())
     }
 
+    /// Request a confirmed, scoped interaction with the desktop preview.
+    fn interact_with_preview(
+        &self,
+        _arguments: &str,
+        _cancel: &crate::session::turn_loop::TurnCancel,
+    ) -> Result<String, String> {
+        Err("No browser preview is connected to this conversation.".into())
+    }
+
     /// Complete one model round over `history`, offering `tools`.
     ///
     /// Errors are plain strings: this seam intentionally does not

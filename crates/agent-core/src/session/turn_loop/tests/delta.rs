@@ -108,6 +108,56 @@ fn task_spawns_child_session_and_returns_its_reply() {
 }
 
 #[test]
+fn adjacent_tasks_run_concurrently_and_keep_distinct_transcripts() {
+    use std::sync::{Arc, Condvar, Mutex};
+    use std::time::Duration;
+
+    use redchats_tools::ToolSpec;
+    use crate::client::ModelReply;
+
+    struct Worker(Arc<(Mutex<usize>, Condvar)>);
+    impl ModelClient for Worker {
+        fn complete(&mut self, history: &[Message], _tools: &[ToolSpec]) -> Result<ModelReply, String> {
+            let (started, ready) = &*self.0;
+            let mut count = started.lock().unwrap();
+            *count += 1;
+            ready.notify_all();
+            let (count, _) = ready.wait_timeout_while(count, Duration::from_secs(3), |count| *count < 2).unwrap();
+            if *count != 2 {
+                return Err("Both workers must start before either can finish.".into());
+            }
+            let Some(Message::User { text, .. }) = history.last() else {
+                return Err("The child did not receive its own prompt.".into());
+            };
+            Ok(text_reply(text))
+        }
+    }
+
+    let gate = Arc::new((Mutex::new(0), Condvar::new()));
+    let factory = move || -> Result<Box<dyn ModelClient + Send>, String> {
+        Ok(Box::new(Worker(gate.clone())))
+    };
+    let mut fx = fixture("subagent-parallel", &[]);
+    let mut calls = tool_reply("task", r#"{"prompt":"first report","description":"first worker"}"#);
+    calls.tool_calls.extend(tool_reply("task", r#"{"prompt":"second report","description":"second worker"}"#).tool_calls);
+    let mut parent = ScriptedModel::new(vec![calls, text_reply("parent final")]);
+    run_turn_ext(
+        &mut fx.service, &fx.ctx, "Investigate independently", &mut parent,
+        &fx.handlers, &fx.guardian, &fx.policy, 4, &mut Vec::new(), Some(&factory), 0,
+    ).unwrap();
+
+    let sessions = fx.service.list();
+    let first = sessions.iter().find(|row| row.title == "first worker").unwrap();
+    let second = sessions.iter().find(|row| row.title == "second worker").unwrap();
+    let first_messages = fx.service.messages(&first.id);
+    let second_messages = fx.service.messages(&second.id);
+    assert!(matches!(first_messages.last(), Some(Message::Assistant { text, .. }) if text == "first report"));
+    assert!(matches!(second_messages.last(), Some(Message::Assistant { text, .. }) if text == "second report"));
+    assert_ne!(first_messages[0].id(), second_messages[0].id());
+    fx.cleanup();
+}
+
+#[test]
 fn read_only_subagents_cannot_delegate_again() {
     let mut fx = fixture("subagent-depth", &[]);
     // Every spawned level answers with another task call first,

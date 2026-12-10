@@ -27,7 +27,7 @@ pub use inspect::{
     close_preview, close_when_main_closes, drain_events, inspect_preview, is_main_destroyed, status,
 };
 pub use state::{PreviewEvent, PreviewPhase, PreviewStatusDto, PreviewStore};
-pub(crate) use agent::{inspection_available, inspect_for_agent, set_agent_inspection};
+pub(crate) use agent::{act_on_preview, inspection_available, inspect_for_agent, set_agent_inspection};
 pub use window::{PaneBounds, control_preview, open_preview};
 
 /// The fixed probe script (bundled `inspect.js`; no interpolation).
