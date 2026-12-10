@@ -108,7 +108,7 @@ fn task_spawns_child_session_and_returns_its_reply() {
 }
 
 #[test]
-fn task_depth_limit_refuses_grandchildren() {
+fn read_only_subagents_cannot_delegate_again() {
     let mut fx = fixture("subagent-depth", &[]);
     // Every spawned level answers with another task call first,
     // then a plain final reply.
@@ -143,22 +143,20 @@ fn task_depth_limit_refuses_grandchildren() {
             text: "top done".into()
         }
     );
-    // Parent + child + grandchild = 3 sessions; the grandchild's
-    // own task attempt was refused by the depth cap.
-    assert_eq!(fx.service.list().len(), 3);
+    assert_eq!(fx.service.list().len(), 2);
     let sessions = fx.service.list();
     let grandchild = sessions
         .iter()
-        .find(|s| s.title == "Subagent")
-        .expect("grandchild session exists");
+        .find(|s| s.title == "child job")
+        .expect("child session exists");
     let gc_msgs = fx.service.messages(&grandchild.id);
     assert!(
         gc_msgs.iter().any(|m| matches!(
             m,
             Message::Tool { detail: Some(d), stat: Some(s), .. }
-            if s == "error" && d.contains("depth limit")
+            if s == "error" && d.contains("read-only")
         )),
-        "grandchild task must hit the depth cap: {gc_msgs:?}"
+        "child task must be refused in a read-only session: {gc_msgs:?}"
     );
     fx.cleanup();
 }

@@ -19,6 +19,7 @@ export default function MessageList({
   timeLabel,
   sessionId,
   onReviewChanges, onOpenFile, onOpenDirectory,
+  onOpenSession,
   onOpenCanvas,
   onOpenBrowser,
   onBranch,
@@ -39,6 +40,7 @@ export default function MessageList({
   onReviewChanges?: (review: TurnReview) => void;
   onOpenFile?: (path: string, line?: number) => void;
   onOpenDirectory?: (path: string) => void;
+  onOpenSession?: (id: string) => void;
   /** Opens the named canvas/file from an artifact card or `canvas:` link. */
   onOpenCanvas?: (file?: string) => void;
   /** Opens the Browser pane at an artifact card's url, when wired. */
@@ -116,6 +118,7 @@ export default function MessageList({
                   message={message}
                   onOpenFile={onOpenFile}
                   onOpenDirectory={onOpenDirectory}
+                  onOpenSession={onOpenSession}
                   running={Boolean(isSending) && index === lastTool}
                   pendingApproval={
                     pendingApprovalCallId != null

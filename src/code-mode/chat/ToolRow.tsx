@@ -44,6 +44,7 @@ export default function ToolRow({
   pendingApproval = false,
   onOpenFile,
   onOpenDirectory,
+  onOpenSession,
 }: {
   message: ToolMessage;
   /** Latest tool row while the session is sending (MessageList-derived). */
@@ -52,6 +53,7 @@ export default function ToolRow({
   pendingApproval?: boolean;
   onOpenFile?: (path: string, line?: number) => void;
   onOpenDirectory?: (path: string) => void;
+  onOpenSession?: (id: string) => void;
 }) {
   const state = deriveToolCallState(message, { running, pendingApproval });
   // Failed rows open by default (including rows that settle into
@@ -68,6 +70,8 @@ export default function ToolRow({
   const path = folder ?? (state === 'done' ? toolFilePath(message) : undefined);
   const openTarget = folder ? onOpenDirectory : onOpenFile;
   const Header = expandable ? 'button' : 'div';
+  const childId = message.name === 'task'
+    ? /^subagent (new-chat-\d+) /.exec(message.detail ?? '')?.[1] : undefined;
   const searchRows = open && state === 'done' && message.detail && onOpenFile
     ? searchToolRows(message.name, message.detail) : null;
 
@@ -107,6 +111,11 @@ export default function ToolRow({
       {path && openTarget ? (
         <button type="button" className="cm-tool-open-file" onClick={() => openTarget(path)}
           title={`Open ${path}`} aria-label={`Open ${path}`}>
+          <ArrowUpRight size={14} aria-hidden />
+        </button>
+      ) : childId && onOpenSession ? (
+        <button type="button" className="cm-tool-open-file" onClick={() => onOpenSession(childId)}
+          title="Open subagent conversation" aria-label="Open subagent conversation">
           <ArrowUpRight size={14} aria-hidden />
         </button>
       ) : null}

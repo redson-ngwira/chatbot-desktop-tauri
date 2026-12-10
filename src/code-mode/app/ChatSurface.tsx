@@ -43,6 +43,7 @@ export interface ChatSurfaceProps {
   showRail: boolean;
   folderName: string;
   onOpenPane(kind: PaneKind, target?: string, line?: number): void;
+  onOpenSession?: (id: string) => void;
   /** Active session id (approval keying, feedback votes, plan/build send). */
   activeSessionId?: string | null;
   /** Pending needs-approval call for the active session, when one waits. */
@@ -65,7 +66,7 @@ export default function ChatSurface({
   composerEmpty, composerThread,
   onPlanNewIdea, onSuggestion, onReviewChanges, onOpenCanvas, onOpenBrowser, onBranch,
   onBuildPlan, planBuilding,
-  splitView, showRail, folderName, onOpenPane,
+  splitView, showRail, folderName, onOpenPane, onOpenSession,
   activeSessionId, pendingApproval, onDecideApproval, onResume,
   contextCompaction,
 }: ChatSurfaceProps) {
@@ -105,6 +106,7 @@ export default function ChatSurface({
               onReviewChanges={onReviewChanges}
               onOpenFile={(path, line) => onOpenPane('editor', path, line)}
               onOpenDirectory={(path) => onOpenPane('files', path)}
+              onOpenSession={onOpenSession}
               onOpenCanvas={onOpenCanvas}
               onOpenBrowser={onOpenBrowser}
               onBranch={onBranch}

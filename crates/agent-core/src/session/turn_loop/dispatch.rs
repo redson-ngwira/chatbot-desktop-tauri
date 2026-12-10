@@ -452,6 +452,7 @@ fn verb_for(name: &str) -> &str {
         "glob" | "list_files" => "Listed",
         "shell" | "run_command" | "run_project_command" | "run_project_check" => "Ran",
         "create_directory" => "Created",
+        "task" => "Delegated",
         other => other,
     }
 }
@@ -462,7 +463,7 @@ fn target_for(call: &ToolCallReq) -> String {
     let Ok(args) = serde_json::from_str::<Value>(&call.args_json) else {
         return call.name.clone();
     };
-    for field in ["path", "program", "command", "pattern", "query"] {
+    for field in ["path", "program", "command", "pattern", "query", "description"] {
         if let Some(value) = string_field(&args, field) {
             return value;
         }

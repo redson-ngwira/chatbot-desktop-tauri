@@ -34,7 +34,7 @@ pub(crate) const AGENT_TURN_MAX_CONTENT_BYTES: usize = 64_000;
 const AGENT_TURN_MAX_CALLS: usize = 8;
 /// The only tool names the backend transcript validator accepts
 /// (6 base definitions + the 3 conditional ones).
-const AGENT_TURN_ALLOWED_NAMES: [&str; 9] = [
+const AGENT_TURN_ALLOWED_NAMES: [&str; 10] = [
     "list_files",
     "read_file",
     "search_files",
@@ -44,6 +44,7 @@ const AGENT_TURN_ALLOWED_NAMES: [&str; 9] = [
     "run_project_check",
     "run_project_command",
     "create_directory",
+    "task",
 ];
 
 pub(super) fn cap_atom_bytes(text: &str, max: usize) -> String {
@@ -434,6 +435,8 @@ impl GatewayConversationClient {
         let model = self.resolve_agent_model(cookie).await
             .ok_or("No configured coding model is available. Sign in or choose a model.")?;
         let create_directory = tools.iter().any(|tool| tool.name == "create_directory");
+        let read_only = !tools.iter().any(|tool| tool.name == "edit_file");
+        let delegation = tools.iter().any(|tool| tool.name == "task");
         let project_context = self.project_context.as_deref();
         let model_budget = self.model_input_limits.transcript_budget(&model, project_context.map_or(0, ProjectContext::input_bytes));
         let (body, compaction) = agent_turn_request(&model, history, create_directory, project_context, model_budget)
@@ -447,15 +450,19 @@ impl GatewayConversationClient {
         let mut attempt = 0u32;
         loop {
             attempt += 1;
-            let response = match self
+            let mut request = self
                 .agent_http
                 .post(&url)
                 .header(reqwest::header::COOKIE, cookie.clone())
                 .header(reqwest::header::ACCEPT, MEDIA_TYPE)
-                .json(&body)
-                .send()
-                .await
-            {
+                .json(&body);
+            if read_only {
+                request = request.header("X-Redchats-Desktop-Tool-Mode", "read-only");
+            }
+            if delegation {
+                request = request.header("X-Redchats-Desktop-Delegation", "1");
+            }
+            let response = match request.send().await {
                 Ok(response) => response,
                 Err(error) => {
                     if attempt < 2 {
@@ -471,7 +478,7 @@ impl GatewayConversationClient {
                 .and_then(|value| value.split(';').next())
                 .is_some_and(|value| value.trim().eq_ignore_ascii_case(MEDIA_TYPE));
             if !status.is_success() {
-                if attempt < 2 && retryable(status) {
+                if attempt < 2 && (retryable(status) || status == reqwest::StatusCode::CONFLICT) {
                     tokio::time::sleep(Duration::from_secs(1)).await;
                     continue;
                 }

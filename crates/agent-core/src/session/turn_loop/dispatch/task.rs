@@ -9,7 +9,7 @@ use crate::guardian::Guardian;
 use crate::session::turn_loop::{
     BeforeEditHook, TurnCancel, TurnEvent, TurnOutcome, run_turn_ext_hooked,
 };
-use crate::session::{SessionService, TurnContext};
+use crate::session::{SessionService, TurnContext, TurnMode};
 use crate::tools::handlers::{ToolError, ToolHandlers};
 
 use super::{DispatchOutcome, string_field};
@@ -37,6 +37,9 @@ pub(crate) fn dispatch_task(
     let Some(prompt) = string_field(args, "prompt").filter(|p| !p.trim().is_empty()) else {
         return invalid("task requires a string \"prompt\"".to_owned());
     };
+    if prompt.chars().count() > 4_000 {
+        return invalid("Give the subagent a focused prompt under 4,000 characters.".to_owned());
+    }
     if depth >= super::super::MAX_SUBAGENT_DEPTH {
         return DispatchOutcome::Error(format!(
             "subagent depth limit reached (max {}): refusing to spawn another level",
@@ -54,6 +57,7 @@ pub(crate) fn dispatch_task(
     };
     let title = string_field(args, "description")
         .filter(|d| !d.trim().is_empty())
+        .map(|title| title.chars().take(120).collect())
         .unwrap_or_else(|| "Subagent".to_owned());
     let child = service.create(&title, "now", ctx.cwd.to_str());
     let child_ctx = service.begin_turn_with_mode(
@@ -61,7 +65,7 @@ pub(crate) fn dispatch_task(
         &ctx.model,
         ctx.approval_mode,
         ctx.cwd.clone(),
-        ctx.mode,
+        TurnMode::Ask,
     );
     match run_turn_ext_hooked(
         service,
@@ -71,9 +75,9 @@ pub(crate) fn dispatch_task(
         handlers,
         guardian,
         policy,
-        16,
+        4,
         events,
-        Some(factory),
+        None,
         depth + 1,
         cancel,
         before_edit,

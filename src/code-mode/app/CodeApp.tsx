@@ -324,6 +324,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
                 }}
                 onResume={activeSessionId !== null ? (text) => { sendWithAutoCreate(data, activeSessionId, text, { mode: 'code', titleText: text }); refreshFromSource(); } : undefined}
                 onOpenPane={openPane}
+                onOpenSession={handleSelectSession}
               />
               {rightPane !== undefined && rightPane !== null && (
                 <section className="cm-panes" aria-label="Pane">{rightPane}</section>

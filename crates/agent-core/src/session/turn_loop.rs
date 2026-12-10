@@ -62,7 +62,8 @@ pub use crate::tools::handlers::MAX_TOOL_DETAIL_CHARS;
 
 /// Deepest `task` nesting: top-level (0) → child (1) → grandchild
 /// (2); a `task` call at depth 2 is refused.
-pub const MAX_SUBAGENT_DEPTH: u8 = 2;
+pub const MAX_SUBAGENT_DEPTH: u8 = 1;
+const MAX_SUBAGENTS_PER_TURN: usize = 2;
 
 /// One observable step of a turn, in emission order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -328,6 +329,17 @@ fn run_turn_impl(
     specs.retain(|spec| dispatch::mode_policy::permits(ctx.mode, &spec.name));
 
     let mut tool_seq: u64 = 0;
+    let mut subagents = if user_text.is_some() {
+        0
+    } else {
+        service.messages(&ctx.thread_id).iter().rev()
+            .take_while(|message| !matches!(message, Message::User { .. }))
+            .filter(|message| matches!(message, Message::Tool { name: Some(name), .. } if name == "task"))
+            .count()
+    };
+    if subagents >= MAX_SUBAGENTS_PER_TURN {
+        specs.retain(|spec| spec.name != "task");
+    }
     for round in 1..=max_steps {
         // Deterministic seams only: in-flight work is not preempted.
         if cancel.is_cancelled() {
@@ -381,21 +393,32 @@ fn run_turn_impl(
                 observe(&row);
             }
             let mut applied_edit = None;
-            match dispatch_tool(
-                call,
-                handlers,
-                guardian,
-                policy,
-                &registry,
-                service,
-                ctx,
-                factory,
-                depth,
-                events,
-                cancel,
-                before_edit,
-                &mut applied_edit,
-            ) {
+            let outcome = if call.name == "task" && subagents >= MAX_SUBAGENTS_PER_TURN {
+                DispatchOutcome::Error("This turn has reached its subagent limit.".to_owned())
+            } else {
+                if call.name == "task" {
+                    subagents += 1;
+                    if subagents == MAX_SUBAGENTS_PER_TURN {
+                        specs.retain(|spec| spec.name != "task");
+                    }
+                }
+                dispatch_tool(
+                    call,
+                    handlers,
+                    guardian,
+                    policy,
+                    &registry,
+                    service,
+                    ctx,
+                    factory,
+                    depth,
+                    events,
+                    cancel,
+                    before_edit,
+                    &mut applied_edit,
+                )
+            };
+            match outcome {
                 DispatchOutcome::Done(output) => {
                     let mut message = tool_message(
                         &id, &call_id, call, "done", handlers.spill_or_truncate(&output),
