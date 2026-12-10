@@ -26,7 +26,7 @@ use sha2::{Digest, Sha256};
 use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -53,7 +53,7 @@ pub enum PathError {
     OutsideRoot,
     RootUnavailable,
     NotRegularFile,
-    SnapshotTooLarge { bytes: u64 },
+    SnapshotTooLarge { bytes: u64, limit: u64 },
     NotUtf8,
     Io(io::Error),
 }
@@ -89,8 +89,8 @@ impl fmt::Display for PathError {
             Self::OutsideRoot => write!(f, "path escapes the project root"),
             Self::RootUnavailable => write!(f, "project root is unavailable"),
             Self::NotRegularFile => write!(f, "path is not a regular file"),
-            Self::SnapshotTooLarge { bytes } => {
-                write!(f, "file is {bytes} bytes (max {MAX_SNAPSHOT_BYTES})")
+            Self::SnapshotTooLarge { bytes, limit } => {
+                write!(f, "file is {bytes} bytes (max {limit})")
             }
             Self::NotUtf8 => write!(f, "file is not valid UTF-8"),
             Self::Io(e) => write!(f, "{e}"),
@@ -310,6 +310,11 @@ pub fn case_fold_key(path: &Path) -> String {
 /// bytes are returned exactly (CRLF preserved, RP-I11) — normalisation,
 /// if any, is a comparison-side choice of the caller.
 pub fn snapshot(target: &CheckedTarget) -> Result<Option<String>, PathError> {
+    snapshot_bounded(target, MAX_SNAPSHOT_BYTES as u64)
+}
+
+/// Read a checked UTF-8 file with a caller-specified byte limit.
+pub fn snapshot_bounded(target: &CheckedTarget, limit: u64) -> Result<Option<String>, PathError> {
     let fresh = target.recheck()?;
     let meta = match fs::symlink_metadata(fresh.path()) {
         Ok(meta) => meta,
@@ -319,13 +324,16 @@ pub fn snapshot(target: &CheckedTarget) -> Result<Option<String>, PathError> {
     if !meta.is_file() {
         return Err(PathError::NotRegularFile);
     }
-    if meta.len() > MAX_SNAPSHOT_BYTES as u64 {
-        return Err(PathError::SnapshotTooLarge { bytes: meta.len() });
+    if meta.len() > limit {
+        return Err(PathError::SnapshotTooLarge { bytes: meta.len(), limit });
     }
-    let bytes = fs::read(fresh.path()).map_err(PathError::Io)?;
-    if bytes.len() > MAX_SNAPSHOT_BYTES {
+    let mut bytes = Vec::new();
+    fs::File::open(fresh.path()).map_err(PathError::Io)?
+        .take(limit.saturating_add(1)).read_to_end(&mut bytes).map_err(PathError::Io)?;
+    if bytes.len() as u64 > limit {
         return Err(PathError::SnapshotTooLarge {
             bytes: bytes.len() as u64,
+            limit,
         });
     }
     String::from_utf8(bytes)

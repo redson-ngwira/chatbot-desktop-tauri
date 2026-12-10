@@ -28,5 +28,5 @@ pub mod policy;
 pub use paths::{
     CheckedTarget, DurabilityOutcome, MAX_DEPTH, MAX_PATH_BYTES, MAX_SNAPSHOT_BYTES, PathError,
     atomic_write, atomic_write_detailed, atomic_write_private, case_fold_key, fullsync_platform,
-    resolve, root_digest, scope_digest, snapshot,
+    resolve, root_digest, scope_digest, snapshot, snapshot_bounded,
 };

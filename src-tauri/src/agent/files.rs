@@ -145,7 +145,7 @@ pub fn read_document_inner(root: &Path, path: &str) -> Result<DocumentContent, S
         }
         Ok(None) => Ok(base(None, None, false, false, true)),
         Err(redchats_code_core::PathError::NotUtf8) => Ok(base(None, None, true, false, false)),
-        Err(redchats_code_core::PathError::SnapshotTooLarge { bytes }) => {
+        Err(redchats_code_core::PathError::SnapshotTooLarge { bytes, .. }) => {
             Ok(base(None, Some(bytes), false, true, false))
         }
         Err(e) => Err(e.to_string()),

@@ -2,7 +2,8 @@
 
 use std::{io::Read, path::{Path, PathBuf}};
 
-use redchats_code_core::{atomic_write, atomic_write_private, paths::sha256_hex, resolve, root_digest, snapshot};
+use redchats_agent_core::session::turn_loop::MAX_EDIT_SNAPSHOT_BYTES;
+use redchats_code_core::{atomic_write, atomic_write_private, paths::sha256_hex, resolve, root_digest, snapshot_bounded};
 use redchats_protocol::Message;
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, State};
@@ -59,7 +60,8 @@ pub(super) fn record(
 }
 
 fn load(dir: &Path, root: &Path, session_id: &str, id: &str) -> Result<Option<UndoRecord>, String> {
-    const MAX_RECORD_BYTES: u64 = 512 * 1024;
+    // A JSON-escaped control byte takes six bytes, plus metadata.
+    const MAX_RECORD_BYTES: u64 = MAX_EDIT_SNAPSHOT_BYTES * 6 + 8 * 1024;
     let dir = scope(dir, root, session_id);
     if !dir.is_dir() { return Ok(None); }
     let name = filename(id);
@@ -114,7 +116,7 @@ pub async fn agent_edit_undo_status(
             let Some(path) = matched_path(&messages, &id) else { continue };
             let Some(record) = load(&dir, &root, &session_id, &id)? else { continue };
             if path != record.path { continue; }
-            let current = resolve(&root, &path).and_then(|target| snapshot(&target));
+            let current = resolve(&root, &path).and_then(|target| snapshot_bounded(&target, MAX_EDIT_SNAPSHOT_BYTES));
             let state = match current {
                 Ok(current) => inspect(&record, current.as_deref()),
                 Err(_) => "changed",
@@ -144,7 +146,7 @@ pub async fn agent_undo_edit(
         let record = load(&dir, &root, &session_id, &message_id)?.ok_or("This edit has no saved undo record.")?;
         if path != record.path { return Err("The undo record does not match the edited file.".to_owned()); }
         let target = resolve(&root, &path).map_err(|error| error.to_string())?;
-        let current = snapshot(&target).map_err(|error| error.to_string())?;
+        let current = snapshot_bounded(&target, MAX_EDIT_SNAPSHOT_BYTES).map_err(|error| error.to_string())?;
         match inspect(&record, current.as_deref()) {
             "restored" => return Ok(path),
             "available" => {}

@@ -42,6 +42,9 @@ pub type ToolObserver<'a> = dyn Fn(&Message) + 'a;
 
 /// Successful fenced text edit, before the row is published to the UI.
 pub type EditObserver<'a> = dyn Fn(&str, &std::path::Path, Option<&str>, &str) + 'a;
+
+/// Largest UTF-8 file captured for direct Agent review and undo.
+pub const MAX_EDIT_SNAPSHOT_BYTES: u64 = 4 * 1024 * 1024;
 use dispatch::{DispatchOutcome, dispatch_tool, tool_message};
 use redchats_execpolicy_rules::Policy;
 use redchats_protocol::Message;
