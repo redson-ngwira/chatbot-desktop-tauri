@@ -59,6 +59,7 @@ fn err_kind(err: &PathError) -> &'static str {
         PathError::NotRegularFile => "not-file",
         PathError::SnapshotTooLarge { .. } => "too-large",
         PathError::NotUtf8 => "not-utf8",
+        PathError::ChangedDuringWrite => "changed-during-write",
         PathError::Io(_) => "io",
     }
 }
@@ -76,6 +77,19 @@ fn accepts_nested_relative_and_new_files() {
     // Not-yet-existing file under an existing directory resolves too.
     let checked = resolve(root.root(), Path::new("src/new/file.rs")).unwrap();
     assert!(checked.path().ends_with("src/new/file.rs"));
+}
+
+#[test]
+fn guarded_atomic_write_leaves_newer_contents_intact() {
+    let root = TempRoot::new("guarded-write");
+    root.write("file.txt", b"newer saved contents");
+    let target = resolve(root.root(), Path::new("file.txt")).unwrap();
+    let error = redchats_code_core::atomic_write_if_unchanged(&target, "old", "patched")
+        .expect_err("the saved file no longer matches the patch input");
+    assert!(matches!(error, PathError::ChangedDuringWrite));
+    assert_eq!(std::fs::read_to_string(target.path()).unwrap(), "newer saved contents");
+    redchats_code_core::atomic_write_if_unchanged(&target, "newer saved contents", "patched").unwrap();
+    assert_eq!(std::fs::read_to_string(target.path()).unwrap(), "patched");
 }
 
 #[test]

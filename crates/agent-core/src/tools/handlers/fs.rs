@@ -4,9 +4,11 @@
 //! resolve under the root, and any target whose canonical form
 //! escapes the root is [`ToolError::OutsideRoot`].
 
-use std::path::PathBuf;
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
 
 use redchats_apply_patch::{PatchError, apply_search_replace};
+use redchats_code_core::{CheckedTarget, PathError, atomic_write, atomic_write_if_unchanged, resolve, snapshot_bounded};
 use redchats_file_search::{FileSearchError, GrepMatch, GrepMode, find_files, grep};
 
 use super::{ToolError, ToolHandlers};
@@ -14,6 +16,9 @@ use super::{ToolError, ToolHandlers};
 /// Whole-file cap for [`ToolHandlers::read_file`] (256 KiB),
 /// mirroring the context-fragments text-file cap.
 pub const MAX_READ_BYTES: u64 = 256 * 1024;
+
+/// Bound the text held while preparing a search-and-replace edit.
+const MAX_PATCH_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Match cap for [`ToolHandlers::grep_tool`].
 pub const MAX_GREP_MATCHES: usize = 1_000;
@@ -94,28 +99,26 @@ impl ToolHandlers {
     /// Write `content` to `path` inside the root, creating parent
     /// directories as needed. An existing file is overwritten.
     pub fn write_file(&self, path: &str, content: &str) -> Result<(), ToolError> {
-        let resolved = self.resolve_for_write(path)?;
-        if let Some(parent) = resolved.parent() {
+        let target = self.mutation_target(path)?;
+        if let Some(parent) = target.path().parent() {
             std::fs::create_dir_all(parent).map_err(|source| io_error(path, source))?;
         }
-        std::fs::write(&resolved, content).map_err(|source| io_error(path, source))
+        atomic_write(&target, content).map_err(|error| mutation_error(path, error))
     }
 
     /// Replace the single occurrence of `find` in the file at `path`
     /// with `replace` (via `redchats-apply-patch`, exactly-once
     /// semantics) and write the result back.
     pub fn edit_file(&self, path: &str, find: &str, replace: &str) -> Result<(), ToolError> {
-        let resolved = self.resolve_existing(path)?;
-        let content = std::fs::read_to_string(&resolved).map_err(|source| {
-            if source.kind() == std::io::ErrorKind::NotFound {
-                ToolError::NotFound {
-                    path: path.to_owned(),
-                }
-            } else {
-                io_error(path, source)
-            }
-        })?;
-        let patched = apply_search_replace(&content, find, replace).map_err(|source| {
+        let target = self.mutation_target(path)?;
+        let content = snapshot_bounded(&target, MAX_PATCH_BYTES)
+            .map_err(|error| mutation_error(path, error))?
+            .ok_or_else(|| ToolError::NotFound { path: path.to_owned() })?;
+        let use_crlf = content.contains("\r\n")
+            && content.match_indices('\n').all(|(index, _)| index > 0 && content.as_bytes()[index - 1] == b'\r');
+        let find = patch_line_endings(find, use_crlf);
+        let replace = patch_line_endings(replace, use_crlf);
+        let patched = apply_search_replace(&content, &find, &replace).map_err(|source| {
             let detail = match source {
                 PatchError::NotFound => {
                     format!("find text not found in {path}")
@@ -124,7 +127,21 @@ impl ToolHandlers {
             };
             ToolError::InvalidArgs { detail }
         })?;
-        std::fs::write(&resolved, patched).map_err(|source| io_error(path, source))
+        if patched == content {
+            return Ok(());
+        }
+        atomic_write_if_unchanged(&target, &content, &patched)
+            .map_err(|error| mutation_error(path, error))
+    }
+
+    fn mutation_target(&self, path: &str) -> Result<CheckedTarget, ToolError> {
+        let checked = self.resolve_for_write(path)?;
+        let relative = if Path::new(path).is_absolute() {
+            checked.strip_prefix(self.root()).map_err(|_| ToolError::OutsideRoot { path: path.to_owned() })?
+        } else {
+            Path::new(path)
+        };
+        resolve(self.root(), relative).map_err(|error| mutation_error(path, error))
     }
 
     /// Substring-search file contents under the root for `query`,
@@ -143,6 +160,23 @@ impl ToolHandlers {
     pub fn glob_tool(&self, pattern: &str) -> Result<Vec<PathBuf>, ToolError> {
         find_files(self.root(), Some(pattern), MAX_GLOB_RESULTS)
             .map_err(|source| search_error(pattern, source))
+    }
+}
+
+fn patch_line_endings(text: &str, use_crlf: bool) -> Cow<'_, str> {
+    if use_crlf && text.contains('\n') {
+        Cow::Owned(text.replace("\r\n", "\n").replace('\n', "\r\n"))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
+fn mutation_error(path: &str, error: PathError) -> ToolError {
+    match error {
+        PathError::Io(source) => io_error(path, source),
+        PathError::OutsideRoot | PathError::SymlinkComponent { .. } => ToolError::OutsideRoot { path: path.to_owned() },
+        PathError::SnapshotTooLarge { bytes, limit } => ToolError::TooLarge { path: path.to_owned(), size: bytes, limit },
+        other => ToolError::InvalidArgs { detail: other.to_string() },
     }
 }
 
@@ -361,6 +395,17 @@ mod tests {
             handlers.edit_file("missing.rs", "a", "b"),
             Err(ToolError::NotFound { .. })
         ));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn edit_file_accepts_model_line_endings_for_crlf_sources() {
+        let (handlers, root) = handlers_with_file("edit-crlf", "code.rs", "one\r\ntwo\r\nthree\r\n");
+        handlers.edit_file("code.rs", "one\ntwo", "edited\nsecond").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(root.join("code.rs")).unwrap(),
+            "edited\r\nsecond\r\nthree\r\n"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

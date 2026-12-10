@@ -55,6 +55,7 @@ pub enum PathError {
     NotRegularFile,
     SnapshotTooLarge { bytes: u64, limit: u64 },
     NotUtf8,
+    ChangedDuringWrite,
     Io(io::Error),
 }
 
@@ -93,6 +94,7 @@ impl fmt::Display for PathError {
                 write!(f, "file is {bytes} bytes (max {limit})")
             }
             Self::NotUtf8 => write!(f, "file is not valid UTF-8"),
+            Self::ChangedDuringWrite => write!(f, "file changed while preparing the edit; read it again before retrying"),
             Self::Io(e) => write!(f, "{e}"),
         }
     }
@@ -356,7 +358,16 @@ pub fn atomic_write(target: &CheckedTarget, contents: &str) -> Result<(), PathEr
 /// Atomic write forcing `0o600` on unix (off-unix: mode distinction is a
 /// no-op and Windows ACL proof stays B-WIN; the write itself is atomic).
 pub fn atomic_write_private(target: &CheckedTarget, contents: &str) -> Result<(), PathError> {
-    write_atomic(target, contents.as_bytes(), WriteMode::Private).map(|_| ())
+    write_atomic(target, contents.as_bytes(), WriteMode::Private, None).map(|_| ())
+}
+
+/// Replace an existing text file if it still matches the version used to prepare the change.
+pub fn atomic_write_if_unchanged(
+    target: &CheckedTarget,
+    expected: &str,
+    contents: &str,
+) -> Result<(), PathError> {
+    write_atomic(target, contents.as_bytes(), WriteMode::Preserve, Some(expected)).map(|_| ())
 }
 
 // RP-U14 outcome/platform/probe live in `durability` (kept out of
@@ -370,19 +381,27 @@ pub fn atomic_write_detailed(
     target: &CheckedTarget,
     contents: &str,
 ) -> Result<DurabilityOutcome, PathError> {
-    write_atomic(target, contents.as_bytes(), WriteMode::Preserve)
+    write_atomic(target, contents.as_bytes(), WriteMode::Preserve, None)
 }
 
 fn write_atomic(
     target: &CheckedTarget,
     bytes: &[u8],
     mode: WriteMode,
+    expected: Option<&str>,
 ) -> Result<DurabilityOutcome, PathError> {
     let fresh = target.recheck()?;
     let path = fresh.path().to_path_buf();
     let tmp = temp_sibling(&path);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    if mode == WriteMode::Private {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&tmp).map_err(PathError::Io)?;
     let result = (|| -> Result<DurabilityOutcome, PathError> {
-        let mut file = fs::File::create(&tmp).map_err(PathError::Io)?;
         file.write_all(bytes).map_err(PathError::Io)?;
         apply_write_mode(&tmp, &path, mode)?;
         file.sync_all().map_err(PathError::Io)?;
@@ -390,6 +409,17 @@ fn write_atomic(
         // close+rename, so the flushed inode is the one being renamed.
         let outcome = fullsync_after_sync(&file);
         drop(file);
+        let latest = target.recheck()?;
+        if latest.path() != path.as_path() {
+            return Err(PathError::ChangedDuringWrite);
+        }
+        if let Some(expected) = expected {
+            match snapshot_bounded(&latest, expected.len() as u64) {
+                Ok(Some(current)) if current == expected => {}
+                Err(error @ PathError::Io(_)) => return Err(error),
+                _ => return Err(PathError::ChangedDuringWrite),
+            }
+        }
         fs::rename(&tmp, &path).map_err(PathError::Io)?;
         Ok(outcome)
     })();
@@ -420,10 +450,7 @@ fn apply_write_mode(_tmp: &Path, _existing: &Path, _mode: WriteMode) -> Result<(
 fn temp_sibling(path: &Path) -> PathBuf {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let base = path
-        .file_name()
-        .map_or_else(|| "tmp".to_owned(), |n| n.to_string_lossy().into_owned());
-    path.with_file_name(format!(".{base}.redchats-tmp-{}-{n}", std::process::id()))
+    path.with_file_name(format!(".redchats-tmp-{}-{n}", std::process::id()))
 }
 
 /// Hex SHA-256 of `account + "\0" + root` — the journal scope-file name

@@ -3,7 +3,7 @@
 use std::{io::Read, path::{Path, PathBuf}};
 
 use redchats_agent_core::session::turn_loop::MAX_EDIT_SNAPSHOT_BYTES;
-use redchats_code_core::{atomic_write, atomic_write_private, paths::sha256_hex, resolve, root_digest, snapshot_bounded};
+use redchats_code_core::{atomic_write_if_unchanged, atomic_write_private, paths::sha256_hex, resolve, root_digest, snapshot_bounded};
 use redchats_protocol::Message;
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, State};
@@ -153,7 +153,8 @@ pub async fn agent_undo_edit(
             _ => return Err("The file changed after this edit. Review the current file before restoring anything.".to_owned()),
         }
         if let Some(before) = record.before.as_deref() {
-            atomic_write(&target, before).map_err(|error| error.to_string())?;
+            let expected = current.as_deref().ok_or("The edited file is missing.")?;
+            atomic_write_if_unchanged(&target, expected, before).map_err(|error| error.to_string())?;
         } else {
             let target = target.recheck().map_err(|error| error.to_string())?;
             std::fs::remove_file(target.path()).map_err(|error| error.to_string())?;
