@@ -18,6 +18,7 @@ use redchats_tools::ToolSpec;
 use serde_json::{Value, json};
 
 use super::mapping::parse_agent_turn_response;
+use super::context_notes::{ContextNotes, MAX_NOTE_BYTES};
 use super::turn_stream::{MAX_FRAME_BYTES, MEDIA_TYPE, read_turn_stream};
 use super::{GatewayConversationClient, error_detail, retryable};
 use crate::agent::turns::project_context::ProjectContext;
@@ -46,7 +47,7 @@ const AGENT_TURN_ALLOWED_NAMES: [&str; 9] = [
     "create_directory",
 ];
 
-fn cap_atom_bytes(text: &str, max: usize) -> String {
+pub(super) fn cap_atom_bytes(text: &str, max: usize) -> String {
     if text.len() <= max {
         return text.to_owned();
     }
@@ -243,7 +244,12 @@ pub fn agent_turn_transcript(history: &[Message]) -> Result<Vec<Value>, String> 
             Message::User { text, .. } => {
                 flush_tool_group(&mut pending, &mut units, &mut seen, false)?;
                 if !text.trim().is_empty() {
-                    units.push(Proj::Entry(json!({"role": "user", "content": text})));
+                    let content = if Some(index) == newest_user {
+                        text.to_owned()
+                    } else {
+                        cap_atom_bytes(text, AGENT_TURN_MAX_CONTENT_BYTES)
+                    };
+                    units.push(Proj::Entry(json!({"role": "user", "content": content})));
                 }
             }
             Message::Assistant { text, .. } => {
@@ -285,39 +291,47 @@ pub fn agent_turn_transcript(history: &[Message]) -> Result<Vec<Value>, String> 
         return Err("no user message to start the transcript".to_owned());
     };
     entries.drain(..first_user);
-    let total = |es: &[Value]| es.iter().map(entry_cost).sum::<usize>();
-    while entries.len() > AGENT_TURN_MAX_ENTRIES || total(&entries) > AGENT_TURN_MAX_TOTAL_BYTES {
-        // Drop the oldest complete group (user .. next user) whole.
-        if let Some(second) = entries
-            .iter()
-            .skip(1)
-            .position(|e| e.get("role").and_then(Value::as_str) == Some("user"))
-            .map(|i| i + 1)
-        {
-            entries.drain(..second);
-            continue;
+    let mut total = entries.iter().map(entry_cost).sum::<usize>();
+    if entries.len() > AGENT_TURN_MAX_ENTRIES || total > AGENT_TURN_MAX_TOTAL_BYTES {
+        let mut notes = ContextNotes::default();
+        let mut first = 0;
+        let target_bytes = AGENT_TURN_MAX_TOTAL_BYTES - MAX_NOTE_BYTES;
+        // Advance a cursor over whole turns. Drain once: a long thread
+        // should not shift or recount the remaining transcript per turn.
+        while entries.len() - first > AGENT_TURN_MAX_ENTRIES || total > target_bytes {
+            let Some(next) = entries[first + 1..].iter()
+                .position(|entry| entry["role"].as_str() == Some("user"))
+                .map(|offset| first + 1 + offset)
+            else { break };
+            let omitted = &entries[first..next];
+            total -= omitted.iter().map(entry_cost).sum::<usize>();
+            notes.remember(omitted);
+            first = next;
         }
+        entries.drain(..first);
         // Sole remaining turn: drop old tool rounds, preserving the
         // latest results so the model cannot retry already-run work
         // simply because the current response did not fit.
-        let Some(start) = entries.iter().position(|e| e.get("calls").is_some()) else {
-            break;
-        };
-        let mut end = start + 1;
-        while entries
-            .get(end)
-            .is_some_and(|e| e.get("role").and_then(Value::as_str) == Some("tool"))
-        {
-            end += 1;
+        while entries.len() > AGENT_TURN_MAX_ENTRIES || total > AGENT_TURN_MAX_TOTAL_BYTES {
+            let Some(start) = entries.iter().position(|e| e.get("calls").is_some()) else { break };
+            let mut end = start + 1;
+            while entries.get(end).is_some_and(|e| e["role"].as_str() == Some("tool")) {
+                end += 1;
+            }
+            if !entries[end..].iter().any(|e| e.get("calls").is_some()) {
+                break;
+            }
+            let omitted = &entries[start..end];
+            total -= omitted.iter().map(entry_cost).sum::<usize>();
+            notes.remember(omitted);
+            entries.drain(start..end);
         }
-        if !entries[end..].iter().any(|e| e.get("calls").is_some()) {
-            break;
-        }
-        entries.drain(start..end);
+        notes.attach(&mut entries[0], AGENT_TURN_MAX_TOTAL_BYTES.saturating_sub(total));
+        total = entries.iter().map(entry_cost).sum::<usize>();
     }
     let valid = !entries.is_empty()
         && entries.len() <= AGENT_TURN_MAX_ENTRIES
-        && total(&entries) <= AGENT_TURN_MAX_TOTAL_BYTES
+        && total <= AGENT_TURN_MAX_TOTAL_BYTES
         && entries[0].get("role").and_then(Value::as_str) == Some("user")
         && entries
             .last()

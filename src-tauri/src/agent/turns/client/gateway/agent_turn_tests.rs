@@ -228,8 +228,35 @@ fn transcript_truncates_oldest_groups_to_entry_cap() {
     assert!(entries.len() <= 80, "len {}", entries.len());
     assert_eq!(entries.len(), 79);
     assert_eq!(entries[0]["role"], "user");
-    assert_eq!(entries[0]["content"], "prompt 6");
+    let first = entries[0]["content"].as_str().unwrap();
+    assert!(first.contains("User request: \"prompt 0\""));
+    assert!(first.ends_with("prompt 6"));
     assert_eq!(entries.last().unwrap()["content"], "final prompt");
+}
+
+#[test]
+fn transcript_keeps_finished_actions_when_an_active_turn_loses_old_rounds() {
+    let mut history = vec![user("u1", "Inspect the repository")];
+    let big = "x".repeat(55_000);
+    for index in 1..=4 {
+        let round = if index < 4 { 1 } else { 2 };
+        history.push(call_row(
+            &format!("tool-1-{index}-r{round}"),
+            &format!("call-{index}"),
+            "read_file",
+            &format!(r#"{{"path":"part-{index}.rs"}}"#),
+            if index == 2 { "error" } else { "done" },
+            &big,
+        ));
+    }
+    let entries = agent_turn_transcript(&history).unwrap();
+    assert_eq!(roles(&entries), ["user", "assistant", "tool"]);
+    let first = entries[0]["content"].as_str().unwrap();
+    assert!(first.contains("Tool read_file finished for \"part-1.rs\""));
+    assert!(first.contains("Tool read_file failed for \"part-2.rs\""));
+    assert!(first.ends_with("Inspect the repository"));
+    assert_eq!(entries[1]["calls"][0]["id"], "call-4");
+    assert_eq!(entries[2]["content"], big);
 }
 
 #[test]
