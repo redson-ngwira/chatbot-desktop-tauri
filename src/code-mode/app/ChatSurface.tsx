@@ -13,6 +13,7 @@ import PlanCard from '../chat/PlanCard.tsx';
 import OnRepoRail from '../panes/OnRepoRail.tsx';
 import type { PaneKind } from '../panes/paneModel.ts';
 import { useThreadFollow } from '../chat/useThreadFollow.ts';
+import type { TurnReview } from '../chat/turnChanges.ts';
 
 export interface ChatSurfaceProps {
   /** External chat override slot (CodeApp `chat` prop). */
@@ -25,7 +26,7 @@ export interface ChatSurfaceProps {
   composerThread: ReactNode;
   onPlanNewIdea(): void;
   onSuggestion(prompt: string): void;
-  onReviewChanges(): void;
+  onReviewChanges(review: TurnReview): void;
   /** Opens the named file/canvas from a card or `canvas:` link, when wired. */
   onOpenCanvas?: (file?: string) => void;
   /** Opens the Browser pane at an artifact card's url, when wired. */

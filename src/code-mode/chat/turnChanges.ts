@@ -1,9 +1,28 @@
 import type { ChangedFile, ChatMessage } from '../app/data.ts';
+import { countDiffStat } from './diffStat.ts';
 
 type ToolMessage = Extract<ChatMessage, { kind: 'tool' }>;
+type SummaryMessage = Extract<ChatMessage, { kind: 'files-changed' }>;
 
 const EDIT_TOOLS = new Set(['write_file', 'edit_file']);
 const FILE_TOOLS = new Set([...EDIT_TOOLS, 'read_file', 'read_document']);
+
+export interface TurnReview {
+  files: ChangedFile[];
+  edits: ToolMessage[];
+}
+
+export function turnReviewAt(messages: ChatMessage[], index: number, summary: SummaryMessage): TurnReview {
+  const edits: ToolMessage[] = [];
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    if (!message || message.kind === 'user') break;
+    if (message.kind === 'tool' && message.stat === 'done' && EDIT_TOOLS.has(message.name ?? '')) {
+      edits.push(message);
+    }
+  }
+  return { files: summary.files, edits: edits.reverse() };
+}
 
 export function toolFilePath(message: ToolMessage): string | undefined {
   if (message.name && FILE_TOOLS.has(message.name)) return toolPath(message);
@@ -46,7 +65,7 @@ export function withTurnChanges(messages: ChatMessage[]): ChatMessage[] {
       explicitSummary = true;
     } else if (message.kind === 'tool' && message.stat === 'done' && EDIT_TOOLS.has(message.name ?? '')) {
       const path = toolFilePath(message);
-      if (path) changes.set(path, { path });
+      if (path) changes.set(path, { path, stat: changes.has(path) ? undefined : countDiffStat(message.diff) });
     }
     result.push(message);
   }

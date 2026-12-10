@@ -6,7 +6,7 @@ import CanvasCard from './CanvasCard.tsx';
 import FilesChangedCard from './FilesChangedCard.tsx';
 import PlanCard from './PlanCard.tsx';
 import ToolRow from './ToolRow.tsx';
-import { withTurnChanges } from './turnChanges.ts';
+import { turnReviewAt, withTurnChanges, type TurnReview } from './turnChanges.ts';
 import UserBubble from './UserBubble.tsx';
 import { lastAssistantIndex, lastToolIndex } from './messageListModel.ts';
 import { lastUserTextBefore, usageLimitBannerIndex } from './usageLimit.ts';
@@ -34,7 +34,7 @@ export default function MessageList({
   /** Session key for persisted assistant feedback votes. */
   sessionId?: string | null;
   /** Opens the Changes review pane from a files-changed card, when wired. */
-  onReviewChanges?: () => void;
+  onReviewChanges?: (review: TurnReview) => void;
   onOpenFile?: (path: string) => void;
   onOpenDirectory?: (path: string) => void;
   /** Opens the named canvas/file from an artifact card or `canvas:` link. */
@@ -134,7 +134,7 @@ export default function MessageList({
                 <FilesChangedCard
                   key={message.id}
                   files={message.files}
-                  onReview={onReviewChanges}
+                  onReview={onReviewChanges ? () => onReviewChanges(turnReviewAt(messages, index, message)) : undefined}
                   onOpenFile={onOpenFile}
                 />
               );

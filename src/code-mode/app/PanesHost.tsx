@@ -16,6 +16,8 @@ import type { CodeDataSource } from './data.ts';
 import type { MentionFile } from '../composer/MentionMenu.tsx';
 import { isTauriAvailable } from '../panes/browserPreview.ts';
 import { useWorkspaceState } from './workspaceRoot.ts';
+import type { TurnReview } from '../chat/turnChanges.ts';
+import TurnReviewPane from '../panes/TurnReviewPane.tsx';
 
 const DIFF_TAB: PaneTab = { id: 'tab-diff', label: 'Changes', kind: 'diff' };
 const SIDECHAT_TAB: PaneTab = { id: 'tab-sidechat', label: 'New Side Chat', kind: 'sidechat' };
@@ -84,6 +86,8 @@ export interface PanesHostProps {
   /** Shared CodeDataSource for SideChatPane (real send/models); absent = preview-only. */
   data?: CodeDataSource;
   onSendBrowserAnnotations?: (text: string) => Promise<void>;
+  turnReview?: TurnReview;
+  onOpenWorkspaceChanges?: () => void;
   /**
    * Plan document key (agent_plan_get/save). CodeApp threads the active
    * session id so real plans key to that session; when omitted, a stable
@@ -131,7 +135,7 @@ function chipFromSelection(ref: SelectionRef): ContextChip {
  * tab with that selection attached as a reference chip. Pane bodies
  * are bridge-backed inside Tauri (fixture state outside it).
  */
-export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, parentLabel, sideChatTitle, accountId, data, mentionFiles, onSendBrowserAnnotations, planSessionId: planSessionIdProp }: PanesHostProps) {
+export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, parentLabel, sideChatTitle, accountId, data, mentionFiles, onSendBrowserAnnotations, turnReview, onOpenWorkspaceChanges, planSessionId: planSessionIdProp }: PanesHostProps) {
   const [tabState, setTabState] = useState<TabState>(initialTabs);
   const [sideChips, setSideChips] = useState<ContextChip[]>([]);
   const [sideChatFirstText, setSideChatFirstText] = useState<string | null>(null);
@@ -236,6 +240,10 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
           />
         );
       case 'diff':
+        if (turnReview) return (
+          <TurnReviewPane review={turnReview} onOpenFile={openFileInEditor}
+            onOpenWorkspaceChanges={onOpenWorkspaceChanges} />
+        );
         return (
           <DiffReviewPane
             account={accountId ?? undefined}

@@ -8,6 +8,7 @@ import SettingsShell, { useSessionUserLabel } from '../settings/page/SettingsShe
 import { configureWorkspaceAccount } from './workspaceRoot.ts';
 import MarketplacePage from '../settings/marketplace/MarketplacePage.tsx';
 import ChatSurface from './ChatSurface.tsx';
+import type { TurnReview } from '../chat/turnChanges.ts';
 import { sendBrowserAnnotations } from './sendBrowserAnnotations.ts';
 import { useChatSplits } from './useChatSplits.tsx';
 import { useHostTheme } from './useHostTheme.ts';
@@ -62,6 +63,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   const [nav, setNav] = useState(() => initialHistory(data.sessions()[0]?.id ?? null));
   const [mainChips, setMainChips] = useState<ContextChip[]>([]);
   const [panesOpen, setPanesOpen] = useState(false);
+  const [turnReview, setTurnReview] = useState<{ sessionId: string | null; review: TurnReview } | null>(null);
   const [canvasDemo, setCanvasDemo] = useState(false);
   const [paneSignal, setPaneSignal] = useState<{ kind: PaneKind; nonce: number } | null>(null);
   const [customizeTabHint, setCustomizeTabHint] = useState<CustomizeTab>('Rules');
@@ -87,6 +89,8 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
     <PanesHost
       onAddToChat={(chip) => setMainChips((chips) => withContextChip(chips, chip))}
       activateSignal={paneSignal}
+      turnReview={turnReview?.sessionId === activeSessionId ? turnReview?.review : undefined}
+      onOpenWorkspaceChanges={() => setTurnReview(null)}
       onEmpty={() => setPanesOpen(false)}
       canvasDemo={canvasDemo} parentLabel={activeSession?.title} accountId={accountId} data={data} mentionFiles={mentionFiles}
       planSessionId={activeSessionId ?? undefined}
@@ -101,6 +105,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   ) : null);
 
   function openPane(kind: PaneKind, target?: string): void {
+    if (kind === 'diff') setTurnReview(null);
     setPanesOpen(true); setPaneSignal((s) => ({ kind, target, nonce: (s?.nonce ?? 0) + 1 }));
   }
   function openCanvasDemo(): void { setCanvasDemo(true); openPane('canvas'); }
@@ -279,7 +284,10 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
                   setComposerSeed((s) => ({ ...s, mode: 'plan', nonce: s.nonce + 1 }))}
                 onSuggestion={(prompt) =>
                   setComposerSeed((s) => ({ ...s, text: prompt, nonce: s.nonce + 1 }))}
-                onReviewChanges={() => openPane('diff')}
+                onReviewChanges={(review) => {
+                  openPane('diff');
+                  setTurnReview({ sessionId: activeSessionId, review });
+                }}
                 onOpenCanvas={(file) => file ? openPane('editor', file) : openCanvasDemo()}
                 onBranch={forkActiveSession}
                 onOpenBrowser={(url) => openPane('browser', url)}

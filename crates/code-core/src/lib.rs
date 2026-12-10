@@ -21,6 +21,7 @@
 pub mod dto;
 pub mod durability;
 pub mod excluded;
+pub mod line_diff;
 pub mod paths;
 pub mod policy;
 

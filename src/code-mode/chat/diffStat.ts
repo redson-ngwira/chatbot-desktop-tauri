@@ -58,3 +58,15 @@ export function parseStat(stat: string | undefined | null): ParsedStat | null {
     raw: stat,
   };
 }
+
+/** Count only complete previews. An absent preview has no known totals. */
+export function countDiffStat(lines: readonly { kind: 'add' | 'del' | 'ctx' }[] | undefined): string | undefined {
+  if (!lines?.length) return;
+  let added = 0;
+  let removed = 0;
+  for (const line of lines) {
+    if (line.kind === 'add') added += 1;
+    else if (line.kind === 'del') removed += 1;
+  }
+  return [added ? `+${added}` : '', removed ? `-${removed}` : ''].filter(Boolean).join(' ') || undefined;
+}

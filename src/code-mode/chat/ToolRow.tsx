@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import type { ChatMessage } from '../app/data.ts';
 import DiffBlock from './DiffBlock.tsx';
-import { parseStat } from './diffStat.ts';
+import { countDiffStat, parseStat } from './diffStat.ts';
 import { toolDirectoryPath, toolFilePath } from './turnChanges.ts';
 import { deriveToolCallState, isPastTenseVerb, type ToolCallState } from './toolCallState.ts';
 import './toolCall.css';
@@ -57,7 +57,7 @@ export default function ToolRow({
   // failed via a host upsert); an explicit toggle wins afterwards.
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const open = userOpen ?? state === 'failed';
-  const stat = parseStat(message.stat);
+  const stat = parseStat(countDiffStat(message.diff) ?? message.stat);
   const expandable = Boolean(
     message.detail || message.files || (message.diff && message.diff.length > 0),
   );

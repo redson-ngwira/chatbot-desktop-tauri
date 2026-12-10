@@ -30,6 +30,7 @@
 
 mod cancel;
 mod dispatch;
+mod edit_preview;
 
 #[cfg(test)]
 mod tests;
@@ -362,6 +363,7 @@ fn run_turn_impl(
                 }
                 observe(&row);
             }
+            let edit_preview = edit_preview::EditPreview::capture(call, ctx);
             match dispatch_tool(
                 call,
                 handlers,
@@ -377,18 +379,13 @@ fn run_turn_impl(
                 before_edit,
             ) {
                 DispatchOutcome::Done(output) => {
-                    append_tool_message(
-                        service,
-                        ctx,
-                        observer,
-                        tool_message(
-                            &id,
-                            &call_id,
-                            call,
-                            "done",
-                            handlers.spill_or_truncate(&output),
-                        ),
-                    )?;
+                    let mut message = tool_message(
+                        &id, &call_id, call, "done", handlers.spill_or_truncate(&output),
+                    );
+                    if let Some(preview) = edit_preview {
+                        preview.attach(&mut message);
+                    }
+                    append_tool_message(service, ctx, observer, message)?;
                     events.push(TurnEvent::ToolFinished {
                         name: call.name.clone(),
                         stat: "done".to_owned(),
