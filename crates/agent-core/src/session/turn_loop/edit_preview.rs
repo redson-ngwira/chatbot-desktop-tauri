@@ -1,51 +1,23 @@
 //! Bounded, persisted previews for successful local edits.
 
-use std::path::Path;
-
-use redchats_code_core::{
-    CheckedTarget,
-    line_diff::{DiffKind, MAX_DIFF_CELLS, diff_lines, hunk_ranges},
-    resolve, snapshot_bounded,
-};
+use redchats_code_core::line_diff::{DiffKind, MAX_DIFF_CELLS, diff_lines, hunk_ranges};
 use redchats_protocol::{DiffLine, DiffLineKind, Message};
-use serde_json::Value;
 
-use crate::{client::ToolCallReq, session::TurnContext};
-use super::{EditObserver, MAX_EDIT_SNAPSHOT_BYTES};
+use crate::tools::handlers::fs::AppliedTextEdit;
+use super::EditObserver;
 
 const MAX_PREVIEW_LINES: usize = 180;
 const MAX_PREVIEW_BYTES: usize = 24 * 1024;
 
-pub(super) struct EditPreview {
-    target: CheckedTarget,
-    before: Option<String>,
-}
-
-impl EditPreview {
-    pub(super) fn capture(call: &ToolCallReq, ctx: &TurnContext) -> Option<Self> {
-        if !ctx.mode.permits_mutations() || !matches!(call.name.as_str(), "write_file" | "edit_file") {
-            return None;
-        }
-        let args: Value = serde_json::from_str(&call.args_json).ok()?;
-        let path = args.get("path")?.as_str()?;
-        let target = resolve(&ctx.cwd, Path::new(path)).ok()?;
-        let before = snapshot_bounded(&target, MAX_EDIT_SNAPSHOT_BYTES).ok()?;
-        Some(Self { target, before })
+/// Use the exact text pair from the successful write. A later filesystem
+/// read could pick up unrelated edits and make them appear to be the Agent's.
+pub(super) fn attach(edit: &AppliedTextEdit, message: &mut Message, observe: Option<&EditObserver<'_>>) {
+    let Message::Tool { id, diff, .. } = message else { return };
+    let before = edit.before.as_deref();
+    if let Some(observe) = observe {
+        observe(id, &edit.path, before, &edit.after);
     }
-
-    /// Attach only to a successful call and only after reading the actual
-    /// on-disk result. Preview failures never change the tool's outcome.
-    pub(super) fn attach(self, message: &mut Message, observe: Option<&EditObserver<'_>>) {
-        let Message::Tool { id, diff, .. } = message else { return };
-        let Ok(Some(after)) = snapshot_bounded(&self.target, MAX_EDIT_SNAPSHOT_BYTES) else { return };
-        let before = self.before.as_deref();
-        if before != Some(after.as_str()) {
-            if let Some(observe) = observe {
-                observe(id, self.target.relative(), before, &after);
-            }
-        }
-        *diff = inline_diff(before, Some(&after));
-    }
+    *diff = inline_diff(before, Some(&edit.after));
 }
 
 fn inline_diff(before: Option<&str>, after: Option<&str>) -> Option<Vec<DiffLine>> {

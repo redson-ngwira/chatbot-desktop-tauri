@@ -20,6 +20,25 @@ pub const MAX_READ_BYTES: u64 = 256 * 1024;
 /// Bound the text held while preparing a search-and-replace edit.
 const MAX_PATCH_BYTES: u64 = 32 * 1024 * 1024;
 
+/// Largest UTF-8 file captured for direct Agent review and undo.
+pub const MAX_EDIT_SNAPSHOT_BYTES: u64 = 4 * 1024 * 1024;
+
+pub(crate) struct AppliedTextEdit {
+    pub(crate) path: PathBuf,
+    pub(crate) before: Option<String>,
+    pub(crate) after: String,
+}
+
+impl AppliedTextEdit {
+    fn capture(target: &CheckedTarget, before: Option<String>, after: String) -> Option<Self> {
+        let limit = MAX_EDIT_SNAPSHOT_BYTES as usize;
+        if before.as_ref().is_some_and(|text| text.len() > limit) || after.len() > limit {
+            return None;
+        }
+        Some(Self { path: target.relative().to_path_buf(), before, after })
+    }
+}
+
 /// Match cap for [`ToolHandlers::grep_tool`].
 pub const MAX_GREP_MATCHES: usize = 1_000;
 
@@ -99,17 +118,41 @@ impl ToolHandlers {
     /// Write `content` to `path` inside the root, creating parent
     /// directories as needed. An existing file is overwritten.
     pub fn write_file(&self, path: &str, content: &str) -> Result<(), ToolError> {
-        let target = self.mutation_target(path)?;
-        if let Some(parent) = target.path().parent() {
-            std::fs::create_dir_all(parent).map_err(|source| io_error(path, source))?;
-        }
+        let target = self.target_for_write(path)?;
         atomic_write(&target, content).map_err(|error| mutation_error(path, error))
+    }
+
+    pub(crate) fn write_file_recorded(&self, path: &str, content: String) -> Result<Option<AppliedTextEdit>, ToolError> {
+        let target = self.target_for_write(path)?;
+        let before = match snapshot_bounded(&target, MAX_EDIT_SNAPSHOT_BYTES) {
+            Ok(before) => before,
+            Err(PathError::SnapshotTooLarge { .. } | PathError::NotUtf8) => {
+                atomic_write(&target, &content).map_err(|error| mutation_error(path, error))?;
+                return Ok(None);
+            }
+            Err(error) => return Err(mutation_error(path, error)),
+        };
+        if before.as_deref() == Some(content.as_str()) {
+            return Ok(None);
+        }
+        atomic_write_if_unchanged(&target, before.as_deref(), &content)
+            .map_err(|error| mutation_error(path, error))?;
+        Ok(AppliedTextEdit::capture(&target, before, content))
     }
 
     /// Replace the single occurrence of `find` in the file at `path`
     /// with `replace` (via `redchats-apply-patch`, exactly-once
     /// semantics) and write the result back.
     pub fn edit_file(&self, path: &str, find: &str, replace: &str) -> Result<(), ToolError> {
+        self.edit_file_recorded(path, find, replace).map(drop)
+    }
+
+    pub(crate) fn edit_file_recorded(
+        &self,
+        path: &str,
+        find: &str,
+        replace: &str,
+    ) -> Result<Option<AppliedTextEdit>, ToolError> {
         let target = self.mutation_target(path)?;
         let content = snapshot_bounded(&target, MAX_PATCH_BYTES)
             .map_err(|error| mutation_error(path, error))?
@@ -128,10 +171,19 @@ impl ToolHandlers {
             ToolError::InvalidArgs { detail }
         })?;
         if patched == content {
-            return Ok(());
+            return Ok(None);
         }
-        atomic_write_if_unchanged(&target, &content, &patched)
-            .map_err(|error| mutation_error(path, error))
+        atomic_write_if_unchanged(&target, Some(&content), &patched)
+            .map_err(|error| mutation_error(path, error))?;
+        Ok(AppliedTextEdit::capture(&target, Some(content), patched))
+    }
+
+    fn target_for_write(&self, path: &str) -> Result<CheckedTarget, ToolError> {
+        let target = self.mutation_target(path)?;
+        if let Some(parent) = target.path().parent() {
+            std::fs::create_dir_all(parent).map_err(|source| io_error(path, source))?;
+        }
+        Ok(target)
     }
 
     fn mutation_target(&self, path: &str) -> Result<CheckedTarget, ToolError> {
@@ -395,6 +447,22 @@ mod tests {
             handlers.edit_file("missing.rs", "a", "b"),
             Err(ToolError::NotFound { .. })
         ));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn recorded_writes_keep_the_committed_pair_and_skip_noops() {
+        let root = temp_root("recorded-writes");
+        let handlers = ToolHandlers::new(root.clone()).unwrap();
+        let created = handlers.write_file_recorded("code.rs", "one".to_owned()).unwrap().unwrap();
+        assert_eq!(created.path, Path::new("code.rs"));
+        assert_eq!(created.before, None);
+        assert_eq!(created.after, "one");
+        assert!(handlers.write_file_recorded("code.rs", "one".to_owned()).unwrap().is_none());
+        let edited = handlers.edit_file_recorded("code.rs", "one", "two").unwrap().unwrap();
+        std::fs::write(root.join("code.rs"), "independent write").unwrap();
+        assert_eq!(edited.before.as_deref(), Some("one"));
+        assert_eq!(edited.after, "two");
         let _ = std::fs::remove_dir_all(&root);
     }
 

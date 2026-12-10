@@ -349,6 +349,12 @@ enum WriteMode {
     Private,
 }
 
+enum ExpectedText<'a> {
+    Any,
+    Missing,
+    Text(&'a str),
+}
+
 /// Atomic write (temp sibling + `sync_all` + rename). Preserves an
 /// existing file's permissions; a new file gets the default umask.
 pub fn atomic_write(target: &CheckedTarget, contents: &str) -> Result<(), PathError> {
@@ -358,16 +364,17 @@ pub fn atomic_write(target: &CheckedTarget, contents: &str) -> Result<(), PathEr
 /// Atomic write forcing `0o600` on unix (off-unix: mode distinction is a
 /// no-op and Windows ACL proof stays B-WIN; the write itself is atomic).
 pub fn atomic_write_private(target: &CheckedTarget, contents: &str) -> Result<(), PathError> {
-    write_atomic(target, contents.as_bytes(), WriteMode::Private, None).map(|_| ())
+    write_atomic(target, contents.as_bytes(), WriteMode::Private, ExpectedText::Any).map(|_| ())
 }
 
-/// Replace an existing text file if it still matches the version used to prepare the change.
+/// Write a text file if it still has the expected contents. `None` expects an absent file.
 pub fn atomic_write_if_unchanged(
     target: &CheckedTarget,
-    expected: &str,
+    expected: Option<&str>,
     contents: &str,
 ) -> Result<(), PathError> {
-    write_atomic(target, contents.as_bytes(), WriteMode::Preserve, Some(expected)).map(|_| ())
+    let expected = expected.map_or(ExpectedText::Missing, ExpectedText::Text);
+    write_atomic(target, contents.as_bytes(), WriteMode::Preserve, expected).map(|_| ())
 }
 
 // RP-U14 outcome/platform/probe live in `durability` (kept out of
@@ -381,14 +388,14 @@ pub fn atomic_write_detailed(
     target: &CheckedTarget,
     contents: &str,
 ) -> Result<DurabilityOutcome, PathError> {
-    write_atomic(target, contents.as_bytes(), WriteMode::Preserve, None)
+    write_atomic(target, contents.as_bytes(), WriteMode::Preserve, ExpectedText::Any)
 }
 
 fn write_atomic(
     target: &CheckedTarget,
     bytes: &[u8],
     mode: WriteMode,
-    expected: Option<&str>,
+    expected: ExpectedText<'_>,
 ) -> Result<DurabilityOutcome, PathError> {
     let fresh = target.recheck()?;
     let path = fresh.path().to_path_buf();
@@ -413,13 +420,7 @@ fn write_atomic(
         if latest.path() != path.as_path() {
             return Err(PathError::ChangedDuringWrite);
         }
-        if let Some(expected) = expected {
-            match snapshot_bounded(&latest, expected.len() as u64) {
-                Ok(Some(current)) if current == expected => {}
-                Err(error @ PathError::Io(_)) => return Err(error),
-                _ => return Err(PathError::ChangedDuringWrite),
-            }
-        }
+        check_expected_text(&latest, expected)?;
         fs::rename(&tmp, &path).map_err(PathError::Io)?;
         Ok(outcome)
     })();
@@ -427,6 +428,19 @@ fn write_atomic(
         let _ = fs::remove_file(&tmp);
     }
     result
+}
+
+fn check_expected_text(target: &CheckedTarget, expected: ExpectedText<'_>) -> Result<(), PathError> {
+    let expected = match expected {
+        ExpectedText::Any => return Ok(()),
+        ExpectedText::Missing => None,
+        ExpectedText::Text(text) => Some(text),
+    };
+    match snapshot_bounded(target, expected.map_or(0, |text| text.len() as u64)) {
+        Ok(current) if current.as_deref() == expected => Ok(()),
+        Err(error @ PathError::Io(_)) => Err(error),
+        _ => Err(PathError::ChangedDuringWrite),
+    }
 }
 
 #[cfg(unix)]

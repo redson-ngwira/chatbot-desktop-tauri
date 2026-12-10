@@ -12,6 +12,7 @@ use crate::guardian::{Guardian, GuardianDecision};
 use crate::session::turn_loop::{BeforeEditHook, TurnCancel, TurnEvent};
 use crate::session::{SessionService, TurnContext};
 use crate::tools::handlers::{ShellOutcome, ToolError, ToolHandlers};
+use crate::tools::handlers::fs::AppliedTextEdit;
 
 pub(super) mod mode_policy;
 mod search;
@@ -50,6 +51,7 @@ pub(crate) fn dispatch_tool(
     events: &mut Vec<TurnEvent>,
     cancel: &TurnCancel,
     before_edit: Option<&BeforeEditHook>,
+    applied_edit: &mut Option<AppliedTextEdit>,
 ) -> DispatchOutcome {
     let args: Value = match serde_json::from_str(&call.args_json) {
         Ok(args) => args,
@@ -118,8 +120,11 @@ pub(crate) fn dispatch_tool(
                 return invalid(detail);
             }
             let bytes = content.len();
-            match handlers.write_file(&path, &content) {
-                Ok(()) => DispatchOutcome::Done(format!("wrote {path} ({bytes} bytes)")),
+            match handlers.write_file_recorded(&path, content) {
+                Ok(edit) => {
+                    *applied_edit = edit;
+                    DispatchOutcome::Done(format!("wrote {path} ({bytes} bytes)"))
+                }
                 Err(source) => DispatchOutcome::Error(source.to_string()),
             }
         }
@@ -136,8 +141,11 @@ pub(crate) fn dispatch_tool(
             if let Some(detail) = before_edit_hook(before_edit, &path) {
                 return invalid(detail);
             }
-            match handlers.edit_file(&path, &find, &replace) {
-                Ok(()) => DispatchOutcome::Done(format!("edited {path}")),
+            match handlers.edit_file_recorded(&path, &find, &replace) {
+                Ok(edit) => {
+                    *applied_edit = edit;
+                    DispatchOutcome::Done(format!("edited {path}"))
+                }
                 Err(source) => DispatchOutcome::Error(source.to_string()),
             }
         }

@@ -154,7 +154,7 @@ pub async fn agent_undo_edit(
         }
         if let Some(before) = record.before.as_deref() {
             let expected = current.as_deref().ok_or("The edited file is missing.")?;
-            atomic_write_if_unchanged(&target, expected, before).map_err(|error| error.to_string())?;
+            atomic_write_if_unchanged(&target, Some(expected), before).map_err(|error| error.to_string())?;
         } else {
             let target = target.recheck().map_err(|error| error.to_string())?;
             std::fs::remove_file(target.path()).map_err(|error| error.to_string())?;

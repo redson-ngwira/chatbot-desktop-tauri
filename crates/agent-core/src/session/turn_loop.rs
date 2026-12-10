@@ -43,8 +43,7 @@ pub type ToolObserver<'a> = dyn Fn(&Message) + 'a;
 /// Successful fenced text edit, before the row is published to the UI.
 pub type EditObserver<'a> = dyn Fn(&str, &std::path::Path, Option<&str>, &str) + 'a;
 
-/// Largest UTF-8 file captured for direct Agent review and undo.
-pub const MAX_EDIT_SNAPSHOT_BYTES: u64 = 4 * 1024 * 1024;
+pub use crate::tools::handlers::fs::MAX_EDIT_SNAPSHOT_BYTES;
 use dispatch::{DispatchOutcome, dispatch_tool, tool_message};
 use redchats_execpolicy_rules::Policy;
 use redchats_protocol::Message;
@@ -381,7 +380,7 @@ fn run_turn_impl(
                 }
                 observe(&row);
             }
-            let edit_preview = edit_preview::EditPreview::capture(call, ctx);
+            let mut applied_edit = None;
             match dispatch_tool(
                 call,
                 handlers,
@@ -395,13 +394,14 @@ fn run_turn_impl(
                 events,
                 cancel,
                 before_edit,
+                &mut applied_edit,
             ) {
                 DispatchOutcome::Done(output) => {
                     let mut message = tool_message(
                         &id, &call_id, call, "done", handlers.spill_or_truncate(&output),
                     );
-                    if let Some(preview) = edit_preview {
-                        preview.attach(&mut message, edit_observer);
+                    if let Some(edit) = applied_edit {
+                        edit_preview::attach(&edit, &mut message, edit_observer);
                     }
                     append_tool_message(service, ctx, observer, message)?;
                     events.push(TurnEvent::ToolFinished {

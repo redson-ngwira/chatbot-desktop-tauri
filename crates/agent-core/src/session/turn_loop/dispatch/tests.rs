@@ -55,6 +55,7 @@ fn code_catalogue_aliases_dispatch_and_host_tools_refuse() {
             &mut Vec::new(),
             &TurnCancel::default(),
             None,
+            &mut None,
         )
     };
 
@@ -188,6 +189,7 @@ fn server_spelled_calls_dispatch_through_translation() {
             &mut Vec::new(),
             &TurnCancel::default(),
             None,
+            &mut None,
         )
     };
 
