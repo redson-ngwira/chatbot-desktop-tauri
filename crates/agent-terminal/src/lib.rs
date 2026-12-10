@@ -25,8 +25,22 @@ pub mod pty;
 pub mod readonly;
 pub mod scrollback;
 pub mod settings;
+pub mod process;
+pub mod session;
+mod delegates;
 
 pub use pty::{TermError, TerminalSession};
 pub use readonly::{AnySession, ReadonlySession, TerminalKind, spawn_readonly};
 pub use scrollback::{ScrollLine, ScrollbackRing, Stream};
 pub use settings::TerminalSettings;
+pub use delegates::{
+    TerminalCloseDto, TerminalInfoDto, TerminalPollDto, TerminalResizeDto, TerminalStartDto,
+    TerminalWriteDto, terminal_close, terminal_list, terminal_poll_output, terminal_resize,
+    terminal_start, terminal_write,
+};
+pub use process::{ShellKind, ShellProfile};
+pub use session::{
+    CLOSE_GRACE, CloseOutcome, MAX_SESSIONS, MAX_TRANSCRIPT_BYTES, OutputBatch, PROGRESS_QUEUE_CAP,
+    PhaseView, REQUIRED_QUEUE_CAP, SessionError, SessionId, SessionInfo, TerminalRegistry,
+    parse_wire,
+};

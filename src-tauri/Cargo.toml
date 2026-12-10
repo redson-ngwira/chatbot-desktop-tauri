@@ -18,6 +18,7 @@ tauri-build = { version = "2.8", features = [] }
 redchats-agent-browser = { version = "0.1.0", path = "../crates/agent-browser" }
 redchats-agent-canvas = { version = "0.1.0", path = "../crates/agent-canvas" }
 redchats-agent-core = { version = "0.1.0", path = "../crates/agent-core" }
+redchats-agent-terminal = { version = "0.1.0", path = "../crates/agent-terminal" }
 redchats-code-core = { version = "0.1.0", path = "../crates/code-core" }
 redchats-code-review = { version = "0.1.0", path = "../crates/code-review" }
 redchats-code-search = { version = "0.1.0", path = "../crates/code-search" }
@@ -35,7 +36,6 @@ redchats-state = { version = "0.1.0", path = "../crates/state" }
 redchats-thread-store = { version = "0.1.0", path = "../crates/thread-store" }
 redchats-tools = { version = "0.1.0", path = "../crates/tools" }
 tauri = { version = "2.13", features = ["unstable"] }
-portable-pty = "0.9"
 url = "2"
 base64 = "0.22"
 futures-util = "0.3"

@@ -86,7 +86,7 @@ impl TerminalRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::terminal::{MAX_SESSIONS, PhaseView};
+    use crate::{MAX_SESSIONS, PhaseView};
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::Duration;

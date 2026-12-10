@@ -1,6 +1,6 @@
 use super::types::{SessionId, SessionInfo, Shared};
 use super::{MAX_SESSIONS, SessionError};
-use crate::terminal::process::{PtyProcess, clamp_size, select_shell_from_env, spawn_pty};
+use crate::process::{PtyProcess, clamp_size, select_shell_from_env, spawn_pty};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

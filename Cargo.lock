@@ -4016,7 +4016,9 @@ dependencies = [
 name = "redchats-agent-terminal"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "portable-pty",
+ "redchats-code-core",
  "serde",
  "thiserror 2.0.21",
 ]
@@ -4159,10 +4161,10 @@ dependencies = [
  "httpdate",
  "libc",
  "notify",
- "portable-pty",
  "redchats-agent-browser",
  "redchats-agent-canvas",
  "redchats-agent-core",
+ "redchats-agent-terminal",
  "redchats-code-core",
  "redchats-code-review",
  "redchats-code-search",
