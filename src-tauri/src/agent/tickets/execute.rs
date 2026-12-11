@@ -230,12 +230,55 @@ pub(super) fn execute_tool_inner(
         ));
     }
 
+    // Folder hooks gate (fail-closed): a deny consumes the ticket
+    // without dispatching. Runs after approval/guardian checks so
+    // declined/forbidden calls never invoke hook commands.
+    {
+        let home = crate::agent::hooks_gate::env_home();
+        let command = match ticket.tool.as_str() {
+            "shell" => string_field(&args, "command"),
+            "run_project_command" => check_command(&args),
+            _ => None,
+        };
+        match crate::agent::hooks_gate::pre_tool_gate(
+            PathBuf::from(&run.root).as_path(),
+            home.as_deref(),
+            &ticket.tool,
+            &ticket.arguments_json,
+            command.as_deref(),
+        ) {
+            crate::agent::hooks_gate::GateDecision::Deny { reason } => {
+                consume(state, ticket_id)?;
+                return Ok(tool_result(
+                    ticket_id,
+                    &ticket,
+                    false,
+                    None,
+                    Some(format!("{reason} (tool not executed)")),
+                    ApprovalOutcome::Declined,
+                ));
+            }
+            crate::agent::hooks_gate::GateDecision::Allow { .. } => {}
+        }
+    }
+
     update_ticket(state, ticket_id, |record| {
         record.consumed = true;
         record.executing = true;
     })?;
     let journal = journal_dir.map(|dir| (run.account.clone(), dir));
-    let dispatched = dispatch_prepared(&ticket, &args, &run.root, decision, journal.as_ref());
+    let mut dispatched = dispatch_prepared(&ticket, &args, &run.root, decision, journal.as_ref());
+    // Post-tool hooks: messages only, appended to string output.
+    let post_messages = {
+        let home = crate::agent::hooks_gate::env_home();
+        crate::agent::hooks_gate::post_tool_messages(
+            PathBuf::from(&run.root).as_path(),
+            home.as_deref(),
+            &ticket.tool,
+            &ticket.arguments_json,
+            dispatched.ok,
+        )
+    };
     let _ = update_ticket(state, ticket_id, |record| record.executing = false);
     // Persisted Always grant: only an explicit `always` decision on
     // a successful dispatch records (decline/`once` never do, a
@@ -246,6 +289,19 @@ pub(super) fn execute_tool_inner(
         && let Some(key) = grant_key_for(ticket.kind, &args)
     {
         state.record_grant(grant_record_for(&key));
+    }
+    if !post_messages.is_empty() {
+        let note = post_messages.join("\n");
+        match &mut dispatched.output {
+            Some(Value::String(text)) => text.push_str(&format!("\n[hook] {note}")),
+            Some(other) => *other = serde_json::json!({ "result": other.clone(), "hookMessages": post_messages }),
+            None => dispatched.output = Some(Value::String(format!("[hook] {note}"))),
+        }
+        if !dispatched.ok
+            && let Some(error) = &mut dispatched.error
+        {
+            error.push_str(&format!(" [hook] {note}"));
+        }
     }
     let outcome = dispatched
         .outcome

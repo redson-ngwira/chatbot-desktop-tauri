@@ -73,10 +73,48 @@ pub fn discover(root: &Path) -> DiscoveryReport {
             scan_root(&root.join(relative), &mut by_name, &mut issues);
         }
     }
+    // Plugin skills: `.redchats/plugins/{local,cache}/<plugin>/skills`
+    // (and one marketplace nesting level, mirrored in home_layout).
+    for location in plugin_skill_roots(&root) {
+        if let Ok(canonical) = location.canonicalize()
+            && canonical.starts_with(&root)
+        {
+            scan_root(&location, &mut by_name, &mut issues);
+        }
+    }
     DiscoveryReport {
         skills: by_name.into_values().collect(),
         issues,
     }
+}
+
+/// `skills/` folders contributed by plugins under this root.
+fn plugin_skill_roots(root: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for parent in [
+        root.join(".redchats/plugins/local"),
+        root.join(".redchats/plugins/cache"),
+        root.join(".redchats/plugins"),
+    ] {
+        let Ok(entries) = fs::read_dir(&parent) else { continue };
+        let mut subs: Vec<PathBuf> = entries.flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .map(|e| e.path())
+            .collect();
+        subs.sort();
+        for sub in subs {
+            out.push(sub.join("skills"));
+            if let Ok(nested) = fs::read_dir(&sub) {
+                let mut deeper: Vec<PathBuf> = nested.flatten()
+                    .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                    .map(|e| e.path().join("skills"))
+                    .collect();
+                deeper.sort();
+                out.extend(deeper);
+            }
+        }
+    }
+    out
 }
 
 fn scan_root(
@@ -114,10 +152,12 @@ fn scan_root(
     for dir in dirs {
         let skill_file = dir.join(SKILL_FILENAME);
         if !fs::symlink_metadata(&skill_file).is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_SKILL_BYTES) {
-            issues.push(DiscoveryIssue {
-                path: dir.clone(),
-                problem: format!("{SKILL_FILENAME} must be a regular file of at most {MAX_SKILL_BYTES} bytes"),
-            });
+            let problem = if skill_file.exists() {
+                format!("{SKILL_FILENAME} must be a regular file of at most {MAX_SKILL_BYTES} bytes")
+            } else {
+                format!("missing {SKILL_FILENAME}")
+            };
+            issues.push(DiscoveryIssue { path: dir.clone(), problem });
             continue;
         }
         match load_skill(&dir) {
@@ -210,5 +250,17 @@ mod tests {
                 .iter()
                 .any(|i| i.problem.contains("description"))
         );
+    }
+
+    #[test]
+    fn plugin_skills_are_discovered_from_plugin_folders() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+        write_skill(root, ".redchats/plugins/local/demo-plugin/skills", "from-plugin", "plugin skill");
+        write_skill(root, ".redchats/plugins/cache/marketplace/nested/skills", "nested-plugin", "nested plugin skill");
+        let report = discover(root);
+        let names: Vec<&str> = report.skills.iter().map(|s| s.name.as_str()).collect();
+        assert!(names.contains(&"from-plugin"), "{names:?}");
+        assert!(names.contains(&"nested-plugin"), "{names:?}");
     }
 }

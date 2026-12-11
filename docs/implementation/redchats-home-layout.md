@@ -49,16 +49,35 @@ the local `~/.cursor` tree, `~/.cursor/skills-cursor/canvas/SKILL.md`
   - Identity: desktop prompts state Redchats was created by
     Redson Ngwira (desktop gateway prompt + backend
     `desktop_coding_instructions.go`).
-- **planned (P2/P3, tracked follow-ups — not built here)**
-  - Folder `commands/*.md` and `rules/*.mdc` injected into agent
-    turns (slash-command dispatch from folders).
-  - Folder `hooks.json` execution wired into the turn loop
-    (`crates/hooks` exists, unwired by design).
-  - Per-project `mcps/` runtime + folder plugins executing
-    (marketplace install exists for skills; plugin execution does not).
-  - `useCanvasState` persistence to a `.canvas.data.json` sidecar
-    (currently in-memory per app run); `useCanvasAction` events
-    have no host listener yet.
+- **implemented (P2, 2026-12-11 follow-up)**
+  - Folder rules injected into agent turns: `turns/project_context`
+    appends `.redchats/rules` + `.cursor/rules` (+ plugin rule
+    folders, project then home) as bounded instruction sources.
+  - Folder commands dispatch: `/<name>` loads
+    `.redchats/commands/<name>.md` (+ `.cursor`/plugin folders)
+    instructions for the turn (`skill_catalog::turn_commands`);
+    built-ins stay reserved, agents keep precedence.
+  - Folder `hooks.json` execution wired at ticket dispatch
+    (`agent/hooks_gate.rs` over `redchats-hooks`, fail-closed):
+    `beforeShellExecution` + `preToolUse` can deny a tool before
+    it runs; `postToolUse`/`postToolUseFailure` messages are
+    appended afterwards. Config discovery includes plugin folders.
+  - Plugin components execute: plugin `skills/` discovered by
+    `redchats-skills`, plugin `agents/` by `agent_profiles`
+    (own `.redchats` folders win on name conflicts).
+  - Canvas state: `useCanvasState` persists to a fenced
+    `.canvas.data.json` sidecar (`agent_canvas_data_read/write`),
+    hydrated before first render; `useCanvasAction` `openFile`
+    opens the editor, chat actions post to the parent chat.
+- **planned (P3, tracked — not built)**
+  - Per-project `mcps/` runtime execution. Blocker: tool specs for
+    gateway turns are server-owned (`/api/agent/turn`), so local
+    MCP tools (`redchats-mcp::McpManager`, currently unwired)
+    need a backend contract change before they can be offered;
+    only MCP names from `mcp.json` are listed today.
+  - Plugin *code* execution beyond folder components
+    (skills/agents/commands/rules/hooks above are data folders,
+    already executed); marketplace install exists for skills.
   - TSX canvases execute in the webview JS context behind an
     import allowlist — not a security sandbox (see canvasRuntime).
 

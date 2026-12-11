@@ -53,6 +53,7 @@ pub mod files;
 pub mod git;
 pub mod host;
 pub mod home_layout;
+pub mod hooks_gate;
 pub mod ide;
 pub(crate) mod model_context;
 pub mod observability;

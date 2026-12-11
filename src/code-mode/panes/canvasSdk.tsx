@@ -65,12 +65,20 @@ export function useHostTheme() {
 }
 
 const canvasStateStore = new Map<string, unknown>();
+
+/** Seed the store from the persisted `.canvas.data.json` sidecar. */
+export function hydrateCanvasState(data: Record<string, unknown>): void {
+  for (const [key, value] of Object.entries(data)) canvasStateStore.set(key, value);
+}
 export function useCanvasState<T>(key: string, defaultValue: T): [T, (a: T | ((p: T) => T)) => void] {
   const [value, setValue] = useState<T>(() => (canvasStateStore.has(key) ? canvasStateStore.get(key) as T : defaultValue));
   const set = (action: T | ((p: T) => T)) => {
     setValue((prev) => {
       const next = typeof action === 'function' ? (action as (p: T) => T)(prev) : action;
       canvasStateStore.set(key, next);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('redchats:canvas-state', { detail: { key, value: next } }));
+      }
       return next;
     });
   };

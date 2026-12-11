@@ -409,6 +409,8 @@ pub fn run() {
         agent::worktree_create::code_worktree_create,
         agent::canvas::agent_canvas_list,
         agent::canvas::agent_canvas_read_home,
+        agent::canvas::agent_canvas_data_read,
+        agent::canvas::agent_canvas_data_write,
         agent::home_layout::agent_home_init,
         agent::spill::code_read_spill,
     ];

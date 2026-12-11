@@ -25,6 +25,21 @@ export function agentCanvasList(
   return invoke('agent_canvas_list', { root: args.root });
 }
 
+/** Persisted `useCanvasState` values (`.canvas.data.json` sidecar). */
+export function agentCanvasDataRead(
+  args: { root: string; path: string; home: boolean },
+  invoke: BridgeInvoke = defaultInvoke,
+): Promise<Record<string, unknown>> {
+  return invoke('agent_canvas_data_read', { root: args.root, path: args.path, home: args.home });
+}
+
+export function agentCanvasDataWrite(
+  args: { root: string; path: string; home: boolean; data: Record<string, unknown> },
+  invoke: BridgeInvoke = defaultInvoke,
+): Promise<void> {
+  return invoke('agent_canvas_data_write', { root: args.root, path: args.path, home: args.home, data: args.data });
+}
+
 /** Read one home-library canvas source (fenced host-side). */
 export function agentCanvasReadHome(
   args: { root: string; path: string },
