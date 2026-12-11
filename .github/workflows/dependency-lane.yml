@@ -42,11 +42,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: EmbarkStudios/cargo-deny-action@v1
+      # cargo-deny-action v1 is unusable here (run 48781294191:
+      # arguments placed before the command; run 48785707681: its
+      # bundled Cargo predates edition 2024, which src-tauri uses).
+      # Current toolchain + prebuilt cargo-deny binary instead.
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          manifest-path: ./Cargo.toml
-          # No `arguments:` line: action v1 places arguments BEFORE
-          # the command (`cargo deny advisories ... check` ->
-          # "unrecognized subcommand", run 48781294191). Bare
-          # `cargo deny check` runs advisories+bans+licenses+sources.
-          command: check
+          toolchain: stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: cargo deny check
