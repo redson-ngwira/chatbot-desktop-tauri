@@ -240,7 +240,7 @@ fn transcript_truncates_oldest_groups_to_entry_cap() {
 fn transcript_keeps_finished_actions_when_an_active_turn_loses_old_rounds() {
     let mut history = vec![user("u1", "Inspect the repository")];
     let big = "x".repeat(300_000);
-    for index in 1..=12 {
+    for index in 1..=20 {
         let round = index;
         history.push(call_row(
             &format!("tool-1-{index}-r{round}"),
@@ -254,21 +254,21 @@ fn transcript_keeps_finished_actions_when_an_active_turn_loses_old_rounds() {
     let entries = agent_turn_transcript(&history).unwrap();
     // Capped at 256K per result, the sole turn drains oldest rounds
     // to the ~55% target, keeping the last four rounds verbatim.
-    assert_eq!(roles(&entries), ["user", "assistant", "tool", "assistant", "tool", "assistant", "tool", "assistant", "tool"]);
+    assert_eq!(roles(&entries), ["user", "assistant", "tool", "assistant", "tool", "assistant", "tool", "assistant", "tool", "assistant", "tool", "assistant", "tool", "assistant", "tool", "assistant", "tool"]);
     let first = entries[0]["content"].as_str().unwrap();
     assert!(first.contains("Tool read_file finished for \"part-1.rs\""));
     assert!(first.contains("Tool read_file failed for \"part-2.rs\""));
     assert!(first.ends_with("Inspect the repository"));
-    assert_eq!(entries[7]["calls"][0]["id"], "call-12");
-    assert!(entries[8]["content"].as_str().unwrap().len() <= 256_000);
-    assert!(entries[8]["content"].as_str().unwrap().starts_with("xxx"));
+    assert_eq!(entries[15]["calls"][0]["id"], "call-20");
+    assert!(entries[16]["content"].as_str().unwrap().len() <= 256_000);
+    assert!(entries[16]["content"].as_str().unwrap().starts_with("xxx"));
 }
 
 #[test]
 fn transcript_truncates_oldest_groups_to_byte_cap_and_caps_content() {
     let big = "x".repeat(600_000);
     let mut history = Vec::new();
-    for i in 0..10 {
+    for i in 0..20 {
         history.push(user(&format!("u{i}"), &format!("prompt {i}")));
         history.push(assistant(&format!("a{i}"), &big));
     }
@@ -278,7 +278,7 @@ fn transcript_truncates_oldest_groups_to_byte_cap_and_caps_content() {
         .iter()
         .map(|e| e["content"].as_str().unwrap().len())
         .sum();
-    assert!(total <= 2_000_000, "total {total}");
+    assert!(total <= 4_000_000, "total {total}");
     assert_eq!(entries[0]["role"], "user");
     assert_eq!(entries.last().unwrap()["content"], "final");
     // Single over-long assistant content is capped at the backend limit.

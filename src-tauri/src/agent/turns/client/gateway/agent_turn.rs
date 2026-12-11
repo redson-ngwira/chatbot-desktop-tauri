@@ -26,13 +26,13 @@ use crate::agent::turns::project_context::ProjectContext;
 
 /// Backend transcript caps (`DesktopContext` in
 /// `../backend/internal/inference/desktop.go`): at most 512 entries
-/// and 2,000,000 bytes counted as content + toolId + per-call
+/// and 4,000,000 bytes counted as content + toolId + per-call
 /// id/name/arguments; no single content over 256,000 bytes. These
 /// are backstops — the per-model budget below binds first.
 mod client_impl;
 
 pub(crate) const AGENT_TURN_MAX_ENTRIES: usize = 512;
-pub(crate) const AGENT_TURN_MAX_TOTAL_BYTES: usize = 2_000_000;
+pub(crate) const AGENT_TURN_MAX_TOTAL_BYTES: usize = 4_000_000;
 pub(crate) const AGENT_TURN_MAX_CONTENT_BYTES: usize = 256_000;
 const AGENT_TURN_MAX_CALLS: usize = 8;
 /// The only tool names the backend transcript validator accepts
@@ -377,7 +377,7 @@ fn transcript_with_budget(history: &[Message], max_bytes: usize) -> Result<(Vec<
             return Err("The latest request and tool results exceed the selected model's estimated input budget. Shorten the request, remove attachments, or switch models.".to_owned());
         }
         return Err(
-            "transcript exceeds backend limits (512 entries / 2M bytes / 256k per message); \
+            "transcript exceeds backend limits (512 entries / 4M bytes / 256k per message); \
              start a smaller task"
                 .to_owned(),
         );
