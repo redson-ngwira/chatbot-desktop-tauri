@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import {
   Trash2, Check, Columns2, Copy, GitFork, Mail, MailOpen,
-  MoreHorizontal, Pencil, Pin, PinOff, Rows2, type LucideIcon,
+  MoreHorizontal, Pencil, Pin, PinOff, Rows2, Shield, type LucideIcon,
 } from 'lucide-react';
 import type { SessionItem } from './data.ts';
 import { Button } from '../ui/index.ts';
@@ -15,6 +15,7 @@ export interface AppbarMenuProps {
   onToggleUnread(): void;
   onFork(): void;
   onArchive(): void;
+  onResetPermissions?: () => void;
 }
 
 function platformShortcuts(): { splitCol: string; splitRow: string; archive: string } {
@@ -51,7 +52,7 @@ function MenuItem({
  * session-move host command, so it rendered only an empty submenu.)
  */
 export default function AppbarMenu({
-  session, onSplit, onTogglePin, onRename, onToggleUnread, onFork, onArchive,
+  session, onSplit, onTogglePin, onRename, onToggleUnread, onFork, onArchive, onResetPermissions,
 }: AppbarMenuProps) {
   const [open, setOpen] = useState(false);
   const [submenu, setSubmenu] = useState<'copy' | null>(null);
@@ -156,6 +157,7 @@ export default function AppbarMenu({
             {submenu === 'copy' ? submenuPanel : null}
           </span>
           <div className="cm-appmenu-divider" aria-hidden="true" />
+          {onResetPermissions ? <MenuItem icon={Shield} label="Reset session command approvals" onClick={act(onResetPermissions)} /> : null}
           <MenuItem
             icon={Trash2}
             label="Delete conversation"

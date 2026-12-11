@@ -5,7 +5,7 @@
 //
 // Host output mechanism: `terminal_poll_output` (registered
 // host-side over TerminalRegistry::poll_output) drains queued PTY
-// chunks; the hook polls it and accumulates complete lines.
+// chunks; the hook passes the original PTY output to the emulator.
 // terminal_list still supplies phase for the status line.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { resolveWorkspaceRoot } from '../app/workspaceRoot.ts';
@@ -31,6 +31,7 @@ export interface TerminalSessionHandle {
   dispose(): Promise<void>;
 }
 export interface StartTerminalOptions {
+  workspace?: string;
   cols?: number;
   rows?: number;
   invoke?: BridgeInvoke;
@@ -126,7 +127,7 @@ export async function startTerminalSession(
   const isTauri = options.isTauri ?? isTauriAvailable();
   if (!isTauri) return null;
   const invoke = options.invoke;
-  const scope = await resolveTerminalScope(invoke);
+  const scope = options.workspace ? { owner: TERMINAL_PANE_OWNER, project: options.workspace } : await resolveTerminalScope(invoke);
   const size = clampTerminalSize(
     options.cols ?? TERMINAL_DEFAULT_COLS, options.rows ?? TERMINAL_DEFAULT_ROWS);
   const started = await terminalStart(
@@ -175,25 +176,25 @@ export interface TerminalHost {
   isHost: boolean;
   ready: boolean;
   status: TerminalHostStatus | null;
-  /** Complete PTY output lines accumulated via poll_output. */
-  output: string[];
-  submitLine(data: string): Promise<boolean>;
+  project?: string;
+  writeInput(data: string): Promise<boolean>;
   resizeTo(cols: number, rows: number): void;
 }
 
 /** Mount-starts one session (Tauri only), polls list status, closes on unmount. */
-export function useTerminalHost(): TerminalHost {
+export function useTerminalHost(onOutput: (text: string) => void, workspace?: string): TerminalHost {
   const [isHost] = useState(isTauriAvailable);
   const [ready, setReady] = useState(false);
   const [status, setStatus] = useState<TerminalHostStatus | null>(null);
-  const [output, setOutput] = useState<string[]>([]);
-  const outputRestRef = useRef('');
+  const output = useRef(onOutput);
+  output.current = onOutput;
+  const [project, setProject] = useState<string>();
   const handleRef = useRef<TerminalSessionHandle | null>(null);
 
   useEffect(() => {
     if (!isHost) return;
     let disposed = false;
-    let timer: ReturnType<typeof setInterval> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let lastKey = '';
     const showStatus = (next: TerminalHostStatus | null): void => {
       const key = next ? `${next.error ? 'e' : 's'}:${next.text}` : '';
@@ -206,40 +207,42 @@ export function useTerminalHost(): TerminalHost {
       if (!handle || disposed) return;
       try {
         const drained = await handle.pollOutput();
-        if (drained.text) {
-          const next = appendOutputText(outputRestRef.current ? [] : [], outputRestRef.current, drained.text);
-          outputRestRef.current = next.rest;
-          if (next.lines.length > 0) setOutput((prev) => [...prev, ...next.lines].slice(-300));
+        if (disposed) return;
+        if (drained.text) output.current(drained.text);
+        const info = await handle.pollOnce();
+        if (!disposed) {
+          showStatus(describeTerminalPoll(info));
+          if (!info || info.phase === 'exited' || info.phase === 'closed') setReady(false);
         }
-        showStatus(describeTerminalPoll(await handle.pollOnce()));
       } catch (e: unknown) { if (!disposed) showStatus({ text: errText(e), error: true }); }
+      finally { if (!disposed) timer = setTimeout(() => void poll(), 600); }
     };
-    void startTerminalSession()
+    void startTerminalSession({ workspace })
       .then((handle) => {
         if (!handle) return;
         if (disposed) { void handle.dispose(); return; }
         handleRef.current = handle;
+        setProject(handle.scope.project);
         setReady(true);
         void poll();
-        timer = setInterval(() => { void poll(); }, 1000);
       })
       .catch((e: unknown) => { if (!disposed) showStatus({ text: errText(e), error: true }); });
     return () => {
       disposed = true;
-      if (timer !== undefined) clearInterval(timer);
+      if (timer !== undefined) clearTimeout(timer);
       const handle = handleRef.current;
       handleRef.current = null;
       if (handle) void handle.dispose();
     };
-  }, [isHost]);
+  }, [isHost, workspace]);
 
-  const submitLine = useCallback(async (data: string): Promise<boolean> => {
+  const writeInput = useCallback(async (data: string): Promise<boolean> => {
     const handle = handleRef.current;
     if (!handle) {
       setStatus({ text: 'Terminal is not ready yet.', error: true });
       return false;
     }
-    try { await handle.write(`${data}\n`); return true; }
+    try { await handle.write(data); return true; }
     catch (e: unknown) { setStatus({ text: errText(e), error: true }); return false; }
   }, []);
 
@@ -250,5 +253,5 @@ export function useTerminalHost(): TerminalHost {
       setStatus({ text: errText(e), error: true }));
   }, []);
 
-  return { isHost, ready, status, output, submitLine, resizeTo };
+  return { isHost, ready, status, project, writeInput, resizeTo };
 }

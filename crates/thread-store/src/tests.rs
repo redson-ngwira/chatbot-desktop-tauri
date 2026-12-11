@@ -20,6 +20,7 @@ fn sample_file() -> ThreadStoreFile {
     thread.root = Some("/work/nsx".to_owned());
     thread.messages = vec![
         MessageRecord::User {
+            mode: None,
             id: "m1".into(),
             text: "hi".into(),
         },
@@ -105,6 +106,7 @@ fn save_load_roundtrip_preserves_records_and_shape() {
     );
     assert_eq!(
         MessageRecord::User {
+            mode: None,
             id: "x".into(),
             text: "y".into()
         }

@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, ExternalLink, Monitor, PanelLeft, Search,
+  ArrowLeft, ArrowRight, Monitor, PanelLeft, PanelRight, Search,
 } from 'lucide-react';
 import type { SessionItem } from './data.ts';
 import type { SidebarView } from '../sidebar/Sidebar.tsx';
@@ -14,6 +13,8 @@ export interface AppbarProps {
   filterOpen: boolean;
   onToggleFilter(): void;
   canBack: boolean;
+  panesOpen?: boolean;
+  onTogglePanes?: () => void;
   onBack(): void;
   canForward: boolean;
   onForward(): void;
@@ -30,60 +31,19 @@ export interface AppbarProps {
   onToggleUnread(): void;
   onFork(): void;
   onArchive(): void;
+  onResetPermissions?: () => void;
   editingId: string | null;
   onRenameCommit(sessionId: string, title: string): void;
   onRenameCancel(): void;
-  /**
-   * Absolute workspace path for the IDE handoff (from
-   * `agent_current_dir`); undefined outside Tauri or before the data
-   * source resolves it — the button is then honestly disabled.
-   */
-  workspacePath?: string;
-  /** Open the workspace in the user's editor (host fires it; rejections surface here). */
-  onOpenInEditor?(): Promise<unknown>;
 }
 
-/**
- * Top appbar (Cursor agents window): sidebar toggle + session search +
- * back/forward navigation history on the left, session tabs (or the
- * Customize/Automations title) in the centre, IDE handoff + chat
- * overflow menu on the right. The IDE handoff ("Open in editor")
- * invokes the host with the absolute workspace path; outside Tauri it
- * is honestly disabled, and invoke failures surface in the button
- * title — never a fabricated success.
- */
 export default function Appbar({
   sidebarOpen, onToggleSidebar, filterOpen, onToggleFilter,
-  canBack, onBack, canForward, onForward,
+  panesOpen, onTogglePanes, canBack, onBack, canForward, onForward,
   view, sessions, activeSessionId, onSelectSession, onNewChat,
-  menuSession, onSplit, onTogglePin, onRename, onToggleUnread, onFork, onArchive,
+  menuSession, onSplit, onTogglePin, onRename, onToggleUnread, onFork, onArchive, onResetPermissions,
   editingId, onRenameCommit, onRenameCancel,
-  workspacePath, onOpenInEditor,
 }: AppbarProps) {
-  const [ideBusy, setIdeBusy] = useState(false);
-  const [ideError, setIdeError] = useState<string | null>(null);
-  useEffect(() => {
-    setIdeError(null);
-    setIdeBusy(false);
-  }, [workspacePath]);
-  const ideDisabled = ideBusy || onOpenInEditor === undefined || !workspacePath;
-  const ideTitle = ideError !== null
-    ? `Open in editor failed: ${ideError}`
-    : onOpenInEditor === undefined || !workspacePath
-      ? 'Open in editor is only available in the desktop app'
-      : `Open ${workspacePath} in editor`;
-  const handleOpenInEditor = (): void => {
-    if (ideDisabled || onOpenInEditor === undefined) return;
-    setIdeBusy(true);
-    setIdeError(null);
-    void onOpenInEditor().then(
-      () => setIdeBusy(false),
-      (err: unknown) => {
-        setIdeBusy(false);
-        setIdeError(err instanceof Error ? err.message : String(err));
-      },
-    );
-  };
   return (
     <header className={`cm-appbar${sidebarOpen ? '' : ' cm-appbar--sidebar-closed'}`}>
       <span className="cm-appbar-left">
@@ -158,20 +118,10 @@ export default function Appbar({
       </span>
 
       <span className="cm-appbar-right">
-        <Tooltip label={ideDisabled ? ideTitle : 'Open in editor'}>
-          <button
-            type="button"
-            className="cm-ide-btn"
-            aria-label={ideTitle}
-            aria-disabled={ideDisabled}
-            disabled={ideDisabled}
-            title={ideTitle}
-            onClick={handleOpenInEditor}
-          >
-            {ideBusy ? 'Opening…' : 'Open in editor'}
-            <ExternalLink size={12} />
-          </button>
-        </Tooltip>
+        {view === 'chat' && onTogglePanes ? <Tooltip label={panesOpen ? 'Hide workspace pane' : 'Show workspace pane'}>
+          <Button variant="ghost" size="icon" aria-label={panesOpen ? 'Hide workspace pane' : 'Show workspace pane'}
+            aria-expanded={panesOpen} onClick={onTogglePanes}><PanelRight size={16} /></Button>
+        </Tooltip> : null}
         <AppbarMenu
           session={menuSession}
           onSplit={onSplit}
@@ -180,6 +130,7 @@ export default function Appbar({
           onToggleUnread={onToggleUnread}
           onFork={onFork}
           onArchive={onArchive}
+          onResetPermissions={onResetPermissions}
         />
       </span>
     </header>

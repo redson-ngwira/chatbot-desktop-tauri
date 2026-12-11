@@ -330,3 +330,10 @@
   padding: 0;
 }
 .cm-scrolldown-btn:hover { color: var(--cm-text); }
+
+.cm-agent-notice { position: fixed; z-index: 80; top: 84px; right: 16px; display: flex; align-items: center; gap: 8px; padding: 10px; border: 1px solid var(--cm-border); border-radius: 8px; background: var(--cm-bg); color: var(--cm-fg); }
+
+.cm-panes-retained { display: flex; flex: 1; min-height: 0; height: 100%; }
+.cm-panes-retained[hidden] { display: none; }
+
+.cm-session-pane { height: 100%; }

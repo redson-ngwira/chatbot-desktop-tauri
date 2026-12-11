@@ -16,6 +16,7 @@
 //! randomness), mirroring the mock data source's counters in
 //! `src/code-mode/app/data.ts`.
 
+mod active_turn;
 pub mod convert;
 pub mod snapshots;
 pub mod turn_context;
@@ -179,10 +180,15 @@ impl SessionService {
     /// then converted to the record vocabulary). Returns `false`
     /// for an unknown session, without consuming a message id.
     pub fn append_user(&mut self, thread_id: &str, text: &str, now_label: &str) -> bool {
+        self.append_user_with_mode(thread_id, text, now_label, None)
+    }
+
+    fn append_user_with_mode(&mut self, thread_id: &str, text: &str, now_label: &str, mode: Option<String>) -> bool {
         if self.engine.get(thread_id).is_none() {
             return false;
         }
         let message = Message::User {
+            mode,
             id: self.next_message_id("user"),
             text: text.to_owned(),
         };
@@ -340,7 +346,7 @@ fn initial_counters(engine: &EngineState) -> (u64, u64) {
         .flat_map(|summary| engine.messages(&summary.id))
         .fold((0, 0), |(message, turn), record| {
             let id = record.id();
-            let tool_turn = id.strip_prefix("tool-")
+            let tool_turn = id.strip_prefix("tool-").or_else(|| id.strip_prefix("steer-"))
                 .and_then(|rest| rest.split_once('-'))
                 .and_then(|(turn, _)| turn.parse::<u64>().ok())
                 .unwrap_or(0);

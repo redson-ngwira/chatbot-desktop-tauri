@@ -29,7 +29,7 @@ use redchats_thread_store::{
 /// Protocol [`Message`] -> persisted [`MessageRecord`].
 pub fn protocol_message_to_record(message: Message) -> MessageRecord {
     match message {
-        Message::User { id, text } => MessageRecord::User { id, text },
+        Message::User { id, text, mode } => MessageRecord::User { id, text, mode },
         Message::Assistant {
             id,
             text,
@@ -83,7 +83,7 @@ pub fn protocol_message_to_record(message: Message) -> MessageRecord {
 /// Persisted [`MessageRecord`] -> protocol [`Message`].
 pub fn record_message_to_protocol(message: MessageRecord) -> Message {
     match message {
-        MessageRecord::User { id, text } => Message::User { id, text },
+        MessageRecord::User { id, text, mode } => Message::User { id, text, mode },
         MessageRecord::Assistant {
             id,
             text,
@@ -211,6 +211,7 @@ mod tests {
     fn all_seven_kinds() -> Vec<Message> {
         vec![
             Message::User {
+                mode: None,
                 id: "m-user".into(),
                 text: "hello there".into(),
             },
@@ -345,6 +346,7 @@ mod tests {
         thread.pinned = true;
         thread.root = Some("/work/nsx".into());
         thread.messages = vec![MessageRecord::User {
+            mode: None,
             id: "u1".into(),
             text: "kept out of the summary".into(),
         }];

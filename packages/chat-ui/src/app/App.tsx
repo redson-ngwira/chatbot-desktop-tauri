@@ -1180,6 +1180,7 @@ function App({
           pluginsActive={route.pluginsActive}
           schedulesActive={route.schedules !== null}
           onSchedules={() => onSchedules()}
+          onOpenWorkRun={openWorkRun}
           projects={projects}
           onProjects={onProjects}
           onCreateProject={() => onProjects(undefined, true)}

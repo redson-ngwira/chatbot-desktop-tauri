@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { User } from '../../../shared/types';
 import { profileAPI } from '../../account/api';
+import AgentUsage from '../components/AgentUsage';
 import DeleteAccount from '../components/DeleteAccount';
 import { SettingRow, SettingsNotice, SettingsSection } from '../components/SettingsSection';
 export default function AccountPage({
@@ -59,6 +60,9 @@ export default function AccountPage({
             {busy ? 'Saving…' : 'Save profile'}
           </button>
         </form>
+      </SettingsSection>
+      <SettingsSection title="Agent usage">
+        <AgentUsage />
       </SettingsSection>
       <DeleteAccount email={user.email} onDeleted={onDeleted} />
     </>

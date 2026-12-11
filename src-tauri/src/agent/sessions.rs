@@ -133,6 +133,9 @@ pub(crate) fn archive_inner(state: &AgentState, session_id: &str) -> CmdResult<b
     store.threads.retain(|thread| thread.id != session_id);
     state.persist_threads(&store)?;
     let changed = sessions.archive(session_id);
+    if let Ok(mut permissions) = state.session_permissions.lock() {
+        permissions.remove(session_id);
+    }
     if let Ok(mut approvals) = state.lock_pending_approvals() {
         approvals.remove(session_id);
     }
@@ -367,8 +370,22 @@ pub fn agent_rename_session(
     state: State<'_, AgentState>,
     session_id: String,
     title: String,
+    expected_title: Option<String>,
 ) -> CmdResult<bool> {
-    rename_inner(state.inner(), &session_id, &title)
+    let Some(expected_title) = expected_title else {
+        return rename_inner(state.inner(), &session_id, &title);
+    };
+    let changed = {
+        let mut sessions = state.lock_sessions()?;
+        if !sessions.engine().get(&session_id).is_some_and(|session| session.title == expected_title) {
+            return Ok(false);
+        }
+        sessions.engine_mut().rename(&session_id, &title)
+    };
+    if changed {
+        state.persist()?;
+    }
+    Ok(changed)
 }
 
 #[tauri::command]
@@ -421,3 +438,17 @@ pub async fn agent_models(
 }
 #[cfg(test)]
 mod tests;
+
+
+#[tauri::command]
+pub fn agent_clear_session_permissions(
+    webview: tauri::Webview,
+    state: State<'_, AgentState>,
+    session_id: String,
+) -> CmdResult<()> {
+    if webview.label() != "main" {
+        return Err("Session permissions are only available in the main window.".to_owned());
+    }
+    state.session_permissions.lock().map_err(|error| error.to_string())?.remove(&session_id);
+    Ok(())
+}

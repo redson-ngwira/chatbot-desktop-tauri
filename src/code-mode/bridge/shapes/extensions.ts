@@ -108,6 +108,7 @@ export interface ExtensionsContext {
 
 /** `code_project_context` result with the B-U1 additive extension. */
 export interface ExtendedProjectContext extends ProjectContext {
+  agents?: { name: string; description: string }[];
   skills?: SkillSummary[];
   retiredSkills?: RetiredSkill[];
   mcpServers?: McpServerDescriptor[];

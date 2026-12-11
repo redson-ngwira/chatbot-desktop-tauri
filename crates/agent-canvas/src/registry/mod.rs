@@ -83,7 +83,7 @@ fn is_canvas_file(path: &Path) -> bool {
     path.file_name()
         .map(|name| {
             let name = name.to_string_lossy();
-            !name.starts_with('.') && (name.ends_with(".canvas.tsx") || name.ends_with(".canvas.json"))
+            !name.starts_with('.') && (name.ends_with(".canvas.tsx") || name.ends_with(".canvas.json") || name.ends_with(".canvas.html"))
         })
         .unwrap_or(false)
 }
@@ -109,6 +109,9 @@ fn artifact_for(root: &Path, path: &Path) -> CanvasArtifact {
         Ok(bytes) if bytes.len() <= 64 * 1024 && relative.ends_with(".canvas.json") => {
             (None, document_title(&bytes))
         }
+        Ok(bytes) if bytes.len() <= 64 * 1024 && relative.ends_with(".canvas.html") => {
+            (None, html_title(&bytes))
+        }
         Ok(bytes) if bytes.len() <= 64 * 1024 => {
             let text = String::from_utf8_lossy(&bytes);
             (parse_component(&text), parse_title(&text))
@@ -120,6 +123,17 @@ fn artifact_for(root: &Path, path: &Path) -> CanvasArtifact {
         component,
         title,
     }
+}
+
+/// Display label for a self-contained HTML canvas.
+pub fn html_title(bytes: &[u8]) -> Option<String> {
+    let html = std::str::from_utf8(bytes).ok()?;
+    let lowercase = html.to_ascii_lowercase();
+    let start = lowercase.find("<title>")? + "<title>".len();
+    let end = start + lowercase.get(start..)?.find("</title>")?;
+    let title = html.get(start..end)?.trim();
+    (!title.is_empty() && !title.contains('<') && title.chars().count() <= 120)
+        .then(|| title.to_owned())
 }
 
 /// A version-one declarative canvas document's title.

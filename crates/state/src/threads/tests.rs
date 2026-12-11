@@ -3,6 +3,7 @@
 
     fn user(text: &str) -> MessageRecord {
         MessageRecord::User {
+            mode: None,
             id: format!("u-{text}"),
             text: text.to_owned(),
         }

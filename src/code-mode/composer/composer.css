@@ -118,6 +118,11 @@
   margin-top: 10px;
 }
 .cm-composer-spacer { flex: 1; }
+.cm-model-control { min-width: 0; max-width: min(58%, 260px); }
+.cm-model-control .cm-chip-btn { max-width: 100%; }
+.cm-model-control .cm-chip-btn > svg { flex: none; }
+.cm-model-control-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
 
 .cm-icon-btn {
   display: inline-flex;
@@ -358,3 +363,5 @@
 :root[data-theme='dark'] .cm-mode-chip--multitask { background: #2a1a3e; color: #d8b4fe; }
 :root[data-theme='dark'] .cm-mode-chip--ask { background: #14301c; color: #86efac; }
 :root[data-theme='dark'] .cm-mcp-toggle { background: #3d3d3d; }
+
+.cm-mode-suggestion { border: 1px solid var(--cm-border); background: transparent; color: var(--cm-fg); font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 6px; cursor: pointer; }

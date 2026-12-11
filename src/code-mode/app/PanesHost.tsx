@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { DevPreview } from '../bridge/ports/devPreview.ts';
 import { MousePointer2 } from 'lucide-react';
 import {
   BrowserPane, CanvasPane, DiffReviewPane, EditorPane, FilesPane, PaneTabs,
-  PlanDocPane, PullRequestsPane, SideChatPane, TerminalPane,
+  PlanDocPane, PullRequestsPane, SideChatPane,
 } from '../panes/index.ts';
 import { DEFAULT_TABS } from '../panes/fixtures.ts';
 import {
@@ -20,7 +20,10 @@ import { useWorkspaceState } from './workspaceRoot.ts';
 import type { TurnReview } from '../chat/turnChanges.ts';
 import TurnReviewPane from '../panes/TurnReviewPane.tsx';
 import type { SourceMatchTarget } from '../panes/projectScope.ts';
+import { readSessionPane, saveSessionPane } from './sessionPaneStorage.ts';
 import { resolvePlanHandoff } from './planHandoff.ts';
+
+const TerminalPane = lazy(() => import('../panes/TerminalPane.tsx').then((module) => ({ default: module.TerminalPane })));
 
 const DIFF_TAB: PaneTab = { id: 'tab-diff', label: 'Changes', kind: 'diff' };
 const SIDECHAT_TAB: PaneTab = { id: 'tab-sidechat', label: 'New Side Chat', kind: 'sidechat' };
@@ -41,14 +44,7 @@ function initialTabs(): TabState {
       activeId: DEFAULT_TABS[0]?.id ?? null,
     };
   }
-  const tabs: PaneTab[] = [
-    { id: 'tab-editor', label: 'Editor', kind: 'editor' },
-    DIFF_TAB,
-    { id: 'tab-terminal', label: 'Terminal', kind: 'terminal' },
-    { id: 'tab-plan', label: 'Plan', kind: 'plan' },
-    { id: 'tab-browser', label: 'Browser', kind: 'browser' },
-  ];
-  return { tabs, activeId: tabs[0].id };
+  return { tabs: [], activeId: null };
 }
 
 /** Tabs created on demand when a rail/signal asks for their kind. Boot kinds
@@ -67,6 +63,10 @@ const CREATABLE_TABS: Partial<Record<PaneKind, PaneTab>> = {
 };
 
 export interface PanesHostProps {
+  visible?: boolean;
+  storageSession?: string;
+  workspace?: string;
+
   /** Editor selection -> main composer reference chip (owned by CodeApp). */
   onAddToChat?: (chip: ContextChip) => void;
   /** External request to activate a pane kind, with an optional real target:
@@ -143,15 +143,17 @@ function chipFromSelection(ref: SelectionRef, referenceOnly = false): ContextChi
  * tab with that selection attached as a reference chip. Pane bodies
  * are bridge-backed inside Tauri (fixture state outside it).
  */
-export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvasDemo, onNewCanvas, parentLabel, sideChatTitle, accountId, data, mentionFiles, onSendBrowserAnnotations, turnReview, onOpenWorkspaceChanges, latestPlanDocument, planSessionId: planSessionIdProp, devPreview, onStopDevPreview }: PanesHostProps) {
-  const [tabState, setTabState] = useState<TabState>(initialTabs);
+export default function PanesHost({ visible = true, storageSession, workspace, onAddToChat, activateSignal, onEmpty, canvasDemo, onNewCanvas, parentLabel, sideChatTitle, accountId, data, mentionFiles, onSendBrowserAnnotations, turnReview, onOpenWorkspaceChanges, latestPlanDocument, planSessionId: planSessionIdProp, devPreview, onStopDevPreview }: PanesHostProps) {
+  const [tabState, setTabState] = useState<TabState>(() => (storageSession && readSessionPane(accountId, storageSession).tabs) || initialTabs());
   const [sideChips, setSideChips] = useState<ContextChip[]>([]);
+  const [sideChatPrompt, setSideChatPrompt] = useState<{ text: string; nonce: number }>();
   const [sideChatFirstText, setSideChatFirstText] = useState<string | null>(null);
-  const [openFilePath, setOpenFilePath] = useState<string | null>(null);
+  const [openFilePath, setOpenFilePath] = useState<string | null>(() => storageSession ? readSessionPane(accountId, storageSession).editorFile ?? null : null);
   const [sourceMatch, setSourceMatch] = useState<SourceMatchTarget>();
   const { root: workspaceRoot } = useWorkspaceState();
   const [directoryTarget, setDirectoryTarget] = useState<{ path: string; nonce: number; root: string | null } | null>(null);
-  const [browserUrl, setBrowserUrl] = useState<string | null>(null);
+  const [browserSlot, setBrowserSlot] = useState(0);
+  const [browserUrl, setBrowserUrl] = useState<string | null>(() => storageSession ? readSessionPane(accountId, storageSession).browserUrl ?? null : null);
   const [canvasTarget, setCanvasTarget] = useState<{ path?: string; workspace?: string; nonce: number }>();
   const [panePlanId] = useState(stablePlanSessionId);
   const planSessionId = planSessionIdProp ?? panePlanId;
@@ -161,10 +163,16 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
   const active = tabState.tabs.find((t) => t.id === tabState.activeId) ?? tabState.tabs[0];
 
   useEffect(() => {
-    if (!activateSignal || activateSignal.nonce === seenNonce.current) return;
+    if (!visible || !activateSignal || activateSignal.nonce === seenNonce.current) return;
     seenNonce.current = activateSignal.nonce;
+    if (activateSignal.kind === 'sidechat' && activateSignal.target) {
+      setSideChatPrompt({ text: activateSignal.target, nonce: activateSignal.nonce });
+    }
     // Artifact targets are real state, not generic pane opens.
-    if (activateSignal.kind === 'browser' && activateSignal.target) setBrowserUrl(activateSignal.target);
+    if (activateSignal.kind === 'browser' && activateSignal.target) {
+      setBrowserUrl(activateSignal.target);
+      setBrowserSlot(activateSignal.nonce);
+    }
     if (activateSignal.kind === 'canvas') {
       setCanvasTarget({ path: activateSignal.target, nonce: activateSignal.nonce, workspace: activateSignal.workspace });
     }
@@ -174,7 +182,7 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
       setSourceMatch(line && sessionId ? { line, sessionId, nonce } : undefined);
     }
     if (activateSignal.kind === 'files' && activateSignal.target) {
-      setDirectoryTarget({ path: activateSignal.target, nonce: activateSignal.nonce, root: workspaceRoot });
+      setDirectoryTarget({ path: activateSignal.target, nonce: activateSignal.nonce, root: workspace ?? workspaceRoot });
     }
     if (activateSignal.kind === 'plan') {
       setPlanTarget({ session: planSessionId, document: activateSignal.target });
@@ -198,11 +206,13 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
       tabs.splice(idx < 0 ? tabs.length : idx + 1, 0, { ...creatable, label });
       return { tabs, activeId: creatable.id };
     });
-  }, [activateSignal, workspaceRoot, planSessionId]);
+  }, [activateSignal, visible, workspace, workspaceRoot, planSessionId]);
 
   useEffect(() => {
-    if (tabState.tabs.length === 0) onEmpty?.();
-  }, [tabState.tabs.length, onEmpty]);
+    if (storageSession) saveSessionPane(accountId, storageSession, {
+      tabs: tabState, browserUrl: browserUrl ?? undefined, editorFile: openFilePath ?? undefined,
+    });
+  }, [accountId, storageSession, tabState, browserUrl, openFilePath]);
 
   function addToSideChat(ref: SelectionRef, referenceOnly = false): void {
     setSideChips((chips) => withContextChip(chips, chipFromSelection(ref, referenceOnly)));
@@ -249,11 +259,17 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
     });
   }
 
+  const [openedTerminal, setOpenedTerminal] = useState(false);
+  const terminalActive = active?.kind === 'terminal';
+  useEffect(() => {
+    if (visible && terminalActive) setOpenedTerminal(true);
+  }, [terminalActive, visible]);
+
   function paneBody(kind: PaneKind) {
     switch (kind) {
       case 'editor':
         return (
-          <EditorPane
+          <EditorPane workspace={workspace}
             filePath={openFilePath ?? undefined}
             sourceMatch={sourceMatch}
             activeSessionId={planSessionIdProp}
@@ -269,23 +285,24 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
             onOpenWorkspaceChanges={onOpenWorkspaceChanges} />
         );
         return (
-          <DiffReviewPane
+          <DiffReviewPane workspace={workspace}
             account={accountId ?? undefined}
             onAddToChat={(ref) => onAddToChat?.(chipFromSelection(ref, true))}
             onAddToSideChat={(ref) => addToSideChat(ref, true)}
           />
         );
-      case 'terminal': return <TerminalPane />;
-      case 'browser': return (
+      case 'terminal': return null;
+      case 'browser': return visible ? (
         <BrowserPane
-          key={browserUrl ?? 'browser'}
+          key={browserSlot}
           initialUrl={browserUrl ?? undefined}
+          onAddressChange={setBrowserUrl}
           conversation={planSessionIdProp}
           devPreview={devPreview}
           onStopDevPreview={onStopDevPreview}
           onSendAnnotations={onSendBrowserAnnotations}
         />
-      );
+      ) : null;
       case 'plan': {
         const document = (planTarget?.session === planSessionId ? planTarget.document : undefined) ?? latestPlanDocument;
         return (
@@ -302,14 +319,25 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
       }
       case 'files':
         return (
-          <FilesPane directoryTarget={directoryTarget} onOpenFile={openFileInEditor} />
+          <FilesPane workspace={workspace} directoryTarget={directoryTarget} onOpenFile={openFileInEditor} />
         );
       case 'canvas': return <CanvasPane key={canvasTarget?.nonce ?? 'canvas'} initialStarted={canvasDemo}
-        initialPath={canvasTarget?.path} workspace={canvasTarget?.workspace} onCreate={onNewCanvas} />;
+        initialPath={canvasTarget?.path} workspace={canvasTarget?.workspace ?? workspace} onCreate={onNewCanvas}
+        onFeedback={data && planSessionIdProp ? async (text) => {
+          if (data.isSending?.(planSessionIdProp)) {
+            if (!data.queueMessage) throw new Error('Wait for the current turn to finish.');
+            await data.queueMessage(planSessionIdProp, text, { mode: 'code', steer: true });
+          } else {
+            data.send(planSessionIdProp, text, { mode: 'code', titleText: 'Canvas feedback' });
+          }
+        } : undefined}
+      />;
       case 'pulls': return <PullRequestsPane />;
       case 'sidechat':
         return (
           <SideChatPane
+            parentSessionId={planSessionIdProp} accountId={accountId} workspace={workspace}
+            initialPrompt={sideChatPrompt}
             data={data}
             files={mentionFiles}
             chips={sideChips}
@@ -338,14 +366,27 @@ export default function PanesHost({ onAddToChat, activateSignal, onEmpty, canvas
         onSelect={(id) => setTabState((s) => ({ ...s, activeId: id }))}
         onClose={(id) => {
           const tab = tabState.tabs.find((t) => t.id === id);
-          if (tab?.kind === 'sidechat') setSideChatFirstText(null);
-          setTabState((s) => closeTab(s, id));
+          if (tab?.kind === 'sidechat') { setSideChatFirstText(null); setSideChatPrompt(undefined); }
+          const next = closeTab(tabState, id);
+          if (storageSession) saveSessionPane(accountId, storageSession, { tabs: next });
+          setTabState(next);
+          if (next.tabs.length === 0) onEmpty?.();
         }}
         onCloseOthers={(id) => setTabState((s) => closeOtherTabs(s, id))}
         onNewTabKind={activateOrCreate}
       />
       <div className="cm-panes-host-body">
-        {active ? paneBody(active.kind) : (
+        {(terminalActive || openedTerminal) && tabState.tabs.some((tab) => tab.kind === 'terminal') ? (
+          <div className="cm-panes-retained" hidden={!terminalActive}>
+            <Suspense fallback={<div role="status">Opening terminal…</div>}>
+              <TerminalPane visible={visible && terminalActive} workspace={workspace} accountId={accountId} sessionId={storageSession} />
+            </Suspense>
+          </div>
+        ) : null}
+        {tabState.tabs.some((tab) => tab.kind === 'sidechat') ? (
+          <div className="cm-panes-retained" hidden={active?.kind !== 'sidechat'}>{paneBody('sidechat')}</div>
+        ) : null}
+        {active ? (visible && active.kind !== 'sidechat' ? paneBody(active.kind) : null) : (
           <div className="rp-empty">
             <MousePointer2 aria-hidden />
             <span>No pane open</span>

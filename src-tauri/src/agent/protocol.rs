@@ -69,6 +69,8 @@ pub enum MessageDto {
     User {
         id: String,
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<String>,
     },
     Assistant {
         id: String,
@@ -201,6 +203,8 @@ pub enum AgentEvent {
         session_id: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         worked_label: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        outcome: Option<String>,
     },
     /// The turn failed; the frontend renders the error row.
     TurnError { session_id: String, message: String },
@@ -278,6 +282,7 @@ mod tests {
         let ev = AgentEvent::TurnDone {
             session_id: "s1".into(),
             worked_label: Some("1m 9s".into()),
+            outcome: None,
         };
         let json = serde_json::to_string(&ev).unwrap();
         assert!(json.contains("\"type\":\"turn-done\""), "{json}");

@@ -1,12 +1,12 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, Globe, ShieldAlert, X } from 'lucide-react';
+import { ArrowDown, Globe, X } from 'lucide-react';
 import type { ChatMessage, ContextCompactionNotice } from './data.ts';
 import { planBuildSource, type PlanBuildKind, type PlanBuildSource } from '../chat/planBuild.ts';
 import type {
   AgentPendingApproval,
   PendingApprovalDecision,
 } from './tauriApproval.ts';
-import './approval.css';
+import ApprovalCard from './ApprovalCard.tsx';
 import MessageList from '../chat/MessageList.tsx';
 import EmptyChat from '../chat/EmptyChat.tsx';
 import PlanCard from '../chat/PlanCard.tsx';
@@ -195,70 +195,5 @@ export default function ChatSurface({
         <OnRepoRail folderName={folderName} onOpen={onOpenPane} />
       ) : null}
     </section>
-  );
-}
-
-/** Resolve the exact command and wait for the host turn result. */
-function ApprovalCard({
-  approval,
-  onDecide,
-}: {
-  approval: AgentPendingApproval;
-  onDecide(decision: PendingApprovalDecision): void | Promise<void>;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const decide = (decision: PendingApprovalDecision): void => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const result: unknown = onDecide(decision);
-      if (result instanceof Promise) {
-        void result.then(
-          () => setBusy(false),
-          (err: unknown) => {
-            setBusy(false);
-            setError(err instanceof Error ? err.message : String(err));
-          },
-        );
-      } else {
-        setBusy(false);
-      }
-    } catch (err) {
-      setBusy(false);
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  };
-  return (
-    <div className="cm-approval-card" role="alert">
-      <div className="cm-approval-head">
-        <ShieldAlert size={14} aria-hidden="true" />
-        <span className="cm-approval-prompt">{approval.prompt}</span>
-        <span className="cm-approval-tool">{approval.tool}</span>
-      </div>
-      <div className="cm-approval-detail">{approval.detail}</div>
-      {error !== null ? (
-        <div className="cm-approval-error">Could not apply decision: {error}</div>
-      ) : null}
-      <div className="cm-approval-actions">
-        <button
-          type="button"
-          className="cm-approval-approve"
-          disabled={busy}
-          onClick={() => decide('once')}
-        >
-          Approve once
-        </button>
-        <button
-          type="button"
-          className="cm-approval-reject"
-          disabled={busy}
-          onClick={() => decide('decline')}
-        >
-          Reject
-        </button>
-      </div>
-    </div>
   );
 }

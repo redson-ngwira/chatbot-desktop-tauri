@@ -29,7 +29,10 @@ export interface SessionItem {
  * rule in `redchats-state`): whitespace collapses, capped at 48 chars
  * with an ellipsis when truncated. Null for blank messages. */
 export function deriveSessionTitle(text: string): string | null {
-  const collapsed = text.split(/\s+/).filter((w) => w !== '').join(' ');
+  const marker = '\n</side-chat-context>\n\n';
+  const end = text.startsWith('<side-chat-context>\n') ? text.indexOf(marker) : -1;
+  const prompt = end >= 0 ? text.slice(end + marker.length) : text;
+  const collapsed = prompt.split(/\s+/).filter((w) => w !== '').join(' ');
   if (collapsed === '') return null;
   const chars = [...collapsed];
   if (chars.length <= 48) return collapsed;
@@ -64,7 +67,7 @@ export interface ChangedFile {
  * optional): `callId`/`name`/`argsJson` echo the server/provider call
  * for `/api/agent/turn` transcript rebuilds. Absent on legacy rows. */
 export type ChatMessage =
-  | { kind: 'user'; id: string; text: string }
+  | { kind: 'user'; id: string; text: string; mode?: ComposerMode }
   | { kind: 'assistant'; id: string; text: string; thoughtLabel?: string; thoughtBody?: string; workedLabel?: string }
   | { kind: 'tool'; id: string; verb: string; target: string; stat?: string; detail?: string; diff?: DiffLine[]; files?: string[]; callId?: string; name?: string; argsJson?: string }
   | { kind: 'plan'; id: string; title: string; summary: string }
@@ -83,7 +86,7 @@ export interface SendOptions {
   contextFiles?: ContextChip[];
 }
 
-export type QueueOptions = Pick<SendOptions, 'mode' | 'model' | 'contextFiles'>;
+export type QueueOptions = Pick<SendOptions, 'mode' | 'model' | 'contextFiles'> & { steer?: boolean };
 
 export interface ContextCompactionNotice {
   olderTurns: number;
@@ -107,6 +110,7 @@ export interface CodeDataSource {
   /** Remove one displayed queued text by index (display cache only — the host surface has no dequeue command). */
   removeQueuedMessage?(sessionId: string, index: number): boolean;
   createSession(): SessionItem;
+  resolveSessionId?(sessionId: string): Promise<string>;
   /** Create bound to an explicit root (null = rootless "No Repo" chat),
    * overriding the current-workspace default `createSession()` uses. */
   createSessionInRoot?(root: string | null): SessionItem;
@@ -161,11 +165,11 @@ export function createMockDataSource(): CodeDataSource {
       return (messagesBySession.get(sessionId) ?? []).map((m) => ({ ...m }));
     },
 
-    send(sessionId: string, text: string, _opts?: SendOptions): void { // mock: opts accepted, reply is canned
+    send(sessionId: string, text: string, opts?: SendOptions): void {
       const trimmed = text.trim();
       if (trimmed === '') return;
       const list = messagesBySession.get(sessionId) ?? [];
-      list.push({ kind: 'user', id: nextMessageId('user'), text: trimmed });
+      list.push({ kind: 'user', id: nextMessageId('user'), text: trimmed, mode: opts?.mode ?? 'code' });
       list.push({
         kind: 'assistant',
         id: nextMessageId('assistant'),

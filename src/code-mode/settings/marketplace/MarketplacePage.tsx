@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 import { ChevronRight, Search } from 'lucide-react';
+import { invoke } from '@tauri-apps/api/core';
+import { useWorkspaceState } from '../../app/workspaceRoot.ts';
 import { Button, Input } from '../../ui/index.ts';
 import {
   MARKETPLACE_PAGE_SIZE, marketplaceSectionsFromContext, remainingCount, visiblePlugins,
@@ -7,11 +9,11 @@ import {
 } from './marketplaceData.ts';
 import MarketplaceDetail from './MarketplaceDetail.tsx';
 import { AddButton, PluginTile } from './PluginBits.tsx';
-import { useProjectContext } from '../useProjectContext.ts';
+import { SKILL_CATALOG_CHANGED, useProjectContext } from '../useProjectContext.ts';
 import '../settings.css';
 import './marketplace.css';
 
-type Scope = 'all' | 'marketplace' | 'personal';
+type Scope = 'all' | 'personal';
 
 export interface MarketplacePageProps {
   folderName: string;
@@ -23,13 +25,6 @@ function discoverPlugins(plugins: MarketplacePlugin[]): MarketplacePlugin[] {
   return plugins.slice(0, 3);
 }
 
-/**
- * Marketplace browse fed by the real project context: discovered
- * skills and MCP servers listed as Local entries. The host has no
- * install path, so no Add/install action is offered (Local badges
- * only). Outside Tauri (browser preview) an honest unavailable state
- * shows instead of fixture data.
- */
 export default function MarketplacePage({ folderName, onManage }: MarketplacePageProps) {
   void folderName;
   const [query, setQuery] = useState('');
@@ -38,9 +33,32 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
   const [selected, setSelected] = useState<MarketplacePlugin | null>(null);
   const discoverRef = useRef<HTMLDivElement>(null);
   const contextState = useProjectContext();
+  const { root } = useWorkspaceState();
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{ error: boolean; text: string }>();
+
+  async function importSkill(): Promise<void> {
+    if (!root || importing) return;
+    setImporting(true);
+    setImportResult(undefined);
+    try {
+      const name = await invoke<string | null>('agent_install_skill_folder', { root });
+      if (name) {
+        setScope('all');
+        setImportResult({ error: false, text: `Installed /${name} in this workspace.` });
+        window.dispatchEvent(new Event(SKILL_CATALOG_CHANGED));
+      }
+    } catch (error) {
+      setImportResult({ error: true, text: String(error) });
+    } finally {
+      setImporting(false);
+    }
+  }
 
   const context = contextState.status === 'ready' ? contextState.context : null;
-  const sections = context ? marketplaceSectionsFromContext(context) : [];
+  const sections = context ? marketplaceSectionsFromContext(scope === 'personal'
+    ? { skills: context.skills.filter((skill) => skill.scope === 'user'), mcpServers: [] }
+    : context).filter((section) => scope === 'all' || section.id === 'skills') : [];
   const discover = sections.length > 0 ? discoverPlugins(sections[0].plugins) : [];
 
   return (
@@ -60,9 +78,13 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
                   onChange={(event) => setQuery(event.target.value)}
                 />
               </span>
+              {root ? <Button onClick={() => void importSkill()} disabled={importing}>
+                {importing ? 'Importing…' : 'Import skill'}
+              </Button> : null}
               <Button className="cm-mp-manage" onClick={onManage}>Manage</Button>
             </div>
 
+            {importResult ? <p className="cm-mp-empty" role={importResult.error ? 'alert' : 'status'}>{importResult.text}</p> : null}
             <div className="cm-mp-scopes" role="group" aria-label="Marketplace scope">
               <button
                 type="button"
@@ -74,14 +96,6 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
               </button>
               <button
                 type="button"
-                className={`cm-customize-tab${scope === 'marketplace' ? ' cm-customize-tab--active' : ''}`}
-                aria-pressed={scope === 'marketplace'}
-                onClick={() => setScope('marketplace')}
-              >
-                Redchats Marketplace
-              </button>
-              <button
-                type="button"
                 className={`cm-customize-tab${scope === 'personal' ? ' cm-customize-tab--active' : ''}`}
                 aria-pressed={scope === 'personal'}
                 onClick={() => setScope('personal')}
@@ -90,11 +104,7 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
               </button>
             </div>
 
-            {scope === 'personal' ? (
-              <p className="cm-mp-empty">
-                No personal plugins yet. Discovered local items appear under All.
-              </p>
-            ) : contextState.status === 'unavailable' ? (
+            {contextState.status === 'unavailable' ? (
               <p className="cm-mp-empty" role="status">
                 Marketplace isn’t available outside the desktop app.
               </p>
@@ -152,7 +162,7 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
                       {section.plugins.length === 0 ? (
                         <p className="cm-mp-empty">
                           {section.id === 'skills'
-                            ? 'No skills were discovered for this project.'
+                            ? scope === 'personal' ? 'No personal skills found.' : 'No skills found.'
                             : 'No MCP servers were discovered in .cursor/mcp.json for this project.'}
                         </p>
                       ) : (

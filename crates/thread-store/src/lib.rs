@@ -173,6 +173,8 @@ pub enum MessageRecord {
     User {
         id: String,
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<String>,
     },
     Assistant {
         id: String,

@@ -13,9 +13,12 @@ export type AgentEventWire =
   | { type: 'assistant-draft-reset'; sessionId: string; messageId: string }
   | { type: 'tool-update'; sessionId: string; message: ChatMessage }
   | ({ type: 'context-compacted'; sessionId: string } & ContextCompactionNotice)
-  | { type: 'turn-done'; sessionId: string; workedLabel?: string }
+  | { type: 'turn-done'; sessionId: string; workedLabel?: string; outcome?: string }
   | { type: 'turn-error'; sessionId: string; message: string }
   | { type: 'session-updated'; sessionId: string };
+
+export const AGENT_TURN_NOTICE = 'redchats-agent-turn-notice';
+export type AgentTurnNotice = { sessionId: string; failed: boolean };
 
 export const AGENT_EVENT = 'agent://event';
 export const DATA_CHANGED_EVENT = 'redchats-agent-data-changed';

@@ -6,13 +6,11 @@ use redchats_protocol::Message;
 
 const GUIDANCE: &str = r#"
 
-Create a canvas by calling write_file with a project-relative name ending in .canvas.json. Use JSON {"version":1,"title":"Title","blocks":[...]}. Supported blocks:
-{"type":"text","title":"Optional heading","text":"Plain text"},
-{"type":"stat","title":"Metric","value":42},
-{"type":"table","title":"Optional table title","columns":["Name","Count"],"rows":[["Example",42]]},
-{"type":"bar","title":"Optional heading","labels":["Jan","Feb"],"values":[5,8]},
-{"type":"line","title":"Optional heading","labels":["Jan","Feb"],"values":[5,8]}.
-Use at most 24 blocks and keep the whole document below 64 KiB. Chart values must be nonnegative. Use source data the user provided or identify examples explicitly. Report the file only after the write tool succeeds."#;
+Create the visual artifact using write_file at a project-relative path ending in .canvas.html.
+Write a complete HTML document with a meaningful <title>, inline CSS, readable layout and semantic text, tables, or inline SVG graphics as appropriate.
+Use user-provided data or label examples clearly. Self-contained resources only. Use native HTML interactions, such as details/summary. Scripts and network dependencies are unavailable inside the preview.
+For an existing .canvas.json or .canvas.html, keep its path on edit and preserve any existing content the user asked to keep. Fix invalid documents in the file.
+Report the artifact only after it is written. Give a concise description, without pasting source or JSON into the reply."#;
 
 pub(super) fn prepare(history: &mut [Message]) {
     if let Some(Message::User { text, .. }) = history.iter_mut().rev()
@@ -33,13 +31,18 @@ pub(super) fn record(
             continue;
         }
         let Ok(args) = serde_json::from_str::<serde_json::Value>(args) else { continue };
-        let Some(path) = args["path"].as_str().filter(|path| path.ends_with(".canvas.json")) else { continue };
+        let Some(path) = args["path"].as_str().filter(|path| path.ends_with(".canvas.json") || path.ends_with(".canvas.html")) else { continue };
         if !seen.insert(path.to_owned()) {
             continue;
         }
         let Ok(target) = redchats_code_core::resolve(root, Path::new(path)) else { continue };
         let Ok(Some(source)) = redchats_code_core::snapshot(&target) else { continue };
-        let Some(title) = redchats_agent_canvas::document_title(source.as_bytes()) else { continue };
+        let title = if path.ends_with(".canvas.html") {
+            redchats_agent_canvas::registry::html_title(source.as_bytes())
+        } else {
+            redchats_agent_canvas::document_title(source.as_bytes())
+        };
+        let Some(title) = title else { continue };
         sessions.engine_mut().append_message(session_id, protocol_message_to_record(Message::CanvasArtifact {
             id: format!("canvas-{id}"), title, file: path.replace('\\', "/"),
         }), "now");

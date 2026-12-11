@@ -133,6 +133,7 @@ mod tests {
 
     fn user(text: &str) -> Message {
         Message::User {
+            mode: None,
             id: "u".to_string(),
             text: text.to_string(),
         }

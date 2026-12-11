@@ -18,6 +18,7 @@ export interface SettingsProjectContext {
   sources: ProjectSource[];
   notices: string[];
   skills: SkillSummary[];
+  agents?: { name: string; description: string }[];
   mcpServers: McpServerDescriptor[];
 }
 
@@ -32,6 +33,7 @@ export async function fetchSettingsContext(
     sources: context.sources ?? [],
     notices: context.notices ?? [],
     skills: context.skills ?? [],
+    ...(context.agents?.length ? { agents: context.agents } : {}),
     mcpServers: context.mcpServers ?? [],
   };
 }

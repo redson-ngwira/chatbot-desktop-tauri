@@ -3,6 +3,7 @@ import NavigationGlyph from '../../shared/brand/NavigationGlyph';
 import { Fragment } from 'react';
 import { historyGroups } from './historyGroups';
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
+import WorkNotifications from './WorkNotifications';
 import ConversationActionItems from './ConversationActionItems';
 import {
   Images,
@@ -28,6 +29,7 @@ interface Props {
   pluginsActive?: boolean;
   schedulesActive?: boolean;
   onSchedules: () => void;
+  onOpenWorkRun?: (conversationId: string, runId: string) => void;
   projects: ProjectsState;
   onProjects: (id?: string) => void;
   onCreateProject: () => void;
@@ -65,6 +67,7 @@ export default function Sidebar({
   pluginsActive,
   schedulesActive,
   onSchedules,
+  onOpenWorkRun,
   projects,
   onProjects,
   onCreateProject,
@@ -106,6 +109,9 @@ export default function Sidebar({
           <span>Redchats</span>
         </button>
         <div className="sidebar-header-actions">
+          {session?.user && cloudAvailable && onOpenWorkRun ? (
+            <WorkNotifications key={session.user.id} onOpen={onOpenWorkRun} />
+          ) : null}
           <button
             className="icon-button"
             onClick={onSearch}

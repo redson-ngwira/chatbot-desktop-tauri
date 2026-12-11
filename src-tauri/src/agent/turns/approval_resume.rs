@@ -75,8 +75,7 @@ pub(super) fn resolve_approval(
     if !continuation.mode.permits_mutations() {
         return Err("This turn does not allow commands.".to_owned());
     }
-    let mut sessions = state.lock_sessions()?;
-    let mut row = sessions.messages(&record.session_id).pop()
+    let mut row = state.lock_sessions()?.messages(&record.session_id).pop()
         .filter(|message| matches!(message, Message::Tool { id, stat: Some(stat), .. }
             if id == &continuation.row_id && stat == "needs approval"))
         .ok_or("The pending command no longer matches the latest transcript entry.")?;
@@ -101,7 +100,7 @@ pub(super) fn resolve_approval(
         *stat = Some(status.to_owned());
         *detail = Some(handlers.spill_or_truncate(&output));
     }
-    if !sessions.engine_mut().replace_message(&record.session_id, protocol_message_to_record(row.clone())) {
+    if !state.lock_sessions()?.engine_mut().replace_message(&record.session_id, protocol_message_to_record(row.clone())) {
         return Err("The pending command row disappeared.".to_owned());
     }
     Ok(row)

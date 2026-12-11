@@ -44,6 +44,7 @@ fn append_user_and_complete_assistant_build_protocol_messages() {
         service.messages(&session.id),
         vec![
             Message::User {
+                mode: None,
                 id: "user-1".into(),
                 text: "hello".into(),
             },
@@ -120,6 +121,7 @@ fn from_engine_continues_message_counter_past_seeded_ids() {
     engine.append_message(
         &seeded.id,
         MessageRecord::User {
+            mode: None,
             id: "user-7".into(),
             text: "seeded".into(),
         },

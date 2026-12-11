@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createDefaultDataSourceOnce, type CodeDataSource, type TauriDataSource } from './tauriDataSource.ts';
 import Composer, { type ComposerSendContext } from '../composer/Composer.tsx';
 import { augmentSendText, workspaceContextFiles, sendableAttachmentIds, withContextChip, withoutContextChip, type ComposerMode, type ContextChip } from '../composer/composerLogic.ts';
@@ -23,10 +23,13 @@ import { canGoBack, canGoForward, initialHistory, navBack, navForward, navPush, 
 import type { SessionItem } from './data.ts';
 import DeleteSessionDialog from './DeleteSessionDialog.tsx';
 import BrowserActionApproval from './BrowserActionApproval.tsx';
+import { AGENT_TURN_NOTICE, type AgentTurnNotice } from './agentWire.ts';
 import { useDevPreview } from './useDevPreview.ts';
 import Sidebar, { type SidebarView } from '../sidebar/Sidebar.tsx';
 import CustomizePage from '../settings/CustomizePage.tsx';
 import './theme/tokens.css';
+import { readSessionPane, saveSessionPane } from './sessionPaneStorage.ts';
+import { SidebarResize, useSidebarWidth } from './SidebarResize.tsx';
 import './CodeApp.css';
 
 export interface CodeAppProps {
@@ -46,13 +49,28 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   const data = useMemo(() => dataProp ?? createDefaultDataSourceOnce(), [dataProp]);
   // Approval/editor seams exist only on the Tauri source (mock lacks them).
   const tauriData = data as TauriDataSource;
+  const clearSessionPermissions = tauriData.clearSessionPermissions;
   const [view, setView] = useState<SidebarView>('chat');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const sidebarSize = useSidebarWidth();
   const [filterOpen, setFilterOpen] = useState(false);
   const theme = useHostTheme();
   const [sessions, setSessions] = useState(() => data.sessions());
   const [activeSessionId, setActiveSessionId] = useState<string | null>(() => data.sessions()[0]?.id ?? null);
   const [, setVersion] = useState(0);
+  const [permissionNotice, setPermissionNotice] = useState<{ text: string; error: boolean } | null>(null);
+  const [turnNotice, setTurnNotice] = useState<AgentTurnNotice | null>(null);
+  useEffect(() => {
+    const onNotice = (event: Event) => {
+      const notice = (event as CustomEvent<AgentTurnNotice>).detail;
+      if (!notice || (notice.sessionId === activeSessionId && view === 'chat' && document.hasFocus())) return;
+      data.setUnread(notice.sessionId, true);
+      refreshFromSource();
+      setTurnNotice(notice);
+    };
+    window.addEventListener(AGENT_TURN_NOTICE, onNotice);
+    return () => window.removeEventListener(AGENT_TURN_NOTICE, onNotice);
+  }, [activeSessionId, data, view]);
   const planBuilding = activeSessionId !== null ? data.isSending?.(activeSessionId) : undefined;
   useEffect(() => { // Tauri source hydrates async; refresh once settled.
     const onChanged = (): void => {
@@ -67,7 +85,16 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   const userName = useSessionUserLabel();
   const [nav, setNav] = useState(() => initialHistory(data.sessions()[0]?.id ?? null));
   const [mainChips, setMainChips] = useState<ContextChip[]>([]);
-  const [panesOpen, setPanesOpen] = useState(false);
+  const [paneVisibility, setPaneVisibility] = useState<Record<string, boolean>>({});
+  const paneKey = activeSessionId ?? 'pending-no-session';
+  const panesOpen = paneVisibility[paneKey] ?? readSessionPane(accountId, paneKey).open ?? false;
+  function setPanesOpen(open: boolean, session = paneKey): void {
+    setPaneVisibility((previous) => ({ ...previous, [session]: open }));
+    saveSessionPane(accountId, session, { open });
+  }
+  useEffect(() => {
+    if (panesOpen) setPaneVisibility((current) => current[paneKey] ? current : { ...current, [paneKey]: true });
+  }, [paneKey, panesOpen]);
   const [turnReview, setTurnReview] = useState<{ sessionId: string | null; review: TurnReview } | null>(null);
   const [canvasDemo, setCanvasDemo] = useState(false);
   const [paneSignal, setPaneSignal] = useState<PanesHostProps['activateSignal']>(null);
@@ -96,19 +123,29 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
     setView('chat');
     openPane('browser', preview.url);
   });
-  const rightPane = panes ?? children ?? (panesOpen ? (
-    <PanesHost
+  const paneIds = new Set(Object.keys(paneVisibility));
+  if (panesOpen) paneIds.add(paneKey);
+  const externalPane = panes ?? children;
+  const hasPane = externalPane != null || panesOpen;
+  function renderSessionPane(id: string) {
+    const visible = id === paneKey && panesOpen;
+    const session = sessions.find((item) => item.id === id);
+    const opened = paneVisibility[id] ?? readSessionPane(accountId, id).open;
+    if ((!opened && !(id in paneVisibility)) || (id !== 'pending-no-session' && !session)) return null;
+    return (
+      <div className="cm-session-pane" hidden={!visible} key={`${accountId ?? 'local'}:${id}`}>
+      <PanesHost visible={visible} storageSession={id} workspace={session?.root}
       onAddToChat={(chip) => setMainChips((chips) => withContextChip(chips, chip))}
-      activateSignal={paneSignal}
-      turnReview={turnReview?.sessionId === activeSessionId ? turnReview?.review : undefined}
+      activateSignal={paneSignal?.sessionId === (session?.id ?? undefined) ? paneSignal : null}
+      turnReview={turnReview?.sessionId === id ? turnReview?.review : undefined}
       onOpenWorkspaceChanges={() => setTurnReview(null)}
-      onEmpty={() => setPanesOpen(false)}
-      canvasDemo={canvasDemo} parentLabel={activeSession?.title} accountId={accountId} data={data} mentionFiles={mentionFiles}
+      onEmpty={() => setPanesOpen(false, id)}
+      canvasDemo={canvasDemo} parentLabel={session?.title} accountId={accountId} data={data} mentionFiles={mentionFiles}
       onNewCanvas={() => setComposerSeed((seed) => ({ text: '/canvas ', mode: 'code', nonce: seed.nonce + 1 }))}
-      planSessionId={activeSessionId ?? undefined}
-      devPreview={devServer.preview}
+      planSessionId={session?.id}
+      devPreview={visible ? devServer.preview : undefined}
       onStopDevPreview={devServer.stop}
-      latestPlanDocument={latestPlan?.kind === 'plan' ? planBuildSource(latestPlan).documentId : undefined}
+      latestPlanDocument={visible && latestPlan?.kind === 'plan' ? planBuildSource(latestPlan).documentId : undefined}
       onSendBrowserAnnotations={async (text) => {
         if (activeSessionId && tauriData.pendingApproval?.(activeSessionId)) {
           throw new Error('Resolve the pending command approval before sending browser feedback.');
@@ -116,8 +153,10 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
         await sendBrowserAnnotations(data, activeSessionId, text, activateSession);
         refreshFromSource();
       }}
-    />
-  ) : null);
+      />
+      </div>
+    );
+  }
 
   function openPane(kind: PaneKind, target?: string, line?: number): void {
     if (kind === 'diff') setTurnReview(null);
@@ -134,7 +173,11 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
     setActiveSessionId(id); setNav((n) => navPush(n, id)); assignFocused(id); setMainChips([]); setView('chat');
   }
 
-  function handleNewChat(): void { activateSession(data.createSession().id); refreshFromSource(); }
+  function handleNewChat(): void {
+    setComposerSeed((seed) => ({ mode: 'code', text: '', nonce: seed.nonce + 1 }));
+    activateSession(data.createSession().id);
+    refreshFromSource();
+  }
   function handleSelectSession(sessionId: string): void { activateSession(sessionId); setVersion((v) => v + 1); }
 
   function handleBack(): void {
@@ -178,6 +221,11 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   }
 
   function handleSend(text: string, ctx: ComposerSendContext): void {
+    const side = /^\/(?:side|btw)(?:\s+([\s\S]+))?$/i.exec(text.trim());
+    if (side && activeSessionId) {
+      openPane('sidechat', side[1]?.trim());
+      return;
+    }
     // Keep file context in the prompt and send the selected mode as a
     // typed option for Rust-side policy enforcement.
     const prompt = augmentSendText(text, { mode: ctx.mode, chips: ctx.chips, attachments: ctx.attachments });
@@ -205,7 +253,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
 
   function renderComposer(locationRow = true) {
     return (
-      <Composer
+      <Composer skillWorkspace={activeSession?.root}
         key={`composer-${composerSeed.nonce}`}
         data={data} sessionId={activeSessionId}
         chips={mainChips}
@@ -227,17 +275,19 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   }
 
   return (
-    <div className="code-mode-root cm-shell-root" data-theme={theme}>
+    <div className="code-mode-root cm-shell-root" data-theme={theme} style={{ '--cm-sidebar-w': `${sidebarSize.width}px` } as CSSProperties}>
       {sessionToDelete ? (
         <DeleteSessionDialog session={sessionToDelete} onCancel={() => setSessionToDelete(undefined)}
           onConfirm={() => deleteConfirmed(sessionToDelete.id)} />
       ) : null}
       {view !== 'settings' ? (
       <Appbar
+        panesOpen={panesOpen}
+        onTogglePanes={() => setPanesOpen(!panesOpen)}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((open) => !open)}
         filterOpen={filterOpen}
-        onToggleFilter={() => setFilterOpen((open) => !open)}
+        onToggleFilter={() => { setSidebarOpen(true); setFilterOpen((open) => !open); }}
         canBack={canGoBack(nav)}
         onBack={handleBack}
         canForward={canGoForward(nav)}
@@ -254,15 +304,34 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
         onToggleUnread={() => mutateActive((id) => data.setUnread(id, !(activeSession?.unread ?? false)))}
         onFork={forkActiveSession}
         onArchive={() => requestDelete(activeSessionId)}
+        onResetPermissions={activeSessionId && !planBuilding && clearSessionPermissions ? () => {
+          void clearSessionPermissions(activeSessionId).then(
+            () => setPermissionNotice({ text: 'Session command approvals cleared.', error: false }),
+            (error: unknown) => setPermissionNotice({ text: String(error), error: true }),
+          );
+        } : undefined}
         editingId={editingId}
         onRenameCommit={(id, title) => { data.renameSession(id, title); setEditingId(null); refreshFromSource(); }}
         onRenameCancel={() => setEditingId(null)}
-        workspacePath={tauriData.workspacePath?.()}
-        onOpenInEditor={() => tauriData.openInEditor?.()}
       />
       ) : null}
 
       <BrowserActionApproval sessions={sessions} />
+      {permissionNotice ? <div className="cm-agent-notice" role={permissionNotice.error ? 'alert' : 'status'}>
+        <span>{permissionNotice.text}</span>
+        <button type="button" onClick={() => setPermissionNotice(null)}>Dismiss</button>
+      </div> : null}
+      {turnNotice ? (
+        <div className="cm-agent-notice" role="status">
+          <span>{turnNotice.failed ? 'Agent session needs attention' : 'Agent finished a turn'}</span>
+          <button type="button" onClick={() => {
+            activateSession(turnNotice.sessionId);
+            data.setUnread(turnNotice.sessionId, false);
+            setTurnNotice(null);
+          }}>Open session</button>
+          <button type="button" onClick={() => setTurnNotice(null)}>Dismiss</button>
+        </div>
+      ) : null}
       {view === 'settings' ? (
         <div className="cm-settings-wrap">
           <SettingsShell onBack={() => setView('chat')} userName={userName} />
@@ -289,6 +358,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
               onOpenCustomize={() => { setCustomizeTabHint('Rules'); setView('customize'); }}
               onOpenSettings={() => setView('settings')}
             />
+            <SidebarResize {...sidebarSize} />
           </aside>
         )}
 
@@ -306,7 +376,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
           ) : view === 'automations' ? (
             <AutomationsPane data={data} onRunStarted={runAutomationSession} />
           ) : (
-            <div className={`cm-content${rightPane !== undefined && rightPane !== null ? ' cm-content--with-panes' : ''}`}>
+            <div className={`cm-content${hasPane ? ' cm-content--with-panes' : ''}`}>
               <ChatSurface
                 chatOverride={chat}
                 messages={messages}
@@ -339,9 +409,10 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
                 onOpenPane={openPane}
                 onOpenSession={handleSelectSession}
               />
-              {rightPane !== undefined && rightPane !== null && (
-                <section className="cm-panes" aria-label="Pane">{rightPane}</section>
-              )}
+              <section className="cm-panes" aria-label="Pane" hidden={!hasPane}
+                style={!hasPane ? { display: 'none' } : undefined}>
+                {externalPane ?? [...paneIds].map(renderSessionPane)}
+              </section>
             </div>
           )}
         </main>

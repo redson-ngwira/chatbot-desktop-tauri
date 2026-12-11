@@ -1,9 +1,7 @@
 //! Discovery of skills under a project root.
 //!
-//! Scans `<root>/.agents/skills` first and `<root>/.cursor/skills` second.
-//! On a frontmatter-name conflict the `.cursor/skills` copy wins (it is
-//! scanned last and replaces the earlier entry), so the more specific
-//! project configuration takes precedence over the generic agents one.
+//! Scans `<root>/.agents/skills`, `<root>/.cursor/skills`, then `<root>/.redchats/skills`.
+//! On a frontmatter-name conflict the last location wins.
 //! Shadowing by precedence is normal behaviour, not an issue.
 //!
 //! Subdirectories without a readable, valid `SKILL.md` are skipped and
@@ -16,7 +14,8 @@ use std::path::{Path, PathBuf};
 use crate::loading::{SKILL_FILENAME, load_skill};
 
 /// Skill locations relative to a project root, in scan order.
-pub const SKILL_ROOTS: [&str; 2] = [".agents/skills", ".cursor/skills"];
+pub const SKILL_ROOTS: [&str; 3] = [".agents/skills", ".cursor/skills", ".redchats/skills"];
+pub const MAX_SKILL_BYTES: u64 = 256 * 1024;
 
 /// Lightweight summary of a discovered skill (body not loaded).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,7 +46,7 @@ pub struct DiscoveryIssue {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DiscoveryReport {
     /// Discovered skills, sorted by name. Name conflicts are resolved by
-    /// scan precedence (`.cursor/skills` over `.agents/skills`).
+    /// scan precedence.
     pub skills: Vec<SkillSummary>,
     /// Problems encountered, in scan order.
     pub issues: Vec<DiscoveryIssue>,
@@ -67,8 +66,12 @@ impl DiscoveryReport {
 pub fn discover(root: &Path) -> DiscoveryReport {
     let mut by_name: BTreeMap<String, SkillSummary> = BTreeMap::new();
     let mut issues = Vec::new();
+    let Ok(root) = root.canonicalize() else { return DiscoveryReport::default() };
     for relative in SKILL_ROOTS {
-        scan_root(&root.join(relative), &mut by_name, &mut issues);
+        let Ok(location) = root.join(relative).canonicalize() else { continue };
+        if location.starts_with(&root) {
+            scan_root(&root.join(relative), &mut by_name, &mut issues);
+        }
     }
     DiscoveryReport {
         skills: by_name.into_values().collect(),
@@ -97,7 +100,7 @@ fn scan_root(
         match entry {
             Ok(entry) => {
                 let path = entry.path();
-                if path.is_dir() {
+                if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                     dirs.push(path);
                 }
             }
@@ -110,16 +113,19 @@ fn scan_root(
     dirs.sort();
     for dir in dirs {
         let skill_file = dir.join(SKILL_FILENAME);
-        if !skill_file.is_file() {
+        if !fs::symlink_metadata(&skill_file).is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_SKILL_BYTES) {
             issues.push(DiscoveryIssue {
                 path: dir.clone(),
-                problem: format!("missing {SKILL_FILENAME}"),
+                problem: format!("{SKILL_FILENAME} must be a regular file of at most {MAX_SKILL_BYTES} bytes"),
             });
             continue;
         }
         match load_skill(&dir) {
             Ok(loaded) => {
-                // Later roots replace earlier ones: .cursor wins (.agents).
+                if loaded.name.len() > 64 || !crate::packaging::is_valid_skill_name(&loaded.name) {
+                    issues.push(DiscoveryIssue { path: skill_file, problem: "invalid skill name".into() });
+                    continue;
+                }
                 by_name.insert(
                     loaded.name.clone(),
                     SkillSummary {

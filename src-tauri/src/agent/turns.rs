@@ -49,7 +49,7 @@ use deltas::DeltaTapClient;
 use dto::kind_wire;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use redchats_agent_core::client::{ModelClient, ModelClientFactory};
 use redchats_agent_core::guardian::Guardian;
@@ -66,9 +66,6 @@ use super::sessions;
 use super::state::{AgentState, PendingApprovalRecord, PendingContinuation};
 use approval_resume::{TurnRequest, pending_record, resolve_approval};
 use redchats_config::AgentConfig;
-
-/// Model rounds per turn (tool batches the model may request).
-pub const MAX_STEPS: usize = 8;
 
 /// Result returned to the frontend bridge.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -112,7 +109,7 @@ pub(crate) fn run_turn_inner(
     factory: Option<&ModelClientFactory>,
 ) -> Result<TurnRun, String> {
     run_turn_inner_with_mode(
-        state, session_id, Some(text), model, cwd, client, spill_dir, factory, TurnMode::Code, None, None, None, &[],
+        state, session_id, Some(text), model, cwd, client, spill_dir, factory, TurnMode::Code, None, None, None, &[], None,
     )
 }
 
@@ -131,6 +128,7 @@ pub(crate) fn run_turn_inner_with_mode(
     approval: Option<(PendingApprovalRecord, bool)>,
     request_cancel: Option<&TurnCancel>,
     context_files: &[FileReference],
+    skill_home: Option<&std::path::Path>,
 ) -> Result<TurnRun, String> {
     // Session-root rule (see `resolve_send_cwd`); a fresh bind is
     // persisted by the `state.persist()` at the end of this fn.
@@ -154,8 +152,39 @@ pub(crate) fn run_turn_inner_with_mode(
     if let Some(dir) = spill_dir {
         handlers = handlers.with_spiller(crate::agent::spill::spill_writer(dir));
     }
-    let guardian = Guardian::from_config(&config);
+    let profiles = super::agent_profiles::discover(Some(&cwd_path), skill_home);
+    handlers = handlers.with_agent_profiles(profiles.into_iter().map(|profile| (profile.name, profile.instructions)).collect());
+    let permissions = state.session_permissions.lock().map_err(|error| error.to_string())?
+        .get(session_id).cloned().unwrap_or_default();
+    let guardian = Guardian::from_config(&config).with_session_permissions(
+        permissions.commands, permissions.run_in_sandbox && config.sandbox,
+    );
     let policy: Policy = guardian.policy.clone();
+    // Cooperative cancel flag in the state registry (cleared on settle).
+
+    let cancel = match request_cancel {
+        Some(cancel) => cancel.clone(),
+        None => TurnCancel::from_flag(state.begin_cancellation(session_id)?),
+    };
+    // Serialize top-level writers. Read-only side conversations can run while
+    // a write-capable conversation waits for the model or its tools.
+    let _writer = if mode.permits_mutations() {
+        loop {
+            if cancel.is_cancelled() {
+                if request_cancel.is_none() { state.end_cancellation(session_id); }
+                return Ok(TurnRun {
+                    result: SendResult { status: "cancelled".into(), text: None, pending_approval: None },
+                    new_messages: Vec::new(),
+                    events: Vec::new(),
+                });
+            }
+            match state.workspace_writer.try_lock() {
+                Ok(guard) => break Some(guard),
+                Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(std::time::Duration::from_millis(50)),
+                Err(error) => return Err(error.to_string()),
+            }
+        }
+    } else { None };
     if let Some((record, approved)) = approval {
         if request_cancel.is_some_and(TurnCancel::is_cancelled) {
             return Err("The approval was stopped before the command started.".to_owned());
@@ -166,12 +195,6 @@ pub(crate) fn run_turn_inner_with_mode(
             observe(&result);
         }
     }
-    // Cooperative cancel flag in the state registry (cleared on settle).
-
-    let cancel = match request_cancel {
-        Some(cancel) => cancel.clone(),
-        None => TurnCancel::from_flag(state.begin_cancellation(session_id)?),
-    };
     // Pre-edit hook: snapshot an existing file before writing it;
     // a failed snapshot refuses the edit (no write without rollback).
     let before_edit: Option<BeforeEditHook> = checkpoint_dir.map(|checkpoint_dir| {
@@ -185,17 +208,16 @@ pub(crate) fn run_turn_inner_with_mode(
             hook
         });
 
-    let (result, new_messages, events) = {
-        let mut sessions = state.lock_sessions()?;
-        if sessions.engine().get(session_id).is_none() {
-            // Turn ends without an assistant message: drop any
-            // reserved id so it cannot leak into a later turn.
-            sessions.clear_reserved_assistant_for(session_id);
-            sessions.clear_reserved_assistant();
-            drop(sessions);
+    let mut sessions = {
+        let mut shared = state.lock_sessions()?;
+        let Some(detached) = shared.detach_turn(session_id) else {
+            shared.clear_reserved_assistant_for(session_id);
             if request_cancel.is_none() { state.end_cancellation(session_id); }
             return Err("session not found".to_owned());
-        }
+        };
+        detached
+    };
+    let (result, new_messages, events) = {
         let before = sessions.messages(session_id).len();
         let undo_dir = undo_dir.as_deref().filter(|_| sessions.session_root(session_id).is_some());
         let ctx = sessions.begin_turn_with_mode(
@@ -210,6 +232,21 @@ pub(crate) fn run_turn_inner_with_mode(
                 let _ = super::edit_undo::record(dir, &ctx.cwd, session_id, id, path, before, after);
             }
         };
+        let last_checkpoint = std::cell::Cell::new(None::<std::time::Instant>);
+        let record_activity = |message: &redchats_protocol::Message| {
+            if !matches!(message, redchats_protocol::Message::Tool { stat: Some(status), .. } if status == "running")
+                && let Ok(mut shared) = state.lock_sessions()
+            {
+                let record = redchats_agent_core::session::convert::protocol_message_to_record(message.clone());
+                shared.engine_mut().append_message_if_new(session_id, record, "now");
+                if last_checkpoint.get().is_none_or(|time| time.elapsed().as_secs() >= 2)
+                    && state.persist_threads(&shared.to_thread_store_file()).is_ok()
+                {
+                    last_checkpoint.set(Some(std::time::Instant::now()));
+                }
+            }
+            if let Some(observe) = observer { observe(message); }
+        };
         let mut events = Vec::new();
         let outcome = run_turn_observed(
             &mut sessions,
@@ -219,14 +256,15 @@ pub(crate) fn run_turn_inner_with_mode(
             &handlers,
             &guardian,
             &policy,
-            MAX_STEPS,
+            None,
             &mut events,
             factory,
             0,
             &cancel,
             before_edit.as_ref(),
-            observer,
+            Some(&record_activity),
             Some(&record_edit),
+            Some(&|| state.take_steering(session_id)),
         );
         let result = match outcome {
             Ok(TurnOutcome::Completed { text }) => {
@@ -273,7 +311,7 @@ pub(crate) fn run_turn_inner_with_mode(
                 }
             }
             Ok(TurnOutcome::MaxStepsExceeded) => {
-                let text = "I reached this turn’s action limit. Completed tool results and edits are above. Send a follow-up to continue.".to_owned();
+                let text = "Paused at the Agent’s per-turn work budget. Completed edits and tool results are saved above. Ask Agent to continue from here.".to_owned();
                 sessions.complete_assistant(session_id, &text, None, "now");
                 SendResult {
                     status: "max_steps".to_owned(),
@@ -326,6 +364,8 @@ pub(crate) fn run_turn_inner_with_mode(
         };
         (result, new_messages, events)
     };
+    let previous_rows = sessions.messages(session_id).len().saturating_sub(new_messages.len());
+    state.lock_sessions()?.merge_turn(session_id, sessions, previous_rows);
     if request_cancel.is_none() { state.end_cancellation(session_id); }
     state.persist()?;
     Ok(TurnRun {
@@ -382,13 +422,28 @@ pub async fn agent_decide_approval(
     decision: String,
 ) -> Result<SendResult, String> {
     let approved = match decision.as_str() {
-        "once" => true,
+        "once" | "session" | "sandbox-session" => true,
         "decline" => false,
         _ => return Err("Unsupported command approval decision.".to_owned()),
     };
     let request = TurnRequest::acquire(agent_state.inner(), &session_id)?;
     let record = pending_record(agent_state.inner(), &session_id, &call_id)?;
     let continuation = record.continuation.as_ref().ok_or("Approval has no associated turn.")?;
+    if matches!(decision.as_str(), "session" | "sandbox-session") {
+        if !continuation.mode.permits_mutations() {
+            return Err("This turn cannot run commands.".into());
+        }
+        let command = record.command.as_ref().ok_or("Approval has no command.")?;
+        let mut all = agent_state.session_permissions.lock().map_err(|error| error.to_string())?;
+        let permissions = all.entry(session_id.clone()).or_default();
+        if decision == "sandbox-session" {
+            permissions.run_in_sandbox = true;
+        } else if permissions.commands.len() < 64 {
+            permissions.commands.insert(command.clone());
+        } else {
+            return Err("This conversation already has 64 command approvals.".into());
+        }
+    }
     let model = (!continuation.model.is_empty()).then(|| continuation.model.clone());
     let mode = continuation.mode;
     let context_files = continuation.context_files.clone();
@@ -467,11 +522,23 @@ async fn drive_turns(
         let turn_cancel = cancel.clone();
         let context_root_for_turn = context_root.clone();
         let references = std::mem::take(&mut context_files);
+        let skill_prompt = if decision.is_some() && turn_text.is_none() {
+            use redchats_protocol::Message;
+            agent_state.lock_sessions()?.messages(&session_id).into_iter().rev()
+                .find_map(|message| match message {
+                    Message::User { text, .. } => Some(text),
+                    _ => None,
+                })
+        } else {
+            turn_text.clone()
+        };
+        let home = turn_app.path().home_dir().ok();
         let model_input_limits = model_input_limits.clone();
         let joined = tauri::async_runtime::spawn_blocking(move || {
-            let project_context = context_root_for_turn.as_deref()
-                .and_then(|root| project_context::collect(root, &references))
-                .map(std::sync::Arc::new);
+            let project_context = project_context::collect(
+                context_root_for_turn.as_deref(), home.as_deref(), &references,
+                skill_prompt.as_deref().unwrap_or_default(),
+            ).map(std::sync::Arc::new);
             let factory = {
                 let model = model_turn.clone();
                 let backend = backend_turn.clone();
@@ -501,6 +568,9 @@ async fn drive_turns(
                     });
                 })
             };
+            let requested_task = turn_text.as_deref().and_then(|text| {
+                project_context.as_ref()?.requested_task(text, mode_turn)
+            });
             let client_box = client::build_client(
                 model_turn,
                 backend_turn,
@@ -517,11 +587,13 @@ async fn drive_turns(
                 session_id: session_for_turn.clone(),
                 message_id: tap_message_id,
                 plan_mode: mode_turn == TurnMode::Plan,
-                app: Some(turn_app),
+                requested_task,
+                app: Some(turn_app.clone()),
             };
             let observe = |message: &Message| {
                 let event = dto::event_for_message(&session_for_turn, message);
                 let _ = activity_tx.send(event);
+                emit::emit_file_change(&turn_app, message);
             };
             run_turn_inner_with_mode(
                 &state_clone,
@@ -537,6 +609,7 @@ async fn drive_turns(
                 decision,
                 Some(&turn_cancel),
                 &references,
+                home.as_deref(),
             )
         })
         .await

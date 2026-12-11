@@ -8,12 +8,12 @@ type DirectoryState =
   | { status: 'ready'; page: DirectoryPage }
   | { status: 'error'; message: string };
 
-export function useWorkspaceDirectory(path: string, revision: number, enabled: boolean): DirectoryState {
+export function useWorkspaceDirectory(path: string, revision: number, enabled: boolean, workspace?: string): DirectoryState {
   const [loaded, setLoaded] = useState<{ path: string; state: DirectoryState } | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let current = true;
-    void resolveProjectRoot()
+    void (workspace ? Promise.resolve(workspace) : resolveProjectRoot())
       .then((root) => codeListDirectory({ root, path }))
       .then((page) => {
         if (current) setLoaded({ path, state: { status: 'ready', page } });
@@ -24,7 +24,7 @@ export function useWorkspaceDirectory(path: string, revision: number, enabled: b
         });
       });
     return () => { current = false; };
-  }, [path, revision, enabled]);
+  }, [path, revision, enabled, workspace]);
 
   return loaded?.path === path ? loaded.state : { status: 'loading' };
 }

@@ -426,8 +426,7 @@ impl GatewayConversationClient {
     /// model's error string — the turn loop records it as a model
     /// error row. There is deliberately no ephemeral/conversation
     /// fallback here (that path cannot run tools) and no retry
-    /// beyond the single transient retry below, so a rejected
-    /// transcript never retry-loops.
+    /// beyond bounded retries for transient failures and short throttling.
     pub(super) async fn agent_turn_round(
         &mut self,
         history: &[Message],
@@ -455,6 +454,7 @@ impl GatewayConversationClient {
         }
         let url = format!("{}/api/agent/turn", self.backend);
         let mut attempt = 0u32;
+        let mut retried_throttle = false;
         loop {
             attempt += 1;
             let mut request = self
@@ -497,7 +497,19 @@ impl GatewayConversationClient {
                 .and_then(|value| value.split(';').next())
                 .is_some_and(|value| value.trim().eq_ignore_ascii_case(MEDIA_TYPE));
             if !status.is_success() {
-                if attempt < 2 && (retryable(status) || status == reqwest::StatusCode::CONFLICT) {
+                if status == reqwest::StatusCode::TOO_MANY_REQUESTS && !retried_throttle
+                    && let Some(seconds) = response.headers().get(reqwest::header::RETRY_AFTER)
+                        .and_then(|value| value.to_str().ok())
+                        .and_then(|value| value.parse::<u64>().ok())
+                        .filter(|seconds| (1..=60).contains(seconds))
+                {
+                    retried_throttle = true;
+                    drop(response);
+                    tokio::time::sleep(Duration::from_secs(seconds)).await;
+                    continue;
+                }
+                if attempt < 2 && status != reqwest::StatusCode::TOO_MANY_REQUESTS
+                    && (retryable(status) || status == reqwest::StatusCode::CONFLICT) {
                     tokio::time::sleep(Duration::from_secs(1)).await;
                     continue;
                 }

@@ -7,7 +7,7 @@
 // row hover AND on keyboard focus-within, so pin/delete stay reachable
 // without a mouse.
 import {
-  Trash2, ArrowUpRight, FolderOpen, Pin, PinOff, Plus, Sparkles, X,
+  Trash2, FolderOpen, Pin, PinOff, Plus, Sparkles, X,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { SessionItem } from '../app/data.ts';
@@ -33,15 +33,13 @@ const rowButtonStyle = {
 
 /** One remembered-repository row: click selects it as the workspace; hover reveals real actions. */
 export function RepoRow({
-  project, selected, canOpen, onSelect, onNewChatHere, onForget, onOpenInEditor,
+  project, selected, onSelect, onNewChatHere, onForget,
 }: {
   project: ProjectInfo;
   selected: boolean;
-  canOpen: boolean;
   onSelect(): void;
   onNewChatHere(): void;
   onForget(): void;
-  onOpenInEditor(): void;
 }) {
   return (
     <div
@@ -59,11 +57,6 @@ export function RepoRow({
         <Button variant="ghost" size="icon" className="cm-sidebar-icon-btn"
           aria-label={`New agent in ${project.name}`} title="New agent here" onClick={onNewChatHere}>
           <Plus size={14} />
-        </Button>
-        <Button variant="ghost" size="icon" className="cm-sidebar-icon-btn"
-          aria-label={`Open ${project.name} in editor`} title="Open in editor"
-          disabled={!canOpen} onClick={onOpenInEditor}>
-          <ArrowUpRight size={13} />
         </Button>
         <Button variant="ghost" size="icon" className="cm-sidebar-icon-btn"
           aria-label={`Forget ${project.name}`} title="Forget repository" onClick={onForget}>
@@ -163,17 +156,15 @@ const repoRowButtonStyle = {
  * remembered repo still shows its row.
  */
 export function RepoGroupSection({
-  group, selected, canOpen, queryBlank, onSelectProject, onNewChatInProject,
-  onForgetProject, onOpenInEditor, onNewChatInGroup, renderSession,
+  group, selected, queryBlank, onSelectProject, onNewChatInProject,
+  onForgetProject, onNewChatInGroup, renderSession,
 }: {
   group: RepoGroup;
   selected: boolean;
-  canOpen: boolean;
   queryBlank: boolean;
   onSelectProject(project: ProjectInfo): void;
   onNewChatInProject(project: ProjectInfo): void;
   onForgetProject(project: ProjectInfo): void;
-  onOpenInEditor(project: ProjectInfo): void;
   onNewChatInGroup(path: string): void;
   renderSession(session: SessionItem): ReactNode;
 }) {
@@ -184,11 +175,9 @@ export function RepoGroupSection({
         <RepoRow
           project={project}
           selected={selected}
-          canOpen={canOpen}
           onSelect={() => onSelectProject(project)}
           onNewChatHere={() => onNewChatInProject(project)}
           onForget={() => onForgetProject(project)}
-          onOpenInEditor={() => onOpenInEditor(project)}
         />
       ) : (
         <div className="cm-repo-row" title={group.path}>

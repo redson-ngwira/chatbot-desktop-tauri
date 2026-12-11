@@ -102,6 +102,7 @@ pub struct ExtendedProjectContext {
     pub sources: Vec<ProjectSource>,
     pub notices: Vec<String>,
     pub skills: Vec<SkillSummary>,
+    pub(crate) agents: Vec<super::agent_profiles::AgentProfile>,
     pub retired_skills: Vec<RetiredSkill>,
     pub mcp_servers: Vec<McpServerDescriptor>,
 }
@@ -231,7 +232,7 @@ fn instruction_sources(root: &Path, notices: &mut Vec<String>) -> Vec<ProjectSou
         .collect()
 }
 
-fn skill_summaries(root: &Path, notices: &mut Vec<String>) -> Vec<SkillSummary> {
+fn skill_summaries(root: &Path, scope: &str, notices: &mut Vec<String>) -> Vec<SkillSummary> {
     let report = redchats_skills::discover(root);
     for issue in &report.issues {
         notices.push(format!(
@@ -244,16 +245,15 @@ fn skill_summaries(root: &Path, notices: &mut Vec<String>) -> Vec<SkillSummary> 
         .skills
         .iter()
         .map(|skill| {
-            // Skills crate scans only project roots, so scope is project.
             let model_invocable = !skill.model_invocation_disabled;
             SkillSummary {
                 name: skill.name.clone(),
                 description: skill.description.clone(),
                 path: skill.path.to_string_lossy().into_owned(),
-                scope: "project".to_owned(),
+                scope: scope.to_owned(),
                 policy: SkillPolicy {
-                    allow_implicit_invocation: model_invocable,
-                    model_invocable,
+                    allow_implicit_invocation: scope == "project" && model_invocable,
+                    model_invocable: scope == "project" && model_invocable,
                     user_invocable: true,
                 },
             }
@@ -297,13 +297,14 @@ pub fn project_context_inner(root: &Path) -> Result<ExtendedProjectContext, Stri
     let root = validate_root_dir(root)?;
     let mut notices: Vec<String> = Vec::new();
     let sources = instruction_sources(&root, &mut notices);
-    let skills = skill_summaries(&root, &mut notices);
+    let skills = skill_summaries(&root, "project", &mut notices);
     let mcp_servers = mcp_descriptors(&root, &mut notices);
     Ok(ExtendedProjectContext {
         sources,
         notices,
         skills,
         // Retirement needs a previous snapshot; absent here.
+        agents: super::agent_profiles::discover(Some(&root), None),
         retired_skills: Vec::new(),
         mcp_servers,
     })
@@ -343,8 +344,22 @@ pub fn capabilities_inner() -> ExecutionCapabilities {
 // --- Tauri commands (thin wrappers over the *_inner helpers) ---
 
 #[tauri::command]
-pub fn code_project_context(root: String) -> Result<ExtendedProjectContext, String> {
-    project_context_inner(Path::new(&root))
+pub fn code_project_context(app: tauri::AppHandle, root: String) -> Result<ExtendedProjectContext, String> {
+    use tauri::Manager;
+    let mut context = project_context_inner(Path::new(&root))?;
+    if let Ok(home) = app.path().home_dir() {
+        let personal = skill_summaries(&home, "user", &mut context.notices);
+        let mut skills: std::collections::BTreeMap<_, _> =
+            personal.into_iter().map(|skill| (skill.name.clone(), skill)).collect();
+        for skill in context.skills {
+            if Path::new(&root).canonicalize().ok() != home.canonicalize().ok() {
+                skills.insert(skill.name.clone(), skill);
+            }
+        }
+        context.skills = skills.into_values().collect();
+        context.agents = super::agent_profiles::discover(Some(Path::new(&root)), Some(&home));
+    }
+    Ok(context)
 }
 
 #[tauri::command]

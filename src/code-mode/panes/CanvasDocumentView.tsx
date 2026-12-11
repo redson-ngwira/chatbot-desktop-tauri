@@ -27,7 +27,10 @@ export default function CanvasDocumentView({ document }: { document: CanvasDocum
   return (
     <Stack gap={12}>
       <h1 className="cvp-document-title">{document.title}</h1>
-      {document.blocks.map((block, index) => <Block key={index} block={block} />)}
+      {document.blocks.map((block, index) => <div key={index}
+        data-canvas-block={`Block ${index + 1}: ${block.title || block.type}`}>
+        <Block block={block} />
+      </div>)}
     </Stack>
   );
 }

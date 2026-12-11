@@ -84,6 +84,8 @@ pub enum Message {
     User {
         id: String,
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<String>,
     },
     Assistant {
         id: String,
@@ -212,6 +214,7 @@ mod tests {
     #[test]
     fn user_message_exact_json() {
         let msg = Message::User {
+            mode: None,
             id: "m1".into(),
             text: "hi".into(),
         };

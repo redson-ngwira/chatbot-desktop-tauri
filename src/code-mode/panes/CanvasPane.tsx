@@ -5,14 +5,15 @@ import { DonutChart, LatencyChart, RevenueChart } from './canvasCharts.tsx';
 import { canvasDisplayName, filterCanvases, useCanvasList, useCanvasSource } from './canvasHost.ts';
 import type { CanvasListItem } from './canvasHost.ts';
 import CanvasDocumentView from './CanvasDocumentView.tsx';
+import { CanvasPreview, HtmlCanvas } from './CanvasPreview.tsx';
 import { parseCanvasDocument, type CanvasDocument } from './canvasDocument.ts';
 import './panes.css';
 import './canvas.css';
 
 type CanvasView = 'empty' | 'list' | 'demo' | 'canvas';
 
-export function CanvasPane({ initialStarted = false, initialPath, workspace, onCreate }: {
-  initialStarted?: boolean; initialPath?: string; workspace?: string; onCreate?: () => void;
+export function CanvasPane({ initialStarted = false, initialPath, workspace, onCreate, onFeedback }: {
+  initialStarted?: boolean; initialPath?: string; workspace?: string; onCreate?: () => void; onFeedback?: (text: string) => Promise<void>;
 } = {}) {
   const { live, loading, error: canvasError, items: canvases } = useCanvasList(workspace);
   // Default landing is the REAL discovered-canvas list; the demo
@@ -21,6 +22,7 @@ export function CanvasPane({ initialStarted = false, initialPath, workspace, onC
   const [view, setView] = useState<CanvasView>(() => initialPath ? 'canvas' : initialStarted && !live ? 'demo' : 'list');
   const [prevView, setPrevView] = useState<Exclude<CanvasView, 'list'>>('empty');
   const [listQuery, setListQuery] = useState('');
+  const [previewError, setPreviewError] = useState('');
   const [selected, setSelected] = useState<CanvasListItem | null>(() =>
     initialPath ? { path: initialPath, title: null, component: null } : null);
   const source = useCanvasSource(view === 'canvas' ? selected?.path ?? null : null, workspace);
@@ -123,6 +125,7 @@ export function CanvasPane({ initialStarted = false, initialPath, workspace, onC
 
   if (view === 'canvas' && selected) {
     const json = selected.path.endsWith('.canvas.json');
+    const html = selected.path.endsWith('.canvas.html');
     let document: CanvasDocument | undefined;
     let validationError: string | undefined;
     if (json && source.status === 'ready') {
@@ -143,8 +146,15 @@ export function CanvasPane({ initialStarted = false, initialPath, workspace, onC
           </button>
         </div>
         <div className="cvp-body">
-          <p className="cvp-lede">{selected.path}</p>
-          {!json ? <p className="cvp-lede">This TypeScript canvas is available as source. To preview it here, ask Agent to convert it to a canvas document.</p> : null}
+          {!json && !html ? (
+            <p className="cvp-lede">Create a preview of this TypeScript canvas.
+              {onFeedback ? <button type="button" className="cvp-annotate" onClick={() => {
+                void onFeedback(`Create a self-contained .canvas.html preview from ${JSON.stringify(selected.path)}. Preserve the original file.`)
+                  .catch((error: unknown) => setPreviewError(String(error)));
+              }}>Ask Agent</button> : null}
+            </p>
+          ) : null}
+          {previewError ? <p className="cvp-callout" role="alert">{previewError}</p> : null}
           {source.status === 'loading' ? <p className="cvp-lede">Loading source…</p> : null}
           {source.status === 'error' ? (
             <p className="cvp-lede" role="alert">Couldn't read source: {source.error}</p>
@@ -155,12 +165,11 @@ export function CanvasPane({ initialStarted = false, initialPath, workspace, onC
               <span>{validationError}</span>
             </p>
           ) : null}
-          {document ? <CanvasDocumentView document={document} /> : null}
-          {source.status === 'ready' ? (
-            <details style={{ marginTop: 16 }}>
-              <summary style={{ fontSize: 12.5, color: 'var(--cvp-muted, #6f6f6a)', cursor: 'pointer' }}>Source</summary>
-              <pre style={{ whiteSpace: 'pre-wrap', overflowX: 'auto', fontSize: 12, lineHeight: 1.5 }}>{source.text}</pre>
-            </details>
+          {document || (html && source.status === 'ready') ? (
+            <CanvasPreview key={selected.path} file={selected.path} onFeedback={onFeedback}>
+              {document ? <CanvasDocumentView document={document} /> : null}
+              {html && source.status === 'ready' ? <HtmlCanvas html={source.text} title={name} /> : null}
+            </CanvasPreview>
           ) : null}
         </div>
       </div>

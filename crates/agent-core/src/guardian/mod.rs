@@ -64,6 +64,8 @@ pub struct Guardian {
     pub allowlist: Vec<Vec<String>>,
     /// Execpolicy policy built from the config (see module docs).
     pub policy: Policy,
+    exact_commands: Vec<Vec<String>>,
+    auto_run_sandboxed: bool,
 }
 
 impl Guardian {
@@ -80,7 +82,20 @@ impl Guardian {
         Self {
             policy: Self::policy_from_config(config),
             allowlist,
+            exact_commands: Vec::new(),
+            auto_run_sandboxed: false,
         }
+    }
+
+    pub fn with_session_permissions(mut self, commands: impl IntoIterator<Item = String>, auto_run_sandboxed: bool) -> Self {
+        self.exact_commands = commands.into_iter().filter_map(|command| split_words(&command).ok())
+            .filter(|words| !words.is_empty()).collect();
+        self.auto_run_sandboxed = auto_run_sandboxed;
+        self
+    }
+
+    fn session_allows(&self, words: &[String]) -> bool {
+        self.auto_run_sandboxed || self.exact_commands.iter().any(|command| command == words)
     }
 
     /// Build the execpolicy [`Policy`] for `config`: a prefix-allow
@@ -117,7 +132,7 @@ impl Guardian {
     /// allowlisted prefixes and read-only commands, `Prompt` for
     /// everything else.
     pub fn classifier_decision(&self, words: &[String]) -> Decision {
-        if self.is_allowlisted(words) {
+        if self.session_allows(words) || self.is_allowlisted(words) {
             return Decision::Allow;
         }
         match classify(words) {
@@ -143,7 +158,7 @@ impl Guardian {
                 // that is not allowlisted needs approval even if
                 // some rule shape above said otherwise.
                 if matches!(classify(&words), CommandClass::Mutating { .. })
-                    && !self.is_allowlisted(&words)
+                    && !self.is_allowlisted(&words) && !self.session_allows(&words)
                 {
                     GuardianDecision::NeedsApproval
                 } else {

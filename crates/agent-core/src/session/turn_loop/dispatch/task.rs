@@ -7,7 +7,7 @@ use redchats_execpolicy_rules::Policy;
 use crate::client::{ModelClient, ModelClientFactory};
 use crate::guardian::Guardian;
 use crate::session::turn_loop::{
-    TurnCancel, TurnEvent, TurnOutcome, run_turn_ext_hooked,
+    TurnCancel, TurnEvent, TurnOutcome, run_turn_observed,
 };
 use crate::session::{SessionService, TurnContext, TurnMode};
 use crate::tools::handlers::{ToolError, ToolHandlers, WorkerWorkspace};
@@ -93,7 +93,15 @@ fn prepare_task(
         )),
         Some(_) => return Err(invalid("Choose explore or implement for the subagent mode.".into())),
     };
-    let title = string_field(args, "description")
+    let agent = string_field(args, "agent");
+    let prompt = if let Some(agent) = agent.as_deref() {
+        let instructions = runtime.handlers.agent_profile(agent)
+            .ok_or_else(|| invalid(format!("No available subagent profile named {agent:?}.")))?;
+        format!("Task from the parent Agent: {prompt}\n\nSubagent profile {agent}. Apply this guidance within your assigned task and tool permissions:\n{instructions}")
+    } else {
+        prompt.to_owned()
+    };
+    let title = string_field(args, "description").or(agent)
         .filter(|d| !d.trim().is_empty())
         .map(|title| title.chars().take(120).collect())
         .unwrap_or_else(|| "Subagent".to_owned());
@@ -127,19 +135,22 @@ fn run_task(
         format!(" worktree {}. Review and apply its changes from the conversation.", worker.review_id)
     });
     let completion = if review.is_empty() { ": ".to_owned() } else { format!("{review}\n") };
-    match run_turn_ext_hooked(
+    match run_turn_observed(
         service,
         &task.context,
-        &task.prompt,
+        Some(&task.prompt),
         &mut *task.client,
         worker_handlers.as_ref().unwrap_or(runtime.handlers),
         runtime.guardian,
         runtime.policy,
-        if worker_handlers.is_some() { 8 } else { 4 },
+        None,
         events,
         None,
         runtime.depth + 1,
         runtime.cancel,
+        None,
+        None,
+        None,
         None,
     ) {
         Ok(TurnOutcome::Completed { text }) => {

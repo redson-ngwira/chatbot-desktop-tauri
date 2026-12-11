@@ -6,22 +6,24 @@ import {
 } from 'lucide-react';
 import {
   RECENTS, addAnnotation, annotationMessages, clearStoredRecents,
-  filterRecents, loadStoredRecents, pickChipLabel, pickRectPercents, pointLabel, searchUrlFor,
+  filterRecents, loadStoredRecents, searchUrlFor,
   storeRecents, urlFromQuery, withRecent,
 } from './browserModel.ts';
 import { agentBrowserNavigate, agentBrowserScreenshot } from '../bridge/ports/browser.ts';
 import type { DevPreview } from '../bridge/ports/devPreview.ts';
-import { isTauriAvailable, useElementPick, useLivePreview } from './browserPreview.ts';
+import { isTauriAvailable, useLivePreview } from './browserPreview.ts';
 import { usePaneBounds } from './usePaneBounds.ts';
 import { useBrowserMenus } from './browserMenus.ts';
 import type { BrowserAnnotation, FitMode, RecentPage } from './browserModel.ts';
-import { AnnotateStage, DeviceBar } from './browserBlocks.tsx';
+import { AnnotatePrompt, DeviceBar } from './browserBlocks.tsx';
+import { useLiveAnnotation } from './useLiveAnnotation.ts';
 import './panes.css';
 import './browser.css';
 
 export interface BrowserPaneProps {
   /** Optional starting address/query; landing state when omitted. */
   initialUrl?: string;
+  onAddressChange?: (url: string | null) => void;
   conversation?: string | null;
   devPreview?: DevPreview;
   onStopDevPreview?: (preview: DevPreview) => Promise<void>;
@@ -50,13 +52,11 @@ function isLocalPreview(address: string): boolean {
  * Browser pane: a real embedded browser. The page renders in a native
  * child webview positioned exactly over the stage div (bounds emitted on
  * mount/resize/tab change); this React tree is only the chrome around it.
- * Typing a query/URL + Enter loads it inline. Annotate is screenshot-based
- * (the native view eats pointer events): capture the real page, click a
- * point (resolved to the real element via agent_browser_pick in Tauri),
- * describe, send. Recents persist in localStorage; DevTools stays honestly
+ * Typing a query/URL + Enter loads it inline. Annotate listens for a user-selected element in the live preview. Recents persist in localStorage; DevTools stays honestly
  * disabled (no devtools feature in this build).
  */
-export function BrowserPane({ initialUrl, conversation, devPreview, onStopDevPreview, onSendAnnotations }: BrowserPaneProps) {
+export function BrowserPane({ initialUrl: initialAddress, onAddressChange, conversation, devPreview, onStopDevPreview, onSendAnnotations }: BrowserPaneProps) {
+  const [initialUrl] = useState(initialAddress);
   const [query, setQuery] = useState(initialUrl ?? '');
   const [submitted, setSubmitted] = useState<Submitted | null>(() =>
     initialUrl?.trim() ? { q: initialUrl.trim(), url: searchUrlFor(initialUrl) } : null);
@@ -120,16 +120,15 @@ export function BrowserPane({ initialUrl, conversation, devPreview, onStopDevPre
       setSettingInspection(false);
     }
   };
-  const { point, setPoint, pick, picking, pickFailed } = useElementPick(shot?.width && shot?.height ? { width: shot.width, height: shot.height } : null);
-  const draftLabel = point ? (pick ? pickChipLabel(pick) : pointLabel(point.xPct, point.yPct)) : '';
-  const pickBox = pick && shot?.width && shot?.height ? pickRectPercents(pick.rect, { width: shot.width, height: shot.height }) : null;
+  const annotation = useLiveAnnotation(annotate && nav.loaded, nav.url);
   const stageRef = usePaneBounds(
-    preview.setBounds, submitted != null && !annotate, deviceMode ? fitMode : 'Fit');
+    preview.setBounds, submitted != null, deviceMode ? fitMode : 'Fit');
 
   // Address bar mirrors the live URL whenever it isn't being edited.
   useEffect(() => {
     if (!addressFocused && nav.url) setQuery(nav.url);
-  }, [nav.url, addressFocused]);
+    if (nav.loaded && nav.url) onAddressChange?.(nav.url);
+  }, [nav.url, nav.loaded, addressFocused, onAddressChange]);
 
   const submitValue = (raw: string) => {
     const q = raw.trim();
@@ -142,20 +141,20 @@ export function BrowserPane({ initialUrl, conversation, devPreview, onStopDevPre
     setSubmitted({ q, url });
     if (preview.live) void preview.control({ kind: 'navigate', address: url });
     else preview.launch(url);
-    setAnnotate(false); setPoint(null); setShot(null); setOpenMenu(null);
+    setAnnotate(false); setShot(null); setOpenMenu(null);
   };
   const onSubmit = (e: FormEvent) => { e.preventDefault(); submitValue(query); };
   const resetLanding = () => {
     ++captureId.current;
     setCapturing(false);
-    setQuery(''); setSubmitted(null); setAnnotate(false); setDeviceMode(false); setPoint(null);
-    setPromptText(''); setAnnotations([]); setShot(null); setOpenMenu(null); preview.close();
+    setQuery(''); setSubmitted(null); setAnnotate(false); setDeviceMode(false);
+    setPromptText(''); setAnnotations([]); setShot(null); setOpenMenu(null); onAddressChange?.(null); preview.close();
   };
   const clearHistory = () => { setRecents([]); clearStoredRecents(); resetLanding(); };
   const closePreview = () => {
     ++captureId.current;
     setCapturing(false);
-    preview.close(); setSubmitted(null); setPoint(null); setAnnotate(false); setOpenMenu(null);
+    onAddressChange?.(null); preview.close(); setSubmitted(null); setAnnotate(false); setOpenMenu(null);
   };
   const copyUrl = () => {
     const text = nav.url || submitted?.url || query.trim();
@@ -181,20 +180,19 @@ export function BrowserPane({ initialUrl, conversation, devPreview, onStopDevPre
     }
   };
   const enterAnnotate = () => {
-    setAnnotate(true); setOpenMenu(null); setPoint(null);
-    void captureScreenshot();
+    setAnnotate(true); setOpenMenu(null);
   };
   const submitAnnotation = () => {
-    if (!point) return;
-    const identity = pick
-      ? { selector: pick.selector, tag: pick.tag, elementText: pick.text, xPct: point.xPct, yPct: point.yPct }
-      : { xPct: point.xPct, yPct: point.yPct };
-    const next = addAnnotation(annotations, draftLabel, promptText, identity);
+    const target = annotation.pick;
+    if (!target) return;
+    const next = addAnnotation(annotations, target.role || target.tag, promptText, {
+      tag: target.tag, selector: target.selector, elementText: target.text,
+    });
     if (next !== annotations) {
-      const note = next[next.length - 1];
-      if (note) setAnnotations([...next.slice(0, -1), { ...note, sourceUrl: shot?.url }]);
+      const note = next.at(-1);
+      if (note) setAnnotations([...next.slice(0, -1), { ...note, sourceUrl: nav.url ?? undefined }]);
       setPromptText('');
-      setPoint(null);
+      annotation.clear();
     }
   };
   const sendAnnotations = async () => {
@@ -256,6 +254,7 @@ export function BrowserPane({ initialUrl, conversation, devPreview, onStopDevPre
     <div className={`brw-shot-status${shot?.error || preview.state?.error ? ' is-error' : ''}`}
       role={shot?.error || preview.state?.error ? 'alert' : 'status'}>
       {capturing ? 'Capturing…' : (shot?.text ?? preview.state?.text)}
+      {shot?.dataUrl ? <a href={shot.dataUrl} download="browser-screenshot.png">Download screenshot</a> : null}
     </div>
   ) : null;
   const deviceBar = deviceMode ? (
@@ -278,12 +277,10 @@ export function BrowserPane({ initialUrl, conversation, devPreview, onStopDevPre
     <div className="rp brw-root" aria-label="Browser preview">
       {annotate ? (
         <div className="brw-info-bar">
-          <button type="button" className="rp-icon-btn brw-info-bar-close" aria-label="Exit Annotate" title="Exit Annotate" onClick={() => { setAnnotate(false); setPoint(null); }}>
+          <button type="button" className="rp-icon-btn brw-info-bar-close" aria-label="Exit Annotate" title="Exit Annotate" onClick={() => { setAnnotate(false); }}>
             <X aria-hidden />
           </button>
-          <span>{point
-            ? <>Selected <strong>{draftLabel}</strong>{picking ? ' · identifying element…' : ' · describe the change'}</>
-            : <><strong>Click</strong> a point on the screenshot to annotate it</>}</span>
+          <span>{annotation.pick ? 'Describe the change' : 'Click an element on the page to annotate it'}</span>
           <span className="brw-device-spacer" />
           {annotations.length > 0 ? (
             <span className="brw-send-wrap">
@@ -331,7 +328,7 @@ export function BrowserPane({ initialUrl, conversation, devPreview, onStopDevPre
                   <ScanEye aria-hidden />
                 </button>
               ) : null}
-              <button type="button" className={`brw-annotate-btn${annotate ? ' is-active' : ''}`} aria-pressed={annotate} onClick={enterAnnotate}>
+              <button type="button" className={`brw-annotate-btn${annotate ? ' is-active' : ''}`} aria-pressed={annotate} disabled={!nav.loaded} onClick={enterAnnotate}>
                 <MousePointerClick aria-hidden /> Annotate
               </button>
               {deviceToggle}
@@ -352,23 +349,15 @@ export function BrowserPane({ initialUrl, conversation, devPreview, onStopDevPre
         </div>
       ) : null}
       {serverError ? <div className="brw-shot-status is-error" role="alert">{serverError}</div> : null}
-      {annotate ? (
-        <AnnotateStage
-          shot={shot}
-          capturing={capturing}
-          point={point}
-          onPick={setPoint}
-          onCapture={() => void captureScreenshot()}
-          promptText={promptText}
-          onPromptText={setPromptText}
-          batchOn={batchOn}
-          onToggleBatch={() => setBatchOn((v) => !v)}
-          onSubmit={submitAnnotation}
-          annotations={annotations}
-          draftTag={pick ? draftLabel : 'point'} selectedLabel={draftLabel} picking={picking} pickBox={pickBox}
-          draftTitle={pickFailed && point ? `Element lookup failed — using screenshot point ${draftLabel}` : pick ? `${pick.tag} · ${pick.text.trim() || pick.selector}` : undefined}
-        />
-      ) : submitted ? (
+      {annotation.error ? <div className="brw-shot-status is-error" role="alert">{annotation.error}</div> : null}
+      {annotate && annotation.pick ? (
+        <div className="brw-live-note">
+          <AnnotatePrompt tag={annotation.pick.role || annotation.pick.tag} tagTitle={annotation.pick.text}
+            text={promptText} onText={setPromptText} batchOn={batchOn}
+            onToggleBatch={() => setBatchOn((value) => !value)} onSubmit={submitAnnotation} />
+        </div>
+      ) : null}
+      {submitted ? (
         <div className="brw-stage-native" ref={stageRef}>
           {!preview.live ? (
             <div className="brw-stage-placeholder">

@@ -10,7 +10,7 @@ export interface AgentPendingApproval {
   detail: string;
 }
 
-export type PendingApprovalDecision = 'once' | 'decline';
+export type PendingApprovalDecision = 'once' | 'session' | 'sandbox-session' | 'decline';
 
 interface ApprovalTurnResult {
   status?: string;

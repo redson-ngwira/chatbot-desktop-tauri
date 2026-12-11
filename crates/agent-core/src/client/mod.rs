@@ -221,6 +221,7 @@ mod tests {
     fn scripted_model_replays_in_order_and_records_histories() {
         let model = ScriptedModel::new(vec![reply("one"), reply("two")]);
         let history = vec![Message::User {
+            mode: None,
             id: "user-1".into(),
             text: "hi".into(),
         }];
@@ -242,6 +243,7 @@ mod tests {
             vec![vec!["Hel".to_owned(), "lo".to_owned()]],
         );
         let history = vec![Message::User {
+            mode: None,
             id: "user-1".into(),
             text: "hi".into(),
         }];
@@ -274,6 +276,7 @@ mod tests {
     fn scripted_model_records_each_history_it_saw() {
         let mut model = ScriptedModel::new(vec![reply("x")]);
         let history = vec![Message::User {
+            mode: None,
             id: "user-1".into(),
             text: "hi".into(),
         }];
