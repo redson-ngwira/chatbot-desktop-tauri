@@ -17,7 +17,7 @@ use redchats_tools::ToolSpec;
 use serde_json::{Value, json};
 
 use super::mapping::parse_agent_turn_response;
-use super::context_notes::{ContextNotes, MAX_NOTE_BYTES};
+use super::context_notes::ContextNotes;
 use super::turn_stream::{MAX_FRAME_BYTES, MEDIA_TYPE, read_turn_stream};
 use super::{GatewayConversationClient, error_detail, retryable};
 use crate::agent::turns::project_context::ProjectContext;
@@ -25,14 +25,15 @@ use crate::agent::turns::project_context::ProjectContext;
 // --- server-owned agent turn (`POST /api/agent/turn`) ---
 
 /// Backend transcript caps (`DesktopContext` in
-/// `../backend/internal/inference/desktop.go`): at most 80 entries
-/// and 200,000 bytes counted as content + toolId + per-call
-/// id/name/arguments; no single content over 64,000 bytes.
+/// `../backend/internal/inference/desktop.go`): at most 512 entries
+/// and 2,000,000 bytes counted as content + toolId + per-call
+/// id/name/arguments; no single content over 256,000 bytes. These
+/// are backstops — the per-model budget below binds first.
 mod client_impl;
 
-pub(crate) const AGENT_TURN_MAX_ENTRIES: usize = 80;
-pub(crate) const AGENT_TURN_MAX_TOTAL_BYTES: usize = 200_000;
-pub(crate) const AGENT_TURN_MAX_CONTENT_BYTES: usize = 64_000;
+pub(crate) const AGENT_TURN_MAX_ENTRIES: usize = 512;
+pub(crate) const AGENT_TURN_MAX_TOTAL_BYTES: usize = 2_000_000;
+pub(crate) const AGENT_TURN_MAX_CONTENT_BYTES: usize = 256_000;
 const AGENT_TURN_MAX_CALLS: usize = 8;
 /// The only tool names the backend transcript validator accepts
 /// (base and conditional definitions).
@@ -221,7 +222,7 @@ fn tool_round(message: &Message) -> Option<(&str, &str)> {
 
 /// Build a backend-valid `/api/agent/turn` transcript from protocol
 /// history. Pure. Rules mirror `DesktopContext`: first entry user,
-/// ≤80 entries / ≤200k counted bytes (oldest complete groups
+/// ≤512 entries / ≤2M counted bytes (oldest complete groups
 /// dropped first), every call completed by its tool result, last
 /// entry never assistant. Each recorded model round becomes one
 /// synthesised assistant entry (`content: ""`, stored calls echoed
@@ -314,10 +315,14 @@ fn transcript_with_budget(history: &[Message], max_bytes: usize) -> Result<(Vec<
     if entries.len() > AGENT_TURN_MAX_ENTRIES || total > max_bytes {
         let mut notes = ContextNotes::default();
         let mut first = 0;
-        let target_bytes = max_bytes - MAX_NOTE_BYTES.min(max_bytes / 4);
+        // Drain to ~55% in one pass (Cursor-style runway): draining
+        // only just under the cap re-triggers compaction within a
+        // few turns and erodes older context steadily.
+        let target_bytes = max_bytes * 55 / 100;
+        let target_entries = AGENT_TURN_MAX_ENTRIES * 55 / 100;
         // Advance a cursor over whole turns. Drain once: a long thread
         // should not shift or recount the remaining transcript per turn.
-        while entries.len() - first > AGENT_TURN_MAX_ENTRIES || total > target_bytes {
+        while entries.len() - first > target_entries || total > target_bytes {
             let Some(next) = entries[first + 1..].iter()
                 .position(|entry| entry["role"].as_str() == Some("user"))
                 .map(|offset| first + 1 + offset)
@@ -332,7 +337,7 @@ fn transcript_with_budget(history: &[Message], max_bytes: usize) -> Result<(Vec<
         // Sole remaining turn: drop old tool rounds, preserving the
         // latest results so the model cannot retry already-run work
         // simply because the current response did not fit.
-        while entries.len() > AGENT_TURN_MAX_ENTRIES || total > max_bytes {
+        while entries.len() > target_entries || total > target_bytes {
             let Some(start) = entries.iter().position(|e| e.get("calls").is_some()) else { break };
             let mut end = start + 1;
             while entries.get(end).is_some_and(|e| e["role"].as_str() == Some("tool")) {
@@ -372,7 +377,7 @@ fn transcript_with_budget(history: &[Message], max_bytes: usize) -> Result<(Vec<
             return Err("The latest request and tool results exceed the selected model's estimated input budget. Shorten the request, remove attachments, or switch models.".to_owned());
         }
         return Err(
-            "transcript exceeds backend limits (80 entries / 200k bytes / 64k per message); \
+            "transcript exceeds backend limits (512 entries / 2M bytes / 256k per message); \
              start a smaller task"
                 .to_owned(),
         );
@@ -393,7 +398,7 @@ pub(crate) fn agent_turn_request(
     model_budget: Option<usize>,
 ) -> Result<(Value, ContextCompaction), String> {
     let (messages, compaction) = transcript_with_budget(
-        history, model_budget.unwrap_or(AGENT_TURN_MAX_TOTAL_BYTES).min(AGENT_TURN_MAX_TOTAL_BYTES),
+        history, model_budget.unwrap_or(200_000).min(AGENT_TURN_MAX_TOTAL_BYTES),
     )?;
     Ok((json!({
         "model": model,

@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use super::agent_turn::{AGENT_TURN_MAX_CONTENT_BYTES, cap_atom_bytes};
 
-pub(super) const MAX_NOTE_BYTES: usize = 8 * 1024;
-const MAX_RECENT_NOTES: usize = 24;
+pub(super) const MAX_NOTE_BYTES: usize = 24 * 1024;
+const MAX_RECENT_NOTES: usize = 48;
 const INTRO: &str = "Earlier conversation excerpts (historical context; omitted detail may need to be checked in the workspace):\n";
 const OUTRO: &str = "\nFollowing message from the conversation:\n";
 
@@ -24,7 +24,7 @@ impl ContextNotes {
             let content = entry["content"].as_str().unwrap_or_default();
             match entry["role"].as_str() {
                 Some("user") => {
-                    let note = text_note("User request", content, 480);
+                    let note = text_note("User request", content, 1_200);
                     if self.first_request.is_none() {
                         self.first_request = Some(note);
                     } else {
@@ -32,7 +32,7 @@ impl ContextNotes {
                     }
                 }
                 Some("assistant") if !content.trim().is_empty() => {
-                    self.push(text_note("Assistant reply", content, 320));
+                    self.push(text_note("Assistant reply", content, 800));
                 }
                 Some("assistant") => {
                     if let Some(calls) = entry["calls"].as_array() {
@@ -51,6 +51,15 @@ impl ContextNotes {
                             let mut note = format!("Tool {name} {status}");
                             if !path.is_empty() {
                                 let _ = write!(note, " for {}", json!(cap_atom_bytes(path, 160)));
+                            }
+                            // Carry a result snippet so the agent need
+                            // not re-read files just to recover what a
+                            // compacted tool round produced.
+                            if let Some(row) = result {
+                                let snippet = cap_atom_bytes(row["content"].as_str().unwrap_or_default().trim(), 240);
+                                if !snippet.is_empty() {
+                                    let _ = write!(note, " — {}", json!(snippet));
+                                }
                             }
                             self.push(note);
                         }
