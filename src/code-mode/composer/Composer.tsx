@@ -21,8 +21,9 @@ import { defaultComposerModel, useComposerEffects } from './useComposerEffects.t
 import { useComposerQueue } from './useComposerQueue.ts';
 import { isTauriEnvironment } from '../app/tauriEnv.ts';
 import {
-  canPickWorkspaceFolder, pickWorkspaceFolder, useWorkspaceState,
+  canPickWorkspaceFolder, getWorkspaceAccount, useWorkspaceState,
 } from '../app/workspaceRoot.ts';
+import { RepoPicker } from '../sidebar/RepoPicker.tsx';
 import './composer.css';
 import type { ComposerProps, ComposerSendContext } from './composerTypes.ts';
 
@@ -53,6 +54,7 @@ export default function Composer({
   const [modelId, setModelId] = useState(
     initialModelId ?? defaultComposerModel(models));
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
+  const [repoPickerOpen, setRepoPickerOpen] = useState(false);
   const [trigger, setTrigger] = useState<{ kind: TriggerKind; query: string } | null>(null);
   const [sending, setSending] = useState(false);
   const isSending = externalSending ?? sending;
@@ -270,13 +272,20 @@ export default function Composer({
         <div className="cm-location-row">
           <button type="button" className="cm-location-btn"
             disabled={!canPickFolder}
+            aria-expanded={repoPickerOpen}
             title={canPickFolder
               ? 'Choose workspace folder'
               : 'Workspace folder selection needs the desktop app with an account'}
-            onClick={() => { void pickWorkspaceFolder(); }}>
+            onClick={() => setRepoPickerOpen((value) => !value)}>
             <Monitor size={13} aria-hidden /> {workspace.leaf ?? 'This Computer'}
             {canPickFolder ? <ChevronDown size={13} aria-hidden /> : null}
           </button>
+          <RepoPicker
+            open={repoPickerOpen && canPickFolder}
+            onClose={() => setRepoPickerOpen(false)}
+            accountId={getWorkspaceAccount()}
+            placement="up"
+          />
         </div>
       ) : null}
     </div>
