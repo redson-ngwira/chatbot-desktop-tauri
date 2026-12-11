@@ -61,6 +61,7 @@ pub mod plans;
 pub mod preview;
 pub mod queue;
 pub mod protocol;
+pub mod repo_picker;
 pub mod search;
 pub mod sessions;
 pub mod spill;

@@ -1,0 +1,73 @@
+/* Cursor-style workspace/repo picker popover (sidebar + composer). */
+.cm-repo-anchor { position: relative; display: inline-flex; }
+.cm-repo-panel {
+  position: absolute; left: 0; width: 320px; max-width: 86vw; max-height: 440px; overflow-y: auto;
+  background: var(--cm-surface, var(--bg, #fff)); color: var(--cm-text, var(--text, #1f1f1f));
+  border: 1px solid var(--cm-border, var(--border, #e3e3e0)); border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(20, 20, 18, 0.16); padding: 8px; z-index: 60;
+  display: flex; flex-direction: column; gap: 2px; font-size: 13px;
+}
+.cm-repo-panel--down { top: calc(100% + 6px); }
+.cm-repo-panel--up { bottom: calc(100% + 6px); }
+.cm-repo-search {
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px; margin-bottom: 6px;
+  border-radius: 8px; background: var(--cm-surface-2, var(--hover, #f2f2f2)); color: var(--cm-muted, #6e6e6e);
+}
+.cm-repo-search input {
+  flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
+  font: inherit; font-size: 13px; color: inherit;
+}
+.cm-repo-label { margin: 8px 10px 4px; font-size: 11px; color: var(--cm-muted, #8a8a85); }
+.cm-repo-row {
+  display: flex; align-items: center; gap: 9px; width: 100%; text-align: left;
+  padding: 7px 10px; border: 0; border-radius: 8px; background: transparent;
+  font: inherit; color: inherit; cursor: pointer;
+}
+.cm-repo-row:hover:not(:disabled) { background: var(--cm-surface-2, #f2f2f2); }
+.cm-repo-row:disabled { opacity: 0.55; cursor: default; }
+.cm-repo-row svg { flex-shrink: 0; color: var(--cm-muted, #6e6e6e); }
+.cm-repo-chev { margin-left: auto; }
+.cm-repo-sub { margin-left: auto; font-size: 11px; color: var(--cm-muted, #9c9c94); }
+.cm-repo-check { margin-left: auto; accent-color: var(--cm-accent, #2f6fed); }
+.cm-repo-toggle { cursor: pointer; }
+.cm-repo-toggle input { margin-left: auto; accent-color: var(--cm-accent, #2f6fed); width: 16px; height: 16px; }
+.cm-repo-divider { border-top: 1px solid var(--cm-border, #e9e9e6); margin: 6px 4px; }
+.cm-repo-empty, .cm-repo-note { margin: 8px 10px; font-size: 12px; color: var(--cm-muted, #6e6e6e); line-height: 1.5; }
+.cm-repo-error {
+  margin: 4px 8px 8px; padding: 8px 10px; font-size: 12px; border-radius: 8px;
+  background: rgba(229, 72, 77, 0.1); color: var(--cm-danger, #c62f36);
+}
+.cm-repo-head { display: flex; align-items: center; gap: 4px; padding: 2px 2px 6px; }
+.cm-repo-title { flex: 1; font-size: 12.5px; font-weight: 600; }
+.cm-repo-back {
+  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px;
+  border: 0; border-radius: 7px; background: transparent; color: inherit; cursor: pointer; padding: 0;
+}
+.cm-repo-back:hover { background: var(--cm-surface-2, #f2f2f2); }
+.cm-repo-name-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; }
+.cm-repo-name-row input {
+  flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 6px 9px; border-radius: 8px;
+  border: 1px solid var(--cm-border, #e3e3e0); background: transparent; color: inherit; outline: none;
+}
+.cm-repo-save {
+  font: inherit; font-size: 12.5px; font-weight: 500; padding: 6px 14px; border-radius: 999px;
+  border: 1px solid var(--cm-border, #e3e3e0); background: var(--cm-surface-3, #ececea); color: inherit; cursor: pointer;
+}
+.cm-repo-save:disabled { opacity: 0.45; cursor: default; }
+.cm-repo-save:not(:disabled):hover { background: var(--cm-surface-2, #f2f2f2); }
+.cm-repo-field {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 12.5px;
+}
+.cm-repo-field > span:first-child { color: var(--cm-muted, #6e6e6e); flex-shrink: 0; }
+.cm-repo-field input {
+  flex: 1; min-width: 0; font: inherit; padding: 7px 9px; border-radius: 8px;
+  border: 1px solid var(--cm-border, #e3e3e0); background: var(--cm-surface-2, #f7f7f5); color: inherit; outline: none;
+}
+.cm-repo-parent { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-repo-create {
+  margin: 8px; padding: 8px 12px; border-radius: 9px; border: 0; cursor: pointer;
+  background: var(--cm-text, #1f1f1f); color: var(--cm-surface, #fff);
+  font: inherit; font-size: 13px; font-weight: 500; text-align: center;
+}
+.cm-repo-create:disabled { opacity: 0.45; cursor: default; }
+.cm-location-row { position: relative; }

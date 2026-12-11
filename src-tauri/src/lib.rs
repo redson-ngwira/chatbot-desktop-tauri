@@ -380,6 +380,8 @@ pub fn run() {
         agent::host::code_projects,
         agent::host::code_reopen_project,
         agent::host::code_open_folder,
+        agent::repo_picker::code_pick_directory,
+        agent::repo_picker::code_create_repo,
         agent::host::code_open_file,
         agent::host::code_select_project,
         agent::host::code_forget_project,

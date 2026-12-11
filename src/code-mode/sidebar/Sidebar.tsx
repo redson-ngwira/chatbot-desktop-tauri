@@ -5,9 +5,10 @@ import {
 import type { SessionItem } from '../app/data.ts';
 import type { ProjectInfo } from '../bridge/shapes/project.ts';
 import {
-  canPickWorkspaceFolder, forgetWorkspaceProject, loadRememberedProjects, pickWorkspaceFolder,
+  canPickWorkspaceFolder, forgetWorkspaceProject, loadRememberedProjects,
   selectWorkspaceProject, useWorkspaceState,
 } from '../app/workspaceRoot.ts';
+import { RepoPicker } from './RepoPicker.tsx';
 import { Button, Input, ScrollArea } from '../ui/index.ts';
 import { NavRow, RepoGroupSection, SessionRow } from './SidebarRows.tsx';
 import {
@@ -60,6 +61,7 @@ export default function Sidebar({
   onArchiveSession,
 }: SidebarProps) {
   const [query, setQuery] = useState('');
+  const [repoPickerOpen, setRepoPickerOpen] = useState(false);
   const model = buildSidebarModel(folderName);
   const workspace = useWorkspaceState();
   // Folder-bound grouping: sessions file under their own root's repo
@@ -83,10 +85,7 @@ export default function Sidebar({
   }, [accountArg, canPick]);
 
   function handleAddRepository(): void {
-    // Cancelled picker resolves null: no-op, root untouched, no toast.
-    void pickWorkspaceFolder(undefined, accountArg)
-      .then((info) => { if (info !== null) onNewChat(); })
-      .catch(() => undefined);
+    setRepoPickerOpen((value) => !value);
   }
 
   function handleSelectProject(project: ProjectInfo): void {
@@ -177,12 +176,19 @@ export default function Sidebar({
             size="icon"
             className="cm-sidebar-icon-btn"
             aria-label="Add repository"
+            aria-expanded={repoPickerOpen}
             disabled={!canPick}
-            title={canPick ? 'Add repository — choose a folder' : 'Folder picker is only available in the desktop app'}
+            title={canPick ? 'Add repository — choose a folder or create one' : 'Folder picker is only available in the desktop app'}
             onClick={handleAddRepository}
           >
             <FolderPlus size={14} />
           </Button>
+          <RepoPicker
+            open={repoPickerOpen && canPick}
+            onClose={() => setRepoPickerOpen(false)}
+            accountId={accountId}
+            onOpenFolderSelect={() => onNewChat()}
+          />
         </span>
       </div>
 

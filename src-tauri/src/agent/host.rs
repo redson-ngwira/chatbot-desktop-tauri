@@ -314,7 +314,7 @@ pub fn code_forget_project(
 /// a sibling of the current project starts with a hunt (observed
 /// in GUI drives). A stale root is dropped, never handed to `rfd`
 /// (a nonexistent `current_folder` makes the portal request fail).
-fn picker_start_dir(agent: &AgentState) -> Option<PathBuf> {
+pub(super) fn picker_start_dir(agent: &AgentState) -> Option<PathBuf> {
     root_inner(agent)
         .map(PathBuf::from)
         .filter(|path| path.is_dir())

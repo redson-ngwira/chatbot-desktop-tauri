@@ -29,6 +29,21 @@ export function codeOpenFolder(
   return invoke('code_open_folder', { account: args.account });
 }
 
+/** Native directory picker with no side effects (repo-picker parent choice). */
+export function codePickDirectory(
+  invoke: BridgeInvoke = defaultInvoke,
+): Promise<string | null> {
+  return invoke('code_pick_directory', {});
+}
+
+/** Create a new local git repo under `parent` and remember it most-recent. */
+export function codeCreateRepo(
+  args: { account: string; parent: string; name: string },
+  invoke: BridgeInvoke = defaultInvoke,
+): Promise<ProjectInfo> {
+  return invoke('code_create_repo', { account: args.account, parent: args.parent, name: args.name });
+}
+
 export function codeRoot(
   args: { account: string },
   invoke: BridgeInvoke = defaultInvoke,
