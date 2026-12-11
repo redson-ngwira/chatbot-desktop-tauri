@@ -26,4 +26,6 @@ export interface EditorPaneProps {
   onAddToChat?: (ref: SelectionRef) => void;
   /** Editor selection handed to a side chat ("Add to Side Chat"). */
   onAddToSideChat?: (ref: SelectionRef) => void;
+  /** Open a project-relative file in this pane (breadcrumb/tree picks). */
+  onOpenPath?: (path: string) => void;
 }
