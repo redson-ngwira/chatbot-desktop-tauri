@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import type { EditorLine, SelectionRef, Tok } from './paneModel.ts';
 import { selectionRefFromLines } from './paneModel.ts';
-import { SelectionPill, useSelectionPill } from './selectionPill.tsx';
+import { SelectionPill, setSelectionRefDrag, useSelectionPill } from './selectionPill.tsx';
 import { EDITOR_CRUMBS, EDITOR_LINES, MARKDOWN_PROPERTIES } from './fixtures.ts';
 import { useProjectFile, type SourceMatchTarget } from './projectScope.ts';
 import type { EditorPaneProps } from './editorPaneProps.ts';
@@ -161,6 +161,7 @@ export function EditorPane({
       ref={rootRef}
       tabIndex={0}
       onKeyDown={onKeyDown}
+      onDragStart={(e) => { if (pill) setSelectionRefDrag(e, pill.ref); }}
     >
       <EditorCrumbs
         crumbs={crumbs}
@@ -244,6 +245,7 @@ export function EditorPane({
             {lines.map((line, i) => (
               <div
                 key={`${line.no}-${i}`}
+                draggable={!!pill}
                 data-line-no={line.no}
                 style={line.no === currentMatch
                   ? { background: 'var(--hover, #f0f0f0)', outline: '1px solid var(--border, #e8e8e8)' }

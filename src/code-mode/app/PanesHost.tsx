@@ -127,7 +127,7 @@ function stablePlanSessionId(): string {
   }
 }
 
-function chipFromSelection(ref: SelectionRef, referenceOnly = false): ContextChip {
+export function chipFromSelection(ref: SelectionRef, referenceOnly = false): ContextChip {
   return {
     id: `${ref.file}-${ref.startLine}-${ref.endLine}`,
     file: ref.file,

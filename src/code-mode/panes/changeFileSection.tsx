@@ -34,6 +34,8 @@ export interface ChangeFileSectionProps {
   onRevertFile?: (path: string) => void;
   revertDisabled?: boolean;
   revertTitle?: string;
+  /** Lines become HTML5-draggable while a text selection exists (drag to composer). */
+  linesDraggable?: boolean;
 }
 
 /**
@@ -49,7 +51,7 @@ export interface ChangeFileSectionProps {
  */
 export function ChangeFileSection({
   file, decisions, onDecision, selected = false, onToggleSelected, onRevertFile,
-  revertDisabled = false, revertTitle,
+  revertDisabled = false, revertTitle, linesDraggable = false,
 }: ChangeFileSectionProps) {
   const stats = fileStats(file.hunks);
   return (
@@ -136,6 +138,7 @@ export function ChangeFileSection({
                 return (
                   <div
                     key={i}
+                    draggable={linesDraggable}
                     data-line-no={no ?? ''}
                     data-file={file.path}
                     className={`rp-line${!decided && line.kind === 'add' ? ' is-add' : ''}${

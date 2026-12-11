@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { ArrowLeftRight, Check, FileDiff, X } from 'lucide-react';
 import type { ChangeFile, Decisions, Hunk, SelectionRef } from './paneModel.ts';
 import { acceptAll, rejectAll, selectionRefFromLines, withDecision, withPathDecisions } from './paneModel.ts';
-import { SelectionPill, useSelectionPill } from './selectionPill.tsx';
+import { SelectionPill, setSelectionRefDrag, useSelectionPill } from './selectionPill.tsx';
 import { CHANGES_FILES, DIFF_PATH } from './fixtures.ts';
 import { AGENT_PANE_ACCOUNT, resolveProjectRoot, useProjectChanges, useProjectGitStatus } from './projectScope.ts';
 import { useFilesChangedRefresh } from './useFilesChangedRefresh.ts';
@@ -157,7 +157,8 @@ export function DiffReviewPane({ path, workspace, hunks, files: filesProp, accou
   }
 
   return (
-    <div className="rp" aria-label="Diff review" tabIndex={0} onKeyDown={onPaneKey} ref={rootRef}>
+    <div className="rp" aria-label="Diff review" tabIndex={0} onKeyDown={onPaneKey} ref={rootRef}
+      onDragStart={(e) => { if (pill) setSelectionRefDrag(e, pill.ref); }}>
       <div className="rp-changes-head">
         {availableScopes.length > 1 ? (
           <select
@@ -205,7 +206,7 @@ export function DiffReviewPane({ path, workspace, hunks, files: filesProp, accou
         <div className="rp-diff-scroll">
           {displayFiles.map((file) => (
             <ChangeFileSection
-              key={file.path} file={file} decisions={decisions}
+              key={file.path} file={file} decisions={decisions} linesDraggable={!!pill}
               onDecision={(hunkId, decision) => setDecisions((d) => withDecision(d, hunkId, decision))}
               selected={selectedSet.has(file.path)}
               onToggleSelected={canActOnFile(file) ? (p) => setSelectedPaths((prev) => togglePathSelection(prev, p)) : undefined}

@@ -15,7 +15,7 @@ import {
   type AttachmentChip, type ComposerMode, type ContextChip, type ModelOption, type SendAction, type TriggerKind,
 } from './composerLogic.ts';
 import {
-  speechRecognitionAvailable, startDictation,
+  speechRecognitionAvailable, startDictation, selectionDropHandlers,
 } from './composerSupport.ts';
 import { defaultComposerModel, useComposerEffects } from './useComposerEffects.ts';
 import { useComposerQueue } from './useComposerQueue.ts';
@@ -34,7 +34,7 @@ type OpenMenu = 'mode' | 'model' | 'mention' | 'slash' | 'mcp' | null;
 export default function Composer({
   skillWorkspace, promptSeed,
   data, externalSending, files: filesProp, models: modelsProp,
-  initialMode = 'code', initialModelId, initialText = '', chips = [], onRemoveChip, locationRow = true, onOpenMcpManage, onSend, onStop, onModeChange, onModelChange, onOpenCanvas,
+  initialMode = 'code', initialModelId, initialText = '', chips = [], onRemoveChip, onAddSelectionRef, locationRow = true, onOpenMcpManage, onSend, onStop, onModeChange, onModelChange, onOpenCanvas,
   sessionId, queuedMessages, onQueueMessage, onRemoveQueued,
 }: ComposerProps) {
   const [text, setText] = useState(initialText);
@@ -55,6 +55,7 @@ export default function Composer({
     initialModelId ?? defaultComposerModel(models));
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [repoPickerOpen, setRepoPickerOpen] = useState(false);
+  const [dropActive, setDropActive] = useState(false);
   const [trigger, setTrigger] = useState<{ kind: TriggerKind; query: string } | null>(null);
   const [sending, setSending] = useState(false);
   const isSending = externalSending ?? sending;
@@ -201,7 +202,8 @@ export default function Composer({
         <input ref={fileInputRef} type="file" multiple hidden aria-label="Attach files"
           onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
         <QueuedChips items={queue.items} preview={queue.preview} note={queue.note} onRemove={queue.remove} />
-        <div className="cm-composer-card">
+        <div className={`cm-composer-card${dropActive ? ' cm-composer-card--drop' : ''}`}
+          {...selectionDropHandlers(onAddSelectionRef, setDropActive)}>
           {chips.length > 0 ? <ContextChips chips={chips} onRemove={onRemoveChip} /> : null}
           {attachments.length > 0 ? (
             <AttachmentChips attachments={attachments}
