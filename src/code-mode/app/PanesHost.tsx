@@ -324,12 +324,12 @@ export default function PanesHost({ visible = true, storageSession, workspace, o
         );
       case 'canvas': return <CanvasPane key={canvasTarget?.nonce ?? 'canvas'} initialStarted={canvasDemo}
         initialPath={canvasTarget?.path} workspace={canvasTarget?.workspace ?? workspace} onCreate={onNewCanvas}
-        onFeedback={data && planSessionIdProp ? async (text) => {
+        onFeedback={data && planSessionIdProp ? async (text, opts) => {
           if (data.isSending?.(planSessionIdProp)) {
             if (!data.queueMessage) throw new Error('Wait for the current turn to finish.');
-            await data.queueMessage(planSessionIdProp, text, { mode: 'code', steer: true });
+            await data.queueMessage(planSessionIdProp, text, { mode: 'code', steer: true, attachmentIds: opts?.attachmentIds });
           } else {
-            data.send(planSessionIdProp, text, { mode: 'code', titleText: 'Canvas feedback' });
+            data.send(planSessionIdProp, text, { mode: 'code', titleText: 'Canvas feedback', attachmentIds: opts?.attachmentIds });
           }
         } : undefined}
       />;

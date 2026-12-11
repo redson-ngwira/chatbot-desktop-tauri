@@ -151,7 +151,7 @@ function fmtWith(props: AnyProps) {
 export function BarChart(props: AnyProps) {
   const { slo, sloLabel } = refLine(props);
   return (
-    <div style={props.style}>
+    <div data-canvas-component="BarChart" style={props.style}>
       <CoreBar title={props.title} source={props.source} labels={props.categories ?? props.labels ?? []}
         series={normSeries(props.series)} maxValue={props.maxValue ?? props.yMax} slo={slo} sloLabel={sloLabel}
         formatValue={fmtWith(props)} stacked={props.stacked} normalized={props.normalized} />
@@ -160,7 +160,7 @@ export function BarChart(props: AnyProps) {
 }
 export function LineChart(props: AnyProps) {
   return (
-    <div style={props.style}>
+    <div data-canvas-component="LineChart" style={props.style}>
       <CoreLine title={props.title} source={props.source} labels={props.categories ?? props.labels}
         series={normSeries(props.series)} maxValue={props.maxValue ?? props.yMax} formatValue={fmtWith(props)}
         referenceLines={props.referenceLines} />
@@ -170,7 +170,7 @@ export function LineChart(props: AnyProps) {
 export function PieChart(props: AnyProps) {
   const total = (props.data ?? []).reduce((a: number, d: AnyProps) => a + Math.max(0, d.value ?? d.pct ?? 0), 0);
   return (
-    <div style={props.style}>
+    <div data-canvas-component="PieChart" style={props.style}>
       <CoreDonut title={props.title} source={props.source}
         data={(props.data ?? []).map((d: AnyProps) => ({ label: d.label, value: d.value, pct: d.pct, color: toneHex(d.tone, d.color) }))}
         centerValue={props.centerValue ?? (props.donut === false ? '' : undefined)}
