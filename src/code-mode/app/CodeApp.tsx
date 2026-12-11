@@ -379,8 +379,12 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
             <AutomationsPane data={data} onRunStarted={runAutomationSession} />
           ) : (
             <div className={`cm-content${hasPane ? ' cm-content--with-panes' : ''}`}
-              style={hasPane && paneSplit.width !== null
-                ? { gridTemplateColumns: `${paneSplit.width}px 6px minmax(320px, 1fr)` }
+              style={hasPane
+                ? {
+                    gridTemplateColumns: paneSplit.width !== null
+                      ? `${paneSplit.width}px 6px minmax(320px, 1fr)`
+                      : 'minmax(360px, 1.15fr) 6px minmax(320px, 1fr)',
+                  }
                 : undefined}>
               <ChatSurface
                 chatOverride={chat}
