@@ -168,6 +168,38 @@ fn describe(text: &str) -> String {
     String::new()
 }
 
+/// Component folders for one feature under a base (home or
+/// project root): `.redchats/<folder>`, `.cursor/<folder>`, then
+/// plugin component folders (`plugins/{local,cache}/<plugin>/<folder>`
+/// and one marketplace nesting level). Sorted, deduped, dirs only.
+pub fn component_dirs(base: &Path, folder: &str) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = vec![
+        base.join(".redchats").join(folder),
+        base.join(".cursor").join(folder),
+    ];
+    for parent in [
+        base.join(".redchats/plugins/local"),
+        base.join(".redchats/plugins/cache"),
+        base.join(".redchats/plugins"),
+    ] {
+        let Ok(entries) = fs::read_dir(&parent) else { continue };
+        let mut subs: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        subs.sort();
+        for sub in &subs {
+            out.push(sub.join(folder));
+            if let Ok(nested) = fs::read_dir(sub) {
+                let mut deeper: Vec<PathBuf> = nested.flatten().map(|e| e.path().join(folder)).collect();
+                deeper.sort();
+                out.extend(deeper);
+            }
+        }
+    }
+    out.retain(|dir| dir.is_dir());
+    let mut seen = std::collections::BTreeSet::new();
+    out.retain(|dir| seen.insert(dir.clone()));
+    out
+}
+
 fn scan_md(dir: &Path, scope: &str, out: &mut Vec<FolderItem>) {
     let Ok(entries) = fs::read_dir(dir) else { return };
     let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| {

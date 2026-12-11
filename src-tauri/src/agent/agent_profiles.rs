@@ -15,8 +15,9 @@ pub(super) fn discover(root: Option<&Path>, home: Option<&Path>) -> Vec<AgentPro
     let mut profiles = BTreeMap::new();
     for base in home.into_iter().chain(root) {
         let Ok(base) = base.canonicalize() else { continue };
-        for relative in [".cursor/agents", ".redchats/agents"] {
-            let Ok(dir) = base.join(relative).canonicalize() else { continue };
+        // `.redchats/agents`, `.cursor/agents`, plus plugin agent folders.
+        for dir_path in super::home_layout::component_dirs(&base, "agents").into_iter().rev() {
+            let Ok(dir) = dir_path.canonicalize() else { continue };
             if !dir.starts_with(&base) { continue; }
             let Ok(entries) = fs::read_dir(dir) else { continue };
             let mut paths: Vec<_> = entries.flatten().map(|entry| entry.path()).collect();
@@ -38,4 +39,36 @@ pub(super) fn discover(root: Option<&Path>, home: Option<&Path>) -> Vec<AgentPro
         }
     }
     profiles.into_values().take(24).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    fn temp(tag: &str) -> std::path::PathBuf {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos()).unwrap_or(0);
+        let path = std::env::temp_dir().join(format!("redchats-agents-{tag}-{}-{nanos}-{n}", std::process::id()));
+        std::fs::create_dir_all(&path).expect("temp dir");
+        path
+    }
+
+    #[test]
+    fn plugin_agent_folders_are_discovered_and_redchats_wins() {
+        let root = temp("plugin");
+        let plugin_agents = root.join(".redchats/plugins/local/demo/agents");
+        std::fs::create_dir_all(&plugin_agents).unwrap();
+        std::fs::write(plugin_agents.join("helper.md"), "---\nname: helper\ndescription: From plugin\n---\nPlugin body\n").unwrap();
+        let own_agents = root.join(".redchats/agents");
+        std::fs::create_dir_all(&own_agents).unwrap();
+        std::fs::write(own_agents.join("helper.md"), "---\nname: helper\ndescription: Own folder\n---\nOwn body\n").unwrap();
+        let profiles = discover(Some(&root), None);
+        let helper = profiles.iter().find(|p| p.name == "helper").expect("helper profile");
+        assert_eq!(helper.description, "Own folder");
+        assert_eq!(helper.instructions, "Own body\n");
+        std::fs::remove_dir_all(&root).ok();
+    }
 }

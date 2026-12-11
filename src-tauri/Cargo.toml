@@ -27,6 +27,7 @@ redchats-config = { version = "0.1.0", path = "../crates/config" }
 redchats-execpolicy-rules = { version = "0.1.0", path = "../crates/execpolicy-rules" }
 redchats-file-search = { version = "0.1.0", path = "../crates/file-search" }
 redchats-git-utils = { version = "0.1.0", path = "../crates/git-utils" }
+redchats-hooks = { version = "0.1.0", path = "../crates/hooks" }
 redchats-mcp = { version = "0.1.0", path = "../crates/mcp" }
 redchats-model-api = { version = "0.1.0", path = "../crates/model-api" }
 redchats-protocol = { version = "0.1.0", path = "../crates/protocol" }

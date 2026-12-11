@@ -4173,6 +4173,7 @@ dependencies = [
  "redchats-execpolicy-rules",
  "redchats-file-search",
  "redchats-git-utils",
+ "redchats-hooks",
  "redchats-mcp",
  "redchats-model-api",
  "redchats-protocol",

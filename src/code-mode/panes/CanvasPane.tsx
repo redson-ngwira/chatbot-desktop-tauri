@@ -179,7 +179,7 @@ export function CanvasPane({ initialStarted = false, initialPath, workspace, onC
               {document ? <CanvasDocumentView document={document} /> : null}
               {html && source.status === 'ready' ? <HtmlCanvas html={source.text} title={name} /> : null}
               {tsx && source.status === 'ready' ? (
-                <CanvasTsx source={source.text} file={selected.path} componentName={selected.component} onFeedback={onFeedback} />
+                <CanvasTsx source={source.text} file={selected.path} componentName={selected.component} home={selected.home ?? false} onFeedback={onFeedback} />
               ) : null}
             </CanvasPreview>
           ) : null}

@@ -6,7 +6,7 @@
 // and no host is called. In Tauri an empty list is an honest empty
 // result (items []), never the fixture demo.
 import { useEffect, useState } from 'react';
-import { agentCanvasList, agentCanvasReadHome } from '../bridge/ports/canvas.ts';
+import { agentCanvasList, agentCanvasReadHome, agentCanvasDataRead, agentCanvasDataWrite } from '../bridge/ports/canvas.ts';
 import type { CanvasListItem } from '../bridge/ports/canvas.ts';
 import { codeReadFile } from '../bridge/ports/projects.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
@@ -46,6 +46,17 @@ export async function loadCanvasSource(path: string, invoke?: BridgeInvoke, work
   if (home) return agentCanvasReadHome({ root, path }, invoke);
   const content = await codeReadFile({ root, path }, invoke);
   return content.text;
+}
+
+/** Persisted canvas state (`.canvas.data.json` sidecar beside the canvas). */
+export async function loadCanvasData(path: string, home: boolean, invoke?: BridgeInvoke, workspace?: string): Promise<Record<string, unknown>> {
+  const root = workspace ?? await resolveProjectRoot(invoke);
+  return agentCanvasDataRead({ root, path, home }, invoke);
+}
+
+export async function saveCanvasData(path: string, home: boolean, data: Record<string, unknown>, invoke?: BridgeInvoke, workspace?: string): Promise<void> {
+  const root = workspace ?? await resolveProjectRoot(invoke);
+  await agentCanvasDataWrite({ root, path, home, data }, invoke);
 }
 
 export type CanvasSourceState =

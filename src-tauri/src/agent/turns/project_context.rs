@@ -4,7 +4,8 @@ use std::{io::Read, path::{Path, PathBuf}};
 
 use serde::{Deserialize, Serialize};
 
-use super::super::skill_catalog::{TurnSkill, turn_skills};
+use super::super::home_layout::component_dirs;
+use super::super::skill_catalog::{TurnSkill, turn_commands, turn_skills};
 
 const TOTAL_BUDGET: usize = 12_288;
 const FILE_BUDGET: usize = 3_072;
@@ -101,10 +102,70 @@ fn instructions_at(root: &Path, folder: &Path, budget: usize) -> Option<Source> 
     None
 }
 
+/// Folder rules (`.redchats/rules` + `.cursor/rules` + plugin rule
+/// folders, project then home) as extra instruction sources,
+/// sharing the caller's remaining budget. First file per stem wins.
+fn rules_sources(root: &Path, home: Option<&Path>, remaining: &mut usize) -> Vec<Source> {
+    let mut out: Vec<Source> = Vec::new();
+    let mut seen_stems: Vec<String> = Vec::new();
+    let mut bases: Vec<(&Path, bool)> = vec![(root, true)];
+    if let Some(home) = home {
+        bases.push((home, false));
+    }
+    'outer: for (base, is_project) in bases {
+        for dir in component_dirs(base, "rules") {
+            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+            let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| {
+                matches!(p.extension().and_then(|v| v.to_str()), Some("md" | "mdc"))
+                    && std::fs::symlink_metadata(p).is_ok_and(|m| m.is_file() && !m.file_type().is_symlink() && m.len() <= 256 * 1024)
+            }).collect();
+            paths.sort();
+            for path in paths {
+                if *remaining == 0 || out.len() >= 8 { break 'outer; }
+                let Some(stem) = path.file_stem().map(|s| s.to_string_lossy().into_owned()) else { continue };
+                if seen_stems.contains(&stem) { continue; }
+                seen_stems.push(stem);
+                let Ok(metadata) = std::fs::symlink_metadata(&path) else { continue };
+                let Ok(file) = std::fs::File::open(&path) else { continue };
+                let mut bytes = Vec::new();
+                if file.take((*remaining + 4) as u64).read_to_end(&mut bytes).is_err() || bytes.contains(&0) {
+                    continue;
+                }
+                let text = String::from_utf8_lossy(&bytes);
+                let kept = prefix(&text, (*remaining).min(4_096)).to_owned();
+                *remaining -= kept.len();
+                let wire = if is_project {
+                    relative_wire(path.strip_prefix(root).unwrap_or(&path))
+                } else {
+                    path.strip_prefix(base).ok()
+                        .and_then(relative_wire)
+                        .map(|rel| format!("~/{rel}"))
+                };
+                if let Some(path) = wire {
+                    out.push(Source {
+                        truncated: metadata.len() > kept.len() as u64,
+                        path,
+                        text: kept,
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
 pub(crate) fn collect(root: Option<&Path>, home: Option<&Path>, references: &[FileReference], prompt: &str) -> Option<ProjectContext> {
     let agents = super::super::agent_profiles::discover(root, home);
     let token = prompt.split_whitespace().next().and_then(|value| value.strip_prefix('/'));
-    let skills = turn_skills(root, home, if agents.iter().any(|agent| Some(agent.name.as_str()) == token) { "" } else { prompt });
+    let effective_prompt = if agents.iter().any(|agent| Some(agent.name.as_str()) == token) { "" } else { prompt };
+    let mut skills = turn_skills(root, home, effective_prompt);
+    // Folder commands (`/<name>` in .redchats/commands etc.) ride
+    // the same selected-instructions channel as skills.
+    for command in turn_commands(root, home, effective_prompt) {
+        if !skills.iter().any(|skill| skill.name == command.name) {
+            skills.push(command);
+        }
+    }
     let Some(root) = root else {
         return (!skills.is_empty() || !agents.is_empty()).then_some(ProjectContext {
             directory: String::new(), instructions: Vec::new(), files: Vec::new(), skills, agents,
@@ -176,7 +237,47 @@ pub(crate) fn collect(root: Option<&Path>, home: Option<&Path>, references: &[Fi
         }
         if remaining == 0 || instructions.len() == 8 { break; }
     }
+    if remaining > 0 && instructions.len() < 16 {
+        instructions.extend(rules_sources(root, home, &mut remaining));
+    }
     (!files.is_empty() || !instructions.is_empty() || !skills.is_empty() || !agents.is_empty()).then_some(ProjectContext {
         directory: String::new(), instructions, files, skills, agents,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    fn temp(tag: &str) -> PathBuf {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos()).unwrap_or(0);
+        let path = std::env::temp_dir().join(format!("redchats-rules-{tag}-{}-{nanos}-{n}", std::process::id()));
+        std::fs::create_dir_all(path.join(".redchats/rules")).expect("rules dir");
+        std::fs::create_dir_all(path.join(".redchats/commands")).expect("commands dir");
+        path
+    }
+
+    #[test]
+    fn folder_rules_join_instructions_within_budget() {
+        let root = temp("collect");
+        std::fs::write(root.join(".redchats/rules/style.md"), "Use short functions.\n").unwrap();
+        std::fs::write(root.join(".cursor/rules"), "not a dir").unwrap_or(());
+        let context = collect(Some(&root), None, &[], "hello").expect("context");
+        assert!(context.instructions.iter().any(|s| s.path.ends_with("rules/style.md") && s.text.contains("short functions")), "{:?}", context.instructions.iter().map(|s| &s.path).collect::<Vec<_>>());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn folder_command_selected_by_slash_token() {
+        let root = temp("command");
+        std::fs::write(root.join(".redchats/commands/ship.md"), "Ship flow body.\n").unwrap();
+        let context = collect(Some(&root), None, &[], "/ship it").expect("context");
+        assert!(context.skills.iter().any(|s| s.name == "ship" && s.instructions.as_deref().is_some_and(|t| t.contains("Ship flow"))));
+        assert!(context.input_bytes() > 0);
+        std::fs::remove_dir_all(&root).ok();
+    }
 }

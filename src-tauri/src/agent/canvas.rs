@@ -83,6 +83,113 @@ pub async fn agent_canvas_list(app: tauri::AppHandle, root: String) -> Result<Ve
         .map_err(|error| format!("canvas task failed to join: {error}"))?
 }
 
+/// Sidecar state file for one canvas (`.canvas.data.json` beside
+/// the canvas source), fenced to the project tree or the home
+/// canvas library directory.
+fn canvas_data_sidecar(
+    root: &Path,
+    rel: &str,
+    home: bool,
+    home_dir: Option<&Path>,
+) -> Result<std::path::PathBuf, String> {
+    if !(rel.ends_with(".canvas.tsx") || rel.ends_with(".canvas.json") || rel.ends_with(".canvas.html")) {
+        return Err("only canvas files have state sidecars".to_owned());
+    }
+    if home {
+        let home = home_dir.ok_or("home directory unavailable")?;
+        let dir = super::home_layout::home_canvas_dir(home, root);
+        let dir = dir.canonicalize().map_err(|e| format!("home canvases directory unavailable: {e}"))?;
+        let target = dir.join(rel);
+        let canonical = target.canonicalize().map_err(|e| format!("canvas not found: {e}"))?;
+        if !canonical.starts_with(&dir) {
+            return Err("canvas path escapes the home canvases directory".to_owned());
+        }
+        let parent = canonical.parent().ok_or("canvas has no parent directory")?;
+        return Ok(parent.join(".canvas.data.json"));
+    }
+    let target = redchats_code_core::resolve(root, Path::new(rel))
+        .map_err(|e| e.to_string())?;
+    let parent = target.path().parent().ok_or("canvas has no parent directory")?;
+    Ok(parent.join(".canvas.data.json"))
+}
+
+fn read_canvas_data(root: &Path, rel: &str, home: bool, home_dir: Option<&Path>) -> Result<serde_json::Value, String> {
+    let sidecar = canvas_data_sidecar(root, rel, home, home_dir)?;
+    match std::fs::symlink_metadata(&sidecar) {
+        Ok(meta) if meta.file_type().is_symlink() => return Err("canvas state sidecar must not be a symlink".to_owned()),
+        Ok(meta) if !meta.is_file() => return Err("canvas state sidecar must be a regular file".to_owned()),
+        Ok(meta) if meta.len() > 256 * 1024 => return Err("canvas state sidecar exceeds 256 KiB".to_owned()),
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(serde_json::json!({})),
+        Err(e) => return Err(format!("cannot read canvas state: {e}")),
+    }
+    let text = std::fs::read_to_string(&sidecar).map_err(|e| format!("cannot read canvas state: {e}"))?;
+    let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("canvas state is not valid JSON: {e}"))?;
+    if !value.is_object() {
+        return Err("canvas state must be a JSON object".to_owned());
+    }
+    Ok(value)
+}
+
+fn write_canvas_data(
+    root: &Path,
+    rel: &str,
+    home: bool,
+    home_dir: Option<&Path>,
+    data: &serde_json::Value,
+) -> Result<(), String> {
+    if !data.is_object() {
+        return Err("canvas state must be a JSON object".to_owned());
+    }
+    let text = serde_json::to_string(data).map_err(|e| format!("canvas state cannot be encoded: {e}"))?;
+    if text.len() > 256 * 1024 {
+        return Err("canvas state exceeds 256 KiB".to_owned());
+    }
+    let sidecar = canvas_data_sidecar(root, rel, home, home_dir)?;
+    if let Ok(meta) = std::fs::symlink_metadata(&sidecar)
+        && meta.file_type().is_symlink()
+    {
+        return Err("canvas state sidecar must not be a symlink".to_owned());
+    }
+    let parent = sidecar.parent().ok_or("canvas state has no parent directory")?;
+    let temp = parent.join(format!(".canvas.data.json.tmp-{}", std::process::id()));
+    std::fs::write(&temp, text.as_bytes()).map_err(|e| format!("cannot write canvas state: {e}"))?;
+    std::fs::rename(&temp, &sidecar).map_err(|e| {
+        let _ = std::fs::remove_file(&temp);
+        format!("cannot store canvas state: {e}")
+    })
+}
+
+/// Read persisted `useCanvasState` values for one canvas
+/// (`.canvas.data.json` sidecar; `{}` when none exists yet).
+#[tauri::command]
+pub fn agent_canvas_data_read(
+    app: tauri::AppHandle,
+    root: String,
+    path: String,
+    home: bool,
+) -> Result<serde_json::Value, String> {
+    use tauri::Manager;
+    let root = validate_root_dir(Path::new(&root))?;
+    let home_dir = app.path().home_dir().ok();
+    read_canvas_data(&root, &path, home, home_dir.as_deref())
+}
+
+/// Persist `useCanvasState` values for one canvas (atomic rename).
+#[tauri::command]
+pub fn agent_canvas_data_write(
+    app: tauri::AppHandle,
+    root: String,
+    path: String,
+    home: bool,
+    data: serde_json::Value,
+) -> Result<(), String> {
+    use tauri::Manager;
+    let root = validate_root_dir(Path::new(&root))?;
+    let home_dir = app.path().home_dir().ok();
+    write_canvas_data(&root, &path, home, home_dir.as_deref(), &data)
+}
+
 /// Read one home-library canvas source (fenced; see
 /// `home_layout::read_home_canvas`).
 #[tauri::command]
@@ -195,5 +302,33 @@ mod tests {
             "a file is not a canvas root"
         );
         assert!(canvas_list_inner(Path::new("")).is_err(), "empty root");
+    }
+
+    #[test]
+    fn canvas_data_sidecar_round_trips_and_fences() {
+        let dir = TestDir::new("data-sidecar");
+        dir.write("canvases/board.canvas.tsx", "export default function Board() { return null; }");
+        // Missing sidecar reads as an empty object.
+        assert_eq!(
+            read_canvas_data(&dir.0, "canvases/board.canvas.tsx", false, None).expect("read empty"),
+            serde_json::json!({})
+        );
+        write_canvas_data(
+            &dir.0,
+            "canvases/board.canvas.tsx",
+            false,
+            None,
+            &serde_json::json!({ "count": 3 }),
+        )
+        .expect("write state");
+        assert!(dir.0.join("canvases/.canvas.data.json").is_file());
+        assert_eq!(
+            read_canvas_data(&dir.0, "canvases/board.canvas.tsx", false, None).expect("read back"),
+            serde_json::json!({ "count": 3 })
+        );
+        // Traversal and non-canvas files are refused; non-object state too.
+        assert!(read_canvas_data(&dir.0, "../outside.canvas.tsx", false, None).is_err());
+        assert!(read_canvas_data(&dir.0, "canvases/board.ts", false, None).is_err());
+        assert!(write_canvas_data(&dir.0, "canvases/board.canvas.tsx", false, None, &serde_json::json!([1])).is_err());
     }
 }
