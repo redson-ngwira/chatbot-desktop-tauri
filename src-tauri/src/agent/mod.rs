@@ -48,6 +48,7 @@ pub mod browser;
 pub mod canvas;
 pub mod catalog;
 pub mod checkpoints;
+pub mod context_usage;
 pub mod edit_undo;
 pub mod files;
 pub mod git;
