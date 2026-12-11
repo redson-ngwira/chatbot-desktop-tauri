@@ -9,6 +9,7 @@
 //! label `code-preview-*`, never `"main"`, no capability created.
 
 pub(crate) mod agent;
+pub(crate) mod annotation;
 mod console;
 mod delegates;
 mod inspect;

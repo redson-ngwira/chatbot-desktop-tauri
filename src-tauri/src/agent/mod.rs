@@ -67,3 +67,7 @@ pub mod tools;
 pub mod turns;
 pub mod worktree_create;
 pub(crate) mod worktree_workers;
+
+mod session_permissions;
+pub(crate) mod skill_catalog;
+mod agent_profiles;

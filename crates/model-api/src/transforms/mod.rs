@@ -319,6 +319,7 @@ mod tests {
         use redchats_protocol::{ChangedFile, Message};
         let history = vec![
             Message::User {
+                mode: None,
                 id: "u1".into(),
                 text: "hi".into(),
             },

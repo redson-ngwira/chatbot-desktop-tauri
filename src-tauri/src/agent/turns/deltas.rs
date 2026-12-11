@@ -1,6 +1,6 @@
 //! Live delta tap for the turn runner (moved from `turns.rs`).
 
-use redchats_agent_core::client::{DevServerResult, ModelClient, ModelReply};
+use redchats_agent_core::client::{DevServerResult, ModelClient, ModelReply, ToolCallReq};
 use redchats_protocol::Message;
 use redchats_tools::ToolSpec;
 use tauri::Manager;
@@ -14,6 +14,7 @@ pub(crate) struct DeltaTapClient {
     pub(crate) session_id: String,
     pub(crate) message_id: String,
     pub(crate) plan_mode: bool,
+    pub(crate) requested_task: Option<ToolCallReq>,
     pub(crate) app: Option<tauri::AppHandle>,
 }
 
@@ -68,6 +69,11 @@ impl ModelClient for DeltaTapClient {
         tools: &[ToolSpec],
         on_delta: &mut dyn FnMut(String),
     ) -> Result<ModelReply, String> {
+        if let Some(task) = self.requested_task.take()
+            && tools.iter().any(|tool| tool.name == "task")
+        {
+            return Ok(ModelReply { text: String::new(), tool_calls: vec![task] });
+        }
         let tx = &self.tx;
         let session_id = &self.session_id;
         let message_id = &self.message_id;

@@ -227,6 +227,11 @@ fn server_spelled_calls_dispatch_through_translation() {
     }
     assert!(root.join("sub").is_dir());
     assert!(matches!(
+        run(&call("create_directory", r#"{"path":"nested/app/migrations"}"#, None)),
+        DispatchOutcome::Done(_)
+    ));
+    assert!(root.join("nested/app/migrations").is_dir());
+    assert!(matches!(
         run(&call("create_directory", r#"{"path":"sub"}"#, None)),
         DispatchOutcome::Error(_)
     ));

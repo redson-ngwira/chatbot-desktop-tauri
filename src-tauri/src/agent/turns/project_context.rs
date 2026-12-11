@@ -4,6 +4,8 @@ use std::{io::Read, path::{Path, PathBuf}};
 
 use serde::{Deserialize, Serialize};
 
+use super::super::skill_catalog::{TurnSkill, turn_skills};
+
 const TOTAL_BUDGET: usize = 12_288;
 const FILE_BUDGET: usize = 3_072;
 const MAX_REFERENCES: usize = 4;
@@ -28,13 +30,37 @@ pub(crate) struct ProjectContext {
     directory: String,
     instructions: Vec<Source>,
     files: Vec<Source>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    skills: Vec<TurnSkill>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    agents: Vec<super::super::agent_profiles::AgentProfile>,
 }
 
 impl ProjectContext {
+    pub(super) fn requested_task(&self, prompt: &str, mode: redchats_agent_core::session::TurnMode) -> Option<redchats_agent_core::client::ToolCallReq> {
+        if !mode.permits_mutations() { return None; }
+        let prompt = prompt.trim();
+        let token = prompt.split_whitespace().next()?;
+        let name = token.strip_prefix('/')?;
+        if !self.agents.iter().any(|agent| agent.name == name) { return None; }
+        let request = prompt[token.len()..].trim();
+        let instruction = if request.is_empty() { "Explain what you can help with in this workspace." } else { request };
+        let mut args = serde_json::json!({ "agent": name, "prompt": instruction });
+        if mode == redchats_agent_core::session::TurnMode::Multitask {
+            args["mode"] = serde_json::json!("implement");
+        }
+        Some(redchats_agent_core::client::ToolCallReq {
+            name: "task".into(), id: None, args_json: args.to_string(),
+        })
+    }
+
     pub(crate) fn input_bytes(&self) -> usize {
         self.directory.len() + self.instructions.iter().chain(&self.files)
             .map(|source| source.path.len() + source.text.len())
             .sum::<usize>()
+            + self.agents.iter().map(|agent| agent.name.len() + agent.description.len()).sum::<usize>()
+            + self.skills.iter().map(|skill| skill.name.len() + skill.description.len()
+                + skill.path.as_ref().map_or(0, String::len) + skill.instructions.as_ref().map_or(0, String::len)).sum::<usize>()
     }
 }
 
@@ -75,7 +101,15 @@ fn instructions_at(root: &Path, folder: &Path, budget: usize) -> Option<Source> 
     None
 }
 
-pub(crate) fn collect(root: &Path, references: &[FileReference]) -> Option<ProjectContext> {
+pub(crate) fn collect(root: Option<&Path>, home: Option<&Path>, references: &[FileReference], prompt: &str) -> Option<ProjectContext> {
+    let agents = super::super::agent_profiles::discover(root, home);
+    let token = prompt.split_whitespace().next().and_then(|value| value.strip_prefix('/'));
+    let skills = turn_skills(root, home, if agents.iter().any(|agent| Some(agent.name.as_str()) == token) { "" } else { prompt });
+    let Some(root) = root else {
+        return (!skills.is_empty() || !agents.is_empty()).then_some(ProjectContext {
+            directory: String::new(), instructions: Vec::new(), files: Vec::new(), skills, agents,
+        });
+    };
     let mut files: Vec<Source> = Vec::new();
     for reference in references.iter().take(MAX_REFERENCES) {
         let relative = PathBuf::from(&reference.file);
@@ -142,7 +176,7 @@ pub(crate) fn collect(root: &Path, references: &[FileReference]) -> Option<Proje
         }
         if remaining == 0 || instructions.len() == 8 { break; }
     }
-    (!files.is_empty() || !instructions.is_empty()).then_some(ProjectContext {
-        directory: String::new(), instructions, files,
+    (!files.is_empty() || !instructions.is_empty() || !skills.is_empty() || !agents.is_empty()).then_some(ProjectContext {
+        directory: String::new(), instructions, files, skills, agents,
     })
 }

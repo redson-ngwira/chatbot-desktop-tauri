@@ -5,7 +5,6 @@ export type { EditorPaneProps } from './EditorPane.tsx';
 export { DiffReviewPane } from './DiffReviewPane.tsx';
 export type { DiffReviewPaneProps } from './DiffReviewPane.tsx';
 export { TerminalPane } from './TerminalPane.tsx';
-export type { TerminalPaneProps } from './TerminalPane.tsx';
 export { BrowserPane } from './BrowserPane.tsx';
 export type { BrowserPaneProps } from './BrowserPane.tsx';
 export { PlanDocPane } from './PlanDocPane.tsx';

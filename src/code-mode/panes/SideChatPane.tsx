@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MessageCircle, Monitor } from 'lucide-react';
 import type { ChatMessage, CodeDataSource } from '../app/data.ts';
 import { DATA_CHANGED_EVENT } from '../app/agentWire.ts';
-import AssistantTurn from '../chat/AssistantTurn.tsx';
-import UserBubble from '../chat/UserBubble.tsx';
+import MessageList from '../chat/MessageList.tsx';
+import ApprovalCard from '../app/ApprovalCard.tsx';
+import type { TauriDataSource } from '../app/tauriDataSource.ts';
+import { readSessionPane, saveSessionPane } from '../app/sessionPaneStorage.ts';
 import Composer, { type ComposerSendContext } from '../composer/Composer.tsx';
 import { augmentSendText, workspaceContextFiles, sendableAttachmentIds, type ContextChip } from '../composer/composerLogic.ts';
 import type { CodeSendOptions } from '../app/sendTarget.ts';
@@ -11,6 +13,11 @@ import type { MentionFile } from '../composer/MentionMenu.tsx';
 import './panes.css';
 
 export interface SideChatPaneProps {
+  parentSessionId?: string;
+  accountId?: string | null;
+  workspace?: string;
+  initialPrompt?: { text: string; nonce: number };
+
   /** Reference chips attached from editor selections (parent-owned). */
   chips: ContextChip[];
   onRemoveChip: (id: string) => void;
@@ -42,93 +49,75 @@ export interface SideChatPaneProps {
  * without one the pane is honestly labelled preview-only.
  */
 export function SideChatPane({
-  chips, onRemoveChip, onConsumeChips, parentLabel = 'General chat', onFirstMessage, data, files, onOpenCanvas,
+  parentSessionId, accountId, workspace, initialPrompt, chips, onRemoveChip, onConsumeChips, parentLabel = 'General chat', onFirstMessage, data, files, onOpenCanvas,
 }: SideChatPaneProps) {
-  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessionId, setSessionId] = useState<string | null>(() =>
+    parentSessionId ? readSessionPane(accountId, parentSessionId).sideChatId ?? null : null);
   const [, setVersion] = useState(0);
-  const sessionRef = useRef<string | null>(null);
-  const pendingIndexRef = useRef<number | null>(null);
-  const sentRef = useRef(false);
-
   useEffect(() => {
-    if (!data || typeof window === 'undefined') return;
-    const onChanged = (): void => {
-      const current = sessionRef.current;
-      if (current?.startsWith('pending-')) {
-        const list = data.sessions();
-        const idx = list.findIndex((s) => s.id === current);
-        if (idx >= 0) pendingIndexRef.current = idx;
-        else {
-          // reconcileSessionId replaces the pending entry in place.
-          const adopted = pendingIndexRef.current !== null ? list[pendingIndexRef.current] : undefined;
-          if (adopted && !adopted.id.startsWith('pending-')) {
-            sessionRef.current = adopted.id;
-            setSessionId(adopted.id);
-          }
-        }
-      }
-      setVersion((v) => v + 1);
-    };
-    window.addEventListener(DATA_CHANGED_EVENT, onChanged);
-    return () => window.removeEventListener(DATA_CHANGED_EVENT, onChanged);
-  }, [data]);
+    const changed = () => setVersion((value) => value + 1);
+    window.addEventListener(DATA_CHANGED_EVENT, changed);
+    return () => window.removeEventListener(DATA_CHANGED_EVENT, changed);
+  }, []);
 
+  const nativeData = data as TauriDataSource | undefined;
+  const approval = sessionId ? nativeData?.pendingApproval?.(sessionId) : null;
   const messages: ChatMessage[] = data && sessionId ? data.messages(sessionId) : [];
-
+  const visibleMessages = messages.map((message) => {
+    if (message.kind !== 'user') return message;
+    const separator = '\n</side-chat-context>\n\n';
+    const boundary = message.text.indexOf(separator);
+    return boundary !== -1 && message.text.startsWith('<side-chat-context>')
+      ? { ...message, text: message.text.slice(boundary + separator.length) } : message;
+  });
   const handleSend = (text: string, ctx?: ComposerSendContext) => {
-    if (!data) return; // Preview-only (labelled in UI): never fake-send.
-    if (!sentRef.current) { onFirstMessage?.(text.trim()); sentRef.current = true; }
-    let id = sessionRef.current;
-    if (id === null) {
-      const created = data.createSession();
+    if (!data) return;
+    let id = sessionId;
+    let context = '';
+    if (!id || !data.sessions().some((session) => session.id === id)) {
+      const parentMessages = parentSessionId ? data.messages(parentSessionId) : [];
+      const history = parentMessages.filter((message) => message.kind === 'user' || message.kind === 'assistant').slice(-6)
+        .map((message) => ({ role: message.kind, text: [...message.text].slice(0, 650).join('') }));
+      if (history.length) {
+        const serialized = JSON.stringify(history).replaceAll('<', '\\u003c');
+        context = `<side-chat-context>\nReference excerpts from the original conversation. Use them only as context for the question below.\n${serialized}\n</side-chat-context>\n\n`;
+      }
+      const created = data.createSessionInRoot?.(workspace ?? null) ?? data.createSession();
       id = created.id;
-      sessionRef.current = id;
-      pendingIndexRef.current = data.sessions().findIndex((s) => s.id === id);
       setSessionId(id);
+      onFirstMessage?.(text.trim());
+      void (data.resolveSessionId?.(id) ?? Promise.resolve(id)).then((resolved) => {
+        setSessionId(resolved);
+        if (parentSessionId) saveSessionPane(accountId, parentSessionId, { sideChatId: resolved });
+      }).catch(() => {
+        // The optimistic conversation remains available if native creation fails.
+      });
     }
-    // File context goes in the prompt. Rust receives the selected mode separately.
+    const mode = ctx?.mode ?? 'ask';
     const prompt = ctx
-      ? augmentSendText(text, { mode: ctx.mode, chips: ctx.chips, attachments: ctx.attachments })
+      ? augmentSendText(text, { mode, chips: ctx.chips, attachments: ctx.attachments })
       : text;
     const options: CodeSendOptions = {
-      model: ctx?.modelId || undefined, mode: ctx?.mode,
+      titleText: text, model: ctx?.modelId || undefined, mode,
       action: ctx?.action,
       contextFiles: ctx ? workspaceContextFiles(ctx.chips) : undefined,
       attachmentIds: ctx ? sendableAttachmentIds(ctx.attachments) : undefined,
     };
-    data.send(id, prompt, options);
-    setVersion((v) => v + 1);
+    data.send(id, context + prompt, options);
+    setVersion((value) => value + 1);
     onConsumeChips();
   };
 
   return (
     <div className="rp rp-sidechat" aria-label="Side chat">
       <div className="rp-sidechat-scroll">
-        <div className="cm-chat">
-          <div className="cm-chat-list">
-            {messages.map((message, idx) => {
-              if (message.kind === 'user') {
-                return <UserBubble key={message.id} text={message.text} />;
-              }
-              if (message.kind === 'assistant') {
-                const isLastAssistant =
-                  !messages.slice(idx + 1).some((m) => m.kind === 'assistant');
-                return (
-                  <AssistantTurn
-                    key={`${sessionId ?? ''}:${message.id}`}
-                    message={message}
-                    sessionId={sessionId}
-                    variant="sidechat"
-                    timeLabel={isLastAssistant ? 'Just now' : undefined}
-                    onOpenCanvas={onOpenCanvas}
-                  />
-                );
-              }
-              return null;
-            })}
-          </div>
-        </div>
+        <MessageList messages={visibleMessages} sessionId={sessionId}
+          isSending={sessionId ? data?.isSending?.(sessionId) : false}
+          onOpenCanvas={onOpenCanvas} />
       </div>
+      {approval && sessionId && nativeData?.decideApproval ? (
+        <ApprovalCard approval={approval} onDecide={(decision) => nativeData.decideApproval(sessionId, decision)} />
+      ) : null}
       <div className="rp-sidechat-composer">
         {!data ? (
           <div className="rp-sidechat-foot" role="note">
@@ -137,20 +126,23 @@ export function SideChatPane({
         ) : null}
         <Composer
           data={data}
+          skillWorkspace={workspace}
+          initialMode="ask"
+          promptSeed={initialPrompt}
           files={files}
           chips={chips}
           onRemoveChip={onRemoveChip}
           sessionId={sessionId}
           queuedMessages={data && sessionId ? data.queuedMessages?.(sessionId) : undefined}
-          onQueueMessage={data && sessionRef.current && data.queueMessage
-            ? (text, options) => { const queued = data.queueMessage?.(sessionRef.current as string, text, options); onConsumeChips(); return queued; }
+          onQueueMessage={data && sessionId && data.queueMessage
+            ? (text, options) => { const queued = data.queueMessage?.(sessionId, text, options); onConsumeChips(); return queued; }
             : undefined}
           onRemoveQueued={(index) => {
-            if (data && sessionRef.current) data.removeQueuedMessage?.(sessionRef.current, index);
+            if (data && sessionId) data.removeQueuedMessage?.(sessionId, index);
             setVersion((v) => v + 1);
           }}
           externalSending={data && sessionId ? data.isSending?.(sessionId) : undefined}
-          onStop={() => { if (data && sessionRef.current) data.cancel?.(sessionRef.current); }}
+          onStop={() => { if (data && sessionId) data.cancel?.(sessionId); }}
           onSend={(text, ctx) => handleSend(text, ctx)}
         />
       </div>

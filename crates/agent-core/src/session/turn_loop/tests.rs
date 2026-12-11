@@ -152,6 +152,7 @@ fn no_tool_reply_completes_and_persists_user_and_assistant() {
         fx.messages(),
         vec![
             Message::User {
+                mode: Some("code".into()),
                 id: "user-1".into(),
                 text: "hi there".into(),
             },
@@ -433,4 +434,31 @@ fn write_then_read_round_trip_through_turns() {
     let (_, _, read_stat) = tool_message_at(&messages, 2);
     assert_eq!(read_stat, "done:Lines 1–1:\nwritten by turn");
     fx.cleanup();
+}
+
+#[test]
+fn uncapped_turn_consumes_steering_and_finishes_after_the_old_limit() {
+    let mut f = fixture("steer-long-turn", &[]);
+    let replies = (0..12)
+        .map(|_| tool_reply("list_files", r#"{"path":"."}"#))
+        .chain([text_reply("Finished")])
+        .collect::<Vec<_>>();
+    let mut model = ScriptedModel::new(replies);
+    let poll_count = std::cell::Cell::new(0);
+    let steer = || {
+        let polls = poll_count.get() + 1;
+        poll_count.set(polls);
+        (polls == 2).then(|| "Include the config directory".to_owned())
+    };
+    let result = super::run_turn_observed(
+        &mut f.service, &f.ctx, Some("Inspect the workspace"), &mut model,
+        &f.handlers, &f.guardian, &f.policy, None, &mut Vec::new(), None, 0,
+        &super::TurnCancel::default(), None, None, None, Some(&steer),
+    ).expect("run turn");
+    assert_eq!(result, TurnOutcome::Completed { text: "Finished".into() });
+    assert_eq!(model.calls(), 13);
+    let messages = f.messages();
+    assert!(matches!(&messages[2], Message::User { text, .. } if text == "Include the config directory"));
+    assert_eq!(messages.iter().filter(|message| matches!(message, Message::User { .. })).count(), 2);
+    f.cleanup();
 }

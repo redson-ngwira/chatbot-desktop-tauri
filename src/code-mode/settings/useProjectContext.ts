@@ -31,20 +31,29 @@ async function settingsInvoke<T>(command: string, args?: Record<string, unknown>
  * workspace changes). Outside Tauri (browser preview) an honest
  * unavailable state shows instead of fixture data.
  */
-export function useProjectContext(): ProjectContextState {
+export const SKILL_CATALOG_CHANGED = 'redchats:skill-catalog-changed';
+
+export function useProjectContext(root?: string, enabled = true): ProjectContextState {
   const [state, setState] = useState<ProjectContextState>(
     () => (isTauriEnvironment() ? { status: 'loading' } : { status: 'unavailable' }),
   );
   const { root: workspaceRoot } = useWorkspaceState();
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const refresh = () => setRevision((value) => value + 1);
+    window.addEventListener(SKILL_CATALOG_CHANGED, refresh);
+    return () => window.removeEventListener(SKILL_CATALOG_CHANGED, refresh);
+  }, []);
 
   useEffect(() => {
-    if (!isTauriEnvironment()) {
+    if (!enabled || !isTauriEnvironment()) {
       setState({ status: 'unavailable' });
       return;
     }
     let cancelled = false;
     setState({ status: 'loading' });
-    fetchSettingsContext(settingsInvoke)
+    fetchSettingsContext(root ? <T,>(command: string, args?: Record<string, unknown>) =>
+      command === 'agent_current_dir' ? Promise.resolve(root as T) : settingsInvoke<T>(command, args) : settingsInvoke)
       .then((context) => {
         if (!cancelled) setState({ status: 'ready', context });
       })
@@ -52,7 +61,7 @@ export function useProjectContext(): ProjectContextState {
         if (!cancelled) setState({ status: 'error', error: errText(e) });
       });
     return () => { cancelled = true; };
-  }, [workspaceRoot]);
+  }, [root, workspaceRoot, revision, enabled]);
 
   return state;
 }

@@ -1,6 +1,6 @@
 import { createActiveTurns } from './activeTurns.ts';
 // Tauri-backed `CodeDataSource` (sync data.ts over async host commands; approvals/queue/editor/factory/events split out for size). Getters return cache copies; async results notify via DATA_CHANGED_EVENT. No reply fabricated.
-import { noteFirstSend, type ChatMessage, type CodeDataSource, type ContextCompactionNotice, type QueueOptions, type SendOptions, type SessionItem } from './data.ts';
+import { deriveSessionTitle, noteFirstSend, type ChatMessage, type CodeDataSource, type ContextCompactionNotice, type QueueOptions, type SendOptions, type SessionItem } from './data.ts';
 import { defaultInvoke, defaultListen, isTauriEnvironment, type TauriInvokeFn, type TauriListenFn } from './tauriEnv.ts';
 import { fromCommandError } from '../bridge/faults.ts';
 import { agentOpenInEditor } from '../bridge/ports/ide.ts'; import { createQueueStore } from './tauriQueue.ts';
@@ -9,6 +9,7 @@ import {
   getWorkspaceRoot, resolveWorkspaceRoot, subscribeWorkspaceRoot, workspaceLeaf,
 } from './workspaceRoot.ts';
 import { createApprovalStore, type AgentPendingApproval, type PendingApprovalDecision } from './tauriApproval.ts';
+import { requestAgentTitle } from './agentTitle.ts';
 import { startAgentEventBridge } from './tauriEvents.ts';
 export type { AgentPendingApproval, PendingApprovalDecision };
 export type { ChatMessage, CodeDataSource, SessionItem };
@@ -28,6 +29,7 @@ export interface TauriDataSource extends CodeDataSource {
   dispose(): void;
   /** Pending call for a session (copy) or null; `once` executes and `decline` clears the host approval (tauriApproval.ts). */
   pendingApproval(sessionId: string): AgentPendingApproval | null;
+  clearSessionPermissions?(sessionId: string): Promise<void>;
   decideApproval(sessionId: string, decision: PendingApprovalDecision): Promise<void>;
   /** Selected workspace root (store); undefined until resolved/outside Tauri. */
   workspacePath(): string | undefined;
@@ -50,7 +52,6 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
   const fetchedSessions = new Set<string>(); const inFlightMessages = new Map<string, Promise<void>>();
   const archivedSessions = new Set<string>(); const pendingCreates = new Map<string, Promise<string>>();
   const activeTurns = createActiveTurns();
-  const steering = new Set<Promise<void>>();
   const lastSendActions = new Map<string, NonNullable<CodeSendOptions['action']>>();
   let modelsCache: AgentModelItem[] = []; let modelsFailed = false; let modelsRetryPromise: Promise<void> | null = null;
   let hydratePromise: Promise<void> | null = null; let sessionsRefreshPromise: Promise<void> | null = null; let disposed = false;
@@ -68,11 +69,15 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     if (disposed || archivedSessions.has(sessionId)) return;
     if (!force && fetchedSessions.has(sessionId)) return;
     const existing = inFlightMessages.get(sessionId);
-    if (existing) return existing;
+    if (existing) {
+      if (!force) return existing;
+      await existing;
+      return fetchMessages(sessionId, true);
+    }
     const task = (async (): Promise<void> => {
       try {
         const msgs = await call<ChatMessage[]>('agent_session_messages', { sessionId });
-        if (disposed || archivedSessions.has(sessionId)) return;
+        if (disposed || archivedSessions.has(sessionId) || (!force && activeTurns.get(sessionId))) return;
         messagesBySession.set(sessionId, (msgs ?? []).map((m) => ({ ...m })));
         fetchedSessions.add(sessionId); notifyChanged();
       } catch { /* Keep cache; unfetched, so next messages() retries. */ }
@@ -141,7 +146,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     setThread: (id, list) => { messagesBySession.set(id, list); },
     nextLocalId,
     refreshSessions, onTurnDone: (id) => { void queues.refresh(id); },
-    onUserTurn: (id) => { contextCompactions.delete(id); },
+    onUserTurn: (id) => { contextCompactions.delete(id); void queues.refresh(id); },
     onContextCompacted: (id, notice) => { contextCompactions.set(id, notice); },
     notify: notifyChanged,
   });
@@ -228,23 +233,14 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     const action = extra?.action ?? 'send';
     const active = activeTurns.get(sessionId);
     if (active) {
-      if (action === 'force-send' && !steering.has(active.done)) {
-        steering.add(active.done);
-        void requestStop(sessionId);
-        const restart = () => {
-          steering.delete(active.done);
-          send(active.hostId ?? sessionId, trimmed, opts);
-        };
-        void active.done.then(restart, restart);
-      } else {
-        const enqueue = () => queues.queueMessage(active.hostId ?? sessionId, trimmed, {
-          model: opts?.model, mode: opts?.mode, contextFiles: opts?.contextFiles,
-        }).catch((error: unknown) => reportTurnError(active.hostId ?? sessionId, 'Queue failed', error));
-        if (active.hostId) void enqueue();
-        else {
-          const resume = () => send(active.hostId ?? sessionId, trimmed, opts);
-          void active.done.then(resume, resume);
-        }
+      const enqueue = () => queues.queueMessage(active.hostId ?? sessionId, trimmed, {
+        model: opts?.model, mode: opts?.mode, contextFiles: opts?.contextFiles,
+        steer: action === 'force-send' && !opts?.contextFiles?.length && !opts?.attachmentIds?.length || undefined,
+      }).catch((error: unknown) => reportTurnError(active.hostId ?? sessionId, 'Follow-up failed', error));
+      if (active.hostId) void enqueue();
+      else {
+        const resume = () => send(active.hostId ?? sessionId, trimmed, opts);
+        void active.done.then(resume, resume);
       }
       return;
     }
@@ -257,9 +253,10 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     lastSendActions.set(sessionId, action);
     const list = messagesBySession.get(sessionId) ?? [];
     const localId = nextLocalId('user');
-    list.push({ kind: 'user', id: localId, text: trimmed });
+    list.push({ kind: 'user', id: localId, text: trimmed, mode: opts?.mode ?? 'code' });
     messagesBySession.set(sessionId, list);
     const session = sessionsCache.find((item) => item.id === sessionId);
+    const titleSeed = session?.title === 'New chat' && list.length === 1 ? deriveSessionTitle(trimmed) : null;
     if (session) {
       session.updatedLabel = 'now';
       noteFirstSend(session, extra?.titleText ?? trimmed, getWorkspaceRoot());
@@ -281,9 +278,18 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
         return;
       }
       lastSendActions.set(id, action);
+      await eventBridge?.started;
       const result = await call<AgentSendResult>('agent_send_message', { ...args, sessionId: id });
       ensureApprovals().capture(id, result);
       await fetchMessages(id, true);
+      if (titleSeed && result.status === 'completed' && result.text?.trim() && opts?.model) {
+        void requestAgentTitle(opts.model, extra?.titleText ?? trimmed, result.text).then(async (title) => {
+          if (!title || disposed || archivedSessions.has(id)) return;
+          if (await call<boolean>('agent_rename_session', { sessionId: id, title, expectedTitle: titleSeed })) {
+            await refreshSessions();
+          }
+        }).catch(() => undefined);
+      }
     });
     void job.catch((error: unknown) => reportTurnError(settledId, 'Send failed', error)).finally(() => {
       void queues.refresh(settledId);
@@ -305,6 +311,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     contextCompaction(sessionId: string): ContextCompactionNotice | undefined {
       return contextCompactions.get(sessionId);
     },
+    clearSessionPermissions(sessionId: string): Promise<void> { return call('agent_clear_session_permissions', { sessionId }); },
     pendingApproval(sessionId: string): AgentPendingApproval | null { return approvals?.get(sessionId) ?? null; },
     async decideApproval(sessionId: string, decision: PendingApprovalDecision): Promise<void> {
       if (activeTurns.get(sessionId)) throw new Error('This Agent turn is already running.');
@@ -337,6 +344,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     },
     // Central binding: every creation path files under the selected root.
     createSession(): SessionItem { return createSessionWithRoot(getWorkspaceRoot()); },
+    resolveSessionId(sessionId: string): Promise<string> { return pendingCreates.get(sessionId) ?? Promise.resolve(sessionId); },
     createSessionInRoot(root: string | null): SessionItem { return createSessionWithRoot(root); },
     models(): AgentModelItem[] {
       if (!disposed) void ensureHydrate();

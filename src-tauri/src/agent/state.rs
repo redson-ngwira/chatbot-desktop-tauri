@@ -100,6 +100,8 @@ pub(crate) struct PendingContinuation {
 /// in-memory — see the fields below).
 #[derive(Clone)]
 pub struct AgentState {
+    pub(crate) workspace_writer: Arc<Mutex<()>>,
+    pub(crate) session_permissions: Arc<Mutex<HashMap<String, super::session_permissions::SessionPermissions>>>,
     pub(crate) turn_requests: Arc<Mutex<HashSet<String>>>,
     pub(crate) sessions: Arc<Mutex<SessionService>>,
     /// Live runs by run id (`run-{n}`). In-memory only: like the
@@ -251,6 +253,8 @@ impl AgentState {
             })
             .unwrap_or_default();
         Self {
+            workspace_writer: Arc::new(Mutex::new(())),
+            session_permissions: Arc::new(Mutex::new(HashMap::new())),
             sessions: Arc::new(Mutex::new(sessions)),
             runs: Arc::new(Mutex::new(HashMap::new())),
             tickets: Arc::new(Mutex::new(HashMap::new())),

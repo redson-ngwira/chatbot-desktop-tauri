@@ -43,6 +43,7 @@ function FileGlyph({ kind }: { kind: RecentFile['kind'] }) {
 export interface FilesPaneProps {
   /** Opening a file activates the editor tab; receives its project path. */
   onOpenFile?: (path: string) => void;
+  workspace?: string;
   directoryTarget?: { path: string; nonce: number; root: string | null } | null;
 }
 
@@ -50,20 +51,21 @@ export interface FilesPaneProps {
  * Browse one workspace folder at a time. The workspace key resets
  * navigation when the user switches repositories.
  */
-export function FilesPane({ onOpenFile, directoryTarget }: FilesPaneProps) {
-  const { root } = useWorkspaceState();
+export function FilesPane({ onOpenFile, directoryTarget, workspace }: FilesPaneProps) {
+  const { root: selectedRoot } = useWorkspaceState();
+  const root = workspace ?? selectedRoot;
   const target = directoryTarget?.root === root ? directoryTarget : null;
   return <WorkspaceFiles key={`${root ?? ''}:${target?.nonce ?? 0}`}
-    onOpenFile={onOpenFile} initialPath={target?.path ?? ''} />;
+    onOpenFile={onOpenFile} workspace={root ?? undefined} initialPath={target?.path ?? ''} />;
 }
 
-function WorkspaceFiles({ onOpenFile, initialPath }: FilesPaneProps & { initialPath: string }) {
+function WorkspaceFiles({ onOpenFile, initialPath, workspace }: FilesPaneProps & { initialPath: string }) {
   const [path, setPath] = useState(initialPath);
   const [retry, setRetry] = useState(0);
   const [query, setQuery] = useState('');
   const [browseError, setBrowseError] = useState<string | null>(null);
   const inTauri = isTauriAvailable();
-  const filesState = useWorkspaceDirectory(path, retry + useFilesChangedRefresh(), inTauri);
+  const filesState = useWorkspaceDirectory(path, retry + useFilesChangedRefresh(), inTauri, workspace);
   const entries = inTauri ? (filesState.status === 'ready' ? filesState.page.entries : []) : FIXTURE_ROWS;
   const needle = query.trim().toLowerCase();
   const shown = entries.filter((entry) => {
@@ -82,7 +84,7 @@ function WorkspaceFiles({ onOpenFile, initialPath }: FilesPaneProps & { initialP
     try {
       const picked = await invoke<string | null>('code_open_file', {});
       if (!picked) return;
-      const root = (await resolveProjectRoot()).replaceAll('\\', '/').replace(/\/+$/, '');
+      const root = (workspace ?? await resolveProjectRoot()).replaceAll('\\', '/').replace(/\/+$/, '');
       const normalized = picked.replaceAll('\\', '/');
       const fold = (value: string) => /^[a-z]:\/|^\/\//i.test(root) ? value.toLowerCase() : value;
       const rel = fold(normalized).startsWith(`${fold(root)}/`) ? normalized.slice(root.length + 1) : null;

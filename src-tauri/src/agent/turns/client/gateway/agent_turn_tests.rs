@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 fn user(id: &str, text: &str) -> Message {
     Message::User {
+        mode: None,
         id: id.into(),
         text: text.into(),
     }
@@ -466,6 +467,7 @@ fn conversation_request_is_exact_frontend_shape() {
     let system = agent_system_prompt(Some("/tmp/ws"));
     let history = vec![
         Message::User {
+            mode: None,
             id: "u1".into(),
             text: "hi".into(),
         },
@@ -523,6 +525,7 @@ fn conversation_request_is_exact_frontend_shape() {
     assert_eq!(plain["content"], "hi");
     // Content stays under the frontend's 32 KB gate even with a huge turn.
     let huge = vec![Message::User {
+        mode: None,
         id: "u1".into(),
         text: "x".repeat(40_000),
     }];

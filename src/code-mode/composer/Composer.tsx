@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, AudioLines, ChevronDown, Mic, Monitor, X } from 'lucide-react';
 import type { CodeDataSource, QueueOptions } from '../app/data.ts';
 import AttachButton from './AttachButton.tsx';
@@ -10,7 +10,7 @@ import McpPanel from './McpPanel.tsx';
 import ModelMenu, { DEMO_MODELS } from './ModelMenu.tsx';
 import SlashMenu from './SlashMenu.tsx';
 import {
-  workspaceContextFiles, MODE_CHIP_CLASS, MODE_PLACEHOLDERS, augmentSendText, cycleMode, detectTrigger, insertTokenAtCaret, resolveSendButton, resolveSendKey,
+  resolvePromptMode, suggestComposerMode, workspaceContextFiles, MODE_CHIP_CLASS, MODE_PLACEHOLDERS, augmentSendText, cycleMode, detectTrigger, insertTokenAtCaret, resolveSendButton, resolveSendKey,
   updateAttachment, withAttachment, withoutAttachment,
   type AttachmentChip, type ComposerMode, type ContextChip, type ModelOption, type SendAction, type TriggerKind,
 } from './composerLogic.ts';
@@ -38,11 +38,14 @@ export interface ComposerSendContext {
 }
 
 export default function Composer({
+  skillWorkspace, promptSeed,
   data, externalSending, files: filesProp, models: modelsProp,
   initialMode = 'code', initialModelId, initialText = '', chips = [], onRemoveChip, locationRow = true, onOpenMcpManage, onSend, onStop, onModeChange, onModelChange, onOpenCanvas,
   sessionId, queuedMessages, onQueueMessage, onRemoveQueued,
 }: {
   data?: CodeDataSource;
+  skillWorkspace?: string;
+  promptSeed?: { text: string; nonce: number };
   /** Host-owned streaming state; when set, drives the stop/sending UI. */
   externalSending?: boolean;
   files?: MentionFile[];
@@ -70,6 +73,9 @@ export default function Composer({
   onModelChange?: (model: ModelOption) => void;
 }) {
   const [text, setText] = useState(initialText);
+  useEffect(() => {
+    if (promptSeed) setText(promptSeed.text);
+  }, [promptSeed?.nonce, promptSeed?.text]);
   const [mode, setMode] = useState<ComposerMode>(initialMode);
   const inTauri = isTauriEnvironment();
   // Demo fixtures only for the outside-Tauri preview; inside Tauri absent sources resolve honestly empty.
@@ -95,6 +101,7 @@ export default function Composer({
 
   const hasText = text.trim().length > 0;
   const placeholder = isSending ? 'Send follow-up' : (MODE_PLACEHOLDERS[mode] ?? (locationRow ? 'Send follow-up' : 'Plan, Build, / for skills, @ for context'));
+  const suggestedMode = suggestComposerMode(text, mode);
   const ModeIcon = mode !== 'code' ? MODE_META[mode].icon : null;
   const sendButton = resolveSendButton({ isSending, hasText });
   const queue = useComposerQueue({ data, sessionId, inTauri, isSending, queuedMessages, onQueueMessage, onRemoveQueued });
@@ -112,8 +119,9 @@ export default function Composer({
     // A bare command opens the list. With a prompt it asks Agent to create a canvas.
     if (value === '/canvas') onOpenCanvas?.();
     else {
-      // The data source sequences a force send after the host turn settles.
-      onSend?.(value, { mode, modelId, action, chips, attachments });
+      // The desktop host applies steering at the next tool boundary.
+      const resolved = resolvePromptMode(value, mode);
+      onSend?.(resolved.text, { mode: resolved.mode, modelId, action, chips, attachments });
       setSending(true);
     }
     clearInput();
@@ -123,7 +131,8 @@ export default function Composer({
     const value = text.trim();
     if (!value) return;
     if (value === '/canvas') { onOpenCanvas?.(); clearInput(); return; }
-    if (queue.enqueue(augmentSendText(value, { mode, chips, attachments }), { mode, model: modelId || undefined, contextFiles: workspaceContextFiles(chips) })) clearInput();
+    const resolved = resolvePromptMode(value, mode);
+    if (queue.enqueue(augmentSendText(resolved.text, { mode: resolved.mode, chips, attachments }), { mode: resolved.mode, model: modelId || undefined, contextFiles: workspaceContextFiles(chips) })) clearInput();
   };
   const doStop = () => { setSending(false); onStop?.(); };
   /** Stage picked/pasted files through the upload port, chip per file. */
@@ -206,7 +215,9 @@ export default function Composer({
           <MentionMenu query={trigger?.query ?? ''} files={files} onSelectToken={selectToken} />
         ) : null}
         {openMenu === 'slash' ? (
-          <SlashMenu query={trigger?.query ?? ''} onSelectToken={selectToken} />
+          <SlashMenu query={trigger?.query ?? ''} onSelectToken={selectToken} workspace={skillWorkspace}
+            allowAgents={mode === 'code' || mode === 'multitask'}
+            allowSkills={/^\s*\/[^\s]*$/.test(text.slice(0, caretRef.current))} />
         ) : null}
         {openMenu === 'mode' ? (
           <ModePanel
@@ -250,6 +261,12 @@ export default function Composer({
               onChange={handleTextChange} onSelect={trackCaret} onClick={trackCaret}
               onPaste={(e) => { if (e.clipboardData.files.length > 0) { e.preventDefault(); addFiles(e.clipboardData.files); } }} />
           </div>
+          {suggestedMode && !isSending ? (
+            <button type="button" className="cm-mode-suggestion" onClick={() => {
+              setMode(suggestedMode);
+              onModeChange?.(suggestedMode);
+            }}>Switch to {MODE_META[suggestedMode].label}</button>
+          ) : null}
           <div className="cm-composer-bar">
             <AttachButton onClick={() => setOpenMenu(openMenu === 'mode' ? null : 'mode')} />
             <span className="cm-composer-spacer" />
@@ -261,6 +278,11 @@ export default function Composer({
               disabled={!speechOk} onClick={toggleDictation}>
               <Mic size={15} aria-hidden />
             </button>
+            {inTauri && isSending && hasText && chips.length === 0 && attachments.length === 0 ? (
+              <button type="button" className="cm-mode-suggestion" onClick={() => doSend('force-send')}>
+                Steer
+              </button>
+            ) : null}
             <button type="button" className="cm-send-btn"
               data-disabled={sendButton === 'none' || undefined}
               data-voice={sendButton === 'none' || undefined}

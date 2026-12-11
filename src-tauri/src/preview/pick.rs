@@ -10,6 +10,8 @@ pub struct RawPick {
     pub tag: String,
     pub role: String,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selector: Option<String>,
     pub rect: RawPickRect,
 }
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -28,6 +30,8 @@ pub struct PickPayload {
     pub tag: String,
     pub role: String,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selector: Option<String>,
     pub rect: RawPickRect,
 }
 pub fn validate_pick_payload(
@@ -59,11 +63,19 @@ pub fn validate_pick_payload(
     if raw.rect.width < 0.0 || raw.rect.height < 0.0 {
         return Err(PreviewError::InvalidPick("rect size is negative"));
     }
+    if raw
+        .selector
+        .as_ref()
+        .is_some_and(|selector| selector.len() > 400 || selector.chars().any(char::is_control))
+    {
+        return Err(PreviewError::InvalidPick("selector is invalid"));
+    }
     Ok(PickPayload {
         origin: raw.origin.clone(),
         tag: raw.tag.clone(),
         role: raw.role.clone(),
         text: raw.text.clone(),
+        selector: raw.selector.clone(),
         rect: raw.rect.clone(),
     })
 }
@@ -80,6 +92,7 @@ mod tests {
             tag: "button".into(),
             role: "button".into(),
             text: "Save".into(),
+            selector: None,
             rect: RawPickRect {
                 left: 1.0,
                 top: 2.0,

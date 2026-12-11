@@ -26,6 +26,7 @@ use tauri::State;
 #[derive(Debug)]
 pub(crate) struct FollowUp {
     pub text: String,
+    pub steer: bool,
     pub mode: Option<TurnMode>,
     pub model: Option<String>,
     pub context_files: Vec<super::turns::project_context::FileReference>,
@@ -60,7 +61,7 @@ impl AgentState {
     /// queue is left unchanged in both cases.
     #[cfg(test)]
     pub(crate) fn queue_message(&self, session_id: &str, text: &str) -> Result<usize, String> {
-        self.push_follow_up(session_id, FollowUp { text: text.to_owned(), mode: None, model: None, context_files: Vec::new() })
+        self.push_follow_up(session_id, FollowUp { text: text.to_owned(), steer: false, mode: None, model: None, context_files: Vec::new() })
     }
 
     fn push_follow_up(&self, session_id: &str, follow_up: FollowUp) -> Result<usize, String> {
@@ -75,7 +76,12 @@ impl AgentState {
                  send or clear queued messages first"
             ));
         }
-        queue.push_back(follow_up);
+        if follow_up.steer {
+            let position = queue.iter().position(|item| !item.steer).unwrap_or(queue.len());
+            queue.insert(position, follow_up);
+        } else {
+            queue.push_back(follow_up);
+        }
         Ok(queue.len())
     }
 
@@ -106,6 +112,15 @@ impl AgentState {
     #[cfg(test)]
     pub(crate) fn next_queued_text(&self, session_id: &str) -> Result<Option<String>, String> {
         Ok(self.pop_follow_up(session_id)?.map(|item| item.text))
+    }
+
+    pub(super) fn take_steering(&self, session_id: &str) -> Option<String> {
+        let mut queues = self.lock_queue().ok()?;
+        let queue = queues.get_mut(session_id)?;
+        let next = queue.front().is_some_and(|item| item.steer)
+            .then(|| queue.pop_front().map(|item| item.text)).flatten();
+        if queue.is_empty() { queues.remove(session_id); }
+        next
     }
 
     fn pop_follow_up(&self, session_id: &str) -> Result<Option<FollowUp>, String> {
@@ -241,13 +256,19 @@ pub fn agent_queue_message(
     agent_state: State<'_, AgentState>,
     session_id: String,
     text: String,
+    steer: Option<bool>,
     mode: Option<String>,
     model: Option<String>,
     context_files: Option<Vec<super::turns::project_context::FileReference>>,
 ) -> Result<usize, String> {
     let mode = mode.as_deref().map(super::turns::parse_mode).transpose()?;
     ensure_session_exists(agent_state.inner(), &session_id)?;
-    agent_state.push_follow_up(&session_id, FollowUp { text, mode, model, context_files: super::turns::bounded_refs(context_files) })
+    let context_files = super::turns::bounded_refs(context_files);
+    let steer = steer.unwrap_or(false) && context_files.is_empty();
+    if text.len() > 64_000 {
+        return Err("Follow-up text must be at most 64 KB.".to_owned());
+    }
+    agent_state.push_follow_up(&session_id, FollowUp { text, steer, mode, model, context_files })
 }
 
 /// Peek the session's queued follow-up messages in FIFO order.

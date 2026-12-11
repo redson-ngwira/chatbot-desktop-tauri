@@ -69,6 +69,7 @@ fn gateway_without_cookie_is_honestly_not_configured() {
 fn ephemeral_request_maps_history_like_the_frontend() {
     let history = vec![
         Message::User {
+            mode: None,
             id: "u1".into(),
             text: "hi".into(),
         },
@@ -220,10 +221,12 @@ fn ephemeral_request_coalesces_consecutive_roles_and_skips_error_rows() {
     // and our persisted error rows must not enter model context.
     let history = vec![
         Message::User {
+            mode: None,
             id: "1".into(),
             text: "first".into(),
         },
         Message::User {
+            mode: None,
             id: "2".into(),
             text: "second".into(),
         },
@@ -235,6 +238,7 @@ fn ephemeral_request_coalesces_consecutive_roles_and_skips_error_rows() {
             worked_label: None,
         },
         Message::User {
+            mode: None,
             id: "4".into(),
             text: "third".into(),
         },

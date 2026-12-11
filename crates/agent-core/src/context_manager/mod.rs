@@ -118,6 +118,7 @@ mod tests {
 
     fn user(text: &str) -> Message {
         Message::User {
+            mode: None,
             id: "u".into(),
             text: text.into(),
         }

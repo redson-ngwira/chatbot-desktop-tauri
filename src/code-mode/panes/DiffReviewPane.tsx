@@ -16,6 +16,7 @@ import './panes.css';
 
 export interface DiffReviewPaneProps {
   path?: string;
+  workspace?: string;
   hunks?: Hunk[];
   files?: ChangeFile[];
   /** Journal account for live `code_changes` + journal ops; defaults to AGENT_PANE_ACCOUNT. */
@@ -35,14 +36,14 @@ export interface DiffReviewPaneProps {
  * checkbox selection scopes Accept/Reject/staging; revert is the
  * per-file journal reject. ⌘↵ / ⌘⇧⌫ accept/reject all-or-selected.
  */
-export function DiffReviewPane({ path, hunks, files: filesProp, account = AGENT_PANE_ACCOUNT, onAddToChat, onAddToSideChat }: DiffReviewPaneProps) {
+export function DiffReviewPane({ path, workspace, hunks, files: filesProp, account = AGENT_PANE_ACCOUNT, onAddToChat, onAddToSideChat }: DiffReviewPaneProps) {
   const [reloadNonce, setReloadNonce] = useState(0);
   const reloadKey = reloadNonce + useFilesChangedRefresh();
-  const changesState = useProjectChanges(account, reloadKey);
-  const gitState = useProjectGitStatus(reloadKey);
+  const changesState = useProjectChanges(account, reloadKey, workspace);
+  const gitState = useProjectGitStatus(reloadKey, workspace);
   const files: ChangeFile[] = filesProp
     ?? (hunks ? [{ path: path ?? DIFF_PATH, hunks }]
-      : changesState.status === 'ready' ? splitLiveFiles(changesState.files) : CHANGES_FILES);
+      : changesState.status === 'ready' ? splitLiveFiles(changesState.files) : changesState.status === 'fixture' ? CHANGES_FILES : []);
   const isLive = !filesProp && !hunks && changesState.status === 'ready';
   const liveRecords: RecordView[] | null = isLive && changesState.status === 'ready' ? changesState.records : null;
   const displayFiles = withRecordNewFlags(files, liveRecords ?? []);
@@ -89,7 +90,7 @@ export function DiffReviewPane({ path, hunks, files: filesProp, account = AGENT_
     if (busyAction !== null || stageTargets.length === 0) return;
     setBusyAction('hunks'); setActionMessage(null);
     try {
-      const outcome = await stageSelectedHunks(stageTargets, { account, root: await resolveProjectRoot() });
+      const outcome = await stageSelectedHunks(stageTargets, { account, root: workspace ?? await resolveProjectRoot() });
       if (outcome.donePaths.length > 0) {
         setDecisions((d) => clearPathDecisions(d, displayFiles, outcome.donePaths));
         setReloadNonce((n) => n + 1);

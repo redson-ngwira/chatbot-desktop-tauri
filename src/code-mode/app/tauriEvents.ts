@@ -6,7 +6,7 @@
 // turn-done {sessionId,workedLabel?} (content arrived via
 // message/delta), turn-error {sessionId,message}, session-updated
 // {sessionId}. MessageDto tag "kind" = ChatMessage as-is.
-import { AGENT_EVENT, type AgentEventWire } from './agentWire.ts';
+import { AGENT_EVENT, AGENT_TURN_NOTICE, type AgentTurnNotice, type AgentEventWire } from './agentWire.ts';
 import type { ChatMessage, ContextCompactionNotice } from './data.ts';
 import type { TauriListenFn } from './tauriEnv.ts';
 
@@ -51,6 +51,11 @@ export function startAgentEventBridge(deps: AgentEventDeps): AgentEventBridge {
     if (idx >= 0) list[idx] = { ...message }; else list.push({ ...message });
     deps.setThread(sessionId, list);
   };
+  const notifyTurn = (sessionId: string, failed: boolean) => {
+    if (typeof window !== 'undefined' && !deps.isArchived(sessionId)) {
+      window.dispatchEvent(new CustomEvent<AgentTurnNotice>(AGENT_TURN_NOTICE, { detail: { sessionId, failed } }));
+    }
+  };
   const handle = (payload: unknown): void => {
     if (disposed || deps.isDisposed() || !payload || typeof payload !== 'object') return;
     const ev = payload as AgentEventWire;
@@ -77,6 +82,7 @@ export function startAgentEventBridge(deps: AgentEventDeps): AgentEventBridge {
         break;
       }
       case 'turn-error':
+        if (ev.sessionId) notifyTurn(ev.sessionId, true);
         if (ev.sessionId) upsert(ev.sessionId, { kind: 'assistant', id: deps.nextLocalId('error'), text: String(ev.message ?? 'Agent turn failed') });
         break;
       case 'context-compacted':
@@ -87,7 +93,10 @@ export function startAgentEventBridge(deps: AgentEventDeps): AgentEventBridge {
         }
         break;
       case 'turn-done':
-        if (ev.sessionId) deps.onTurnDone?.(ev.sessionId);
+        if (ev.sessionId) {
+          deps.onTurnDone?.(ev.sessionId);
+          if (ev.outcome === 'completed') notifyTurn(ev.sessionId, false);
+        }
         break; // workedLabel only; content arrived via message/delta.
       case 'session-updated': void deps.refreshSessions(); break;
       default: break;

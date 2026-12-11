@@ -77,11 +77,11 @@ export function createQueueStore(deps: QueueStoreDeps): QueueStore {
       // Optimistic display append (under the cap; at the cap the host
       // is still asked, since its drained list may have room).
       const before = cache.get(sessionId) ?? [];
-      const optimisticIndex = before.length < MAX_QUEUED_MESSAGES ? before.length : -1;
+      const optimisticIndex = !options?.steer && before.length < MAX_QUEUED_MESSAGES ? before.length : -1;
       if (optimisticIndex >= 0) setTexts(sessionId, [...before, value]);
       try {
         const length = await agentQueueMessage({ sessionId, text: value, ...options }, deps.invoke);
-        if (optimisticIndex >= 0 && !deps.isDropped(sessionId)) void refresh(sessionId);
+        if (!deps.isDropped(sessionId)) void refresh(sessionId);
         return length;
       } catch (error) {
         if (optimisticIndex >= 0 && !deps.isDropped(sessionId)) {

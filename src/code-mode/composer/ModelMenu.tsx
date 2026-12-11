@@ -45,28 +45,22 @@ export default function ModelMenu({
       </div>
     );
   }
-  // Chip label matches Cursor: the auto entry reads just "Auto", and a
-  // fact already carried in the model name is not repeated.
   const chipIsAuto = !selected || selected.id === 'auto/best-free';
   const chipName = chipIsAuto ? 'Auto' : selected.name;
-  const chipFact = chipIsAuto || !selected.fact
-    || selected.name.toLowerCase().endsWith(selected.fact.toLowerCase())
-    ? null
-    : selected.fact;
 
   return (
-    <div className="cm-composer-wrap">
+    <div className="cm-composer-wrap cm-model-control">
       <button
         type="button"
         className="cm-chip-btn"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Model: ${chipName}. Switch model`}
+        title={selected?.fact ?? chipName}
         onClick={() => onOpenChange(!open)}
       >
         {chipIsAuto ? <span className="cm-chip-dot" aria-hidden="true" /> : null}
-        <span>{chipName}</span>
-        {chipFact ? <span className="cm-chip-fact">{chipFact}</span> : null}
+        <span className="cm-model-control-label">{chipName}</span>
         <ChevronDown size={13} aria-hidden />
       </button>
       {open ? (

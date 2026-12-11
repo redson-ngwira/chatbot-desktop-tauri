@@ -341,3 +341,11 @@
 .rp-checkpoint-path { font-family: monospace; }
 .rp-checkpoint-meta { color: var(--muted, #888888); margin-right: auto; }
 .rp-checkpoints-msg { padding-top: 4px; color: var(--muted, #555555); }
+
+.rp-term-session { min-height: 0; flex: 1; display: flex; flex-direction: column; }
+.rp-term-session[hidden] { display: none; }
+.rp-term-tab-wrap { display: inline-flex; align-items: center; }
+.rp-term-strip { overflow-x: auto; }
+
+.rp-term-emulator { min-height: 0; flex: 1; padding: 6px 10px; overflow: hidden; }
+.rp-term-emulator .xterm { height: 100%; }

@@ -221,3 +221,21 @@
 }
 .cvp-document-title { margin: 0; font-size: 22px; }
 .cvp-document-text { white-space: pre-wrap; overflow-wrap: anywhere; padding-bottom: 8px; font-size: 13px; }
+
+.cvp-preview-toolbar, .cvp-comment { display: flex; align-items: center; gap: 10px; }
+.cvp-preview-toolbar { padding: 0 0 12px; color: var(--cvp-muted, #6f6f6a); font-size: 12px; }
+.cvp-annotate { display: inline-flex; align-items: center; gap: 6px; background: transparent;
+  border: 1px solid var(--cm-border); border-radius: 7px; padding: 6px 9px; cursor: pointer; color: inherit; }
+.cvp-annotate[aria-pressed="true"] { color: var(--cm-accent, #2865d4); border-color: currentColor; }
+.cvp-preview-content { position: relative; }
+.cvp-html-frame { display: block; width: 100%; min-height: min(72vh, 900px); border: 1px solid var(--cm-border);
+  border-radius: 10px; background: #fff; }
+.cvp-preview-content[data-annotating] [data-canvas-block] { cursor: crosshair; }
+.cvp-preview-content[data-annotating] [data-canvas-block]:hover { outline: 2px solid var(--cm-accent, #2865d4); border-radius: 6px; }
+.cvp-annotation-overlay { position: absolute; inset: 0; border: 2px solid var(--cm-accent, #2865d4); border-radius: 10px; cursor: crosshair; }
+.cvp-annotation-point { position: absolute; width: 12px; height: 12px; border-radius: 50%;
+  translate: -50% -50%; background: var(--cm-accent, #2865d4); border: 2px solid white; pointer-events: none; }
+.cvp-comment { position: sticky; bottom: 8px; margin-top: 10px; background: var(--cm-bg); z-index: 1;
+  border: 1px solid var(--cm-border); border-radius: 9px; padding: 6px 8px; }
+.cvp-comment-selection { font-size: 12px; color: var(--cm-accent, #2865d4); }
+.cvp-comment input { min-width: 0; flex: 1; background: transparent; color: inherit; font: inherit; border: 0; padding: 6px 4px; }

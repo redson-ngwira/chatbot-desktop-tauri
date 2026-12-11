@@ -106,6 +106,7 @@ pub struct ToolHandlers {
     /// truncation.
     spiller: Option<spill::Spiller>,
     worker_allocator: Option<WorkerAllocator>,
+    agent_profiles: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone)]
@@ -161,12 +162,22 @@ impl ToolHandlers {
             sandbox_policy: None,
             spiller: None,
             worker_allocator: None,
+            agent_profiles: Default::default(),
         })
     }
 
     /// The canonical workspace root every handler is fenced to.
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    pub fn with_agent_profiles(mut self, profiles: std::collections::BTreeMap<String, String>) -> Self {
+        self.agent_profiles = profiles;
+        self
+    }
+
+    pub(crate) fn agent_profile(&self, name: &str) -> Option<&str> {
+        self.agent_profiles.get(name).map(String::as_str)
     }
 
     pub fn with_worker_allocator(mut self, allocator: WorkerAllocator) -> Self {

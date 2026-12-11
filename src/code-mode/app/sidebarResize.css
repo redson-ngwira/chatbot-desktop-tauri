@@ -1,0 +1,15 @@
+.cm-sidebar-col { position: relative; min-width: 0; }
+.cm-sidebar-resize {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  right: -3px;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.cm-sidebar-resize:focus-visible,
+.cm-sidebar-resize:hover { background: color-mix(in srgb, var(--cm-muted) 24%, transparent); }
+.cm-session-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.cm-session-pane[hidden] { display: none; }

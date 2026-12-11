@@ -23,6 +23,7 @@ export interface EditorPaneProps {
    * preview) the fixture lines render unchanged.
    */
   filePath?: string;
+  workspace?: string;
   sourceMatch?: SourceMatchTarget;
   activeSessionId?: string;
   /** Show +/- gutter signs (diff mode). */
@@ -57,6 +58,7 @@ export function EditorPane({
   crumbs: crumbsProp,
   lines: linesProp,
   filePath,
+  workspace,
   sourceMatch,
   activeSessionId,
   diff = false,
@@ -98,7 +100,7 @@ export function EditorPane({
     setHistTick((t) => t + 1);
   };
   const liveFile = useProjectFile(
-    linesProp ? null : selectionPath ?? null, useFilesChangedRefresh(), matchTarget,
+    linesProp ? null : selectionPath ?? null, useFilesChangedRefresh(), matchTarget, workspace,
   );
   // No selection inside Tauri: honest empty state, never fixture code
   // masquerading as a live file. Fixture lines remain browser-preview only.

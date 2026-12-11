@@ -1,152 +1,113 @@
-import { useEffect, useRef, useState } from 'react';
-import { Plus, Terminal } from 'lucide-react';
-import type { TermLine } from './paneModel.ts';
-import { runTerminalCommand } from './paneModel.ts';
-import { useTerminalChrome } from './terminalChrome.ts';
-import { terminalSizeForElement, useTerminalHost } from './terminalHost.ts';
+import { useEffect, useId, useRef, useState } from 'react';
+import { FitAddon } from '@xterm/addon-fit';
+import { Terminal as Emulator } from '@xterm/xterm';
+import { Plus, Terminal, X } from 'lucide-react';
+import { useTerminalHost } from './terminalHost.ts';
+import { readSessionPane, saveSessionPane } from '../app/sessionPaneStorage.ts';
+import '@xterm/xterm/css/xterm.css';
 import './panes.css';
 
-export interface TerminalPaneProps {
-  /** Overrides the prompt user/host leg (e.g. a fixture in browser preview). */
-  userHost?: string;
-  /** Overrides the prompt cwd leg (e.g. a fixture in browser preview). */
-  cwd?: string;
-}
+function TerminalSession({ active, id, workspace }: { active: boolean; id: string; workspace?: string }) {
+  const surface = useRef<HTMLDivElement>(null);
+  const terminal = useRef<Emulator>(null);
+  const fit = useRef<FitAddon>(null);
+  const host = useTerminalHost((text) => terminal.current?.write(text), workspace);
+  const { isHost, ready, resizeTo, writeInput } = host;
 
-function PromptLine({ userHost, cwd }: { userHost: string; cwd: string }) {
+  useEffect(() => {
+    if (!isHost || !surface.current) return;
+    const styles = getComputedStyle(surface.current);
+    const emulator = new Emulator({
+      cursorBlink: true,
+      disableStdin: true,
+      fontSize: 13,
+      scrollback: 3000,
+      theme: {
+        background: styles.getPropertyValue('--cm-bg').trim(),
+        foreground: styles.getPropertyValue('--cm-fg').trim(),
+      },
+    });
+    const sizing = new FitAddon();
+    emulator.loadAddon(sizing);
+    emulator.open(surface.current);
+    const data = emulator.onData((text) => { void writeInput(text); });
+    const resize = emulator.onResize(({ cols, rows }) => resizeTo(cols, rows));
+    terminal.current = emulator;
+    fit.current = sizing;
+    return () => {
+      data.dispose();
+      resize.dispose();
+      emulator.dispose();
+      terminal.current = null;
+      fit.current = null;
+    };
+  }, [isHost, resizeTo, writeInput]);
+
+  useEffect(() => {
+    const element = surface.current;
+    const emulator = terminal.current;
+    if (!element || !emulator) return;
+    emulator.options.disableStdin = !ready;
+    if (!active || !ready) return;
+    const resize = () => {
+      fit.current?.fit();
+      resizeTo(emulator.cols, emulator.rows);
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [active, ready, resizeTo]);
+
   return (
-    <div className="rp-term-prompt-line">
-      <span className="rp-term-path">(</span>
-      <span className="rp-term-user" title="The host exposes no OS user name">{userHost}</span>
-      <span className="rp-term-path">)-[</span>
-      <span>{cwd}</span>
-      <span className="rp-term-path">]</span>
+    <div className="rp-term-session" hidden={!active} role="tabpanel" id={`terminal-panel-${id}`} aria-labelledby={`terminal-tab-${id}`}>
+      <div className="rp-term-subhead">{host.project ?? 'Terminal'}</div>
+      {host.status ? <div className={`rp-term-status${host.status.error ? ' is-error' : ''}`}
+        role={host.status.error ? 'alert' : 'status'}>{host.status.text}</div> : null}
+      {host.isHost ? <div ref={surface} className="rp-term-emulator" aria-label="Workspace terminal" />
+        : <p>Open Redchats Desktop to use the workspace terminal.</p>}
     </div>
   );
 }
 
-/**
- * Terminal pane. In Tauri this drives ONE real host session (see
- * terminalHost.ts: start/write/resize/close, list-polled status — the
- * host exposes no output text yet, so none is faked) and shows the
- * real workspace root in the prompt (terminalChrome.ts; the OS user
- * is unavailable, so it stays an honest placeholder). In a browser
- * it keeps the fixture shell (`echo`/`pwd`/`ls`/`clear`, else canned)
- * and honest placeholder chrome.
- */
-export function TerminalPane({ userHost, cwd }: TerminalPaneProps = {}) {
-  const chrome = useTerminalChrome();
-  const promptUser = userHost ?? chrome.user;
-  const promptCwd = cwd ?? chrome.cwd;
-  const [termTabs, setTermTabs] = useState<string[]>(['zsh']);
-  const [activeTerm, setActiveTerm] = useState(0);
-  const [lines, setLines] = useState<TermLine[]>([]);
-  const [input, setInput] = useState('');
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const host = useTerminalHost();
-
+export function TerminalPane({ visible = true, workspace, accountId, sessionId }: {
+  visible?: boolean; workspace?: string; accountId?: string | null; sessionId?: string;
+} = {}) {
+  const group = useId();
+  const [restored] = useState(() => sessionId ? readSessionPane(accountId, sessionId).terminals : undefined);
+  const [terminals, setTerminals] = useState(restored?.ids ?? [1]);
+  const [active, setActive] = useState(restored?.active ?? 1);
+  const nextId = useRef(Math.max(...terminals) + 1);
   useEffect(() => {
-    const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [lines, input, host.output]);
-  const displayLines: TermLine[] = host.isHost
-    ? host.output.map((text, i) => ({ id: -(i + 1), kind: 'out', text }))
-    : lines;
-
-  const { isHost, resizeTo, ready: hostReady } = host;
-  useEffect(() => {
-    if (!isHost) return;
-    const el = bodyRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => {
-      const size = terminalSizeForElement(el.clientWidth, el.clientHeight);
-      resizeTo(size.cols, size.rows);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [isHost, resizeTo, hostReady]);
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cmd = input;
-    setInput('');
-    if (host.isHost) {
-      // No local echo: the PTY echoes input itself; output renders
-      // from host.output below.
-      void host.submitLine(cmd);
-    } else {
-      setLines((prev) => runTerminalCommand(prev, cmd));
-    }
-    inputRef.current?.focus();
-  };
-
-  const addTab = () => {
-    setTermTabs((prev) => {
-      const next = [...prev, `zsh ${prev.length + 1}`];
-      setActiveTerm(next.length - 1);
-      return next;
-    });
-  };
+    if (sessionId) saveSessionPane(accountId, sessionId, { terminals: { ids: terminals, active } });
+  }, [accountId, sessionId, terminals, active]);
 
   return (
-    <div className="rp" aria-label="Terminal" onClick={() => inputRef.current?.focus()}>
+    <div className="rp" aria-label="Terminal">
       <div className="rp-term-strip" role="tablist" aria-label="Terminals">
-        {termTabs.map((label, i) => (
-          <button
-            key={label}
-            type="button"
-            role="tab"
-            aria-selected={i === activeTerm}
-            className="rp-term-pill"
-            onClick={() => setActiveTerm(i)}
-          >
-            <Terminal aria-hidden />
-            {label}
-          </button>
+        {terminals.map((id) => (
+          <span className="rp-term-tab-wrap" key={id}>
+            <button id={`terminal-tab-${group}-${id}`} type="button" role="tab" aria-controls={`terminal-panel-${group}-${id}`}
+              aria-selected={id === active} className="rp-term-pill" onClick={() => setActive(id)}>
+              <Terminal aria-hidden /> Terminal {id}
+            </button>
+            {terminals.length > 1 ? (
+              <button type="button" className="rp-icon-btn" aria-label={`Close terminal ${id}`} onClick={() => {
+                const remaining = terminals.filter((item) => item !== id);
+                setTerminals(remaining);
+                if (active === id) setActive(remaining[Math.max(0, terminals.indexOf(id) - 1)]);
+              }}><X aria-hidden /></button>
+            ) : null}
+          </span>
         ))}
-        <button type="button" className="rp-icon-btn" aria-label="New terminal" title="New terminal" onClick={addTab}>
-          <Plus aria-hidden />
-        </button>
+        <button type="button" className="rp-icon-btn" aria-label="New terminal" title="New terminal"
+          disabled={terminals.length >= 4} onClick={() => {
+            const id = nextId.current++;
+            setTerminals((current) => [...current, id]);
+            setActive(id);
+          }}><Plus aria-hidden /></button>
       </div>
-
-      {/* No split-terminal button: a second PTY pane is not wired
-          (the host exposes one session); a fake split is worse. */}
-      <div className="rp-term-subhead">
-        <span>{termTabs[activeTerm] ?? 'zsh'}</span>
-      </div>
-
-      <div className="rp-term-body" ref={bodyRef}>
-        <PromptLine userHost={promptUser} cwd={promptCwd} />
-        {displayLines.map((line) =>
-          line.kind === 'cmd' ? (
-            <div key={line.id} className="rp-term-prompt-line">{line.text}</div>
-          ) : (
-            <div key={line.id} className="rp-term-out">{line.text}</div>
-          ),
-        )}
-        {host.status ? (
-          <div
-            className={`rp-term-status${host.status.error ? ' is-error' : ''}`}
-            role={host.status.error ? 'alert' : 'status'}
-          >{host.status.text}</div>
-        ) : null}
-        <form className="rp-term-input-row" onSubmit={submit}>
-          <span aria-hidden className="rp-term-path">↳ $ </span>
-          {input === '' && <span className="rp-caret-block" aria-hidden />}
-          <input
-            ref={inputRef}
-            className="rp-term-input"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            aria-label="Terminal input"
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            style={input === '' ? { caretColor: 'transparent' } : undefined}
-          />
-        </form>
-      </div>
+      {terminals.map((id) => <TerminalSession key={id} id={`${group}-${id}`} active={visible && active === id} workspace={workspace} />)}
     </div>
   );
 }

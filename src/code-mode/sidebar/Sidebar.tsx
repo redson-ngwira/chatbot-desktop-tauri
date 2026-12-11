@@ -4,7 +4,6 @@ import {
 } from 'lucide-react';
 import type { SessionItem } from '../app/data.ts';
 import type { ProjectInfo } from '../bridge/shapes/project.ts';
-import { agentOpenInEditor } from '../bridge/ports/ide.ts';
 import {
   canPickWorkspaceFolder, forgetWorkspaceProject, loadRememberedProjects, pickWorkspaceFolder,
   selectWorkspaceProject, useWorkspaceState,
@@ -121,9 +120,7 @@ export default function Sidebar({
     void forgetWorkspaceProject(project, undefined, accountArg).catch(() => undefined);
   }
 
-  function handleOpenProjectInEditor(project: ProjectInfo): void {
-    void agentOpenInEditor(project.path).catch(() => undefined);
-  }
+
 
   function renderSessionRow(session: SessionItem) {
     return (
@@ -219,12 +216,10 @@ export default function Sidebar({
                 key={group.path}
                 group={group}
                 selected={workspace.root === group.path}
-                canOpen={canPick}
                 queryBlank={query.trim() === ''}
                 onSelectProject={handleSelectProject}
                 onNewChatInProject={handleNewChatInProject}
                 onForgetProject={handleForgetProject}
-                onOpenInEditor={handleOpenProjectInEditor}
                 onNewChatInGroup={handleNewChatInGroup}
                 renderSession={renderSessionRow}
               />

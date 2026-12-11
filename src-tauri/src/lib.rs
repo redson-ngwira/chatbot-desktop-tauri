@@ -190,6 +190,24 @@ mod host_commands {
     }
 
     #[tauri::command]
+    pub async fn code_preview_annotation(
+        webview: tauri::Webview,
+        state: State<'_, crate::preview::PreviewStore>,
+        owner: String,
+        project: String,
+        url: String,
+        active: bool,
+        token: String,
+    ) -> Result<Option<crate::preview::PickPayload>, String> {
+        if webview.label() != "main" || url.len() > 4096 || token.len() > 64 {
+            return Err("Annotate must be opened in the main window.".into());
+        }
+        crate::preview::webview::annotation::poll_annotation(
+            &state, &owner, Path::new(&project), &url, active, token,
+        ).await
+    }
+
+    #[tauri::command]
     pub async fn code_allow_agent_inspection(
         webview: tauri::Webview,
         state: State<'_, crate::preview::PreviewStore>,
@@ -297,6 +315,7 @@ pub fn run() {
         host_commands::code_control_preview,
         host_commands::code_inspect_preview,
         host_commands::code_preview_status,
+        host_commands::code_preview_annotation,
         host_commands::code_allow_agent_inspection,
         preview::webview::agent::approval::code_browser_pending_approval,
         preview::webview::agent::approval::code_decide_browser_action,
@@ -316,6 +335,7 @@ pub fn run() {
         agent::sessions::agent_create_session,
         agent::sessions::agent_session_messages,
         agent::sessions::agent_rename_session,
+        agent::sessions::agent_clear_session_permissions,
         agent::sessions::agent_set_session_pinned,
         agent::sessions::agent_set_session_unread,
         agent::sessions::agent_fork_session,
@@ -364,6 +384,7 @@ pub fn run() {
         agent::host::code_select_project,
         agent::host::code_forget_project,
         agent::catalog::code_project_context,
+        agent::skill_catalog::agent_install_skill_folder,
         agent::catalog::code_execution_capabilities,
         agent::tickets::code_begin_run,
         agent::tickets::code_prepare_tool,

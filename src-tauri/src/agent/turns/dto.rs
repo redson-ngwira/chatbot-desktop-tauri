@@ -21,7 +21,7 @@ pub(crate) fn kind_wire(tool: &str) -> &'static str {
 /// mirror each other field-for-field; see `protocol.rs`).
 pub(crate) fn message_to_dto(message: &Message) -> MessageDto {
     match message.clone() {
-        Message::User { id, text } => MessageDto::User { id, text },
+        Message::User { id, text, mode } => MessageDto::User { id, text, mode },
         Message::Assistant {
             id,
             text,

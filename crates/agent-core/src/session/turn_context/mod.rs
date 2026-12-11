@@ -48,6 +48,17 @@ impl TurnMode {
         }
     }
 
+    pub const fn user_label(self) -> Option<&'static str> {
+        match self {
+            Self::Code => Some("code"),
+            Self::Ask => Some("ask"),
+            Self::Plan => Some("plan"),
+            Self::Debug => Some("debug"),
+            Self::Multitask => Some("multitask"),
+            Self::WorktreeWorker => None,
+        }
+    }
+
     /// Whether this mode may modify the workspace or delegate to an
     /// agent that can. Yolo/approval settings cannot override this.
     pub const fn permits_mutations(self) -> bool {

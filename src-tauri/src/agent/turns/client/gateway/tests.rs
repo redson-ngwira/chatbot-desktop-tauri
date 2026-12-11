@@ -139,6 +139,7 @@ pub(crate) fn tool_spec() -> ToolSpec {
 
 pub(crate) fn user_history() -> Vec<Message> {
     vec![Message::User {
+        mode: None,
         id: "u1".into(),
         text: "hi".into(),
     }]

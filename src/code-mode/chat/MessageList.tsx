@@ -1,3 +1,4 @@
+import { LoaderCircle } from 'lucide-react';
 import type { Ref } from 'react';
 import type { ChatMessage } from '../app/data.ts';
 import AssistantTurn from './AssistantTurn.tsx';
@@ -70,6 +71,7 @@ export default function MessageList({
   // label ("1m ago"); the mock thread defaults to "Just now".
   const lastAssistant = lastAssistantIndex(messages);
   const lastTool = lastToolIndex(messages);
+  const waitingForActivity = isSending && messages.at(-1)?.kind === 'user';
   const usageBannerAt = usageLimitBannerIndex(messages);
   return (
     <div className="cm-chat">
@@ -77,7 +79,7 @@ export default function MessageList({
         {messages.map((message, index) => {
           switch (message.kind) {
             case 'user':
-              return <UserBubble key={message.id} text={message.text} />;
+              return <UserBubble key={message.id} text={message.text} mode={message.mode} />;
             case 'assistant':
               return (
                 <AssistantTurn
@@ -152,6 +154,12 @@ export default function MessageList({
               return null;
           }
         })}
+        {waitingForActivity ? (
+          <div className="cm-live-progress" role="status">
+            <LoaderCircle size={14} className="cm-live-progress-icon" aria-hidden="true" />
+            Working on your request
+          </div>
+        ) : null}
       </div>
     </div>
   );

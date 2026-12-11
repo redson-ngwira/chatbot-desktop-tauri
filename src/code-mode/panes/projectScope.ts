@@ -164,9 +164,9 @@ export async function loadProjectFiles(invoke?: BridgeInvoke): Promise<ProjectFi
 }
 
 export async function loadProjectFileLines(
-  path: string, invoke?: BridgeInvoke,
+  path: string, invoke?: BridgeInvoke, workspace?: string,
 ): Promise<EditorLine[]> {
-  const root = await resolveProjectRoot(invoke);
+  const root = workspace ?? await resolveProjectRoot(invoke);
   const content = await codeReadFile({ root, path }, invoke);
   // Live files render syntax-highlighted (codeHighlight.ts); the plain
   // textToEditorLines split stays the unhighlighted base mapping.
@@ -180,9 +180,9 @@ export interface ProjectChangesPayload {
 }
 
 export async function loadProjectChangesPayload(
-  invoke?: BridgeInvoke, account: string = AGENT_PANE_ACCOUNT,
+  invoke?: BridgeInvoke, account: string = AGENT_PANE_ACCOUNT, workspace?: string,
 ): Promise<ProjectChangesPayload> {
-  const root = await resolveProjectRoot(invoke);
+  const root = workspace ?? await resolveProjectRoot(invoke);
   const payload = await codeChanges({ account, root }, invoke);
   return { files: changesToFiles(payload.changes, payload.records), records: payload.records };
 }
@@ -194,8 +194,8 @@ export async function loadProjectChanges(
 }
 
 /** Whole-tree git status for the Changes pane's Uncommitted totals/rows. */
-export async function loadProjectGitStatus(invoke?: BridgeInvoke): Promise<GitSummary> {
-  const root = await resolveProjectRoot(invoke);
+export async function loadProjectGitStatus(invoke?: BridgeInvoke, workspace?: string): Promise<GitSummary> {
+  const root = workspace ?? await resolveProjectRoot(invoke);
   return codeGitStatus({ root }, invoke);
 }
 
@@ -236,7 +236,7 @@ export interface SourceMatchTarget {
   nonce: number;
 }
 
-export function useProjectFile(path: string | null, reloadNonce = 0, sourceMatch?: SourceMatchTarget): ProjectFileState {
+export function useProjectFile(path: string | null, reloadNonce = 0, sourceMatch?: SourceMatchTarget, workspace?: string): ProjectFileState {
   const [state, setState] = useState<ProjectFileState>(() => (
     path !== null && isTauriAvailable() ? { status: 'loading', path } : { status: 'fixture' }
   ));
@@ -254,14 +254,14 @@ export function useProjectFile(path: string | null, reloadNonce = 0, sourceMatch
         .then(({ lines, startLine, clipped }) => ({
           lines: highlightEditorLines(numberedEditorLines(lines, startLine), path), clipped,
         }))
-      : loadProjectFileLines(path).then((lines) => ({ lines }));
+      : loadProjectFileLines(path, undefined, workspace).then((lines) => ({ lines }));
     load
       .then((file) => { if (!cancelled) setState({ status: 'ready', path, matchNonce, ...file }); })
       .catch((e: unknown) => {
         if (!cancelled) setState({ status: 'error', path, matchNonce, error: errText(e) });
       });
     return () => { cancelled = true; };
-  }, [path, reloadNonce, workspaceRoot, sourceMatch]);
+  }, [path, reloadNonce, workspaceRoot, sourceMatch, workspace]);
   return state;
 }
 
@@ -272,7 +272,7 @@ export type ProjectChangesState =
   | { status: 'error'; error: string };
 
 export function useProjectChanges(
-  account: string = AGENT_PANE_ACCOUNT, reloadNonce = 0,
+  account: string = AGENT_PANE_ACCOUNT, reloadNonce = 0, workspace?: string,
 ): ProjectChangesState {
   const [state, setState] = useState<ProjectChangesState>(
     () => (isTauriAvailable() ? { status: 'loading' } : { status: 'fixture' }),
@@ -282,13 +282,13 @@ export function useProjectChanges(
     if (!isTauriAvailable()) return;
     let cancelled = false;
     setState({ status: 'loading' });
-    loadProjectChangesPayload(undefined, account)
+    loadProjectChangesPayload(undefined, account, workspace)
       .then(({ files, records }) => {
         if (!cancelled) setState({ status: 'ready', files, records });
       })
       .catch((e: unknown) => { if (!cancelled) setState({ status: 'error', error: errText(e) }); });
     return () => { cancelled = true; };
-  }, [account, reloadNonce, workspaceRoot]);
+  }, [account, reloadNonce, workspaceRoot, workspace]);
   return state;
 }
 
@@ -297,7 +297,7 @@ export type ProjectGitStatusState =
   | { status: 'ready'; summary: GitSummary } | { status: 'unavailable'; error: string };
 
 /** Git status hook: fixture outside Tauri; failures stay silent (no totals line). */
-export function useProjectGitStatus(reloadNonce = 0): ProjectGitStatusState {
+export function useProjectGitStatus(reloadNonce = 0, workspace?: string): ProjectGitStatusState {
   const [state, setState] = useState<ProjectGitStatusState>(
     () => (isTauriAvailable() ? { status: 'loading' } : { status: 'fixture' }),
   );
@@ -306,10 +306,10 @@ export function useProjectGitStatus(reloadNonce = 0): ProjectGitStatusState {
     if (!isTauriAvailable()) return;
     let cancelled = false;
     setState({ status: 'loading' });
-    loadProjectGitStatus()
+    loadProjectGitStatus(undefined, workspace)
       .then((summary) => { if (!cancelled) setState({ status: 'ready', summary }); })
       .catch((e: unknown) => { if (!cancelled) setState({ status: 'unavailable', error: errText(e) }); });
     return () => { cancelled = true; };
-  }, [reloadNonce, workspaceRoot]);
+  }, [reloadNonce, workspaceRoot, workspace]);
   return state;
 }

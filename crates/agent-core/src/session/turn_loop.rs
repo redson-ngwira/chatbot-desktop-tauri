@@ -38,6 +38,8 @@ mod tests;
 pub use cancel::{BeforeEditHook, TurnCancel};
 
 /// Observes activity in execution order without changing the saved transcript.
+pub type SteeringHook<'a> = dyn Fn() -> Option<String> + 'a;
+
 pub type ToolObserver<'a> = dyn Fn(&Message) + 'a;
 
 /// Successful fenced text edit, before the row is published to the UI.
@@ -63,7 +65,7 @@ pub use crate::tools::handlers::MAX_TOOL_DETAIL_CHARS;
 /// Deepest `task` nesting: top-level (0) → child (1) → grandchild
 /// (2); a `task` call at depth 2 is refused.
 pub const MAX_SUBAGENT_DEPTH: u8 = 1;
-const MAX_SUBAGENTS_PER_TURN: usize = 2;
+pub(super) const MAX_SUBAGENTS_PER_TURN: usize = 2;
 const INSPECT_PREVIEW: &str = "inspect_browser_preview";
 const INTERACT_WITH_PREVIEW: &str = "interact_with_browser_preview";
 const START_DEV_SERVER: &str = "start_dev_server";
@@ -206,11 +208,12 @@ pub fn run_turn_ext(
         handlers,
         guardian,
         policy,
-        max_steps,
+        Some(max_steps),
         events,
         factory,
         depth,
         &TurnCancel::default(),
+        None,
         None,
         None,
         None,
@@ -239,12 +242,13 @@ pub fn run_turn_ext_hooked(
     before_edit: Option<&BeforeEditHook>,
 ) -> Result<TurnOutcome, TurnError> {
     run_turn_observed(
-        service, ctx, Some(user_text), model, handlers, guardian, policy, max_steps,
-        events, factory, depth, cancel, before_edit, None, None,
+        service, ctx, Some(user_text), model, handlers, guardian, policy, Some(max_steps),
+        events, factory, depth, cancel, before_edit, None, None, None,
     )
 }
 
 /// Run a turn with a host observer for tool starts and persisted results.
+/// Without a round cap, the model, approval, cancellation, or a runtime error ends the turn.
 #[allow(clippy::too_many_arguments)]
 pub fn run_turn_observed(
     service: &mut SessionService,
@@ -254,7 +258,7 @@ pub fn run_turn_observed(
     handlers: &ToolHandlers,
     guardian: &Guardian,
     policy: &Policy,
-    max_steps: usize,
+    max_steps: Option<usize>,
     events: &mut Vec<TurnEvent>,
     factory: Option<&ModelClientFactory>,
     depth: u8,
@@ -262,6 +266,7 @@ pub fn run_turn_observed(
     before_edit: Option<&BeforeEditHook>,
     observer: Option<&ToolObserver<'_>>,
     edit_observer: Option<&EditObserver<'_>>,
+    steering: Option<&SteeringHook<'_>>,
 ) -> Result<TurnOutcome, TurnError> {
     run_turn_impl(
         service,
@@ -279,6 +284,7 @@ pub fn run_turn_observed(
         before_edit,
         observer,
         edit_observer,
+        steering,
     )
 }
 
@@ -295,7 +301,7 @@ fn run_turn_impl(
     handlers: &ToolHandlers,
     guardian: &Guardian,
     policy: &Policy,
-    max_steps: usize,
+    max_steps: Option<usize>,
     events: &mut Vec<TurnEvent>,
     factory: Option<&ModelClientFactory>,
     depth: u8,
@@ -303,9 +309,10 @@ fn run_turn_impl(
     before_edit: Option<&BeforeEditHook>,
     observer: Option<&ToolObserver<'_>>,
     edit_observer: Option<&EditObserver<'_>>,
+    steering: Option<&SteeringHook<'_>>,
 ) -> Result<TurnOutcome, TurnError> {
     if let Some(text) = user_text {
-        if !service.append_user(&ctx.thread_id, text, "now") {
+        if !service.append_user_with_mode(&ctx.thread_id, text, "now", ctx.mode.user_label().map(str::to_owned)) {
             return Err(TurnError::UnknownThread(ctx.thread_id.clone()));
         }
         if let Some(observe) = observer
@@ -344,10 +351,24 @@ fn run_turn_impl(
     if subagents >= MAX_SUBAGENTS_PER_TURN {
         specs.retain(|spec| spec.name != "task");
     }
-    for round in 1..=max_steps {
+    let mut next_steering = None;
+    let mut round = 0;
+    loop {
+        round += 1;
+        if max_steps.is_some_and(|limit| round > limit) {
+            return Ok(TurnOutcome::MaxStepsExceeded);
+        }
         // Deterministic seams only: in-flight work is not preempted.
         if cancel.is_cancelled() {
             return cancelled(events);
+        }
+        if let Some(text) = next_steering.take().or_else(|| steering.and_then(|take| take())) {
+            let message = Message::User {
+                id: format!("steer-{}-{round}", ctx.turn_id),
+                text,
+                mode: ctx.mode.user_label().map(str::to_owned),
+            };
+            append_tool_message(service, ctx, observer, message)?;
         }
         let history = service.messages(&ctx.thread_id);
         let mut round_specs = specs.clone();
@@ -387,6 +408,8 @@ fn run_turn_impl(
         }
         let reply = reply.map_err(TurnError::Model)?;
         if reply.tool_calls.is_empty() {
+            next_steering = steering.and_then(|take| take());
+            if next_steering.is_some() { continue; }
             let text = reply.text;
             if !service.complete_assistant(&ctx.thread_id, &text, None, "now") {
                 return Err(TurnError::UnknownThread(ctx.thread_id.clone()));
@@ -563,7 +586,6 @@ fn run_turn_impl(
             return cancelled(events);
         }
     }
-    Ok(TurnOutcome::MaxStepsExceeded)
 }
 
 fn start_tool(

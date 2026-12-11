@@ -112,6 +112,30 @@ impl EngineState {
         record
     }
 
+    /// Set aside session IDs for a turn running outside the shared index lock.
+    pub fn reserve_session_ids(&mut self, count: u64) -> u64 {
+        let previous = self.session_counter;
+        self.session_counter += count;
+        previous
+    }
+
+    pub fn advance_session_counter(&mut self, counter: u64) {
+        self.session_counter = self.session_counter.max(counter);
+    }
+
+    pub fn adopt_session(&mut self, record: ThreadRecord) {
+        if self.get(&record.id).is_none() {
+            self.bump_counter_for_id(&record.id);
+            self.threads.insert(0, record);
+        }
+    }
+
+    pub fn append_message_if_new(&mut self, id: &str, message: MessageRecord, now_label: &str) {
+        if self.get(id).is_some_and(|thread| !thread.messages.iter().any(|row| row.id() == message.id())) {
+            self.append_message(id, message, now_label);
+        }
+    }
+
     /// Set (overwrite) a session's workspace root. `false` for an
     /// unknown session or a blank root.
     pub fn set_root(&mut self, id: &str, root: &str) -> bool {
@@ -333,6 +357,11 @@ fn normalized_root(root: Option<&str>) -> Option<String> {
 /// an ellipsis when truncated). `None` for blank messages.
 fn derive_title(text: &str) -> Option<String> {
     const MAX_CHARS: usize = 48;
+    let text = if text.starts_with("<side-chat-context>\n") {
+        text.split_once("\n</side-chat-context>\n\n").map_or(text, |(_, question)| question)
+    } else {
+        text
+    };
     let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if collapsed.is_empty() {
         return None;
