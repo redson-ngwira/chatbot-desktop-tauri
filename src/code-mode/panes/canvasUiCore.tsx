@@ -25,7 +25,7 @@ export interface CardProps { title?: string; source?: string; wide?: boolean; ch
 
 export function Card({ title, source, wide, children }: CardProps) {
   return (
-    <section data-canvas-block={title ? `Card: ${title}` : undefined} style={{ ...cardStyle, ...(wide ? { flex: '2.15 1 0' } : {}) }}>
+    <section data-canvas-component="Card" data-canvas-block={title ? `Card: ${title}` : undefined} style={{ ...cardStyle, ...(wide ? { flex: '2.15 1 0' } : {}) }}>
       {title ? <div style={cardHeadStyle}>{title}</div> : null}
       <div style={cardMainStyle}>{children}</div>
       {source ? <div style={sourceStyle}>{source}</div> : null}

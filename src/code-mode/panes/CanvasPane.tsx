@@ -7,6 +7,7 @@ import type { CanvasListItem } from './canvasHost.ts';
 import CanvasDocumentView from './CanvasDocumentView.tsx';
 import { CanvasPreview, HtmlCanvas } from './CanvasPreview.tsx';
 import { CanvasTsx } from './CanvasTsx.tsx';
+import { uploadAttachment } from '../bridge/ports/upload.ts';
 import { parseCanvasDocument, type CanvasDocument } from './canvasDocument.ts';
 import './panes.css';
 import './canvas.css';
@@ -14,7 +15,7 @@ import './canvas.css';
 type CanvasView = 'empty' | 'list' | 'demo' | 'canvas';
 
 export function CanvasPane({ initialStarted = false, initialPath, workspace, onCreate, onFeedback }: {
-  initialStarted?: boolean; initialPath?: string; workspace?: string; onCreate?: () => void; onFeedback?: (text: string) => Promise<void>;
+  initialStarted?: boolean; initialPath?: string; workspace?: string; onCreate?: () => void; onFeedback?: (text: string, opts?: { attachmentIds?: string[] }) => Promise<void>;
 } = {}) {
   const { live, loading, error: canvasError, items: canvases } = useCanvasList(workspace);
   // Default landing is the REAL discovered-canvas list; the demo
@@ -175,7 +176,12 @@ export function CanvasPane({ initialStarted = false, initialPath, workspace, onC
             </p>
           ) : null}
           {document || ((html || tsx) && source.status === 'ready') ? (
-            <CanvasPreview key={`${selected.home ? 'home:' : ''}${selected.path}`} file={selected.path} onFeedback={onFeedback} zoom={zoom} onZoomChange={setZoom}>
+            <CanvasPreview key={`${selected.home ? 'home:' : ''}${selected.path}`} file={selected.path} onFeedback={onFeedback}
+              onCaptureUpload={async (blob, name) => {
+                const uploaded = await uploadAttachment(new File([blob], name, { type: 'image/png' }), { name });
+                return uploaded.uploadId;
+              }}
+              zoom={zoom} onZoomChange={setZoom}>
               {document ? <CanvasDocumentView document={document} /> : null}
               {html && source.status === 'ready' ? <HtmlCanvas html={source.text} title={name} /> : null}
               {tsx && source.status === 'ready' ? (

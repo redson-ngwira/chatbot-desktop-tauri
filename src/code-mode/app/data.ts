@@ -86,7 +86,7 @@ export interface SendOptions {
   contextFiles?: ContextChip[];
 }
 
-export type QueueOptions = Pick<SendOptions, 'mode' | 'model' | 'contextFiles'> & { steer?: boolean };
+export type QueueOptions = Pick<SendOptions, 'mode' | 'model' | 'contextFiles' | 'attachmentIds'> & { steer?: boolean };
 
 export interface ContextCompactionNotice {
   olderTurns: number;

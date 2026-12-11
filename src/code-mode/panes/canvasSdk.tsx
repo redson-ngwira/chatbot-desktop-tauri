@@ -98,15 +98,15 @@ export function useCanvasAction() {
 type AnyProps = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export function Stack({ children, gap = 8, style }: AnyProps) {
-  return <div style={{ display: 'flex', flexDirection: 'column', gap, ...style }}>{children}</div>;
+  return <div data-canvas-component="Stack" style={{ display: 'flex', flexDirection: 'column', gap, ...style }}>{children}</div>;
 }
 export function Row({ children, gap = 8, align, justify, wrap, style }: AnyProps) {
   const alignMap: Record<string, string> = { start: 'flex-start', center: 'center', end: 'flex-end', stretch: 'stretch' };
-  return <div style={{ display: 'flex', flexDirection: 'row', gap, alignItems: alignMap[align] ?? align, justifyContent: justify === 'space-between' ? 'space-between' : justify, flexWrap: wrap ? 'wrap' : undefined, ...style }}>{children}</div>;
+  return <div data-canvas-component="Row" style={{ display: 'flex', flexDirection: 'row', gap, alignItems: alignMap[align] ?? align, justifyContent: justify === 'space-between' ? 'space-between' : justify, flexWrap: wrap ? 'wrap' : undefined, ...style }}>{children}</div>;
 }
 export function Grid({ children, columns, gap = 12, style }: AnyProps) {
   const cols = typeof columns === 'number' ? `repeat(${Math.max(1, columns)}, minmax(0, 1fr))` : (columns ?? '1fr');
-  return <div style={{ display: 'grid', gridTemplateColumns: cols, gap, ...style }}>{children}</div>;
+  return <div data-canvas-component="Grid" style={{ display: 'grid', gridTemplateColumns: cols, gap, ...style }}>{children}</div>;
 }
 export function Divider({ style }: AnyProps) {
   return <hr style={{ border: 0, borderTop: BORDER, margin: 0, ...style }} />;
@@ -186,7 +186,7 @@ export function Callout({ children, tone, title, icon, style }: AnyProps) {
   );
 }
 export function Stat({ value, label, tone, delta, style }: AnyProps) {
-  return <div style={style}><CoreStat label={label} value={value} tone={tone} delta={delta} /></div>;
+  return <div data-canvas-component="Stat" style={style}><CoreStat label={label} value={value} tone={tone} delta={delta} /></div>;
 }
 export const KPI = Stat;
 
