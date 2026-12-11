@@ -19,6 +19,7 @@ import { AnnotatePrompt, DeviceBar } from './browserBlocks.tsx';
 import { useLiveAnnotation } from './useLiveAnnotation.ts';
 import './panes.css';
 import './browser.css';
+import './browserExtra.css';
 
 export interface BrowserPaneProps {
   /** Optional starting address/query; landing state when omitted. */

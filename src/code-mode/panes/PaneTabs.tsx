@@ -7,6 +7,7 @@ import {
 import type { PaneKind, PaneTab } from './paneModel.ts';
 import './panes.css';
 import './browser.css';
+import './browserExtra.css';
 
 const KIND_ICON: Record<PaneKind, typeof FileCode2> = {
   editor: FileCode2,

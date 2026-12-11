@@ -24,54 +24,18 @@ import {
   canPickWorkspaceFolder, pickWorkspaceFolder, useWorkspaceState,
 } from '../app/workspaceRoot.ts';
 import './composer.css';
+import type { ComposerProps, ComposerSendContext } from './composerTypes.ts';
+
+export type { ComposerProps, ComposerSendContext } from './composerTypes.ts';
 
 type OpenMenu = 'mode' | 'model' | 'mention' | 'slash' | 'mcp' | null;
-
-export interface ComposerSendContext {
-  mode: ComposerMode;
-  modelId: string;
-  action: Exclude<SendAction, 'newline' | 'none'>;
-  /** Editor-selection references attached to this send (parent-owned). */
-  chips: ContextChip[];
-  /** File attachments staged for this send (done ones carry upload ids). */
-  attachments: AttachmentChip[];
-}
 
 export default function Composer({
   skillWorkspace, promptSeed,
   data, externalSending, files: filesProp, models: modelsProp,
   initialMode = 'code', initialModelId, initialText = '', chips = [], onRemoveChip, locationRow = true, onOpenMcpManage, onSend, onStop, onModeChange, onModelChange, onOpenCanvas,
   sessionId, queuedMessages, onQueueMessage, onRemoveQueued,
-}: {
-  data?: CodeDataSource;
-  skillWorkspace?: string;
-  promptSeed?: { text: string; nonce: number };
-  /** Host-owned streaming state; when set, drives the stop/sending UI. */
-  externalSending?: boolean;
-  files?: MentionFile[];
-  models?: ModelOption[];
-  /** Editor-selection reference chips rendered inside the card. */
-  chips?: ContextChip[];
-  onRemoveChip?: (id: string) => void;
-  /** Session for host-backed queueing + sending state; queue props below wire the controlled follow-up queue. */
-  sessionId?: string | null; queuedMessages?: string[];
-  onQueueMessage?: (text: string, options?: QueueOptions) => Promise<unknown> | void;
-  onRemoveQueued?: (index: number) => void;
-  initialMode?: ComposerMode;
-  initialModelId?: string;
-  /** Seed text applied on mount (starter suggestions remount to reseed). */
-  initialText?: string;
-  /** Show the "This Computer" environment row under the card. */
-  locationRow?: boolean;
-  /** MCP panel Manage action (host opens Customize MCPs); absent = disabled. */
-  onOpenMcpManage?: () => void;
-  onSend?: (text: string, context: ComposerSendContext) => void;
-  /** Opens the Canvas pane after a `/canvas…` send (host wires pane activation). */
-  onOpenCanvas?: () => void;
-  onStop?: () => void;
-  onModeChange?: (mode: ComposerMode) => void;
-  onModelChange?: (model: ModelOption) => void;
-}) {
+}: ComposerProps) {
   const [text, setText] = useState(initialText);
   useEffect(() => {
     if (promptSeed) setText(promptSeed.text);

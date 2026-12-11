@@ -45,5 +45,8 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v1
         with:
           manifest-path: ./Cargo.toml
+          # No `arguments:` line: action v1 places arguments BEFORE
+          # the command (`cargo deny advisories ... check` ->
+          # "unrecognized subcommand", run 48781294191). Bare
+          # `cargo deny check` runs advisories+bans+licenses+sources.
           command: check
-          arguments: advisories licenses bans

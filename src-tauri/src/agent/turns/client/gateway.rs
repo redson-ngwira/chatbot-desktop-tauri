@@ -79,39 +79,9 @@ pub(crate) fn tools_unavailable_error(status: u16, detail: &str) -> String {
 const CREATE_CONVERSATION_QUERY: &str = "mutation CreateConversation($model: String!, \
     $projectId: ID) { createConversation(model: $model, projectId: $projectId) { id model } }";
 
-fn retryable(status: reqwest::StatusCode) -> bool {
-    matches!(status.as_u16(), 429 | 502 | 503)
-}
+mod helpers;
 
-fn error_detail(value: &Value, body: &str) -> String {
-    value
-        .get("error")
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-        .unwrap_or_else(|| truncate(body.trim(), 500))
-}
-
-/// Why a conversation round failed before any reply was parsed.
-enum RoundFailure {
-    /// HTTP 404/405: engage the honest ephemeral fallback.
-    Fallback(u16, String),
-    /// Anything else: surface the message as the turn error.
-    Fatal(String),
-}
-
-impl RoundFailure {
-    fn from_status(status: reqwest::StatusCode, body: &str, what: &str) -> Self {
-        let value: Value = serde_json::from_str(body).unwrap_or(Value::Null);
-        let detail = error_detail(&value, body);
-        if matches!(status.as_u16(), 404 | 405) {
-            Self::Fallback(status.as_u16(), detail)
-        } else {
-            Self::Fatal(format!(
-                "gateway conversation {what} failed: HTTP {status}: {detail}"
-            ))
-        }
-    }
-}
+use helpers::{RoundFailure, error_detail, retryable};
 
 pub mod agent_turn;
 mod context_notes;
@@ -471,5 +441,7 @@ impl ModelClient for GatewayConversationClient {
 
 #[cfg(test)]
 mod agent_turn_tests;
+#[cfg(test)]
+mod agent_turn_tests_extra;
 #[cfg(test)]
 mod tests;
