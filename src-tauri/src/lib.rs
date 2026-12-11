@@ -382,6 +382,7 @@ pub fn run() {
         agent::host::code_open_folder,
         agent::repo_picker::code_pick_directory,
         agent::repo_picker::code_create_repo,
+        agent::context_usage::agent_context_usage,
         agent::plugins::agent_plugin_list,
         agent::plugins::agent_plugin_remove,
         agent::plugins::agent_plugin_install_local,

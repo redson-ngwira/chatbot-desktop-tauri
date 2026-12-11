@@ -24,6 +24,7 @@ import {
   canPickWorkspaceFolder, getWorkspaceAccount, useWorkspaceState,
 } from '../app/workspaceRoot.ts';
 import { RepoPicker } from '../sidebar/RepoPicker.tsx';
+import { ContextUsageRing } from './contextUsage.tsx';
 import './composer.css';
 import type { ComposerProps, ComposerSendContext } from './composerTypes.ts';
 
@@ -288,6 +289,7 @@ export default function Composer({
             accountId={getWorkspaceAccount()}
             placement="up"
           />
+          <ContextUsageRing root={workspace.root} sessionId={sessionId ?? null} model={modelId} />
         </div>
       ) : null}
     </div>

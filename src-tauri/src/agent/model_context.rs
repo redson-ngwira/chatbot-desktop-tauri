@@ -23,6 +23,11 @@ struct Catalogue {
 pub(crate) struct ModelInputLimits(HashMap<String, u64>);
 
 impl ModelInputLimits {
+    /// Known input-token budget for one model (None = unknown here).
+    pub(crate) fn input_tokens_for(&self, model: &str) -> Option<u64> {
+        self.0.get(model).copied()
+    }
+
     pub(crate) fn from_session(value: &Value) -> Self {
         let Some(entries) = value["modelCatalog"].as_array() else { return Self::default() };
         let limits = entries.iter().filter_map(|entry| {
