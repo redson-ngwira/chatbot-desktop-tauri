@@ -15,7 +15,7 @@ import { useChatSplits } from './useChatSplits.tsx';
 import { useHostTheme } from './useHostTheme.ts';
 import type { PaneKind } from '../panes/paneModel.ts';
 import type { CustomizeTab } from '../settings/customizeData.ts';
-import PanesHost, { type PanesHostProps } from './PanesHost.tsx';
+import PanesHost, { chipFromSelection, type PanesHostProps } from './PanesHost.tsx';
 import Appbar from './Appbar.tsx';
 import AutomationsPane from './automations.tsx';
 import { sendWithAutoCreate, type CodeSendOptions } from './sendTarget.ts';
@@ -259,6 +259,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
         data={data} sessionId={activeSessionId}
         chips={mainChips}
         onRemoveChip={(id) => setMainChips((chips) => withoutContextChip(chips, id))}
+        onAddSelectionRef={(ref) => setMainChips((chips) => withContextChip(chips, chipFromSelection(ref)))}
         initialMode={composerSeed.mode}
         initialText={composerSeed.text}
         locationRow={locationRow}

@@ -65,6 +65,20 @@ export function useSelectionPill(
   return { pill, clearSelection };
 }
 
+export { SELECTION_REF_MIME, parseSelectionRefDrag } from './paneModel.ts';
+import { SELECTION_REF_MIME } from './paneModel.ts';
+
+export function isSelectionRefDrag(data: DataTransfer): boolean {
+  return Array.from(data.types).includes(SELECTION_REF_MIME);
+}
+
+/** Stamp a drag event with the selection ref (+ plain-text fallback). */
+export function setSelectionRefDrag(event: React.DragEvent, ref: SelectionRef): void {
+  event.dataTransfer.setData(SELECTION_REF_MIME, JSON.stringify(ref));
+  event.dataTransfer.setData('text/plain', `${ref.file} L${ref.startLine}-${ref.endLine}`);
+  event.dataTransfer.effectAllowed = 'copy';
+}
+
 export interface SelectionPillProps {
   pill: SelectionPillState;
   onAddToChat?: (ref: SelectionRef) => void;

@@ -48,6 +48,7 @@
 
 
 .cm-composer-wrap { position: relative; }
+.cm-composer-card--drop { outline: 2px dashed var(--cm-accent, #2f6fed); outline-offset: 2px; }
 .cm-composer-card {
   background: var(--cm-card-bg);
   border: 1px solid var(--cm-border);

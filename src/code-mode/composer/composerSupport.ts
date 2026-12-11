@@ -1,3 +1,6 @@
+import { isSelectionRefDrag } from '../panes/selectionPill.tsx';
+import { parseSelectionRefDrag } from '../panes/paneModel.ts';
+import type { SelectionRef } from '../panes/paneModel.ts';
 import { useEffect, useState } from 'react';
 
 export const PLACEHOLDER_TIPS = [
@@ -51,4 +54,29 @@ export function startDictation(onText: (transcript: string) => void): boolean {
   };
   recognition.start();
   return true;
+}
+
+/** Drag-and-drop handlers: drop editor/diff selections onto the composer card. */
+export function selectionDropHandlers(
+  onAddSelectionRef: ((ref: SelectionRef) => void) | undefined,
+  setDropActive: (active: boolean) => void,
+) {
+  return {
+    onDragOver: (e: React.DragEvent) => {
+      if (onAddSelectionRef && isSelectionRefDrag(e.dataTransfer)) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        setDropActive(true);
+      }
+    },
+    onDragLeave: () => setDropActive(false),
+    onDrop: (e: React.DragEvent) => {
+      const ref = onAddSelectionRef ? parseSelectionRefDrag(e.dataTransfer) : null;
+      setDropActive(false);
+      if (ref) {
+        e.preventDefault();
+        onAddSelectionRef?.(ref);
+      }
+    },
+  };
 }

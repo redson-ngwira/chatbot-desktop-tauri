@@ -275,3 +275,21 @@ export function runTerminalCommand(lines: TermLine[], raw: string): TermLine[] {
   out.push({ id: id + 1, kind: 'out', text });
   return out;
 }
+
+/** Drag payload type for selection-to-composer drops (Cursor flow). */
+export const SELECTION_REF_MIME = 'application/x-redchats-selection-ref';
+
+export function parseSelectionRefDrag(data: DataTransfer): SelectionRef | null {
+  const raw = data.getData(SELECTION_REF_MIME);
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as { file?: unknown; startLine?: unknown; endLine?: unknown };
+    if (typeof value.file !== 'string' || value.file === '') return null;
+    const start = Number(value.startLine);
+    const end = Number(value.endLine);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 1 || end < start) return null;
+    return { file: value.file, startLine: Math.round(start), endLine: Math.round(end) };
+  } catch {
+    return null;
+  }
+}

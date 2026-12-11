@@ -2,6 +2,7 @@
 
 import type { CodeDataSource, QueueOptions } from '../app/data.ts';
 import type { MentionFile } from './MentionMenu.tsx';
+import type { SelectionRef } from '../panes/paneModel.ts';
 import type {
   AttachmentChip, ComposerMode, ContextChip, ModelOption, SendAction,
 } from './composerLogic.ts';
@@ -27,6 +28,8 @@ export interface ComposerProps {
   /** Editor-selection reference chips rendered inside the card. */
   chips?: ContextChip[];
   onRemoveChip?: (id: string) => void;
+  /** Drop target for editor/diff line selections dragged onto the composer. */
+  onAddSelectionRef?: (ref: SelectionRef) => void;
   /** Session for host-backed queueing + sending state; queue props below wire the controlled follow-up queue. */
   sessionId?: string | null; queuedMessages?: string[];
   onQueueMessage?: (text: string, options?: QueueOptions) => Promise<unknown> | void;
