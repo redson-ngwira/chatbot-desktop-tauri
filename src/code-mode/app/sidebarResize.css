@@ -11,5 +11,10 @@
 }
 .cm-sidebar-resize:focus-visible,
 .cm-sidebar-resize:hover { background: color-mix(in srgb, var(--cm-muted) 24%, transparent); }
+.cm-pane-resize {
+  width: 6px; cursor: col-resize; touch-action: none; z-index: 3;
+}
+.cm-pane-resize:focus-visible,
+.cm-pane-resize:hover { background: color-mix(in srgb, var(--cm-muted) 24%, transparent); }
 .cm-session-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .cm-session-pane[hidden] { display: none; }

@@ -1,0 +1,53 @@
+/* Editor breadcrumb dropdown + right file tree (Cursor IDE parity). */
+.rp-crumbs { position: relative; }
+.rp-crumb-btn {
+  border: 0; background: transparent; font: inherit; color: inherit; cursor: pointer;
+  padding: 2px 3px; border-radius: 5px;
+}
+.rp-crumb-btn:hover { background: var(--hover, #f0f0f0); }
+.rp-nav-dropdown {
+  position: absolute; top: calc(100% + 4px); left: 54px; z-index: 50;
+  width: min(340px, 80vw); max-height: 380px; overflow-y: auto;
+  background: var(--bg, #fff); border: 1px solid var(--border, #e3e3e0); border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(20, 20, 18, 0.16); padding: 6px;
+}
+.rp-nav-dropdown-path {
+  margin: 2px 8px 6px; font-size: 11px; color: var(--muted, #8a8a85);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rp-nav-row {
+  display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
+  border: 0; background: transparent; font: inherit; font-size: 12.5px; color: inherit;
+  padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+}
+.rp-nav-row:hover { background: var(--hover, #f0f0f0); }
+.rp-nav-row.is-current { background: var(--active, #e9e9e6); font-weight: 600; }
+.rp-nav-row svg { flex-shrink: 0; color: var(--muted, #8a8a85); }
+.rp-nav-row span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.rp-nav-glyph {
+  flex-shrink: 0; width: 20px; text-align: center; font-size: 9.5px; font-weight: 700; letter-spacing: 0.02em;
+}
+.rp-nav-note { margin: 6px 10px; font-size: 12px; color: var(--muted, #8a8a85); }
+.rp-nav-close { margin-top: 4px; color: var(--muted, #6e6e6e); }
+
+.rp-body-row { display: flex; flex: 1; min-height: 0; }
+.rp-body-col { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+.rp-tree-resize {
+  flex: none; width: 6px; margin-left: -3px; cursor: col-resize; z-index: 5;
+}
+.rp-tree-resize:hover, .rp-tree-resize:focus-visible { background: var(--border, #dcdcdc); outline: none; }
+.rp-file-tree {
+  flex: none; display: flex; flex-direction: column; min-height: 0;
+  border-left: 1px solid var(--border, #e9e9e6); background: var(--bg, #fff);
+}
+.rp-tree-head { padding: 8px 12px 2px; font-size: 11px; color: var(--muted, #8a8a85); }
+.rp-tree-root { font-weight: 600; color: var(--text, #252525); font-size: 12px; }
+.rp-tree-search {
+  display: flex; align-items: center; gap: 6px; margin: 6px 10px 8px; padding: 5px 8px;
+  border-radius: 7px; background: var(--hover, #f2f2f2); color: var(--muted, #8a8a85);
+}
+.rp-tree-search input {
+  flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
+  font: inherit; font-size: 12px; color: inherit;
+}
+.rp-tree-scroll { flex: 1; overflow-y: auto; min-height: 0; padding: 2px 4px 10px; }

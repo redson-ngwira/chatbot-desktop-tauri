@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, ChevronDown, ChevronRight, ChevronUp, FileCode2,
-  Plus, Search, X,
+  PanelRight, Plus, Search, X,
 } from 'lucide-react';
 import type { EditorLine, SelectionRef, Tok } from './paneModel.ts';
 import { selectionRefFromLines } from './paneModel.ts';
@@ -12,6 +12,9 @@ import type { EditorPaneProps } from './editorPaneProps.ts';
 
 export type { EditorPaneProps } from './editorPaneProps.ts';
 import { useFilesChangedRefresh } from './useFilesChangedRefresh.ts';
+import { EditorFindBar } from './editorFindBar.tsx';
+import { CrumbNavigator, EditorCrumbs } from './editorPathNav.tsx';
+import { EditorFileTree } from './editorFileTree.tsx';
 import { isTauriAvailable } from './browserPreview.ts';
 import './panes.css';
 
@@ -44,6 +47,7 @@ export function EditorPane({
   properties,
   onAddToChat,
   onAddToSideChat,
+  onOpenPath,
 }: EditorPaneProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const propPath = filePath || (crumbsProp ? crumbsProp.join('/') : undefined) || undefined;
@@ -102,6 +106,14 @@ export function EditorPane({
   // Find in file over the loaded lines (local, real): counts matches,
   // steps through them and scrolls the current hit into view.
   const [findOpen, setFindOpen] = useState(false);
+  const [openCrumb, setOpenCrumb] = useState<number | null>(null);
+  const [treeOpen, setTreeOpen] = useState(() => {
+    try { return localStorage.getItem('redchats.agent.editor-tree') !== '0'; } catch { return true; }
+  });
+  useEffect(() => { setOpenCrumb(null); }, [selectionPath]);
+  useEffect(() => {
+    try { localStorage.setItem('redchats.agent.editor-tree', treeOpen ? '1' : '0'); } catch { /* storage unavailable */ }
+  }, [treeOpen]);
   const [findQuery, setFindQuery] = useState('');
   const [findIdx, setFindIdx] = useState(0);
   const needle = findQuery.trim().toLowerCase();
@@ -150,80 +162,42 @@ export function EditorPane({
       tabIndex={0}
       onKeyDown={onKeyDown}
     >
-      <div className="rp-crumbs" aria-label="Breadcrumb">
-        <button
-          type="button" className="rp-icon-btn" aria-label="Editor back"
-          title={canBack ? `Back to ${histList[histIdx - 1].path}` : 'No earlier file in this pane'}
-          disabled={!canBack} onClick={() => goHistory(-1)}
-        >
-          <ArrowLeft aria-hidden />
-        </button>
-        <button
-          type="button" className="rp-icon-btn" aria-label="Editor forward"
-          title={canForward ? `Forward to ${histList[histIdx + 1].path}` : 'No later file in this pane'}
-          disabled={!canForward} onClick={() => goHistory(1)}
-        >
-          <ArrowRight aria-hidden />
-        </button>
-        {crumbs.map((c, i) => (
-          <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-            {i > 0 && <ChevronRight aria-hidden />}
-            <span className={i === crumbs.length - 1 ? 'rp-crumb-last' : undefined}>{c}</span>
-          </span>
-        ))}
-        <span className="rp-crumbs-spacer" />
-        <button
-          type="button" className="rp-icon-btn" aria-label="Search in file"
-          aria-pressed={findOpen}
-          title={lines.length > 0 ? 'Find in file' : 'Open a file to search it'}
-          disabled={lines.length === 0}
-          onClick={() => setFindOpen((v) => !v)}
-        >
-          <Search aria-hidden />
-        </button>
-        {/* No overflow/secondary-sidebar buttons: neither surface
-            exists for this pane; disabled stubs were removed. */}
-      </div>
+      <EditorCrumbs
+        crumbs={crumbs}
+        canBack={canBack}
+        canForward={canForward}
+        backTitle={canBack ? `Back to ${histList[histIdx - 1].path}` : 'No earlier file in this pane'}
+        forwardTitle={canForward ? `Forward to ${histList[histIdx + 1].path}` : 'No later file in this pane'}
+        onBack={() => goHistory(-1)}
+        onForward={() => goHistory(1)}
+        findOpen={findOpen}
+        findDisabled={lines.length === 0}
+        onToggleFind={() => setFindOpen((v) => !v)}
+        treeOpen={treeOpen}
+        onToggleTree={() => setTreeOpen((v) => !v)}
+        openCrumb={openCrumb}
+        onCrumbClick={(i) => setOpenCrumb((v) => (v === i ? null : i))}
+        crumbMenu={openCrumb !== null && onOpenPath && selectionPath ? (
+          <CrumbNavigator
+            workspace={workspace}
+            dirPath={crumbs.slice(0, openCrumb + 1).join('/')}
+            currentPath={selectionPath}
+            onOpenFile={(path) => { onOpenPath(path); setOpenCrumb(null); }}
+            onClose={() => setOpenCrumb(null)}
+          />
+        ) : null}
+      />
 
       {findOpen ? (
-        <div
-          role="search" aria-label="Find in file"
-          style={{
-            display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0,
-            padding: '6px 10px', borderBottom: '1px solid var(--border, #e8e8e8)',
-          }}
-        >
-          <Search size={13} aria-hidden />
-          <input
-            autoFocus value={findQuery} aria-label="Find in file" placeholder="Find in file…"
-            onChange={(e) => { setFindQuery(e.target.value); setFindIdx(0); }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') { e.preventDefault(); stepMatch(e.shiftKey ? -1 : 1); }
-              if (e.key === 'Escape') { e.preventDefault(); setFindOpen(false); }
-            }}
-            style={{
-              flex: 1, minWidth: 0, background: 'transparent', border: 0, outline: 'none',
-              font: 'inherit', fontSize: 12.5, color: 'var(--text, #252525)',
-            }}
-          />
-          <span role="status" style={{ fontSize: 12, color: 'var(--muted, #555555)', whiteSpace: 'nowrap' }}>
-            {needle
-              ? (matchNos.length > 0 ? `${Math.min(findIdx + 1, matchNos.length)} of ${matchNos.length}` : 'No matches')
-              : ''}
-          </span>
-          <button type="button" className="rp-icon-btn" aria-label="Previous match"
-            disabled={matchNos.length === 0} onClick={() => stepMatch(-1)}>
-            <ChevronUp aria-hidden />
-          </button>
-          <button type="button" className="rp-icon-btn" aria-label="Next match"
-            disabled={matchNos.length === 0} onClick={() => stepMatch(1)}>
-            <ChevronDown aria-hidden />
-          </button>
-          <button type="button" className="rp-icon-btn" aria-label="Close find"
-            onClick={() => setFindOpen(false)}>
-            <X aria-hidden />
-          </button>
-        </div>
+        <EditorFindBar
+          query={findQuery}
+          onQuery={(v) => { setFindQuery(v); setFindIdx(0); }}
+          status={needle
+            ? (matchNos.length > 0 ? `${Math.min(findIdx + 1, matchNos.length)} of ${matchNos.length}` : 'No matches')
+            : ''}
+          onStep={stepMatch}
+          onClose={() => setFindOpen(false)}
+        />
       ) : null}
 
       {properties && properties.length > 0 && (
@@ -241,6 +215,8 @@ export function EditorPane({
         </div>
       )}
 
+      <div className="rp-body-row">
+        <div className="rp-body-col">
       {showSelectFile ? (
         <div className="rp-empty">
           <FileCode2 aria-hidden />
@@ -284,6 +260,12 @@ export function EditorPane({
           </div>
         </div>
       )}
+        </div>
+        {treeOpen && onOpenPath ? (
+          <EditorFileTree workspace={workspace} currentPath={selectionPath ?? ''}
+            onOpenFile={onOpenPath} />
+        ) : null}
+      </div>
 
       {pill && (addToChat || addToSideChat) ? (
         <SelectionPill pill={pill} onAddToChat={addToChat} onAddToSideChat={addToSideChat}

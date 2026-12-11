@@ -29,7 +29,7 @@ import Sidebar, { type SidebarView } from '../sidebar/Sidebar.tsx';
 import CustomizePage from '../settings/CustomizePage.tsx';
 import './theme/tokens.css';
 import { readSessionPane, saveSessionPane } from './sessionPaneStorage.ts';
-import { SidebarResize, useSidebarWidth } from './SidebarResize.tsx';
+import { PaneSplitResize, SidebarResize, usePaneSplitWidth, useSidebarWidth } from './SidebarResize.tsx';
 import './CodeApp.css';
 
 export interface CodeAppProps {
@@ -53,6 +53,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   const [view, setView] = useState<SidebarView>('chat');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sidebarSize = useSidebarWidth();
+  const paneSplit = usePaneSplitWidth();
   const [filterOpen, setFilterOpen] = useState(false);
   const theme = useHostTheme();
   const [sessions, setSessions] = useState(() => data.sessions());
@@ -377,7 +378,10 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
           ) : view === 'automations' ? (
             <AutomationsPane data={data} onRunStarted={runAutomationSession} />
           ) : (
-            <div className={`cm-content${hasPane ? ' cm-content--with-panes' : ''}`}>
+            <div className={`cm-content${hasPane ? ' cm-content--with-panes' : ''}`}
+              style={hasPane && paneSplit.width !== null
+                ? { gridTemplateColumns: `${paneSplit.width}px 6px minmax(320px, 1fr)` }
+                : undefined}>
               <ChatSurface
                 chatOverride={chat}
                 messages={messages}
@@ -410,6 +414,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
                 onOpenPane={openPane}
                 onOpenSession={handleSelectSession}
               />
+              {hasPane ? <PaneSplitResize {...paneSplit} /> : null}
               <section className="cm-panes" aria-label="Pane" hidden={!hasPane}
                 style={!hasPane ? { display: 'none' } : undefined}>
                 {externalPane ?? [...paneIds].map(renderSessionPane)}

@@ -271,6 +271,7 @@ export default function PanesHost({ visible = true, storageSession, workspace, o
         return (
           <EditorPane workspace={workspace}
             filePath={openFilePath ?? undefined}
+            onOpenPath={openFileInEditor}
             sourceMatch={sourceMatch}
             activeSessionId={planSessionIdProp}
             diff
