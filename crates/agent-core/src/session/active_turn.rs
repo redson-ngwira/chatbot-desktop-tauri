@@ -48,7 +48,7 @@ impl SessionService {
 #[cfg(test)]
 #[test]
 fn detached_turns_merge_without_overwriting_metadata_or_colliding_ids() {
-    use super::super::ApprovalMode;
+    use super::ApprovalMode;
 
     let mut shared = SessionService::new();
     let first = shared.create("First", "now", None);

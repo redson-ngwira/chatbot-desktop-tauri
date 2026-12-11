@@ -7,6 +7,7 @@ import { PullRequestDraft } from './PullRequestDraft.tsx';
 import { PullRequestDetails } from './PullRequestDetails.tsx';
 import './panes.css';
 import './browser.css';
+import './browserExtra.css';
 
 function status(row: PullRequestRow): string {
   if (row.state === 'OPEN') return row.isDraft ? 'Draft' : 'Open';

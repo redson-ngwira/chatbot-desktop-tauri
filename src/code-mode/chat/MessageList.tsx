@@ -13,6 +13,7 @@ import { lastAssistantIndex, lastToolIndex } from './messageListModel.ts';
 import { lastUserTextBefore, usageLimitBannerIndex } from './usageLimit.ts';
 import { planBuildSource, type PlanBuildKind, type PlanBuildSource } from './planBuild.ts';
 import './chat.css';
+import './chatExtra.css';
 
 export default function MessageList({
   messages,

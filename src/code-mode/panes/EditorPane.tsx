@@ -8,34 +8,12 @@ import { selectionRefFromLines } from './paneModel.ts';
 import { SelectionPill, useSelectionPill } from './selectionPill.tsx';
 import { EDITOR_CRUMBS, EDITOR_LINES, MARKDOWN_PROPERTIES } from './fixtures.ts';
 import { useProjectFile, type SourceMatchTarget } from './projectScope.ts';
+import type { EditorPaneProps } from './editorPaneProps.ts';
+
+export type { EditorPaneProps } from './editorPaneProps.ts';
 import { useFilesChangedRefresh } from './useFilesChangedRefresh.ts';
 import { isTauriAvailable } from './browserPreview.ts';
 import './panes.css';
-
-export interface EditorPaneProps {
-  crumbs?: string[];
-  lines?: EditorLine[];
-  /**
-   * Project-relative file selection (e.g. from FilesPane). Inside
-   * Tauri it is read live via `code_read_file`; an explicit `lines`
-   * prop always wins, and with no selection inside Tauri an honest
-   * "Select a file" empty state renders. Outside Tauri (browser
-   * preview) the fixture lines render unchanged.
-   */
-  filePath?: string;
-  workspace?: string;
-  sourceMatch?: SourceMatchTarget;
-  activeSessionId?: string;
-  /** Show +/- gutter signs (diff mode). */
-  diff?: boolean;
-  selectedNo?: number;
-  /** Markdown front-matter style properties block (screenshot 22_55_47). */
-  properties?: { name: string; description: string }[];
-  /** Editor selection handed to the main chat composer (⌘L / "Add to Chat"). */
-  onAddToChat?: (ref: SelectionRef) => void;
-  /** Editor selection handed to a side chat ("Add to Side Chat"). */
-  onAddToSideChat?: (ref: SelectionRef) => void;
-}
 
 function renderToks(toks: Tok[]) {
   return toks.map((tok, i) => (

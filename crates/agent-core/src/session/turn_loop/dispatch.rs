@@ -3,7 +3,6 @@
 //! gates for shell calls.
 
 use redchats_execpolicy_rules::Policy;
-use redchats_protocol::Message;
 use redchats_tools::ToolRegistry;
 use serde_json::Value;
 
@@ -414,67 +413,6 @@ fn format_grep_matches(matches: &[redchats_file_search::GrepMatch]) -> String {
 #[cfg(test)]
 mod tests;
 
-/// Build the protocol tool message for `call`: display verb from the
-/// tool name, target from its arguments (best-effort), `stat` and
-/// pre-truncated `detail` from the outcome. The originating call
-/// identity (`call_id`, original `name`, verbatim `args_json`) is
-/// stored alongside so a later gateway round can rebuild the
-/// server transcript exactly — host dispatch translations never
-/// rewrite these stored originals.
-pub(super) fn tool_message(
-    id: &str,
-    call_id: &str,
-    call: &ToolCallReq,
-    stat: &str,
-    detail: String,
-) -> Message {
-    Message::Tool {
-        id: id.to_owned(),
-        verb: verb_for(&call.name).to_owned(),
-        target: target_for(call),
-        stat: Some(stat.to_owned()),
-        detail: Some(detail),
-        diff: None,
-        files: None,
-        call_id: Some(call_id.to_owned()),
-        name: Some(call.name.clone()),
-        args_json: Some(call.args_json.clone()),
-    }
-}
+mod tool_message;
 
-fn verb_for(name: &str) -> &str {
-    match name {
-        "read_file" => "Read",
-        "write_file" => "Wrote",
-        "edit_file" => "Edited",
-        "grep" | "search_files" => "Searched",
-        "glob" | "list_files" => "Listed",
-        "shell" | "run_command" | "run_project_command" | "run_project_check" => "Ran",
-        "create_directory" => "Created",
-        "task" => "Delegated",
-        super::INSPECT_PREVIEW => "Inspected",
-        super::INTERACT_WITH_PREVIEW => "Operated",
-        super::START_DEV_SERVER => "Started",
-        other => other,
-    }
-}
-
-/// Best-effort display target: the call's path/command/pattern
-/// argument, or the tool name when none is recoverable.
-fn target_for(call: &ToolCallReq) -> String {
-    if call.name == super::START_DEV_SERVER {
-        return "development server".to_owned();
-    }
-    if matches!(call.name.as_str(), super::INSPECT_PREVIEW | super::INTERACT_WITH_PREVIEW) {
-        return "browser preview".to_owned();
-    }
-    let Ok(args) = serde_json::from_str::<Value>(&call.args_json) else {
-        return call.name.clone();
-    };
-    for field in ["path", "program", "command", "pattern", "query", "description"] {
-        if let Some(value) = string_field(&args, field) {
-            return value;
-        }
-    }
-    call.name.clone()
-}
+pub(super) use tool_message::tool_message;

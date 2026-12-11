@@ -265,38 +265,3 @@ describe('tauri data source: overflow mutations', () => {
     source.dispose();
   });
 });
-
-describe('tauri data source: events / dispose / default factory', () => {
-  it('agent://event message+tool-update upsert, delta appends, dispose unlistens once', async () => {
-    const host = createFakeHost();
-    const source = makeSource(host);
-    assert.deepEqual(host.listenEvents, ['agent://event']);
-    host.emit({ type: 'message', sessionId: 's1', message: { kind: 'assistant', id: 'ev-1', text: 'via event' } });
-    assert.deepEqual(source.messages('s1'), [{ kind: 'assistant', id: 'ev-1', text: 'via event' }]);
-    host.emit({ type: 'assistant-delta', sessionId: 's1', messageId: 'ev-1', text: ' more' });
-    const afterDelta = source.messages('s1');
-    assert.equal(afterDelta.length, 1);
-    if (afterDelta[0]?.kind === 'assistant') assert.equal(afterDelta[0].text, 'via event more');
-    else throw new Error('delta did not append to assistant');
-    host.emit({ type: 'message', sessionId: 's1', message: { kind: 'assistant', id: 'ev-1', text: 'replaced' } });
-    assert.equal(source.messages('s1').length, 1); // Same id upserts, no duplicate.
-    host.emit({ type: 'tool-update', sessionId: 's1', message: { kind: 'tool', id: 'ev-2', verb: 'Ran', target: 'tests' } });
-    assert.equal(source.messages('s1').length, 2);
-    await flush(); // Let the listen registration settle before dispose.
-    source.dispose();
-    assert.equal(host.controls.unlistenCalls, 1);
-    source.dispose();
-    assert.equal(host.controls.unlistenCalls, 1);
-  });
-
-  it('default factory falls back to the mock without Tauri globals', async () => {
-    assert.equal(isTauriEnvironment(false), false);
-    assert.equal(isTauriEnvironment(true), true);
-    const source = createDefaultDataSource();
-    assert.equal(source.folderName(), 'nsx');
-    assert.equal(source.sessions()[0]?.id, 'general-chat');
-    await source.ready();
-    source.dispose();
-    assert.equal(createDefaultDataSourceOnce(), createDefaultDataSourceOnce());
-  });
-});
