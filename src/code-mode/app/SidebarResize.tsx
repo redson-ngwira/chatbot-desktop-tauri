@@ -20,7 +20,7 @@ export function useSidebarWidth() {
 }
 
 const PANE_KEY = 'redchats.agent.pane-split-width';
-const PANE_MIN = 340;
+const PANE_MIN = 440;
 const PANE_MAX = 1600;
 const clampPane = (width: number) => Math.max(PANE_MIN, Math.min(PANE_MAX, width));
 
@@ -29,7 +29,9 @@ export function usePaneSplitWidth() {
   const [width, setWidthState] = useState<number | null>(() => {
     try {
       const saved = Number(localStorage.getItem(PANE_KEY));
-      return saved > 0 ? clampPane(saved) : null;
+      // Stale tiny widths from the first resizer version (min 340)
+      // crushed the chat column; treat them as "automatic".
+      return saved >= PANE_MIN ? clampPane(saved) : null;
     } catch { return null; }
   });
   const setWidth = (value: number | null) => {
@@ -49,6 +51,7 @@ export function PaneSplitResize({ width, setWidth }: {
   setWidth: (width: number | null) => void;
 }) {
   return <div className="cm-pane-resize" role="separator" tabIndex={0} aria-label="Resize chat and pane"
+    title="Drag to resize chat and pane · double-click to reset"
     aria-orientation="vertical" aria-valuemin={PANE_MIN} aria-valuemax={PANE_MAX}
     aria-valuenow={width ?? 0} aria-valuetext={width === null ? 'Automatic split' : `${width}px`}
     onPointerDown={(event) => {
