@@ -10,6 +10,7 @@ import {
   type CustomizeScope, type CustomizeTab,
 } from './customizeData.ts';
 import McpSections from './McpSections.tsx';
+import PluginSections from './PluginSections.tsx';
 import PropertiesRail from './PropertiesRail.tsx';
 import ItemSectionBlock, { type SelectedItem } from './ItemSectionBlock.tsx';
 import PromoBanner from './PromoBanner.tsx';
@@ -34,11 +35,14 @@ const TAB_ICON: Record<CustomizeTab, typeof List> = {
 export default function CustomizePage({
   initialTab = 'Rules',
   onOpenMarketplace,
+  onDone,
 }: {
   /** Tab shown on mount (host hints it, e.g. MCP panel Manage -> MCPs). */
   initialTab?: CustomizeTab;
   /** Opens the Marketplace browse page; without it the button stays disabled. */
   onOpenMarketplace?: () => void;
+  /** Plugins tab "Done" action (returns to chat); hidden when absent. */
+  onDone?: () => void;
 } = {}) {
   // Tab/scope are user preferences persisted locally; search text,
   // menus and selections are transient and stay in React state.
@@ -52,6 +56,7 @@ export default function CustomizePage({
   const contextState = useProjectContext();
 
   const context = contextState.status === 'ready' ? contextState.context : null;
+  const isPluginsOrMcps = tab === 'Plugins' || tab === 'MCPs';
 
   // Scaffold the real `~/.redchats/` + `<root>/.redchats/` folders
   // once per workspace (idempotent host-side), then refresh the
@@ -196,6 +201,13 @@ export default function CustomizePage({
               </p>
             ) : tab === 'MCPs' ? (
               <McpSections servers={context?.mcpServers ?? []} query={query} />
+            ) : tab === 'Plugins' ? (
+              <PluginSections
+                root={context?.root ?? null}
+                query={query}
+                onBrowseMarketplace={onOpenMarketplace}
+                onDone={onDone}
+              />
             ) : sections.length === 0 ? (
               <p className="cm-customize-empty">{customizeEmptyText(tab)}</p>
             ) : (
@@ -210,10 +222,7 @@ export default function CustomizePage({
                   TabIcon={TabIcon}
                   onToggleExpand={() =>
                     setExpanded((prev) => ({ ...prev, [section.id]: !prev[section.id] }))}
-                  onSelect={(item) => {
-                    if (tab === 'Plugins') setPluginItem(item);
-                    else setSelected({ sectionId: section.id, item });
-                  }}
+                  onSelect={(item) => setSelected({ sectionId: section.id, item })}
                 />
               ))
             )}
@@ -221,7 +230,7 @@ export default function CustomizePage({
         )}
       </div>
 
-      {tab !== 'Plugins' && tab !== 'MCPs' && !pluginItem && selected ? (
+      {!isPluginsOrMcps && !pluginItem && selected ? (
         <PropertiesRail selected={selected} />
       ) : null}
     </div>

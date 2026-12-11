@@ -8,6 +8,7 @@ import type { MarketplacePlugin } from './marketplaceData.ts';
 export interface MarketplaceDetailProps {
   plugin: MarketplacePlugin;
   onBack(): void;
+  onInstall?: (plugin: MarketplacePlugin) => void;
 }
 
 const SKILLS_SHOWN = 5;
@@ -18,7 +19,7 @@ const SKILLS_SHOWN = 5;
  * item's MCP/skill contents. Path copying uses the webview clipboard
  * when the host provides a real path.
  */
-export default function MarketplaceDetail({ plugin, onBack }: MarketplaceDetailProps) {
+export default function MarketplaceDetail({ plugin, onBack, onInstall }: MarketplaceDetailProps) {
   const [skillsExpanded, setSkillsExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const detail = plugin.detail;
@@ -53,7 +54,15 @@ export default function MarketplaceDetail({ plugin, onBack }: MarketplaceDetailP
           {plugin.name.charAt(0)}
         </span>
         <h2 className="cm-plugin-name">{plugin.name}</h2>
-        <span className="cm-mp-added">Local</span>
+        {plugin.installed ? (
+          <span className="cm-mp-added">Installed</span>
+        ) : onInstall && plugin.installMarketplacePath ? (
+          <button type="button" className="cm-mp-add-btn" onClick={() => onInstall(plugin)}>
+            Add
+          </button>
+        ) : (
+          <span className="cm-mp-added">Local</span>
+        )}
       </div>
 
       <p className="cm-plugin-desc">{detail?.description ?? plugin.description}</p>
