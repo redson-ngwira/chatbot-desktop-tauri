@@ -6,7 +6,7 @@
 // empty arrays, never invented entries.
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import type { ExtendedProjectContext } from '../shapes/extensions.ts';
-import type { McpServerDescriptor, SkillSummary } from '../shapes/extensions.ts';
+import type { CustomizeLists, McpServerDescriptor, SkillSummary } from '../shapes/extensions.ts';
 import type { ProjectSource } from '../shapes/project.ts';
 
 type BridgeInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -20,6 +20,8 @@ export interface SettingsProjectContext {
   skills: SkillSummary[];
   agents?: { name: string; description: string }[];
   mcpServers: McpServerDescriptor[];
+  /** Real `~/.redchats` + `.redchats` folder listings (P0). */
+  customize?: CustomizeLists;
 }
 
 /** Resolve the host root (`agent_current_dir` {}) and fetch its context. */
@@ -35,5 +37,6 @@ export async function fetchSettingsContext(
     skills: context.skills ?? [],
     ...(context.agents?.length ? { agents: context.agents } : {}),
     mcpServers: context.mcpServers ?? [],
+    ...(context.customize ? { customize: context.customize } : {}),
   };
 }

@@ -3,8 +3,10 @@
 //! Delegates to `redchats_agent_canvas::discover_canvases` (the
 //! `.canvas.tsx` line-scan registry); this module only fences the
 //! root, maps artifacts onto the wire DTO, and runs the walk on a
-//! blocking thread. Discovery lists artifacts — it does not render
-//! or execute them (no renderer command exists yet).
+//! blocking thread. Discovery lists artifacts from the project tree
+//! AND the `~/.redchats/projects/<slug>/canvases` home library; the
+//! frontend renders `.canvas.tsx` live, `.canvas.json` typed and
+//! `.canvas.html` sandboxed (see `home_layout`).
 
 use super::host::validate_root_dir;
 use serde::{Deserialize, Serialize};
@@ -18,6 +20,12 @@ pub struct CanvasListItem {
     pub path: String,
     pub component: Option<String>,
     pub title: Option<String>,
+    /// True when the file lives in the `~/.redchats/projects/<slug>/`
+    /// `canvases/` library instead of the project tree; `path` is
+    /// then relative to that directory and reads go through
+    /// `agent_canvas_read_home`.
+    #[serde(default)]
+    pub home: bool,
 }
 
 impl From<redchats_agent_canvas::CanvasArtifact> for CanvasListItem {
@@ -26,8 +34,30 @@ impl From<redchats_agent_canvas::CanvasArtifact> for CanvasListItem {
             path: artifact.path,
             component: artifact.component,
             title: artifact.title,
+            home: false,
         }
     }
+}
+
+impl CanvasListItem {
+    fn home_item(artifact: redchats_agent_canvas::CanvasArtifact) -> Self {
+        Self { home: true, ..Self::from(artifact) }
+    }
+}
+
+/// Merge project discovery with the home canvas library for `root`.
+pub fn canvas_list_with_home(root: &Path, home: Option<&Path>) -> Result<Vec<CanvasListItem>, String> {
+    let mut items = canvas_list_inner(root)?;
+    if let Some(home) = home {
+        let dir = super::home_layout::home_canvas_dir(home, root);
+        if dir.is_dir() {
+            let mut home_items: Vec<CanvasListItem> =
+                redchats_agent_canvas::discover_canvases(&dir).into_iter().map(CanvasListItem::home_item).collect();
+            home_items.sort_by(|a, b| a.path.cmp(&b.path));
+            items.extend(home_items);
+        }
+    }
+    Ok(items)
 }
 
 /// `agent_canvas_list` core: validate the root (exists, is a
@@ -45,10 +75,22 @@ pub fn canvas_list_inner(root: &Path) -> Result<Vec<CanvasListItem>, String> {
 }
 
 #[tauri::command]
-pub async fn agent_canvas_list(root: String) -> Result<Vec<CanvasListItem>, String> {
-    tauri::async_runtime::spawn_blocking(move || canvas_list_inner(Path::new(&root)))
+pub async fn agent_canvas_list(app: tauri::AppHandle, root: String) -> Result<Vec<CanvasListItem>, String> {
+    use tauri::Manager;
+    let home = app.path().home_dir().ok();
+    tauri::async_runtime::spawn_blocking(move || canvas_list_with_home(Path::new(&root), home.as_deref()))
         .await
         .map_err(|error| format!("canvas task failed to join: {error}"))?
+}
+
+/// Read one home-library canvas source (fenced; see
+/// `home_layout::read_home_canvas`).
+#[tauri::command]
+pub fn agent_canvas_read_home(app: tauri::AppHandle, root: String, path: String) -> Result<String, String> {
+    use tauri::Manager;
+    let home = app.path().home_dir().map_err(|e| format!("home directory unavailable: {e}"))?;
+    let root = validate_root_dir(Path::new(&root))?;
+    super::home_layout::read_home_canvas(&home, &root, &path)
 }
 
 #[cfg(test)]

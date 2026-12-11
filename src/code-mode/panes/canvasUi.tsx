@@ -147,4 +147,17 @@ export function DiffView({ title, source, lines }: DiffViewProps) {
   return title || source ? <Card title={title} source={source}>{body}</Card> : <div>{body}</div>;
 }
 
+// ---- callout ----
+
+export interface CalloutProps { title?: string; tone?: string; children: ReactNode }
+export function Callout({ title, tone = 'info', children }: CalloutProps) {
+  const accent = TONES[tone] ?? tone;
+  return (
+    <div role="note" style={{ border: BORDER, borderLeft: `3px solid ${accent}`, borderRadius: 8, padding: '10px 12px', fontSize: 12.5 }}>
+      {title ? <div style={{ fontWeight: 600, marginBottom: 2 }}>{title}</div> : null}
+      <div>{children}</div>
+    </div>
+  );
+}
+
 export default Card;

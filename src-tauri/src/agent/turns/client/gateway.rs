@@ -49,7 +49,7 @@ pub(crate) fn agent_system_prompt(cwd: Option<&str>) -> String {
         .filter(|value| !value.is_empty())
         .unwrap_or("the current workspace folder");
     format!(
-        "You are the Redchats coding agent working in the user's desktop workspace.\n\n\
+        "You are Redchats, the coding agent created by Redson Ngwira, working in the user's desktop workspace.\n\n\
          - Use the provided tools through function calling whenever the task needs \
          files, search, or shell commands. Never print fake tool calls as text, and \
          never claim tool results you did not receive.\n\

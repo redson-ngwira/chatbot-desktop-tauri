@@ -106,12 +106,33 @@ export interface ExtensionsContext {
   acp?: AcpNegotiation;
 }
 
+/** One real folder row from `~/.redchats/` or `<root>/.redchats/`. */
+export interface CustomizeFolderItem {
+  name: string;
+  description: string;
+  body: string;
+  path: string;
+  scope: string;
+}
+
+/** Folder listings for Customize tabs (P0 `home_layout` DTO). */
+export interface CustomizeLists {
+  agents: CustomizeFolderItem[];
+  commands: CustomizeFolderItem[];
+  rules: CustomizeFolderItem[];
+  hooks: CustomizeFolderItem[];
+  plugins: CustomizeFolderItem[];
+  plans: CustomizeFolderItem[];
+  mcpNames: string[];
+}
+
 /** `code_project_context` result with the B-U1 additive extension. */
 export interface ExtendedProjectContext extends ProjectContext {
   agents?: { name: string; description: string }[];
   skills?: SkillSummary[];
   retiredSkills?: RetiredSkill[];
   mcpServers?: McpServerDescriptor[];
+  customize?: CustomizeLists;
   acp?: AcpNegotiation;
 }
 

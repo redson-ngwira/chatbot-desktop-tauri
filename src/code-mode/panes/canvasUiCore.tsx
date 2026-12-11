@@ -12,6 +12,8 @@ export const CANVAS_PALETTE = ['#149a6c', '#6aa9d8', '#f2994a', '#7a68c8', '#2f6
 export const TONES: Record<string, string> = {
   green: '#149a6c', teal: '#149a6c', blue: '#6aa9d8', purple: '#7a68c8',
   orange: '#f2994a', red: '#e5484d', dark: 'inherit',
+  // Cursor SDK tone vocabulary (Stat/series tones).
+  success: '#149a6c', danger: '#e5484d', warning: '#f2994a', info: '#2f6fed', neutral: '#8a8a85',
 };
 export const colorFor = (extra: string | undefined, i: number) =>
   extra ?? CANVAS_PALETTE[i % CANVAS_PALETTE.length] ?? CANVAS_PALETTE[0];
@@ -23,7 +25,7 @@ export interface CardProps { title?: string; source?: string; wide?: boolean; ch
 
 export function Card({ title, source, wide, children }: CardProps) {
   return (
-    <section style={{ ...cardStyle, ...(wide ? { flex: '2.15 1 0' } : {}) }}>
+    <section data-canvas-block={title ? `Card: ${title}` : undefined} style={{ ...cardStyle, ...(wide ? { flex: '2.15 1 0' } : {}) }}>
       {title ? <div style={cardHeadStyle}>{title}</div> : null}
       <div style={cardMainStyle}>{children}</div>
       {source ? <div style={sourceStyle}>{source}</div> : null}

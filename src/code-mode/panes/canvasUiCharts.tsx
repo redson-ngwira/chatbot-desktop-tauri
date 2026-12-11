@@ -16,11 +16,13 @@ export interface LineSeries { label?: string; name?: string; values: readonly nu
 export interface LineChartProps {
   title?: string; source?: string; series: readonly LineChartSeries[]; labels?: readonly string[];
   maxValue?: number; formatValue?: (v: number) => string;
+  /** Dashed target/SLO marker lines (Cursor `referenceLines`). */
+  referenceLines?: readonly { value: number; label?: string }[];
 }
 export type LineChartSeries = LineSeries;
 
-export function LineChart({ title, source, series, labels, maxValue, formatValue = fmt }: LineChartProps) {
-  const max = maxValue ?? Math.max(1, ...series.flatMap((s) => [...s.values]));
+export function LineChart({ title, source, series, labels, maxValue, formatValue = fmt, referenceLines }: LineChartProps) {
+  const max = maxValue ?? Math.max(1, ...series.flatMap((s) => [...s.values]), ...(referenceLines ?? []).map((r) => r.value));
   const ticks = chartTicks(max, 3);
   const tickY = (v: number) => baseline - (v / max) * plotH;
   const drawn = series.map((s, si) => ({
@@ -48,6 +50,15 @@ export function LineChart({ title, source, series, labels, maxValue, formatValue
             {s.pts.map((p) => <circle key={`${p.x}-${p.y}`} cx={p.x} cy={p.y} r={2.6} fill={s.color} />)}
           </g>
         ))}
+        {(referenceLines ?? []).map((ref, ri) => {
+          const y = tickY(Math.min(Math.max(ref.value, 0), max));
+          return (
+            <g key={`${ref.label ?? 'ref'}-${ri}`}>
+              <line x1={PAD.l} x2={VB_W - PAD.r} y1={y} y2={y} stroke="#e5484d" strokeDasharray="5 4" />
+              {ref.label ? <text x={VB_W - PAD.r - 2} y={y - 4} textAnchor="end" fontSize={10.5} fontWeight={600} fill="#e5484d">{ref.label}</text> : null}
+            </g>
+          );
+        })}
         {labels?.map((d, i) => drawn[0] ? (
           <text key={d} x={drawn[0].pts[i]?.x} y={VB_H - 8} textAnchor="middle" fontSize={11} fill={FAINT}>{d}</text>) : null)}
       </svg>
@@ -61,10 +72,25 @@ export interface BarSeries { label?: string; name?: string; values: readonly num
 export interface BarChartProps {
   title?: string; source?: string; labels: readonly string[]; series: readonly BarSeries[];
   maxValue?: number; slo?: number; sloLabel?: string; formatValue?: (v: number) => string;
+  /** Stack series cumulatively per category (Cursor `stacked`). */
+  stacked?: boolean;
+  /** 100%-stacked share mode (implies stacked; Cursor `normalized`). */
+  normalized?: boolean;
 }
 
-export function BarChart({ title, source, labels, series, maxValue, slo, sloLabel = 'SLO', formatValue = fmt }: BarChartProps) {
-  const max = maxValue ?? Math.max(slo ?? 0, 1, ...series.flatMap((s) => [...s.values]));
+export function BarChart({ title, source, labels, series: rawSeries, maxValue, slo, sloLabel = 'SLO', formatValue = fmt, stacked, normalized }: BarChartProps) {
+  const series = normalized
+    ? rawSeries.map((s) => ({
+        ...s,
+        values: labels.map((_, gi) => {
+          const total = rawSeries.reduce((sum, x) => sum + Math.max(0, x.values[gi] ?? 0), 0);
+          return total > 0 ? (Math.max(0, s.values[gi] ?? 0) / total) * 100 : 0;
+        }),
+      }))
+    : rawSeries;
+  const categoryMax = (vals: readonly BarSeries[]) => Math.max(1, ...vals.flatMap((s) => [...s.values]));
+  const stackedMax = Math.max(1, ...labels.map((_, gi) => series.reduce((sum, s) => sum + Math.max(0, s.values[gi] ?? 0), 0)));
+  const max = maxValue ?? Math.max(slo ?? 0, stacked || normalized ? stackedMax : categoryMax(series));
   const ticks = chartTicks(max, 3);
   const tickY = (v: number) => baseline - (v / max) * plotH;
   const slot = labels.length ? plotW / labels.length : plotW;
@@ -85,12 +111,19 @@ export function BarChart({ title, source, labels, series, maxValue, slo, sloLabe
         ))}
         {labels.map((lab, gi) => {
           const centre = PAD.l + slot * gi + slot / 2;
-          const startX = centre - (barW * series.length) / 2;
+          let depth = 0;
+          const startX = stacked || normalized
+            ? centre - Math.max(6, Math.min(30, slot * 0.6)) / 2
+            : centre - (barW * series.length) / 2;
           return (
             <g key={lab}>
               {series.map((s, si) => {
-                const h = barHeights([s.values[gi] ?? 0], max, plotH)[0] ?? 0;
-                return <rect key={si} x={startX + si * barW} y={baseline - h} width={Math.max(2, barW - 3)} height={h}
+                const raw = Math.max(0, s.values[gi] ?? 0);
+                const h = barHeights([raw], max, plotH)[0] ?? 0;
+                const y = baseline - depth - h;
+                if (stacked || normalized) depth += h;
+                return <rect key={si} x={stacked || normalized ? startX : startX + si * barW} y={y}
+                  width={Math.max(2, (stacked || normalized ? Math.max(6, Math.min(30, slot * 0.6)) : barW) - 3)} height={h}
                   rx={3} fill={colorFor(s.color, si)} />;
               })}
               <text x={centre} y={VB_H - 8} textAnchor="middle" fontSize={11} fill={FAINT}>{lab}</text>

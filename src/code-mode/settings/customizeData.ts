@@ -193,34 +193,7 @@ export function ruleItemsFromSources(
   }));
 }
 
-/** Sections for one tab from the fetched context; totals are computed. */
-export function sectionsFromContext(
-  tab: CustomizeTab,
-  context: { skills: readonly { name: string; description: string; path?: string }[]; sources: readonly { path: string; text: string }[] },
-): ItemSection[] {
-  switch (tab) {
-    case 'Plugins':
-      return [];
-    case 'MCPs':
-      return [];
-    case 'Skills': {
-      const items = context.skills.map(skillItem);
-      return [{ id: 'skills-user', title: 'User', total: items.length, items, showNew: false }];
-    }
-    case 'Subagents':
-      return [];
-    case 'Rules': {
-      const items = ruleItemsFromSources(context.sources);
-      return [{ id: 'rules-user', title: 'User', total: items.length, items, showNew: false }];
-    }
-    case 'Commands':
-      return [];
-    case 'Hooks':
-      return [];
-    default:
-      return [];
-  }
-}
+export { sectionsFromContext } from './customizeSections.ts';
 
 /** Honest empty-state copy per tab when the host returns no items. */
 export function customizeEmptyText(tab: CustomizeTab): string {
@@ -228,7 +201,7 @@ export function customizeEmptyText(tab: CustomizeTab): string {
     case 'Plugins':
       return 'No plugins were discovered for this project.';
     case 'MCPs':
-      return 'No MCP servers were discovered in .cursor/mcp.json for this project.';
+      return 'No MCP servers were discovered in .redchats/mcp.json or .cursor/mcp.json for this project.';
     case 'Skills':
       return 'No skills were discovered for this project.';
     case 'Subagents':
@@ -244,11 +217,11 @@ export function customizeEmptyText(tab: CustomizeTab): string {
   }
 }
 
-/** Scope pill filter: every real section is a local (User) discovery. */
+/** Scope pill filter: User = local discoveries (user + project folders). */
 export function sectionMatchesScope(section: ItemSection, scope: CustomizeScope): boolean {
   if (scope === 'All') return true;
-  if (scope === 'User') return section.title === 'User';
-  return false;
+  if (scope === 'User') return section.title === 'User' || section.title === 'Project' || section.title === 'Project instructions';
+  return section.title === 'Plugins';
 }
 
 /** Rows hidden behind a section's "Show N more" footer. */

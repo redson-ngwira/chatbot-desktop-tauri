@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import {
   Blocks, Check, ChevronDown, FileText, Filter, Globe, List, ListFilter,
   Package, Search, Zap,
@@ -13,7 +14,7 @@ import PropertiesRail from './PropertiesRail.tsx';
 import ItemSectionBlock, { type SelectedItem } from './ItemSectionBlock.tsx';
 import PromoBanner from './PromoBanner.tsx';
 import PluginDetail from './PluginDetail.tsx';
-import { useProjectContext } from './useProjectContext.ts';
+import { SKILL_CATALOG_CHANGED, useProjectContext } from './useProjectContext.ts';
 import { useStoredSetting } from './page/storedSetting.ts';
 import './settings.css';
 
@@ -51,6 +52,19 @@ export default function CustomizePage({
   const contextState = useProjectContext();
 
   const context = contextState.status === 'ready' ? contextState.context : null;
+
+  // Scaffold the real `~/.redchats/` + `<root>/.redchats/` folders
+  // once per workspace (idempotent host-side), then refresh the
+  // listings so Customize shows folder contents, not fixtures.
+  const scaffoldedFor = useRef<string | null>(null);
+  const contextRoot = context?.root;
+  useEffect(() => {
+    if (!contextRoot || scaffoldedFor.current === contextRoot) return;
+    scaffoldedFor.current = contextRoot;
+    void tauriInvoke('agent_home_init', { root: contextRoot })
+      .then(() => window.dispatchEvent(new Event(SKILL_CATALOG_CHANGED)))
+      .catch(() => { /* read-only home: listings still reflect existing folders */ });
+  }, [contextRoot]);
 
   const sections = useMemo(() => {
     if (!context) return [];
