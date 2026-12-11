@@ -1,0 +1,75 @@
+/* Customize > Plugins installed list + add/install UI. */
+.cm-plugins-head { display: flex; align-items: center; justify-content: space-between; margin: 6px 0 10px; }
+.cm-plugins-title { font-size: 12.5px; font-weight: 600; color: var(--cm-muted, #6e6e6e); }
+.cm-plugins-head-actions { display: inline-flex; align-items: center; gap: 10px; }
+.cm-plugins-done { border: 0; background: transparent; font: inherit; font-size: 12.5px; color: var(--cm-muted, #6e6e6e); cursor: pointer; padding: 4px 2px; }
+.cm-plugins-done:hover { color: inherit; }
+.cm-plugins-add {
+  font: inherit; font-size: 12.5px; font-weight: 500; padding: 5px 12px; border-radius: 8px;
+  border: 1px solid var(--cm-border, #e3e3e0); background: var(--cm-surface, #fff); color: inherit; cursor: pointer;
+}
+.cm-plugins-add:disabled { opacity: 0.45; cursor: default; }
+.cm-plugins-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); min-width: 200px; z-index: 40;
+  display: flex; flex-direction: column; padding: 6px;
+  background: var(--cm-surface, #fff); border: 1px solid var(--cm-border, #e3e3e0); border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(20, 20, 18, 0.16);
+}
+.cm-plugins-menu button {
+  text-align: left; border: 0; background: transparent; font: inherit; font-size: 13px;
+  padding: 8px 10px; border-radius: 7px; cursor: pointer; color: inherit;
+}
+.cm-plugins-menu button:hover:not(:disabled) { background: var(--cm-surface-2, #f2f2f2); }
+.cm-plugins-menu button:disabled { opacity: 0.45; cursor: default; }
+.cm-plugins-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--cm-border, #e9e9e6); border-radius: 12px; overflow: hidden; }
+.cm-plugins-row { display: flex; align-items: stretch; border-bottom: 1px solid var(--cm-border, #eee); }
+.cm-plugins-row:last-child { border-bottom: 0; }
+.cm-plugins-remove {
+  flex-shrink: 0; width: 38px; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; background: transparent; color: var(--cm-muted, #9c9c94); cursor: pointer;
+}
+.cm-plugins-remove:hover:not(:disabled) { color: var(--cm-danger, #c62f36); }
+.cm-plugins-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; text-align: left;
+  border: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; padding: 10px 12px 10px 2px;
+}
+.cm-plugins-main:hover { background: var(--cm-surface-2, #f7f7f5); }
+.cm-plugins-tile {
+  flex-shrink: 0; width: 30px; height: 30px; border-radius: 8px; display: inline-flex;
+  align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 700;
+}
+.cm-plugins-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.cm-plugins-scope { margin-left: auto; font-size: 11px; color: var(--cm-muted, #9c9c94); flex-shrink: 0; }
+.cm-plugins-confirm { display: flex; align-items: center; gap: 10px; padding: 12px; font-size: 13px; flex: 1; }
+.cm-plugins-danger {
+  display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent;
+  color: var(--cm-danger, #c62f36); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; padding: 4px 6px;
+}
+.cm-plugins-danger:disabled { opacity: 0.5; cursor: default; }
+.cm-plugins-error {
+  margin: 0 0 10px; padding: 9px 12px; font-size: 12.5px; border-radius: 9px;
+  background: rgba(229, 72, 77, 0.1); color: var(--cm-danger, #c62f36);
+}
+.cm-plugins-remove-row { display: flex; align-items: center; gap: 10px; margin-top: 18px; font-size: 13px; }
+.cm-plugins-modal {
+  margin: 0 0 12px; padding: 14px; border: 1px solid var(--cm-border, #e3e3e0); border-radius: 12px;
+  background: var(--cm-surface, #fff); display: flex; flex-direction: column; gap: 10px;
+}
+.cm-plugins-modal-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; font-size: 13.5px; }
+.cm-plugins-modal-head button { border: 0; background: transparent; cursor: pointer; color: inherit; display: inline-flex; padding: 2px; }
+.cm-plugins-field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--cm-muted, #6e6e6e); }
+.cm-plugins-field input, .cm-plugins-field select {
+  font: inherit; font-size: 13px; color: inherit; padding: 8px 10px; border-radius: 8px;
+  border: 1px solid var(--cm-border, #e3e3e0); background: var(--cm-surface-2, #f7f7f5); outline: none;
+}
+.cm-plugins-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.cm-plugins-modal-actions button {
+  font: inherit; font-size: 12.5px; padding: 7px 14px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--cm-border, #e3e3e0); background: transparent; color: inherit;
+}
+.cm-plugins-modal-actions .cm-plugins-primary { background: var(--cm-text, #1f1f1f); color: var(--cm-surface, #fff); border-color: transparent; }
+.cm-plugins-modal-actions button:disabled { opacity: 0.45; cursor: default; }
+.cm-plugins-menu-sub { display: block; font-size: 11px; color: var(--cm-muted, #8a8a85); margin-top: 1px; }
+.cm-mp-add-modal {
+  position: absolute; left: 0; top: calc(100% + 6px); width: 340px; max-width: 86vw; z-index: 50; margin: 0;
+}

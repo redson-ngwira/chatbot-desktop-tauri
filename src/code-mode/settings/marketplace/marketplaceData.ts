@@ -14,6 +14,12 @@ export interface MarketplacePlugin {
   verified?: boolean;
   /** Real host path when the DTO provides one (skill location). */
   path?: string;
+  /** True when this plugin is already installed locally. */
+  installed?: boolean;
+  /** Marketplace folder path to install this entry from, when offered. */
+  installMarketplacePath?: string;
+  /** Marketplace entry name (install key) when offered. */
+  installName?: string;
   detail?: {
     description: string;
     mcps: string[];
@@ -32,7 +38,7 @@ export interface MarketplaceSection {
 
 const LOCAL_HUES = ['#2f6fed', '#0e9f6e', '#7c3aed', '#d97706', '#2563eb', '#059669'] as const;
 
-function hueFor(name: string): string {
+export function hueFor(name: string): string {
   let hash = 0;
   for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   return LOCAL_HUES[hash % LOCAL_HUES.length];
@@ -94,6 +100,69 @@ export function marketplaceSectionsFromContext(context: {
       plugins: context.mcpServers.map(mcpPlugin),
     },
   ];
+}
+
+/** One marketplace entry as a catalogue row (installable when offered). */
+export function marketplaceEntryPlugin(
+  marketplace: { name: string; path: string },
+  entry: { name: string; description: string; version: string },
+  installedNames: ReadonlySet<string>,
+): MarketplacePlugin {
+  return {
+    id: `marketplace:${marketplace.name}:${entry.name}`,
+    name: entry.name,
+    description: entry.description || `${entry.name} from ${marketplace.name}${entry.version ? ` · v${entry.version}` : ''}`,
+    publisher: marketplace.name,
+    hue: hueFor(entry.name),
+    installed: installedNames.has(entry.name),
+    installMarketplacePath: marketplace.path,
+    installName: entry.name,
+    detail: {
+      description: entry.description,
+      mcps: [],
+      skills: [],
+      skillsTotal: 0,
+    },
+  };
+}
+
+/** One installed plugin as a catalogue row (Personal tab). */
+export function installedPluginRow(plugin: {
+  name: string; displayName: string | null; description: string; publisher: string;
+  version: string; path: string;
+  components: { skills: string[]; agents: string[]; commands: string[]; rules: string[]; hooks: boolean; mcp: boolean };
+}): MarketplacePlugin {
+  return {
+    id: `plugin:${plugin.path}`,
+    name: plugin.displayName ?? plugin.name,
+    description: plugin.description,
+    publisher: plugin.publisher || 'Local',
+    hue: hueFor(plugin.name),
+    path: plugin.path,
+    installed: true,
+    detail: {
+      description: plugin.description,
+      mcps: plugin.components.mcp ? [plugin.name] : [],
+      skills: plugin.components.skills.map((name) => ({ name, description: '' })),
+      skillsTotal: plugin.components.skills.length,
+    },
+  };
+}
+
+/** Marketplace sections (one per imported marketplace) from host DTOs. */
+export function marketplaceSectionsFromMarkets(
+  markets: readonly {
+    name: string; path: string;
+    plugins: readonly { name: string; description: string; version: string }[];
+  }[],
+  installedNames: ReadonlySet<string>,
+): MarketplaceSection[] {
+  return markets.map((market) => ({
+    id: `marketplace:${market.name}`,
+    title: market.name,
+    total: market.plugins.length,
+    plugins: market.plugins.map((entry) => marketplaceEntryPlugin(market, entry, installedNames)),
+  }));
 }
 
 /** Case-insensitive name/description/path filter for one section's rows. */

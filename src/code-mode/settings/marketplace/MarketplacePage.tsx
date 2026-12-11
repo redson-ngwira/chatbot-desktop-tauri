@@ -4,16 +4,19 @@ import { invoke } from '@tauri-apps/api/core';
 import { useWorkspaceState } from '../../app/workspaceRoot.ts';
 import { Button, Input } from '../../ui/index.ts';
 import {
-  MARKETPLACE_PAGE_SIZE, marketplaceSectionsFromContext, remainingCount, visiblePlugins,
+  MARKETPLACE_PAGE_SIZE, installedPluginRow, marketplaceSectionsFromContext,
+  marketplaceSectionsFromMarkets, remainingCount, visiblePlugins,
   type MarketplacePlugin,
 } from './marketplaceData.ts';
+import { useMarketplaceCatalog } from './useMarketplaceCatalog.ts';
+import MarketplaceAdd from './MarketplaceAdd.tsx';
 import MarketplaceDetail from './MarketplaceDetail.tsx';
 import { AddButton, PluginTile } from './PluginBits.tsx';
 import { SKILL_CATALOG_CHANGED, useProjectContext } from '../useProjectContext.ts';
 import '../settings.css';
 import './marketplace.css';
 
-type Scope = 'all' | 'personal';
+type Scope = string;
 
 export interface MarketplacePageProps {
   folderName: string;
@@ -34,6 +37,7 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
   const discoverRef = useRef<HTMLDivElement>(null);
   const contextState = useProjectContext();
   const { root } = useWorkspaceState();
+  const catalog = useMarketplaceCatalog(root);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<{ error: boolean; text: string }>();
 
@@ -56,16 +60,31 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
   }
 
   const context = contextState.status === 'ready' ? contextState.context : null;
-  const sections = context ? marketplaceSectionsFromContext(scope === 'personal'
+  const installedNames = new Set((catalog.plugins ?? []).map((plugin) => plugin.name));
+  const marketSections = marketplaceSectionsFromMarkets(catalog.markets ?? [], installedNames);
+  const localSections = context ? marketplaceSectionsFromContext(scope === 'personal'
     ? { skills: context.skills.filter((skill) => skill.scope === 'user'), mcpServers: [] }
-    : context).filter((section) => scope === 'all' || section.id === 'skills') : [];
-  const discover = sections.length > 0 ? discoverPlugins(sections[0].plugins) : [];
+    : context) : [];
+  const installedSection = scope === 'personal' && catalog.plugins && catalog.plugins.length > 0 ? [{
+    id: 'installed',
+    title: 'Installed',
+    total: catalog.plugins.length,
+    plugins: catalog.plugins.map(installedPluginRow),
+  }] : [];
+  const sections = scope === 'all'
+    ? [...marketSections, ...localSections]
+    : scope === 'personal'
+      ? [...installedSection, ...localSections.filter((s) => s.id === 'skills')]
+      : marketSections.filter((s) => s.title === scope);
+  const discover = scope === 'all'
+    ? discoverPlugins(marketSections.flatMap((s) => s.plugins).filter((pl) => !pl.installed))
+    : [];
 
   return (
     <div className="cm-marketplace">
       <div className="cm-marketplace-inner">
         {selected ? (
-          <MarketplaceDetail plugin={selected} onBack={() => setSelected(null)} />
+          <MarketplaceDetail plugin={selected} onBack={() => setSelected(null)} onInstall={(pl) => void catalog.install(pl)} />
         ) : (
           <>
             <div className="cm-customize-head">
@@ -85,6 +104,8 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
             </div>
 
             {importResult ? <p className="cm-mp-empty" role={importResult.error ? 'alert' : 'status'}>{importResult.text}</p> : null}
+            {catalog.error ? <p className="cm-mp-empty" role="alert">{catalog.error}</p> : null}
+            {catalog.installing ? <p className="cm-mp-empty" role="status">Installing {catalog.installing}…</p> : null}
             <div className="cm-mp-scopes" role="group" aria-label="Marketplace scope">
               <button
                 type="button"
@@ -102,6 +123,22 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
               >
                 Personal
               </button>
+              {(catalog.markets ?? []).map((market) => (
+                <button
+                  key={market.name}
+                  type="button"
+                  className={`cm-customize-tab${scope === market.name ? ' cm-customize-tab--active' : ''}`}
+                  aria-pressed={scope === market.name}
+                  onClick={() => setScope(market.name)}
+                >
+                  {market.name}
+                </button>
+              ))}
+              <MarketplaceAdd
+                root={root}
+                onChanged={() => void catalog.reload()}
+                onMessage={(text, error) => setImportResult({ error, text })}
+              />
             </div>
 
             {contextState.status === 'unavailable' ? (
@@ -163,7 +200,9 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
                         <p className="cm-mp-empty">
                           {section.id === 'skills'
                             ? scope === 'personal' ? 'No personal skills found.' : 'No skills found.'
-                            : 'No MCP servers were discovered in .cursor/mcp.json for this project.'}
+                            : section.id.startsWith('marketplace:')
+                              ? 'No plugins in this marketplace yet. Import one with + Add Marketplace above.'
+                              : 'No MCP servers were discovered in .redchats/mcp.json or .cursor/mcp.json for this project.'}
                         </p>
                       ) : (
                         <div className="cm-mp-grid">
@@ -181,7 +220,7 @@ export default function MarketplacePage({ folderName, onManage }: MarketplacePag
                                   <span className="cm-mp-plugin-desc">{plugin.description}</span>
                                 </span>
                               </button>
-                              <AddButton plugin={plugin} />
+                              <AddButton plugin={plugin} onInstall={(pl) => void catalog.install(pl)} />
                             </div>
                           ))}
                         </div>

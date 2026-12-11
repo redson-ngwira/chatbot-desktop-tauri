@@ -18,8 +18,22 @@ export function PluginTile({
   );
 }
 
-/** Local badge: the host has no install path, so no Add action is offered. */
-export function AddButton({ plugin }: { plugin: MarketplacePlugin }) {
-  void plugin;
+/**
+ * Row action: "Installed" when present, an Add button when the
+ * entry is installable from a marketplace, else the Local badge.
+ */
+export function AddButton({ plugin, onInstall }: {
+  plugin: MarketplacePlugin;
+  onInstall?: (plugin: MarketplacePlugin) => void;
+}) {
+  if (plugin.installed) return <span className="cm-mp-added">Installed</span>;
+  if (onInstall && plugin.installMarketplacePath) {
+    return (
+      <button type="button" className="cm-mp-add-btn" onClick={() => onInstall(plugin)}
+        aria-label={`Add ${plugin.name}`}>
+        Add
+      </button>
+    );
+  }
   return <span className="cm-mp-added">Local</span>;
 }

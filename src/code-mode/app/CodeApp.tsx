@@ -372,6 +372,7 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
             <CustomizePage
               initialTab={customizeTabHint}
               onOpenMarketplace={() => setView('marketplace')}
+              onDone={() => setView('chat')}
             />
           ) : view === 'automations' ? (
             <AutomationsPane data={data} onRunStarted={runAutomationSession} />

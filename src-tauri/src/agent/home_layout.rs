@@ -181,6 +181,8 @@ pub fn component_dirs(base: &Path, folder: &str) -> Vec<PathBuf> {
         base.join(".redchats/plugins/local"),
         base.join(".redchats/plugins/cache"),
         base.join(".redchats/plugins"),
+        base.join(".cursor/plugins/local"),
+        base.join(".cursor/plugins/cache"),
     ] {
         let Ok(entries) = fs::read_dir(&parent) else { continue };
         let mut subs: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
