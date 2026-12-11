@@ -6,7 +6,7 @@
 // and no host is called. In Tauri an empty list is an honest empty
 // result (items []), never the fixture demo.
 import { useEffect, useState } from 'react';
-import { agentCanvasList } from '../bridge/ports/canvas.ts';
+import { agentCanvasList, agentCanvasReadHome } from '../bridge/ports/canvas.ts';
 import type { CanvasListItem } from '../bridge/ports/canvas.ts';
 import { codeReadFile } from '../bridge/ports/projects.ts';
 import type { BridgeInvoke } from '../bridge/ports/preview.ts';
@@ -41,8 +41,9 @@ export function filterCanvases(items: readonly CanvasListItem[], query: string):
  * Real source text of one discovered canvas (`code_read_file` under
  * the project root). The pane keeps original source available for inspection.
  */
-export async function loadCanvasSource(path: string, invoke?: BridgeInvoke, workspace?: string): Promise<string> {
+export async function loadCanvasSource(path: string, invoke?: BridgeInvoke, workspace?: string, home = false): Promise<string> {
   const root = workspace ?? await resolveProjectRoot(invoke);
+  if (home) return agentCanvasReadHome({ root, path }, invoke);
   const content = await codeReadFile({ root, path }, invoke);
   return content.text;
 }
@@ -53,7 +54,7 @@ export type CanvasSourceState =
   | { status: 'ready'; text: string }
   | { status: 'error'; error: string };
 
-export function useCanvasSource(path: string | null, workspace?: string): CanvasSourceState {
+export function useCanvasSource(path: string | null, workspace?: string, home = false): CanvasSourceState {
   const [state, setState] = useState<CanvasSourceState>({ status: 'idle' });
   const { root: workspaceRoot } = useWorkspaceState();
   const revision = useFilesChangedRefresh();
@@ -64,13 +65,13 @@ export function useCanvasSource(path: string | null, workspace?: string): Canvas
     }
     let cancelled = false;
     setState({ status: 'loading' });
-    loadCanvasSource(path, undefined, workspace)
+    loadCanvasSource(path, undefined, workspace, home)
       .then((text) => { if (!cancelled) setState({ status: 'ready', text }); })
       .catch((e: unknown) => {
         if (!cancelled) setState({ status: 'error', error: e instanceof Error ? e.message : String(e) });
       });
     return () => { cancelled = true; };
-  }, [path, workspaceRoot, workspace, revision]);
+  }, [path, workspaceRoot, workspace, revision, home]);
   return state;
 }
 

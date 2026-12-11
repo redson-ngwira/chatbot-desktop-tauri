@@ -27,6 +27,8 @@
 //! - `tickets`    run/ticket commands + approved-shell chat resume
 //! - `browser`    element pick, screenshots, annotate capture
 //! - `canvas`     canvas artifact registry + list
+//! - `home_layout` `~/.redchats/` + `<root>/.redchats/` folder tree
+//!   (scaffold, home canvas library, Customize folder listings)
 //! - `host`       external editor, clipboard seams, worktree seams,
 //!   persisted project registry (`projects.json`)
 //! - `plans`      per-session plan document store (`plans.json`
@@ -50,6 +52,7 @@ pub mod edit_undo;
 pub mod files;
 pub mod git;
 pub mod host;
+pub mod home_layout;
 pub mod ide;
 pub(crate) mod model_context;
 pub mod observability;

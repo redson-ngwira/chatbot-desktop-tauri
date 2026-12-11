@@ -56,7 +56,8 @@ GPUI client in `../desktop/` is out of scope: do not edit, delete or move it fro
 - `packages/chat-ui/` — **copy** of `../website/packages/chat-ui`. Edit in the
   website repo, then `npm run ui:sync`. Never fork here (see above).
 - `src-tauri/src/` — Rust bridge: `api/` (commands, events, headers, proxy,
-  state, error classification), `cookies/` (session jar, Rust-only),
+  state, error classification), `agent/home_layout.rs` (`~/.redchats/` +
+  `<root>/.redchats/` folder tree; spec `docs/implementation/redchats-home-layout.md`), `cookies/` (session jar, Rust-only),
   `code/` (checks, execution, actuation, protocol, git, ports' host side),
   `terminal/`, `preview/`, `browser.rs`, `clipboard.rs`, `folders.rs`,
   `lib.rs` (command registration behind the `"main"`-webview gate).

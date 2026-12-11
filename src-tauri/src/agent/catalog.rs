@@ -105,6 +105,10 @@ pub struct ExtendedProjectContext {
     pub(crate) agents: Vec<super::agent_profiles::AgentProfile>,
     pub retired_skills: Vec<RetiredSkill>,
     pub mcp_servers: Vec<McpServerDescriptor>,
+    /// Folder listings for Customize (P0 `home_layout`); populated
+    /// by the command wrapper, which knows the home directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub customize: Option<super::home_layout::CustomizeLists>,
 }
 
 /// `code_execution_capabilities` payload (`run.ts`
@@ -262,34 +266,40 @@ fn skill_summaries(root: &Path, scope: &str, notices: &mut Vec<String>) -> Vec<S
 }
 
 fn mcp_descriptors(root: &Path, notices: &mut Vec<String>) -> Vec<McpServerDescriptor> {
-    let config_path = root.join(".cursor").join("mcp.json");
-    let text = match fs::read_to_string(&config_path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
-        Err(e) => {
-            notices.push(format!(
-                "mcp config unreadable {}: {e}",
-                config_path.display()
-            ));
-            return Vec::new();
-        }
-    };
-    match redchats_mcp::McpConfig::from_json_str(&text) {
-        Ok(config) => config
-            .servers
-            .iter()
-            .map(|server| McpServerDescriptor {
-                id: server.name.clone(),
-                name: server.name.clone(),
-                generation: None,
-                tools: Vec::new(),
-            })
-            .collect(),
-        Err(e) => {
-            notices.push(format!("mcp config refused {}: {e}", config_path.display()));
-            Vec::new()
+    // Redchats home first, Cursor compat second; deduped by name.
+    let mut seen = std::collections::BTreeSet::new();
+    let mut out = Vec::new();
+    for config_path in [root.join(".redchats/mcp.json"), root.join(".cursor/mcp.json")] {
+        let text = match fs::read_to_string(&config_path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                notices.push(format!(
+                    "mcp config unreadable {}: {e}",
+                    config_path.display()
+                ));
+                continue;
+            }
+        };
+        match redchats_mcp::McpConfig::from_json_str(&text) {
+            Ok(config) => {
+                for server in &config.servers {
+                    if seen.insert(server.name.clone()) {
+                        out.push(McpServerDescriptor {
+                            id: server.name.clone(),
+                            name: server.name.clone(),
+                            generation: None,
+                            tools: Vec::new(),
+                        });
+                    }
+                }
+            }
+            Err(e) => {
+                notices.push(format!("mcp config refused {}: {e}", config_path.display()));
+            }
         }
     }
+    out
 }
 
 /// `code_project_context` core (pure over `root` + its ancestors).
@@ -307,6 +317,7 @@ pub fn project_context_inner(root: &Path) -> Result<ExtendedProjectContext, Stri
         agents: super::agent_profiles::discover(Some(&root), None),
         retired_skills: Vec::new(),
         mcp_servers,
+        customize: None,
     })
 }
 
@@ -358,6 +369,7 @@ pub fn code_project_context(app: tauri::AppHandle, root: String) -> Result<Exten
         }
         context.skills = skills.into_values().collect();
         context.agents = super::agent_profiles::discover(Some(Path::new(&root)), Some(&home));
+        context.customize = Some(super::home_layout::customize_lists(Path::new(&root), Some(&home)));
     }
     Ok(context)
 }

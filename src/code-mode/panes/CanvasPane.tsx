@@ -6,6 +6,7 @@ import { canvasDisplayName, filterCanvases, useCanvasList, useCanvasSource } fro
 import type { CanvasListItem } from './canvasHost.ts';
 import CanvasDocumentView from './CanvasDocumentView.tsx';
 import { CanvasPreview, HtmlCanvas } from './CanvasPreview.tsx';
+import { CanvasTsx } from './CanvasTsx.tsx';
 import { parseCanvasDocument, type CanvasDocument } from './canvasDocument.ts';
 import './panes.css';
 import './canvas.css';
@@ -23,9 +24,10 @@ export function CanvasPane({ initialStarted = false, initialPath, workspace, onC
   const [prevView, setPrevView] = useState<Exclude<CanvasView, 'list'>>('empty');
   const [listQuery, setListQuery] = useState('');
   const [previewError, setPreviewError] = useState('');
+  const [zoom, setZoom] = useState(1);
   const [selected, setSelected] = useState<CanvasListItem | null>(() =>
     initialPath ? { path: initialPath, title: null, component: null } : null);
-  const source = useCanvasSource(view === 'canvas' ? selected?.path ?? null : null, workspace);
+  const source = useCanvasSource(view === 'canvas' ? selected?.path ?? null : null, workspace, selected?.home ?? false);
 
   const toggleList = () => {
     if (view === 'list') { setView(prevView); return; }
@@ -62,10 +64,11 @@ export function CanvasPane({ initialStarted = false, initialPath, workspace, onC
           ) : null}
           {showNew || showDemo || discovered.length > 0 ? <p className="cvp-list-label">Recents</p> : null}
           {discovered.map((c) => (
-            <button key={c.path} type="button" className="cvp-list-row" title={c.path}
-              onClick={() => { setSelected(c); setView('canvas'); }}>
+            <button key={`${c.home ? 'home:' : ''}${c.path}`} type="button" className="cvp-list-row" title={c.path}
+              onClick={() => { setSelected(c); setZoom(1); setView('canvas'); }}>
               <PenTool aria-hidden="true" /> {canvasDisplayName(c)}
               {c.component && c.component !== canvasDisplayName(c) ? ` (${c.component})` : ''}
+              {c.home ? <span className="cvp-chip">home</span> : null}
             </button>
           ))}
           {showDemo ? (
@@ -126,6 +129,7 @@ export function CanvasPane({ initialStarted = false, initialPath, workspace, onC
   if (view === 'canvas' && selected) {
     const json = selected.path.endsWith('.canvas.json');
     const html = selected.path.endsWith('.canvas.html');
+    const tsx = selected.path.endsWith('.canvas.tsx');
     let document: CanvasDocument | undefined;
     let validationError: string | undefined;
     if (json && source.status === 'ready') {
@@ -146,10 +150,10 @@ export function CanvasPane({ initialStarted = false, initialPath, workspace, onC
           </button>
         </div>
         <div className="cvp-body">
-          {!json && !html ? (
-            <p className="cvp-lede">Create a preview of this TypeScript canvas.
+          {!json && !html && !tsx ? (
+            <p className="cvp-lede">This canvas format needs a preview.
               {onFeedback ? <button type="button" className="cvp-annotate" onClick={() => {
-                void onFeedback(`Create a self-contained .canvas.html preview from ${JSON.stringify(selected.path)}. Preserve the original file.`)
+                void onFeedback(`Create a live .canvas.tsx canvas at ${JSON.stringify(`canvases/preview.canvas.tsx`)} presenting the same content as ${JSON.stringify(selected.path)}. Preserve the original file.`)
                   .catch((error: unknown) => setPreviewError(String(error)));
               }}>Ask Agent</button> : null}
             </p>
@@ -162,13 +166,21 @@ export function CanvasPane({ initialStarted = false, initialPath, workspace, onC
           {validationError ? (
             <p className="cvp-callout" role="alert">
               <Info aria-hidden="true" />
-              <span>{validationError}</span>
+              <span>{validationError} Fix the document in its file
+                {onFeedback ? <button type="button" className="cvp-annotate" onClick={() => {
+                  void onFeedback(`Fix the canvas document at ${JSON.stringify(selected.path)} so it renders. Error: ${validationError}. Keep the same path and content intent.`)
+                    .catch((error: unknown) => setPreviewError(String(error)));
+                }}>Ask Agent to fix</button> : null}
+              </span>
             </p>
           ) : null}
-          {document || (html && source.status === 'ready') ? (
-            <CanvasPreview key={selected.path} file={selected.path} onFeedback={onFeedback}>
+          {document || ((html || tsx) && source.status === 'ready') ? (
+            <CanvasPreview key={`${selected.home ? 'home:' : ''}${selected.path}`} file={selected.path} onFeedback={onFeedback} zoom={zoom} onZoomChange={setZoom}>
               {document ? <CanvasDocumentView document={document} /> : null}
               {html && source.status === 'ready' ? <HtmlCanvas html={source.text} title={name} /> : null}
+              {tsx && source.status === 'ready' ? (
+                <CanvasTsx source={source.text} file={selected.path} componentName={selected.component} onFeedback={onFeedback} />
+              ) : null}
             </CanvasPreview>
           ) : null}
         </div>
