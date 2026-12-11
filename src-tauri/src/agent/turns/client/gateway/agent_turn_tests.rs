@@ -219,28 +219,29 @@ fn transcript_rejects_bad_args_duplicates_and_oversized_groups() {
 #[test]
 fn transcript_truncates_oldest_groups_to_entry_cap() {
     let mut history = Vec::new();
-    for i in 0..45 {
+    for i in 0..300 {
         history.push(user(&format!("u{i}"), &format!("prompt {i}")));
         history.push(assistant(&format!("a{i}"), &format!("answer {i}")));
     }
     history.push(user("u-final", "final prompt"));
-    // 91 projected entries -> oldest complete groups drop to <= 80.
+    // 601 projected entries -> oldest complete groups drain to the
+    // ~55% target (281 entries) with carried notes on the first user.
     let entries = agent_turn_transcript(&history).unwrap();
-    assert!(entries.len() <= 80, "len {}", entries.len());
-    assert_eq!(entries.len(), 79);
+    assert!(entries.len() <= 512, "len {}", entries.len());
+    assert_eq!(entries.len(), 281);
     assert_eq!(entries[0]["role"], "user");
     let first = entries[0]["content"].as_str().unwrap();
     assert!(first.contains("User request: \"prompt 0\""));
-    assert!(first.ends_with("prompt 6"));
+    assert!(first.ends_with("prompt 160"));
     assert_eq!(entries.last().unwrap()["content"], "final prompt");
 }
 
 #[test]
 fn transcript_keeps_finished_actions_when_an_active_turn_loses_old_rounds() {
     let mut history = vec![user("u1", "Inspect the repository")];
-    let big = "x".repeat(55_000);
-    for index in 1..=4 {
-        let round = if index < 4 { 1 } else { 2 };
+    let big = "x".repeat(300_000);
+    for index in 1..=12 {
+        let round = index;
         history.push(call_row(
             &format!("tool-1-{index}-r{round}"),
             &format!("call-{index}"),
@@ -251,20 +252,23 @@ fn transcript_keeps_finished_actions_when_an_active_turn_loses_old_rounds() {
         ));
     }
     let entries = agent_turn_transcript(&history).unwrap();
-    assert_eq!(roles(&entries), ["user", "assistant", "tool"]);
+    // Capped at 256K per result, the sole turn drains oldest rounds
+    // to the ~55% target, keeping the last four rounds verbatim.
+    assert_eq!(roles(&entries), ["user", "assistant", "tool", "assistant", "tool", "assistant", "tool", "assistant", "tool"]);
     let first = entries[0]["content"].as_str().unwrap();
     assert!(first.contains("Tool read_file finished for \"part-1.rs\""));
     assert!(first.contains("Tool read_file failed for \"part-2.rs\""));
     assert!(first.ends_with("Inspect the repository"));
-    assert_eq!(entries[1]["calls"][0]["id"], "call-4");
-    assert_eq!(entries[2]["content"], big);
+    assert_eq!(entries[7]["calls"][0]["id"], "call-12");
+    assert!(entries[8]["content"].as_str().unwrap().len() <= 256_000);
+    assert!(entries[8]["content"].as_str().unwrap().starts_with("xxx"));
 }
 
 #[test]
 fn transcript_truncates_oldest_groups_to_byte_cap_and_caps_content() {
-    let big = "x".repeat(50_000);
+    let big = "x".repeat(600_000);
     let mut history = Vec::new();
-    for i in 0..5 {
+    for i in 0..10 {
         history.push(user(&format!("u{i}"), &format!("prompt {i}")));
         history.push(assistant(&format!("a{i}"), &big));
     }
@@ -274,17 +278,17 @@ fn transcript_truncates_oldest_groups_to_byte_cap_and_caps_content() {
         .iter()
         .map(|e| e["content"].as_str().unwrap().len())
         .sum();
-    assert!(total <= 200_000, "total {total}");
+    assert!(total <= 2_000_000, "total {total}");
     assert_eq!(entries[0]["role"], "user");
     assert_eq!(entries.last().unwrap()["content"], "final");
     // Single over-long assistant content is capped at the backend limit.
     let history = vec![
         user("u1", "go"),
-        assistant("a1", &"y".repeat(70_000)),
+        assistant("a1", &"y".repeat(300_000)),
         user("u2", "again"),
     ];
     let entries = agent_turn_transcript(&history).unwrap();
-    assert!(entries[1]["content"].as_str().unwrap().len() <= 64_000);
+    assert!(entries[1]["content"].as_str().unwrap().len() <= 256_000);
 }
 
 #[test]
