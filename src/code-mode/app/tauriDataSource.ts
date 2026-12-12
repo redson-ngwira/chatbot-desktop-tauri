@@ -1,4 +1,4 @@
-import { createActiveTurns } from './activeTurns.ts';
+import { createActiveTurns, liveSessionStatus } from './activeTurns.ts';
 // Tauri-backed `CodeDataSource` (sync data.ts over async host commands; approvals/queue/editor/factory/events split out for size). Getters return cache copies; async results notify via DATA_CHANGED_EVENT. No reply fabricated.
 import { deriveSessionTitle, noteFirstSend, type ChatMessage, type CodeDataSource, type ContextCompactionNotice, type QueueOptions, type SendOptions, type SessionItem } from './data.ts';
 import { defaultInvoke, defaultListen, isTauriEnvironment, type TauriInvokeFn, type TauriListenFn } from './tauriEnv.ts';
@@ -291,6 +291,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
         }).catch(() => undefined);
       }
     });
+    notifyChanged(); // Sidebar status flips to running immediately.
     void job.catch((error: unknown) => reportTurnError(settledId, 'Send failed', error)).finally(() => {
       void queues.refresh(settledId);
       notifyChanged();
@@ -298,7 +299,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
   }
 
   return {
-    sessions(): SessionItem[] { if (!disposed) void ensureHydrate(); return sessionsCache.map((s) => ({ ...s })); },
+    sessions(): SessionItem[] { if (!disposed) void ensureHydrate(); return sessionsCache.map((s) => ({ ...s, status: liveSessionStatus(s.status, Boolean(activeTurns.get(s.id)), Boolean(approvals?.get(s.id))) })); },
     messages(sessionId: string): ChatMessage[] {
       if (archivedSessions.has(sessionId)) return [];
       if (!disposed && !isPendingId(sessionId)) void fetchMessages(sessionId);

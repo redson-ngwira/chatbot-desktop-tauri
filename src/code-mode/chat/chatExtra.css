@@ -7,8 +7,6 @@
   font-size: 12px;
 }
 
-.cm-live-progress { display: flex; align-items: center; gap: 8px; color: var(--cm-muted); font-size: 13px; }
-.cm-live-progress-icon { animation: cm-tool-spin 1s linear infinite; }
+.cm-live-progress { display: flex; align-items: center; gap: 6px; color: var(--cm-muted); font-size: 12.5px; }
+.cm-live-progress-icon { animation: cm-tool-spin 1s linear infinite; color: var(--cm-faint); }
 @media (prefers-reduced-motion: reduce) { .cm-live-progress-icon { animation: none; } }
-
-.cm-sent-mode { display: block; font-weight: 600; font-size: 11px; color: var(--cm-muted); margin-bottom: 3px; }

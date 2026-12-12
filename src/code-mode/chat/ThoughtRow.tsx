@@ -14,10 +14,12 @@ import './toolCall.css';
 export default function ThoughtRow({ label, body }: { label: string; body?: string }) {
   const [open, setOpen] = useState(false);
   const { verb, rest } = splitThoughtLabel(label);
+  // Durations take Cursor's dotted form ("Thought · 7s"); qualifiers
+  // keep the plain two-tone form ("Thought briefly").
   const head = (
     <>
       <span className="cm-thought-verb">{verb}</span>
-      {rest ? <span className="cm-thought-rest"> {rest}</span> : null}
+      {rest ? <span className="cm-thought-rest">{/^\d/.test(rest) ? ' · ' : ' '}{rest}</span> : null}
     </>
   );
   if (!body) {

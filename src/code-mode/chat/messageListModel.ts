@@ -4,6 +4,7 @@
 // LAST assistant turn group — earlier groups show the vote/copy/fork
 // icons with no time (23_04_00 vs 23_05_01, 00_43_24).
 import type { ChatMessage } from '../app/data.ts';
+import { sumFileStats } from './diffStat.ts';
 
 /** Index of the last assistant message, or -1 when there is none. */
 export function lastAssistantIndex(messages: ChatMessage[]): number {
@@ -36,70 +37,189 @@ export function splitThoughtLabel(label: string): { verb: string; rest: string }
 
 export type ToolChatMessage = Extract<ChatMessage, { kind: 'tool' }>;
 
+/**
+ * Cursor-style activity grammar (docs/ui-references/cursor-user/
+ * INVENTORY-1..4 + the 2026-12-12 screenshots): consecutive tools of
+ * one category render as ONE quiet line — verb, then its targets
+ * inline as file/command chips — instead of a card per call. A
+ * category change starts a new line (`Explored …`, `Searched …`,
+ * `Ran …`), so a mixed batch reads as Cursor's stacked activity
+ * rows. The line is present-tense while any of its tools is the
+ * host's live `running` row and flips to past tense on completion.
+ */
+export type ToolCategory = 'read' | 'search' | 'edit' | 'command' | 'task' | 'web' | 'other';
+
+export interface ActivityTarget {
+  /** Display text (path, command, or query) exactly as reported. */
+  text: string;
+  /** Owning tool (file chips resolve open actions from its name). */
+  tool: ToolChatMessage;
+  /** Chip flavor: file paths open, commands render mono, rest plain. */
+  kind: 'file' | 'command' | 'text';
+}
+
 export type MessageListItem =
   | { kind: 'message'; index: number }
-  | { kind: 'tool-group'; id: string; indexes: number[]; tools: ToolChatMessage[]; label: string };
+  | {
+    kind: 'activity';
+    id: string;
+    indexes: number[];
+    tools: ToolChatMessage[];
+    category: ToolCategory;
+    targets: ActivityTarget[];
+    /** Past-tense verb ("Explored", "Ran"); `verbProgressive` while live. */
+    verb: string;
+    verbProgressive: string;
+    /** Any tool carries the host `running` stat (live, not yet settled). */
+    running: boolean;
+    /** Any tool settled failed — the group opens so the error shows. */
+    failed: boolean;
+    /** Summed diff stat across the group, when any tool reports one. */
+    statAdd: number;
+    statDel: number;
+  };
 
-type ToolCategory = 'read' | 'edit' | 'command' | 'search' | 'task' | 'other';
+const READ_NAMES = new Set(['read_file', 'list_files', 'glob']);
+const EDIT_NAMES = new Set(['write_file', 'edit_file', 'apply_patch', 'create_directory', 'make_directory']);
+const SEARCH_NAMES = new Set(['search_files', 'grep', 'code_search', 'search']);
+const COMMAND_NAMES = new Set(['shell', 'terminal']);
+const WEB_NAME_PARTS = ['preview', 'web_search', 'web_fetch', 'browser'];
 
 export function toolRunCategory(tool: ToolChatMessage): ToolCategory {
   const name = (tool.name ?? '').toLowerCase();
-  if (name === 'read_file' || name === 'list_files') return 'read';
-  if (name === 'write_file' || name === 'edit_file' || name === 'apply_patch') return 'edit';
-  if (name === 'search_files' || name === 'grep' || name === 'code_search') return 'search';
+  if (READ_NAMES.has(name)) return 'read';
+  if (EDIT_NAMES.has(name)) return 'edit';
+  if (SEARCH_NAMES.has(name)) return 'search';
   if (name === 'task' || name === 'subagent') return 'task';
-  if (name.startsWith('run_') || name === 'shell' || name === 'terminal') return 'command';
+  if (COMMAND_NAMES.has(name) || name.startsWith('run_')) return 'command';
+  if (WEB_NAME_PARTS.some((part) => name.includes(part))) return 'web';
   const verb = tool.verb.toLowerCase();
-  if (verb.startsWith('read') || verb.startsWith('listed') || verb.startsWith('explored')) return 'read';
-  if (verb.startsWith('wrote') || verb.startsWith('edited') || verb.startsWith('created')) return 'edit';
-  if (verb.startsWith('searched') || verb.startsWith('grepped')) return 'search';
-  if (verb.startsWith('ran')) return 'command';
+  if (verb.startsWith('read') || verb.startsWith('listed') || verb.startsWith('explored') || verb.startsWith('reading') || verb.startsWith('exploring') || verb.startsWith('listing')) return 'read';
+  if (verb.startsWith('wrote') || verb.startsWith('edited') || verb.startsWith('created') || verb.startsWith('editing')) return 'edit';
+  if (verb.startsWith('searched') || verb.startsWith('grepped') || verb.startsWith('searching')) return 'search';
+  if (verb.startsWith('ran') || verb.startsWith('running')) return 'command';
+  if (verb.startsWith('delegated') || verb.startsWith('delegating')) return 'task';
+  if (verb.startsWith('inspected') || verb.startsWith('operated') || verb.startsWith('started') || verb.startsWith('inspecting')) return 'web';
   return 'other';
 }
 
-/** One-line summary for a collapsed run of consecutive tool rows. */
-export function summarizeToolRun(tools: readonly ToolChatMessage[]): string {
-  const paths = (cat: ToolCategory) =>
-    new Set(tools.filter((t) => toolRunCategory(t) === cat).map((t) => t.target)).size;
-  const count = (cat: ToolCategory) => tools.filter((t) => toolRunCategory(t) === cat).length;
-  const parts: string[] = [];
-  const files = paths('read');
-  if (files > 0) parts.push(`Explored ${files} file${files === 1 ? '' : 's'}`);
-  const edits = paths('edit');
-  if (edits > 0) parts.push(`Edited ${edits} file${edits === 1 ? '' : 's'}`);
-  const searches = count('search');
-  if (searches > 0) parts.push(`ran ${searches} search${searches === 1 ? '' : 'es'}`);
-  const commands = count('command');
-  if (commands > 0) parts.push(`ran ${commands} command${commands === 1 ? '' : 's'}`);
-  const tasks = count('task');
-  if (tasks > 0) parts.push(`spawned ${tasks} subagent${tasks === 1 ? '' : 's'}`);
-  if (parts.length === 0) return `${tools.length} tool call${tools.length === 1 ? '' : 's'}`;
-  return parts.join(', ');
+const WEB_PROGRESSIVE: Record<string, string> = {
+  inspected: 'Inspecting',
+  operated: 'Operating',
+  started: 'Starting',
+};
+
+/** Verb pair for one activity group (past + live progressive). */
+export function activityVerbs(
+  category: ToolCategory,
+  tools: readonly ToolChatMessage[],
+  distinctTargets: number,
+): { verb: string; verbProgressive: string } {
+  const multi = tools.length > 1 || distinctTargets > 1;
+  switch (category) {
+    case 'read': {
+      const listing = tools.every((t) => ['list_files', 'glob'].includes((t.name ?? '').toLowerCase()));
+      if (listing) return { verb: 'Listed', verbProgressive: 'Listing' };
+      return multi
+        ? { verb: 'Explored', verbProgressive: 'Exploring' }
+        : { verb: 'Read', verbProgressive: 'Reading' };
+    }
+    case 'search':
+      return { verb: 'Searched', verbProgressive: 'Searching' };
+    case 'edit':
+      return { verb: 'Edited', verbProgressive: 'Editing' };
+    case 'command':
+      return { verb: 'Ran', verbProgressive: 'Running' };
+    case 'task':
+      return { verb: 'Delegated', verbProgressive: 'Delegating' };
+    case 'web': {
+      const verb = tools[0]?.verb ?? 'Inspected';
+      return { verb, verbProgressive: WEB_PROGRESSIVE[verb.toLowerCase()] ?? verb };
+    }
+    default:
+      return { verb: tools[0]?.verb ?? 'Ran', verbProgressive: tools[0]?.verb ?? 'Running' };
+  }
 }
 
-/** Collapse runs of ≥3 consecutive tool messages into one group item. */
+/** Distinct display targets for one group, first-seen order kept. */
+export function activityTargets(
+  category: ToolCategory,
+  tools: readonly ToolChatMessage[],
+): ActivityTarget[] {
+  const seen = new Set<string>();
+  const targets: ActivityTarget[] = [];
+  for (const tool of tools) {
+    const text = tool.target;
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    const kind = category === 'command'
+      ? 'command'
+      : category === 'read' || category === 'edit'
+        ? 'file'
+        : 'text';
+    targets.push({ text, tool, kind });
+  }
+  return targets;
+}
+
+/** Summed `+add −del` across a group's tool stats (reported numbers only). */
+export function activityStat(tools: readonly ToolChatMessage[]): { add: number; del: number } {
+  const totals = sumFileStats(tools);
+  return totals ? { add: totals.add, del: totals.del } : { add: 0, del: 0 };
+}
+
+function toActivityItem(
+  indexes: number[],
+  tools: ToolChatMessage[],
+  category: ToolCategory,
+): MessageListItem {
+  const targets = activityTargets(category, tools);
+  const { verb, verbProgressive } = activityVerbs(category, tools, targets.length);
+  const { add, del } = activityStat(tools);
+  return {
+    kind: 'activity',
+    id: `activity-${indexes[0]}`,
+    indexes,
+    tools,
+    category,
+    targets,
+    verb,
+    verbProgressive,
+    running: tools.some((t) => (t.stat ?? '').trim().toLowerCase() === 'running'),
+    failed: tools.some((t) => (t.stat ?? '').trim().toLowerCase() === 'error' || (t.stat ?? '').trim().toLowerCase() === 'failed'),
+    statAdd: add,
+    statDel: del,
+  };
+}
+
+/**
+ * Group consecutive tool messages into activity lines: a run of the
+ * same category is one item; a category change (or any non-tool
+ * message) closes the current line. Single tools are lines too —
+ * Cursor renders `Read risk.py L1-162` as one quiet row, never a card.
+ */
 export function groupToolRuns(messages: readonly ChatMessage[]): MessageListItem[] {
   const items: MessageListItem[] = [];
-  let runStart = -1;
-  const flush = (endExclusive: number) => {
-    if (runStart === -1) return;
-    const indexes = Array.from({ length: endExclusive - runStart }, (_, i) => runStart + i);
-    if (indexes.length >= 3) {
-      const tools = indexes.map((i) => messages[i] as ToolChatMessage);
-      items.push({ kind: 'tool-group', id: `tools-${indexes[0]}`, indexes, tools, label: summarizeToolRun(tools) });
-    } else {
-      for (const index of indexes) items.push({ kind: 'message', index });
-    }
-    runStart = -1;
+  let runCategory: ToolCategory | null = null;
+  let runIndexes: number[] = [];
+  const flush = () => {
+    if (runCategory === null || runIndexes.length === 0) return;
+    const tools = runIndexes.map((i) => messages[i] as ToolChatMessage);
+    items.push(toActivityItem(runIndexes, tools, runCategory));
+    runCategory = null;
+    runIndexes = [];
   };
   messages.forEach((message, index) => {
-    if (message.kind === 'tool') {
-      if (runStart === -1) runStart = index;
-    } else {
-      flush(index);
+    if (message.kind !== 'tool') {
+      flush();
       items.push({ kind: 'message', index });
+      return;
     }
+    const category = toolRunCategory(message);
+    if (runCategory !== null && category !== runCategory) flush();
+    runCategory = category;
+    runIndexes.push(index);
   });
-  flush(messages.length);
+  flush();
   return items;
 }

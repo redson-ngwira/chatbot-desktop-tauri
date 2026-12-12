@@ -96,8 +96,7 @@ export default function AssistantTurn({
           </button>
           {workedOpen ? (
             <div className="cm-worked-detail">
-              {message.thoughtLabel ? `${message.thoughtLabel} · ` : ''}
-              {message.workedLabel}
+              {message.thoughtBody ?? message.thoughtLabel ?? `Worked for ${message.workedLabel}`}
             </div>
           ) : null}
         </>

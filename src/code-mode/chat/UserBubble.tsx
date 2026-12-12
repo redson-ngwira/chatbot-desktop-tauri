@@ -2,8 +2,6 @@ import { MousePointerClick } from 'lucide-react';
 import type { ComposerMode } from '../composer/composerLogic.ts';
 import './markdown.css';
 
-const MODE_LABELS: Record<ComposerMode, string> = { code: 'Agent', ask: 'Ask', plan: 'Plan', debug: 'Debug', multitask: 'Multitask' };
-
 const NUMBERED_ANNOTATION = /^(\d+)\.\s*([a-zA-Z]+):\s*(.+)$/;
 const SINGLE_ANNOTATION = /^([a-zA-Z][a-zA-Z0-9]*):\s*(.+)$/;
 const KNOWN_TAGS = new Set([
@@ -37,15 +35,17 @@ function parseAnnotations(text: string): AnnotationLine[] | null {
   return out;
 }
 
-export default function UserBubble({ text, mode }: { text: string; mode?: ComposerMode }) {
+export default function UserBubble({ text, mode: _mode }: { text: string; mode?: ComposerMode }) {
   // Screenshot 01_15_55: a sent `/canvas …` message keeps an orange
-  // `/canvas` prefix span; every other user text renders plain.
+  // `/canvas` prefix span; every other user text renders plain. The
+  // sent mode renders as a composer chip, never as a label on the
+  // bubble (Cursor user pills carry no mode text). `_mode` is accepted
+  // for call-site compatibility and intentionally not rendered.
   const isCanvas = text.startsWith('/canvas ');
   const annotations = isCanvas ? null : parseAnnotations(text);
   return (
     <div className="cm-user-row">
       <div className="cm-user-bubble">
-        {mode && MODE_LABELS[mode] ? <span className="cm-sent-mode">{MODE_LABELS[mode]}</span> : null}
         {annotations ? (
           <ol className="cm-annot-list">
             {annotations.map((note, i) => (

@@ -1,24 +1,23 @@
 import { useState } from 'react';
 import {
-  ArrowUpRight, Ban, Check, ChevronRight, Clock, File, LoaderCircle, ShieldAlert, XCircle,
+  Ban, ChevronRight, Clock, File, LoaderCircle, ShieldAlert, XCircle,
   type LucideIcon,
 } from 'lucide-react';
 import type { ChatMessage } from '../app/data.ts';
 import DiffBlock from './DiffBlock.tsx';
 import { WorkerPatchReview } from './WorkerPatchReview.tsx';
 import { countDiffStat, parseStat } from './diffStat.ts';
-import { toolDirectoryPath, toolFilePath } from './turnChanges.ts';
 import { searchToolRows } from './searchMatches.ts';
-import { deriveToolCallState, isPastTenseVerb, type ToolCallState } from './toolCallState.ts';
+import { deriveToolCallState, type ToolCallState } from './toolCallState.ts';
 import { highlightLines, tokClassName } from '../panes/codeHighlight.ts';
 import './toolCall.css';
 
 type ToolMessage = Extract<ChatMessage, { kind: 'tool' }>;
 
+/** Non-done states keep a small glyph; done/unknown rows are quiet text. */
 const STATE_ICON: Partial<Record<ToolCallState, LucideIcon>> = {
   queued: Clock,
   running: LoaderCircle,
-  done: Check,
   failed: XCircle,
   cancelled: Ban,
   approval: ShieldAlert,
@@ -26,26 +25,24 @@ const STATE_ICON: Partial<Record<ToolCallState, LucideIcon>> = {
 
 const STATE_LABEL: Partial<Record<ToolCallState, string>> = {
   queued: 'Queued',
-  running: 'Running',
   failed: 'Failed',
   cancelled: 'Cancelled',
   approval: 'Waiting for approval',
 };
 
 /**
- * Named tool-call card (verb + target + stat), six-state per
- * UI-SPEC. State derives only from present fields
- * (toolCallState.ts): done/unknown rows stay one-line narration,
- * failed rows open expanded with their detail, and the
- * queued/running/cancelled/approval looks appear only when the
- * stat or caller facts evidence them.
+ * Expanded detail for one tool inside an activity group (the group's
+ * header line carries verb + targets; this renders only the payload:
+ * diff, read content, search hits, or plain detail). Standalone use
+ * keeps the old self-expanding behavior: failed rows open by default.
  */
 export default function ToolRow({
   message,
   running = false,
   pendingApproval = false,
+  heading = false,
+  expanded,
   onOpenFile,
-  onOpenDirectory,
   onOpenSession,
 }: {
   message: ToolMessage;
@@ -53,25 +50,22 @@ export default function ToolRow({
   running?: boolean;
   /** This row's callId is the host pending approval (ChatSurface-derived). */
   pendingApproval?: boolean;
+  /** Show a small verb+target heading (multi-tool groups). */
+  heading?: boolean;
+  /** Detail visibility when controlled by the parent group; undefined = self-managed. */
+  expanded?: boolean;
   onOpenFile?: (path: string, line?: number) => void;
-  onOpenDirectory?: (path: string) => void;
   onOpenSession?: (id: string) => void;
 }) {
   const state = deriveToolCallState(message, { running, pendingApproval });
-  // Failed rows open by default (including rows that settle into
-  // failed via a host upsert); an explicit toggle wins afterwards.
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
-  const open = userOpen ?? state === 'failed';
+  const open = expanded ?? userOpen ?? state === 'failed';
   const stat = parseStat(countDiffStat(message.diff) ?? message.stat);
   const expandable = Boolean(
     message.detail || message.files || (message.diff && message.diff.length > 0),
   );
   const StateIcon = STATE_ICON[state];
   const stateLabel = STATE_LABEL[state];
-  const folder = state === 'done' ? toolDirectoryPath(message) : undefined;
-  const path = folder ?? (state === 'done' ? toolFilePath(message) : undefined);
-  const openTarget = folder ? onOpenDirectory : onOpenFile;
-  const Header = expandable ? 'button' : 'div';
   const childId = message.name === 'task'
     ? /^subagent (new-chat-\d+) /.exec(message.detail ?? '')?.[1] : undefined;
   const workerReview = childId
@@ -79,52 +73,39 @@ export default function ToolRow({
     : undefined;
   const searchRows = open && state === 'done' && message.detail && onOpenFile
     ? searchToolRows(message.name, message.detail) : null;
+  const showToggle = expanded === undefined && expandable;
 
   return (
-    <div
-      className="cm-tool-card"
-      data-state={state}
-      data-past={isPastTenseVerb(message.verb) || undefined}
-    >
-      <div className="cm-tool-heading">
-      <Header
-        type={expandable ? 'button' : undefined}
-        className="cm-tool-row"
-        data-verb={message.verb}
-        data-state={state}
-        data-expandable={expandable || undefined}
-        aria-expanded={expandable ? open : undefined}
-        aria-label={stateLabel ? `${message.verb} ${message.target} — ${stateLabel}` : undefined}
-        onClick={expandable ? () => setUserOpen(!open) : undefined}
-      >
-        {StateIcon ? (
-          <span className="cm-tool-state-icon" data-state={state} aria-hidden>
-            <StateIcon size={13} aria-hidden />
-          </span>
-        ) : null}
-        <span className="cm-tool-verb">{message.verb}</span>
-        <span className="cm-tool-target">{message.target}</span>
-        {stat?.add ? <span className="cm-tool-stat-add">{stat.add}</span> : null}
-        {stat?.del ? <span className="cm-tool-stat-del">{stat.del}</span> : null}
-        {stateLabel ? (
-          <span className="cm-tool-state-label" data-state={state}>{stateLabel}</span>
-        ) : null}
-        {expandable ? (
-          <ChevronRight size={13} className="cm-tool-chevron" data-open={open || undefined} aria-hidden />
-        ) : null}
-      </Header>
-      {path && openTarget ? (
-        <button type="button" className="cm-tool-open-file" onClick={() => openTarget(path)}
-          title={`Open ${path}`} aria-label={`Open ${path}`}>
-          <ArrowUpRight size={14} aria-hidden />
-        </button>
-      ) : childId && onOpenSession ? (
-        <button type="button" className="cm-tool-open-file" onClick={() => onOpenSession(childId)}
-          title="Open subagent conversation" aria-label="Open subagent conversation">
-          <ArrowUpRight size={14} aria-hidden />
-        </button>
+    <div className="cm-tool-detail-block" data-state={state}>
+      {heading ? (
+        <div className="cm-tool-detail-head">
+          {StateIcon ? (
+            <span className="cm-tool-state-icon" data-state={state} aria-hidden>
+              <StateIcon size={12} aria-hidden />
+            </span>
+          ) : null}
+          <span className="cm-activity-verb">{message.verb}</span>
+          <span className="cm-tool-detail-target">{message.target}</span>
+          {stat?.add ? <span className="cm-tool-stat-add">{stat.add}</span> : null}
+          {stat?.del ? <span className="cm-tool-stat-del">{stat.del}</span> : null}
+          {stateLabel ? (
+            <span className="cm-tool-state-label" data-state={state}>{stateLabel}</span>
+          ) : null}
+          {childId && onOpenSession ? (
+            <button type="button" className="cm-tool-open-session"
+              onClick={() => onOpenSession(childId)}>
+              Open subagent
+            </button>
+          ) : null}
+          {showToggle ? (
+            <button type="button" className="cm-tool-detail-toggle"
+              aria-expanded={open} aria-label={open ? 'Collapse details' : 'Show details'}
+              onClick={() => setUserOpen(!open)}>
+              <ChevronRight size={13} className="cm-tool-chevron" data-open={open || undefined} aria-hidden />
+            </button>
+          ) : null}
+        </div>
       ) : null}
-      </div>
       {workerReview ? <WorkerPatchReview reviewId={workerReview} /> : null}
       {open && message.files && message.files.length > 0 ? (
         <div className="cm-tool-files">

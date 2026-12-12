@@ -235,8 +235,8 @@ impl SessionService {
 
     /// Append a completed assistant message. `thought_label`, when
     /// given, renders as the message's thought row; `thought_body`
-    /// and `worked_label` start as `None` (a later wave fills them
-    /// from streaming/thinking state). If an assistant id was
+    /// stays `None` (provider reasoning is never persisted here) and
+    /// `worked_label` starts as `None`. If an assistant id was
     /// reserved via [`reserve_assistant_id`](Self::reserve_assistant_id)
     /// it becomes this message's id and the reservation is consumed
     /// (exactly once); otherwise a fresh counter id is minted.
@@ -247,6 +247,20 @@ impl SessionService {
         thread_id: &str,
         text: &str,
         thought_label: Option<&str>,
+        now_label: &str,
+    ) -> bool {
+        self.complete_assistant_labeled(thread_id, text, thought_label, None, now_label)
+    }
+
+    /// Like [`Self::complete_assistant`], additionally stamping the
+    /// measured whole-turn duration (`worked_label`, e.g. `"1m 9s"`)
+    /// the UI renders as its "Worked for …" row.
+    pub fn complete_assistant_labeled(
+        &mut self,
+        thread_id: &str,
+        text: &str,
+        thought_label: Option<&str>,
+        worked_label: Option<&str>,
         now_label: &str,
     ) -> bool {
         if self.engine.get(thread_id).is_none() {
@@ -262,7 +276,7 @@ impl SessionService {
             text: text.to_owned(),
             thought_label: thought_label.map(str::to_owned),
             thought_body: None,
-            worked_label: None,
+            worked_label: worked_label.map(str::to_owned),
         };
         let record = convert::protocol_message_to_record(message);
         self.engine.append_message(thread_id, record, now_label)
