@@ -74,6 +74,8 @@ const INSPECT_PREVIEW: &str = "inspect_browser_preview";
 const INTERACT_WITH_PREVIEW: &str = "interact_with_browser_preview";
 const START_DEV_SERVER: &str = "start_dev_server";
 const STOP_DEV_SERVER: &str = "stop_dev_server";
+const WEB_FETCH: &str = "web_fetch";
+const WEB_SEARCH: &str = "web_search";
 
 /// One observable step of a turn, in emission order.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -46,6 +46,14 @@ impl ModelClient for DeltaTapClient {
         crate::preview::dev_server::stop_for_agent(app, &self.session_id)
     }
 
+    fn can_fetch_web(&self) -> bool {
+        self.app.is_some()
+    }
+
+    fn fetch_url(&self, url: &str) -> Result<String, String> {
+        crate::preview::web_fetch::fetch_url_text(url)
+    }
+
     fn can_inspect_preview(&self) -> bool {
         self.app.as_ref().is_some_and(|app| {
             let store = app.state::<crate::preview::PreviewStore>();
