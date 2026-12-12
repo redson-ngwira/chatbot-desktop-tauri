@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import * as React from 'react';
 import * as JsxRuntime from 'react/jsx-runtime';
 import ts from 'typescript';
-import { compileCanvasSource } from './canvasRuntime.ts';
+import { compileCanvasSource, friendlyCanvasError } from './canvasRuntime.ts';
 
 const sdk = {
   Stat: ({ label, value }: { label: string; value: unknown }) => `${label}=${String(value)}`,
@@ -49,7 +49,26 @@ describe('canvasRuntime compile', () => {
   it('reports syntax errors as compile errors, not source dumps', () => {
     assert.throws(
       () => compileCanvasSource('export default function {', requireMap, tsLib),
-      /Canvas compile error:/,
+      /Canvas compile error at line 1, column \d+:/,
+    );
+  });
+
+  it('locates JSX syntax errors by line and column (HTML comments)', () => {
+    const source = [
+      'export default function Board() {',
+      '  return (<!-- not a JSX comment --><div />);',
+      '}',
+    ].join('\n');
+    assert.throws(
+      () => compileCanvasSource(source, requireMap, tsLib),
+      /Canvas compile error at line 2, column \d+: .*expected/,
+    );
+  });
+
+  it('names the hooks fix for top-level hook calls', () => {
+    assert.match(
+      friendlyCanvasError('Invalid hook call. Hooks can only be called inside a component.'),
+      /must be called inside the exported component/,
     );
   });
 

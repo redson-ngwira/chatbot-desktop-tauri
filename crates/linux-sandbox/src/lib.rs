@@ -21,5 +21,8 @@ pub mod mounts;
 
 pub use bwrap::ensure_available;
 pub use dns::{DNS_POLICY_DENIED, dns_access_for_plan, effective_dns_access};
-pub use launcher::{SandboxError, SandboxOutput, run_sandboxed};
+pub use launcher::{
+    BoundedOutput, SandboxError, SandboxOutput, run_bounded, run_sandboxed,
+    run_sandboxed_with_timeout,
+};
 pub use mounts::{MountSpec, policy_mounts};

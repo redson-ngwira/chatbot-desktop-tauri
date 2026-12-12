@@ -19,7 +19,7 @@ export interface CanvasRequireMap {
 interface TsModule {
   transpileModule: (code: string, opts: unknown) => {
     outputText: string;
-    diagnostics?: { messageText?: { messageText?: string } | string; category?: number }[];
+    diagnostics?: { messageText?: { messageText?: string } | string; category?: number; start?: number }[];
   };
   ModuleKind: { CommonJS: number };
   ScriptTarget: { ES2020: number };
@@ -34,12 +34,36 @@ export async function loadTypeScript(): Promise<TsModule> {
 
 const ALLOWED = ['react', 'react/jsx-runtime', 'cursor/canvas', 'redchats/canvas'];
 
-function diagnosticText(ts: TsModule, diagnostics: NonNullable<ReturnType<TsModule['transpileModule']>['diagnostics']>): string {
+function diagnosticText(
+  source: string,
+  diagnostics: NonNullable<ReturnType<TsModule['transpileModule']>['diagnostics']>,
+): string {
   const first = diagnostics[0];
   if (!first) return 'Canvas failed to compile.';
   const msg = first.messageText;
   const text = typeof msg === 'string' ? msg : (msg?.messageText ?? 'Canvas failed to compile.');
+  // Position beats a bare message: "Identifier expected" alone sends
+  // the fixer on a hunt; "line 30, column 8" points at the token.
+  if (typeof first.start === 'number' && first.start >= 0 && first.start <= source.length) {
+    const before = source.slice(0, first.start);
+    const line = before.split('\n').length;
+    const column = first.start - before.lastIndexOf('\n');
+    return `Canvas compile error at line ${line}, column ${column}: ${text}`;
+  }
   return `Canvas compile error: ${text}`;
+}
+
+/**
+ * One-line, actionable rendering of canvas load/render failures.
+ * The invalid-hook-call shape is the common authoring mistake
+ * (hooks at module top level) — name the fix instead of React's
+ * dispatcher prose.
+ */
+export function friendlyCanvasError(message: string): string {
+  if (/invalid hook call/i.test(message) || /hooks can only be called/i.test(message)) {
+    return `${message} Hooks (useMemo, useHostTheme, useCanvasState, …) must be called inside the exported component, not at the top level of the file.`;
+  }
+  return message;
 }
 
 /**
@@ -64,7 +88,7 @@ export function compileCanvasSource(
     reportDiagnostics: true,
   });
   if (result.diagnostics && result.diagnostics.length > 0) {
-    throw new Error(diagnosticText(ts, result.diagnostics));
+    throw new Error(diagnosticText(source, result.diagnostics));
   }
   const moduleRecord: { exports: Record<string, unknown> } = { exports: {} };
   const requireFn = (id: string): unknown => {

@@ -8,6 +8,23 @@ pub(super) fn retryable(status: reqwest::StatusCode) -> bool {
     matches!(status.as_u16(), 429 | 502 | 503)
 }
 
+/// Backoff before retry attempt `attempt` (1-based failure count),
+/// or `None` when the pre-stream retry budget is spent. The free-tier
+/// backend cold-starts for tens of seconds (connection refused /
+/// 502 while the instance wakes), so pre-stream failures retry on
+/// 1s→2s→4s→8s→15s (~30s total) — safe because no reply byte has
+/// been consumed yet. The surrounding cancel select aborts sleeps.
+pub(super) fn retry_backoff(attempt: u32) -> Option<std::time::Duration> {
+    match attempt {
+        1 => Some(std::time::Duration::from_secs(1)),
+        2 => Some(std::time::Duration::from_secs(2)),
+        3 => Some(std::time::Duration::from_secs(4)),
+        4 => Some(std::time::Duration::from_secs(8)),
+        5 => Some(std::time::Duration::from_secs(15)),
+        _ => None,
+    }
+}
+
 pub(super) fn error_detail(value: &Value, body: &str) -> String {
     value
         .get("error")

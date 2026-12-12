@@ -13,8 +13,10 @@
 //! returned as a successful [`SandboxOutput`] with `success: false` and
 //! the child's exit status, so callers can inspect stdout/stderr.
 
+use std::io::Read;
 use std::path::Path;
-use std::process::{Command, ExitStatus};
+use std::process::{Command, ExitStatus, Stdio};
+use std::time::{Duration, Instant};
 
 use redchats_sandboxing::{SandboxPlan, detect_backend};
 use thiserror::Error;
@@ -115,6 +117,112 @@ pub fn run_sandboxed(plan: &SandboxPlan) -> Result<SandboxOutput, SandboxError> 
         status: output.status,
         stdout: output.stdout,
         stderr: output.stderr,
+    })
+}
+
+/// Captured result of a bounded child run.
+pub struct BoundedOutput {
+    pub status: ExitStatus,
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    /// The child exceeded the deadline and was killed.
+    pub timed_out: bool,
+}
+
+/// Spawn `command` (stdout/stderr piped), wait bounded by `timeout`,
+/// kill on expiry, and collect whatever the pipes produced. Reader
+/// threads drain both pipes concurrently so a chatty child cannot
+/// deadlock on a full pipe while we poll.
+pub fn run_bounded(command: &mut Command, timeout: Duration) -> std::io::Result<BoundedOutput> {
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = command.spawn()?;
+    let mut out_pipe = child.stdout.take().expect("stdout piped");
+    let mut err_pipe = child.stderr.take().expect("stderr piped");
+    let out_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = out_pipe.read_to_end(&mut buf);
+        buf
+    });
+    let err_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = err_pipe.read_to_end(&mut buf);
+        buf
+    });
+    let started = Instant::now();
+    let mut timed_out = false;
+    let status = loop {
+        match child.try_wait()? {
+            Some(status) => break status,
+            None if started.elapsed() >= timeout => {
+                timed_out = true;
+                let _ = child.kill();
+                break child.wait()?;
+            }
+            None => std::thread::sleep(Duration::from_millis(25)),
+        }
+    };
+    let stdout = out_thread.join().unwrap_or_default();
+    let stderr = err_thread.join().unwrap_or_default();
+    Ok(BoundedOutput {
+        status,
+        stdout,
+        stderr,
+        timed_out,
+    })
+}
+
+/// [`run_sandboxed`] with a wall-clock bound: a child that outlives
+/// `timeout` is killed and reported as unsuccessful output whose
+/// stderr ends with a timeout note (never an `Err` — the command
+/// ran, then was stopped).
+pub fn run_sandboxed_with_timeout(
+    plan: &SandboxPlan,
+    timeout: Duration,
+) -> Result<SandboxOutput, SandboxError> {
+    // Reuse the refusal checks by attempting the unbounded spawn path
+    // is wasteful; instead validate here identically: applied plan,
+    // bwrap program, available backend — same order as run_sandboxed.
+    if !plan.applied {
+        return Err(SandboxError::InvalidPlan {
+            reason: format!(
+                "plan for '{}' is not marked applied; refusing to run it and \
+                 call the result sandboxed",
+                plan.program
+            ),
+        });
+    }
+    let program_name = Path::new(&plan.program)
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if program_name != "bwrap" {
+        return Err(SandboxError::InvalidPlan {
+            reason: format!(
+                "plan program '{}' is not bwrap; this launcher only executes \
+                 bwrap plans and never runs commands unsandboxed",
+                plan.program
+            ),
+        });
+    }
+    if !detect_backend().available {
+        return Err(SandboxError::BackendMissing {
+            program: plan.program.clone(),
+        });
+    }
+    let bounded = run_bounded(Command::new(&plan.program).args(&plan.args), timeout)
+        .map_err(|source| SandboxError::Spawn { source })?;
+    let mut stderr = bounded.stderr;
+    if bounded.timed_out {
+        stderr.extend_from_slice(
+            format!("\n[sandbox] command timed out after {}s and was killed", timeout.as_secs())
+                .as_bytes(),
+        );
+    }
+    Ok(SandboxOutput {
+        success: bounded.status.success() && !bounded.timed_out,
+        status: bounded.status,
+        stdout: bounded.stdout,
+        stderr,
     })
 }
 
