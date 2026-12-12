@@ -101,6 +101,11 @@ pub struct ToolHandlers {
     /// documented honestly in [`shell`]; `Some` means every allowed
     /// shell command runs through the sandbox launcher, fail-closed.
     sandbox_policy: Option<SandboxPolicy>,
+    /// Wall-clock bound for one shell command (direct and sandboxed).
+    /// Default 60s — the bound the tool descriptions promise; a
+    /// command that outlives it is killed and reported as timed out
+    /// instead of blocking the turn forever.
+    command_timeout: std::time::Duration,
     /// Optional whole-text spiller for over-cap tool outputs
     /// (host-owned store; returns the locator). `None` = plain
     /// truncation.
@@ -160,6 +165,7 @@ impl ToolHandlers {
         Ok(Self {
             root: canonical,
             sandbox_policy: None,
+            command_timeout: std::time::Duration::from_secs(60),
             spiller: None,
             worker_allocator: None,
             agent_profiles: Default::default(),
@@ -212,6 +218,18 @@ impl ToolHandlers {
     pub fn with_sandbox_policy(mut self, policy: SandboxPolicy) -> Self {
         self.sandbox_policy = Some(policy);
         self
+    }
+
+    /// Bound every shell command to `timeout` (default 60s): expiry
+    /// kills the child and reports a timeout on stderr with no exit
+    /// code, instead of blocking the turn until a human cancels.
+    pub fn with_command_timeout(mut self, timeout: std::time::Duration) -> Self {
+        self.command_timeout = timeout;
+        self
+    }
+
+    pub(crate) fn command_timeout(&self) -> std::time::Duration {
+        self.command_timeout
     }
 
     /// Build handlers from `root` and `config`, applying a sandbox

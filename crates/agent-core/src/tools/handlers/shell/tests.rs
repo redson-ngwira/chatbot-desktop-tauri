@@ -293,6 +293,27 @@ fn sandboxed_touch_in_read_only_root_fails_and_writes_nothing() {
 }
 
 #[test]
+fn command_exceeding_timeout_is_killed_and_reported() {
+    let (handlers, root) = setup("shell-command-timeout");
+    let handlers = handlers.with_command_timeout(std::time::Duration::from_millis(250));
+    let started = std::time::Instant::now();
+    let outcome = handlers.shell_tool("sleep 30", &Policy::empty(), |_| Decision::Allow);
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(10),
+        "timeout must bound the wait, took {:?}",
+        started.elapsed()
+    );
+    match outcome {
+        ShellOutcome::Executed { stderr, code, .. } => {
+            assert_eq!(code, None, "killed child has no exit code");
+            assert!(stderr.contains("timed out"), "{stderr}");
+        }
+        other => panic!("expected Executed timeout, got {other:?}"),
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn missing_program_is_executed_with_spawn_failure_on_stderr() {
     let (handlers, root) = setup("shell-missing-program");
     let outcome = handlers.shell_tool("redchats-no-such-program-xyz", &Policy::empty(), |_| {

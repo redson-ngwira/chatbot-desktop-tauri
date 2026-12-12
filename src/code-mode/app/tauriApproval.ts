@@ -107,6 +107,13 @@ export function createApprovalStore(deps: ApprovalStoreDeps): ApprovalStore {
     async decide(sessionId, decision) {
       const stored = pendingApprovals.get(sessionId);
       if (!stored) return;
+      // Clear optimistically: the host command runs the whole resumed
+      // turn before returning, so waiting for it leaves the card (and
+      // its disabled buttons) on screen for the entire turn. A failed
+      // decide re-syncs from the host getter below and the card
+      // returns for retry; a renewed needs_approval re-sets it.
+      set(sessionId, null);
+      deps.notify();
       try {
         const result = await call<ApprovalTurnResult>('agent_decide_approval', {
           sessionId, callId: stored.callId, decision,

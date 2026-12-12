@@ -265,8 +265,10 @@ impl GatewayConversationClient {
                 }
             };
             if !status.is_success() {
-                if attempt < 2 && retryable(status) {
-                    std::thread::sleep(Duration::from_secs(1));
+                if retryable(status)
+                    && let Some(delay) = helpers::retry_backoff(attempt)
+                {
+                    std::thread::sleep(delay);
                     continue;
                 }
                 return Err(RoundFailure::from_status(status, &text, "create"));
@@ -324,8 +326,8 @@ impl GatewayConversationClient {
             {
                 Ok(response) => response,
                 Err(error) => {
-                    if attempt < 2 {
-                        std::thread::sleep(Duration::from_secs(1));
+                    if let Some(delay) = helpers::retry_backoff(attempt) {
+                        std::thread::sleep(delay);
                         continue;
                     }
                     return Err(RoundFailure::Fatal(format!(
@@ -344,8 +346,10 @@ impl GatewayConversationClient {
                 )));
             }
             if !status.is_success() {
-                if attempt < 2 && retryable(status) {
-                    std::thread::sleep(Duration::from_secs(1));
+                if retryable(status)
+                    && let Some(delay) = helpers::retry_backoff(attempt)
+                {
+                    std::thread::sleep(delay);
                     continue;
                 }
                 return Err(RoundFailure::from_status(status, &text, "messages"));

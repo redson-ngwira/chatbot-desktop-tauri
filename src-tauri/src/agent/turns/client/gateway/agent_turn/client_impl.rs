@@ -86,9 +86,16 @@ impl GatewayConversationClient {
             let response = match request.send().await {
                 Ok(response) => response,
                 Err(error) => {
-                    if attempt < 2 {
-                        tokio::time::sleep(Duration::from_secs(1)).await;
+                    // Nothing consumed yet: retry connection-level
+                    // failures on the cold-start backoff schedule.
+                    if let Some(delay) = super::super::helpers::retry_backoff(attempt) {
+                        tokio::time::sleep(delay).await;
                         continue;
+                    }
+                    if error.is_connect() || error.is_timeout() {
+                        return Err(format!(
+                            "gateway agent turn failed: could not reach the agent server after retries ({error}). Check your connection, then send again."
+                        ));
                     }
                     return Err(format!("gateway agent turn request failed: {error}"));
                 }
@@ -110,9 +117,11 @@ impl GatewayConversationClient {
                     tokio::time::sleep(Duration::from_secs(seconds)).await;
                     continue;
                 }
-                if attempt < 2 && status != reqwest::StatusCode::TOO_MANY_REQUESTS
-                    && (retryable(status) || status == reqwest::StatusCode::CONFLICT) {
-                    tokio::time::sleep(Duration::from_secs(1)).await;
+                if status != reqwest::StatusCode::TOO_MANY_REQUESTS
+                    && (retryable(status) || status == reqwest::StatusCode::CONFLICT)
+                    && let Some(delay) = super::super::helpers::retry_backoff(attempt)
+                {
+                    tokio::time::sleep(delay).await;
                     continue;
                 }
                 let bytes = read_bounded_body(response, 8_192).await.unwrap_or_default();

@@ -9,7 +9,7 @@ import * as React from 'react';
 import * as JsxRuntime from 'react/jsx-runtime';
 import { Info } from 'lucide-react';
 import * as CanvasSdk from './canvasSdk.tsx';
-import { compileCanvas, type CanvasComponent } from './canvasRuntime.ts';
+import { compileCanvas, friendlyCanvasError, type CanvasComponent } from './canvasRuntime.ts';
 import { loadCanvasData, saveCanvasData } from './canvasHost.ts';
 import { isTauriAvailable } from './browserPreview.ts';
 import { agentOpenInEditor } from '../bridge/ports/ide.ts';
@@ -119,7 +119,7 @@ export function CanvasTsx({ source, file, componentName, home = false, onFeedbac
     compileCanvas(source, requireMap, componentName)
       .then((compiled) => { if (!cancelled) setComponent(() => compiled); })
       .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+        if (!cancelled) setError(friendlyCanvasError(e instanceof Error ? e.message : String(e)));
       });
     return () => { cancelled = true; };
   }, [source, requireMap, componentName, stateReady]);
@@ -131,7 +131,8 @@ export function CanvasTsx({ source, file, componentName, home = false, onFeedbac
     try {
       await onFeedback(
         `Fix the existing canvas file ${JSON.stringify(file)} so it renders. Error: ${message.slice(0, 500)}\n\n`
-        + `Keep the same path. Import only from 'cursor/canvas', default-export the component, keep all data inline and labelled.`,
+        + `Keep the same path. Import only from 'cursor/canvas', default-export the component, keep all data inline and labelled. `
+        + `Inside JSX use {/* ... */} comments (never HTML <!-- --> comments), and call hooks (useMemo, useHostTheme, useCanvasState) only inside the exported component body — never at the top level of the file.`,
       );
     } catch (e) {
       setFixError(String(e));
@@ -161,7 +162,7 @@ export function CanvasTsx({ source, file, componentName, home = false, onFeedbac
   return (
     <div data-canvas-root={file}>
       {actionError ? <p className="cvp-callout" role="alert">{actionError}</p> : null}
-      <CanvasErrorBoundary resetKey={source} onError={(m) => { if (!error) setError(m); }}>
+      <CanvasErrorBoundary resetKey={source} onError={(m) => { if (!error) setError(friendlyCanvasError(m)); }}>
         <Comp />
       </CanvasErrorBoundary>
     </div>

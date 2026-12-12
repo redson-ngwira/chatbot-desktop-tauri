@@ -29,17 +29,21 @@
 //!   [`ToolHandlers::sandboxed_from_config`]; this handler does not
 //!   read config itself.
 //!
-//! There is deliberately **no timeout**: the handler waits until
-//! the process exits. Callers who need bounded waits must supervise
-//! or wrap execution themselves; a command that never exits will
-//! block the turn. Shell operators (`>`, `|`, `;`, ...) are not
-//! interpreted — they are literal arguments (and redirection-shaped
-//! commands classify as mutating, so they normally need approval).
+//! Every run is **bounded** by the handlers' command timeout
+//! (default 60s, the bound the tool descriptions promise): a child
+//! that outlives it is killed and reported as an `Executed` outcome
+//! with partial output, a timeout note on stderr, and no exit code
+//! — never an indefinite block on the turn. Shell operators (`>`,
+//! `|`, `;`, ...) are not interpreted — they are literal arguments
+//! (and redirection-shaped commands classify as mutating, so they
+//! normally need approval).
 
 use std::process::Command;
 
 use redchats_execpolicy_rules::{Decision, Policy};
-use redchats_linux_sandbox::{SandboxError, SandboxOutput, run_sandboxed};
+use redchats_linux_sandbox::{
+    SandboxError, SandboxOutput, run_bounded, run_sandboxed_with_timeout,
+};
 use redchats_sandboxing::plan_for;
 use redchats_shell_command::{CommandClass, classify, split_words};
 
@@ -103,7 +107,7 @@ impl ToolHandlers {
     /// An `Allow` verdict runs the command sandboxed when these
     /// handlers carry a sandbox policy, and directly on the host
     /// otherwise (the default). See the module docs for the
-    /// no-shell, no-timeout, and fail-closed semantics.
+    /// no-shell, bounded-timeout, and fail-closed semantics.
     pub fn shell_tool<F>(&self, command: &str, policy: &Policy, classifier: F) -> ShellOutcome
     where
         F: Fn(&[String]) -> Decision,
@@ -144,7 +148,8 @@ impl ToolHandlers {
     ///
     /// Sandboxed handlers plan the command and run it through the
     /// fail-closed sandbox launcher (see the module docs); direct
-    /// handlers spawn it themselves. Direct spawn failures are
+    /// handlers spawn it themselves. Both paths are bounded by the
+    /// handlers' command timeout. Direct spawn failures are
     /// reported as an `Executed` outcome with `code: None` and the
     /// failure in `stderr` (see [`ShellOutcome::Executed`]) — kept
     /// for backward compatibility; the sandboxed path instead maps
@@ -152,21 +157,30 @@ impl ToolHandlers {
     /// [`ShellOutcome::SandboxUnavailable`] because there the
     /// command definitely did not run.
     fn run(&self, words: &[String]) -> ShellOutcome {
+        let timeout = self.command_timeout();
         if let Some(policy) = self.sandbox_policy() {
             let plan = plan_for(policy, words, self.root());
-            return outcome_from_sandbox_result(run_sandboxed(&plan));
+            return outcome_from_sandbox_result(run_sandboxed_with_timeout(&plan, timeout));
         }
         let (program, args) = words.split_first().expect("non-empty words");
-        match Command::new(program)
-            .args(args)
-            .current_dir(self.root())
-            .output()
-        {
-            Ok(output) => ShellOutcome::Executed {
-                stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-                stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-                code: output.status.code(),
-            },
+        match run_bounded(
+            Command::new(program).args(args).current_dir(self.root()),
+            timeout,
+        ) {
+            Ok(output) => {
+                let mut stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+                if output.timed_out {
+                    stderr.push_str(&format!(
+                        "\n[redchats] command timed out after {}s and was killed",
+                        timeout.as_secs()
+                    ));
+                }
+                ShellOutcome::Executed {
+                    stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+                    stderr,
+                    code: output.status.code(),
+                }
+            }
             Err(source) => ShellOutcome::Executed {
                 stdout: String::new(),
                 stderr: format!("failed to start command {program}: {source}"),
