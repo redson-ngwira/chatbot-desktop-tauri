@@ -73,6 +73,7 @@ pub(super) const MAX_SUBAGENTS_PER_TURN: usize = 2;
 const INSPECT_PREVIEW: &str = "inspect_browser_preview";
 const INTERACT_WITH_PREVIEW: &str = "interact_with_browser_preview";
 const START_DEV_SERVER: &str = "start_dev_server";
+const STOP_DEV_SERVER: &str = "stop_dev_server";
 
 /// One observable step of a turn, in emission order.
 #[derive(Debug, Clone, PartialEq, Eq)]

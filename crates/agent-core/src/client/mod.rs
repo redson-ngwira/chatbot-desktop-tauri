@@ -73,6 +73,12 @@ pub trait ModelClient {
         Err("Development servers are unavailable in this host.".into())
     }
 
+    /// Stop this conversation's dev server (`stop_dev_server` tool).
+    /// Default: unavailable in this host, mirroring start.
+    fn stop_dev_server(&self) -> Result<String, String> {
+        Err("Development servers are unavailable in this host.".into())
+    }
+
     /// Whether the host has permission to inspect a preview for this turn.
     fn can_inspect_preview(&self) -> bool {
         false
