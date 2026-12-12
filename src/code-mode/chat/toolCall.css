@@ -141,14 +141,68 @@
 .cm-tool-search-excerpt { font: 11px/1.45 ui-monospace, monospace; overflow-wrap: anywhere; }
 .cm-tool-search-note { display: block; padding: 5px 8px; color: var(--cm-muted); font-size: 12px; }
 
-.cm-tool-group { margin: 2px 0; }
-.cm-tool-group-row {
-  display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent;
-  font: inherit; font-size: 12.5px; color: var(--cm-muted, #6e6e6e); cursor: pointer; padding: 3px 2px;
+/* Activity lines: one quiet Cursor row per same-category tool run.
+   Verb carries the tense (progressive live, past settled); targets
+   stay inline as chips so a collapsed line still names its files. */
+.cm-activity { margin: 1px 0; }
+.cm-activity-row {
+  display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 5px;
+  font-size: 12.5px; line-height: 1.55; color: var(--cm-muted);
+  padding: 1px 0;
 }
-.cm-tool-group-row:hover { color: inherit; }
-.cm-tool-group .cm-tool-chevron { transition: transform 120ms ease; }
-.cm-tool-group .cm-tool-chevron[data-open] { transform: rotate(90deg); }
-.cm-tool-group-body { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 6px 8px; }
+.cm-activity-row[data-expandable='true'] { cursor: pointer; }
+.cm-activity[data-running='true'] .cm-activity-row { color: var(--cm-faint); }
+.cm-activity[data-failed='true'] .cm-activity-verb { color: var(--cm-del-fg); }
+.cm-activity-verb { font-weight: 550; color: var(--cm-fg); }
+.cm-activity[data-running='true'] .cm-activity-verb { color: var(--cm-muted); }
+.cm-activity-targets { display: inline; }
+.cm-activity-sep { color: var(--cm-faint); }
+.cm-activity-spinner { display: inline-flex; align-self: center; color: var(--cm-faint); }
+.cm-activity-spinner svg { animation: cm-tool-spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .cm-activity-spinner svg { animation: none; }
+}
+.cm-activity-chip,
+.cm-activity-chip--static {
+  display: inline-flex; align-items: center; gap: 4px; vertical-align: baseline;
+  font: inherit; color: inherit; padding: 0 2px; margin: 0 -2px;
+  border: 0; border-radius: 5px; background: transparent; cursor: pointer;
+  max-width: 100%;
+}
+.cm-activity-chip span { overflow-wrap: anywhere; }
+.cm-activity-chip:hover { background: rgba(128, 128, 128, 0.12); color: var(--cm-fg); }
+.cm-activity-chip:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.cm-activity-chip--static { cursor: default; }
+.cm-activity-command {
+  font: 11.5px ui-monospace, monospace; color: var(--cm-muted);
+  background: rgba(128, 128, 128, 0.1); border-radius: 5px; padding: 0 5px;
+  overflow-wrap: anywhere;
+}
+.cm-activity-failed { color: var(--cm-del-fg); font-weight: 550; }
+.cm-activity-chevron-btn {
+  display: inline-flex; align-items: center; border: 0; background: transparent;
+  color: var(--cm-faint); cursor: pointer; padding: 0 2px; margin-left: auto; flex: none;
+}
+.cm-activity-chevron-btn:hover { color: var(--cm-fg); }
+.cm-activity .cm-tool-chevron { transition: transform 120ms ease; }
+.cm-activity .cm-tool-chevron[data-open] { transform: rotate(90deg); }
+.cm-activity-body { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px 14px; }
+.cm-tool-detail-head {
+  display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
+  font-size: 12.5px; color: var(--cm-muted); padding: 1px 0;
+}
+.cm-tool-detail-target { overflow-wrap: anywhere; }
+.cm-tool-detail-toggle,
+.cm-tool-open-session {
+  border: 0; background: transparent; color: var(--cm-faint); cursor: pointer;
+  font: inherit; padding: 0 2px; display: inline-flex; align-items: center;
+}
+.cm-tool-open-session { color: var(--cm-muted); font-size: 12px; }
+.cm-tool-open-session:hover { color: var(--cm-fg); text-decoration: underline; }
+.cm-tool-detail-block[data-state='failed'] { border: 1px solid #e0a49b; border-radius: 10px; padding: 6px 10px; background: #fdf3f1; }
+:root[data-theme='dark'] .cm-tool-detail-block[data-state='failed'] { border-color: #7a352c; background: #2b1714; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .cm-tool-detail-block[data-state='failed'] { border-color: #7a352c; background: #2b1714; }
+}
 .cm-tool-read { margin-top: 4px; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.55; overflow-x: auto; }
 .cm-tool-read-more { margin: 4px 0 0 34px; font-size: 11.5px; color: var(--cm-muted, #8a8a85); font-family: inherit; }

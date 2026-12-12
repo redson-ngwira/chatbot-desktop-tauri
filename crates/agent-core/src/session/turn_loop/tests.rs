@@ -160,7 +160,10 @@ fn no_tool_reply_completes_and_persists_user_and_assistant() {
             Message::Assistant {
                 id: "assistant-2".into(),
                 text: "hello back".into(),
-                thought_label: None,
+                // Instant scripted reply: the measured sub-second
+                // round stamps Cursor's "Thought briefly" row; the
+                // sub-second worked label is omitted.
+                thought_label: Some("Thought briefly".into()),
                 thought_body: None,
                 worked_label: None,
             },

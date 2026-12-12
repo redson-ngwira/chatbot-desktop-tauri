@@ -7,7 +7,7 @@
 // row hover AND on keyboard focus-within, so pin/delete stay reachable
 // without a mouse.
 import {
-  Trash2, FolderOpen, Pin, PinOff, Plus, Sparkles, X,
+  LoaderCircle, Trash2, FolderOpen, Pin, PinOff, Plus, X,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { SessionItem } from '../app/data.ts';
@@ -16,13 +16,30 @@ import { Button } from '../ui/index.ts';
 import type { RepoGroup } from './model.ts';
 
 function SessionStatusGlyph({ session }: { session: SessionItem }) {
-  // Screenshot glyphs (23_04_00 / 00_13_06): a running agent carries the
-  // sparkle mark; idle sessions carry a small hollow circle. Unread is
-  // the separate orange dot rendered beside the title.
+  // Cursor's Agents Window status taxonomy: spinner while running,
+  // orange dot while blocked on the user, blue dot for finished-but-
+  // unread output, hollow circle when idle/viewed.
   if (session.status === 'running') {
-    return <Sparkles size={12} className="cm-session-glyph" aria-hidden="true" />;
+    return (
+      <span className="cm-session-spin" aria-hidden="true">
+        <LoaderCircle size={12} aria-hidden="true" />
+      </span>
+    );
+  }
+  if (session.status === 'waiting') {
+    return <span className="cm-session-dot cm-session-dot--waiting" aria-hidden="true" />;
+  }
+  if (session.unread) {
+    return <span className="cm-session-dot cm-session-dot--unread" aria-hidden="true" />;
   }
   return <span className="cm-session-dot" aria-hidden="true" />;
+}
+
+function sessionStatusSuffix(session: SessionItem): string {
+  if (session.status === 'running') return ' (running)';
+  if (session.status === 'waiting') return ' (waiting for you)';
+  if (session.unread) return ' (unread)';
+  return '';
 }
 
 const rowButtonStyle = {
@@ -87,17 +104,11 @@ export function SessionRow({
         type="button"
         style={rowButtonStyle}
         aria-current={active ? 'true' : undefined}
-        aria-label={session.unread ? `${session.title} (unread)` : session.title}
+        aria-label={`${session.title}${sessionStatusSuffix(session)}`}
         onClick={onSelect}
       >
         <SessionStatusGlyph session={session} />
         <span className="cm-session-title">{session.title}</span>
-        {session.unread && (
-          <>
-            <span className="cm-unread-dot" aria-hidden="true" />
-            <span className="cm-sr-only">(unread)</span>
-          </>
-        )}
       </button>
       {hasActions ? (
         <span className="cm-row-actions">

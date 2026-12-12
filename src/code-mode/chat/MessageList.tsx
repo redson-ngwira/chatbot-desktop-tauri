@@ -73,15 +73,22 @@ export default function MessageList({
   // label ("1m ago"); the mock thread defaults to "Just now".
   const lastAssistant = lastAssistantIndex(messages);
   const lastTool = lastToolIndex(messages);
-  const waitingForActivity = isSending && messages.at(-1)?.kind === 'user';
+  const lastMessage = messages.at(-1);
+  // Cursor's live phase line: while the model has produced no tool
+  // row and no text yet this round, the transcript shows "Thinking".
+  const waitingForActivity = Boolean(isSending) && (
+    lastMessage?.kind === 'user'
+    || (lastMessage?.kind === 'assistant' && lastMessage.text.trim() === '')
+  );
   const usageBannerAt = usageLimitBannerIndex(messages);
-  const renderToolMessage = (message: (typeof messages)[number], index: number) =>
+  const renderToolMessage = (message: (typeof messages)[number], index: number, showHeading = false) =>
     message.kind === 'tool' ? (
       <ToolRow
         key={message.id}
         message={message}
+        heading={showHeading}
+        expanded
         onOpenFile={onOpenFile}
-        onOpenDirectory={onOpenDirectory}
         onOpenSession={onOpenSession}
         running={Boolean(isSending) && index === lastTool}
         pendingApproval={
@@ -96,10 +103,16 @@ export default function MessageList({
     <div className="cm-chat">
       <div className="cm-chat-list" ref={contentRef}>
         {groupToolRuns(messages).map((item) => {
-          if (item.kind === 'tool-group') {
+          if (item.kind === 'activity') {
             return (
-              <ToolRunGroup key={item.id} label={item.label}>
-                {item.indexes.map((idx) => renderToolMessage(messages[idx], idx))}
+              <ToolRunGroup
+                key={item.id}
+                item={item}
+                running={Boolean(isSending) && item.indexes.includes(lastTool)}
+                onOpenFile={onOpenFile}
+                onOpenDirectory={onOpenDirectory}
+              >
+                {item.indexes.map((idx) => renderToolMessage(messages[idx], idx, item.tools.length > 1))}
               </ToolRunGroup>
             );
           }
@@ -170,8 +183,8 @@ export default function MessageList({
         })}
         {waitingForActivity ? (
           <div className="cm-live-progress" role="status">
-            <LoaderCircle size={14} className="cm-live-progress-icon" aria-hidden="true" />
-            Working on your request
+            <LoaderCircle size={13} className="cm-live-progress-icon" aria-hidden="true" />
+            Thinking
           </div>
         ) : null}
       </div>
