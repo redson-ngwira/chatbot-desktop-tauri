@@ -134,7 +134,7 @@ fn sandboxed_shell_echo_is_done_or_error_never_direct_fallback() {
         ..AgentConfig::default()
     });
     let policy = guardian.policy.clone();
-    let outcome = dispatch_shell("echo hello-turn", &handlers, &guardian, &policy);
+    let outcome = dispatch_shell("echo hello-turn", &handlers, &guardian, &policy, false, false);
     if detect_backend().available {
         match outcome {
             DispatchOutcome::Done(text) => assert_eq!(text, "hello-turn\n"),
@@ -322,5 +322,57 @@ fn missing_call_id_synthesises_stable_turn_scoped_id_on_tool_row() {
     let (call_id, name, _) = run_identity_case(&root, &handlers, None, r#"{"path":"notes.txt"}"#);
     assert_eq!(call_id.as_deref(), Some("call-1-1"));
     assert_eq!(name.as_deref(), Some("read_file"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn runserver_via_shell_redirects_to_start_dev_server() {
+    let root = temp_root("dispatch-server-redirect");
+    let handlers = ToolHandlers::new(root.clone()).expect("handlers");
+    let guardian = Guardian::from_config(&AgentConfig::default());
+    let policy = guardian.policy.clone();
+    let registry = registry();
+    let mut service = SessionService::new();
+    let session = service.create("t", "now", None);
+    let ctx = service.begin_turn(
+        &session.id,
+        "m",
+        redchats_config::ApprovalMode::default(),
+        root.clone(),
+    );
+    let call = ToolCallReq {
+        name: "run_command".into(),
+        args_json: r#"{"program":"python3","args":["manage.py","runserver","127.0.0.1:8000"]}"#.into(),
+        id: None,
+    };
+    let outcome = dispatch_tool(
+        &call, &handlers, &guardian, &policy, &registry, &mut service, &ctx, None, 0,
+        &mut Vec::new(), &TurnCancel::default(), None, &mut None,
+    );
+    match outcome {
+        DispatchOutcome::Error(detail) => {
+            assert!(detail.contains("start_dev_server"), "{detail}");
+            assert!(detail.contains("\"port\":8000"), "{detail}");
+        }
+        _ => panic!("expected dev-server redirect error"),
+    }
+    // Explicit background=true is the sanctioned escape hatch: no
+    // redirect (here it refuses honestly — no log dir configured).
+    let bg_call = ToolCallReq {
+        name: "run_command".into(),
+        args_json: r#"{"program":"python3","args":["manage.py","runserver","127.0.0.1:8000"],"background":true}"#.into(),
+        id: None,
+    };
+    let outcome = dispatch_tool(
+        &bg_call, &handlers, &guardian, &policy, &registry, &mut service, &ctx, None, 0,
+        &mut Vec::new(), &TurnCancel::default(), None, &mut None,
+    );
+    match outcome {
+        // Guardian gate runs first: mutating + not allowlisted stays
+        // NeedsApproval even with background=true (approval applies
+        // to the background launch too, as in Cursor run modes).
+        DispatchOutcome::NeedsApproval { .. } => {}
+        _ => panic!("expected NeedsApproval before handler background check"),
+    }
     let _ = std::fs::remove_dir_all(&root);
 }

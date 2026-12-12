@@ -112,6 +112,25 @@ impl ToolHandlers {
     where
         F: Fn(&[String]) -> Decision,
     {
+        self.shell_tool_background(command, policy, classifier, false)
+    }
+
+    /// [`shell_tool`](Self::shell_tool) with an explicit background
+    /// request: the command starts detached, returns immediately
+    /// with its task id and log path, and keeps running — poll it
+    /// with the `background_tasks` tool. Foreground runs that hit
+    /// the timeout auto-background the same way (when a background
+    /// log directory is configured) instead of being killed.
+    pub fn shell_tool_background<F>(
+        &self,
+        command: &str,
+        policy: &Policy,
+        classifier: F,
+        background: bool,
+    ) -> ShellOutcome
+    where
+        F: Fn(&[String]) -> Decision,
+    {
         let words = match split_words(command) {
             Ok(words) if !words.is_empty() => words,
             Ok(_) => {
@@ -130,7 +149,7 @@ impl ToolHandlers {
         let class = classify(&words);
         let evaluation = policy.check(&words, &classifier);
         match evaluation.decision {
-            Decision::Allow => self.run(&words),
+            Decision::Allow => self.run(&words, background),
             Decision::Prompt | Decision::PromptUser => ShellOutcome::NeedsApproval {
                 command: command.to_owned(),
                 reason: format!("policy requires approval for {class:?} command; not executed"),
@@ -156,7 +175,22 @@ impl ToolHandlers {
     /// every launcher error to
     /// [`ShellOutcome::SandboxUnavailable`] because there the
     /// command definitely did not run.
-    fn run(&self, words: &[String]) -> ShellOutcome {
+    fn run(&self, words: &[String], background: bool) -> ShellOutcome {
+        if background && !self.background_enabled() {
+            return ShellOutcome::Forbidden {
+                command: words.join(" "),
+                reason: "background execution is unavailable in this host (no background log directory configured); run the command in the foreground or start a dev server with start_dev_server".to_owned(),
+            };
+        }
+        if self.background_enabled() {
+            return self.run_logged(words, background);
+        }
+        self.run_bounded_paths(words)
+    }
+
+    /// Foreground run with piped capture (no background support):
+    /// the pre-existing bounded paths.
+    fn run_bounded_paths(&self, words: &[String]) -> ShellOutcome {
         let timeout = self.command_timeout();
         if let Some(policy) = self.sandbox_policy() {
             let plan = plan_for(policy, words, self.root());
@@ -186,6 +220,138 @@ impl ToolHandlers {
                 stderr: format!("failed to start command {program}: {source}"),
                 code: None,
             },
+        }
+    }
+
+    /// Logged run (background configured): spawn in its own process
+    /// group with output appended to a per-task log file. Explicit
+    /// `background` returns immediately; a foreground run that hits
+    /// the timeout is **moved to the background** (Claude Code /
+    /// Cursor CLI semantics) instead of killed, and sits in the
+    /// registry for `background_tasks` list/read/kill. Output is
+    /// merged stdout+stderr in the log (the foreground piped paths
+    /// keep the streams separate).
+    fn run_logged(&self, words: &[String], background: bool) -> ShellOutcome {
+        let timeout = self.command_timeout();
+        let sandboxed = self.sandbox_policy().is_some();
+        let (program, args): (String, Vec<String>) = if let Some(policy) = self.sandbox_policy() {
+            let plan = plan_for(policy, words, self.root());
+            if !plan.applied || !redchats_sandboxing::detect_backend().available {
+                let reason = if !plan.applied {
+                    "invalid sandbox plan: plan is not marked applied".to_owned()
+                } else {
+                    format!("sandbox backend not found in PATH: {} (refusing to run unsandboxed)", plan.program)
+                };
+                return ShellOutcome::SandboxUnavailable { reason };
+            }
+            (plan.program, plan.args)
+        } else {
+            (words[0].clone(), words[1..].to_vec())
+        };
+        let dir = self.background_dir().expect("background_enabled checked");
+        let _ = std::fs::create_dir_all(dir);
+        let id = self.next_background_id();
+        let log_path = dir.join(format!("{id}.log"));
+        let log_file = match std::fs::File::create(&log_path) {
+            Ok(file) => file,
+            Err(source) => {
+                return ShellOutcome::Executed {
+                    stdout: String::new(),
+                    stderr: format!("failed to create background log {}: {source}", log_path.display()),
+                    code: None,
+                };
+            }
+        };
+        let err_file = match log_file.try_clone() {
+            Ok(file) => file,
+            Err(source) => {
+                return ShellOutcome::Executed {
+                    stdout: String::new(),
+                    stderr: format!("failed to open background log: {source}"),
+                    code: None,
+                };
+            }
+        };
+        let mut command = Command::new(&program);
+        command
+            .args(&args)
+            .current_dir(self.root())
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::from(log_file))
+            .stderr(std::process::Stdio::from(err_file));
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
+        let mut child = match command.spawn() {
+            Ok(child) => child,
+            Err(source) => {
+                return if sandboxed {
+                    ShellOutcome::SandboxUnavailable {
+                        reason: format!("failed to spawn sandbox program: {source}"),
+                    }
+                } else {
+                    ShellOutcome::Executed {
+                        stdout: String::new(),
+                        stderr: format!("failed to start command {program}: {source}"),
+                        code: None,
+                    }
+                };
+            }
+        };
+        let pid = child.id();
+        let command_text = words.join(" ");
+        let read_tail = |from_start: bool| -> String {
+            let Ok(bytes) = std::fs::read(&log_path) else { return String::new() };
+            let cap = 512 * 1024;
+            let slice = if from_start || bytes.len() <= cap {
+                &bytes[..bytes.len().min(cap)]
+            } else {
+                &bytes[bytes.len() - cap..]
+            };
+            String::from_utf8_lossy(slice).into_owned()
+        };
+        if background {
+            self.register_background(id.clone(), child, command_text, log_path.clone());
+            return ShellOutcome::Executed {
+                stdout: String::new(),
+                stderr: format!(
+                    "Started in background as {id} (pid {pid}). Output is written to {} — poll it with background_tasks read (task_id {id}) and stop it with background_tasks kill (task_id {id}).",
+                    log_path.display()
+                ),
+                code: None,
+            };
+        }
+        let started = std::time::Instant::now();
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break Some(status),
+                Ok(None) if started.elapsed() >= timeout => break None,
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(25)),
+                Err(_) => break None,
+            }
+        };
+        match status {
+            Some(status) => ShellOutcome::Executed {
+                stdout: read_tail(false),
+                stderr: String::new(),
+                code: status.code(),
+            },
+            None => {
+                // Timed out: move to background instead of killing.
+                let tail = read_tail(false);
+                let id = self.register_background(id, child, command_text, log_path.clone());
+                ShellOutcome::Executed {
+                    stdout: tail,
+                    stderr: format!(
+                        "Command did not finish within {}s and was moved to the background as {id} (pid {pid}). It keeps running; poll output with background_tasks read (task_id {id}) and stop it with background_tasks kill (task_id {id}). Log: {}",
+                        timeout.as_secs(),
+                        log_path.display()
+                    ),
+                    code: None,
+                }
+            }
         }
     }
 }

@@ -32,7 +32,8 @@ export default function BrowserCard({
       </div>
       <div className="cm-browser-meta">
         <div className="cm-browser-title">{title}</div>
-        <div className="cm-browser-url">{url}</div>
+        {/* Cursor shows host:port only (127.0.0.1:8000), no scheme. */}
+        <div className="cm-browser-url">{url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</div>
         {selector ? <div className="cm-browser-selector" title={selector}>{selector}</div> : null}
       </div>
       <button

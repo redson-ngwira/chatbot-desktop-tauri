@@ -154,6 +154,9 @@ pub(crate) fn run_turn_inner_with_mode(
         .and_then(|dir| dir.parent().map(|app_data| app_data.join("checkpoints")));
     let undo_dir = checkpoint_dir.as_ref().map(|dir| dir.join("direct-edits"));
     if let Some(dir) = spill_dir {
+        if let Some(parent) = dir.parent() {
+            handlers = handlers.with_background_dir(parent.join("background"));
+        }
         handlers = handlers.with_spiller(crate::agent::spill::spill_writer(dir));
     }
     let profiles = super::agent_profiles::discover(Some(&cwd_path), skill_home);
