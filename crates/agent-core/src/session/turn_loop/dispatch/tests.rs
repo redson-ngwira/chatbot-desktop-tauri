@@ -265,16 +265,14 @@ fn run_identity_case(
         root.to_path_buf(),
     );
     let mut model = ScriptedModel::new(vec![
-        ModelReply {
-            text: String::new(),
+        ModelReply { reasoning: String::new(), text: String::new(),
             tool_calls: vec![ToolCallReq {
                 name: "read_file".to_owned(),
                 args_json: args_json.to_owned(),
                 id: id.map(str::to_owned),
             }],
         },
-        ModelReply {
-            text: "done".into(),
+        ModelReply { reasoning: String::new(), text: "done".into(),
             tool_calls: Vec::new(),
         },
     ]);

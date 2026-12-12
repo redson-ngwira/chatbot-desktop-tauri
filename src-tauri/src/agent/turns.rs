@@ -217,6 +217,7 @@ pub(crate) fn run_turn_inner_with_mode(
         };
         detached
     };
+    sessions.set_session_status(session_id, "running");
     let (result, new_messages, events) = {
         let before = sessions.messages(session_id).len();
         let undo_dir = undo_dir.as_deref().filter(|_| sessions.session_root(session_id).is_some());
@@ -353,6 +354,8 @@ pub(crate) fn run_turn_inner_with_mode(
         // Drop any still-pending reservation (no-op if consumed).
         sessions.clear_reserved_assistant_for(session_id);
         sessions.clear_reserved_assistant();
+        // Host status: approval stop = waiting on user; else settled.
+        sessions.set_session_status(session_id, if result.status == "needs_approval" { "waiting" } else { "done" });
         let after = sessions.messages(session_id);
         if let Some(new) = after.get(before..) {
             canvas_result::record(&mut sessions, session_id, &ctx.cwd, new);
@@ -590,6 +593,7 @@ async fn drive_turns(
                 plan_mode: mode_turn == TurnMode::Plan,
                 requested_task,
                 app: Some(turn_app.clone()),
+                reasoning_rounds: 0,
             };
             let observe = |message: &Message| {
                 let event = dto::event_for_message(&session_for_turn, message);

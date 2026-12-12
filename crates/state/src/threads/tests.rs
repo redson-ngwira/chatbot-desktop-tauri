@@ -162,6 +162,30 @@
     }
 
     #[test]
+    fn set_status_overwrites_and_running_settles_to_done_on_load() {
+        let mut state = EngineState::new();
+        let session = state.create_session("Chat", None);
+        assert!(state.set_status(&session.id, "running"));
+        assert_eq!(
+            state.list_sessions()[0].status.as_deref(),
+            Some("running")
+        );
+        assert!(state.set_status(&session.id, "waiting"));
+        assert_eq!(
+            state.list_sessions()[0].status.as_deref(),
+            Some("waiting")
+        );
+        assert!(!state.set_status("missing", "running"));
+        // A persisted "running" is a crash survivor: load settles it.
+        assert!(state.set_status(&session.id, "running"));
+        let reloaded = EngineState::from_thread_store(state.to_thread_store_file());
+        assert_eq!(
+            reloaded.list_sessions()[0].status.as_deref(),
+            Some("done")
+        );
+    }
+
+    #[test]
     fn create_stores_root_blank_root_is_rootless_and_summaries_carry_it() {
         let mut state = EngineState::new();
         let bound = state.create_session("Bound", Some("  /work/cke  "));

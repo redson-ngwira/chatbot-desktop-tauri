@@ -2,7 +2,7 @@
 // tauriDataSource.ts for the size budget, mirroring tauriEnv.ts).
 // Listens on AGENT_EVENT ("agent://event"); AgentEvent is tag="type"
 // kebab-case with camelCase fields: message/tool-update
-// {sessionId,message}, assistant-delta {sessionId,messageId,text},
+// {sessionId,message}, assistant-delta/reasoning-delta {sessionId,messageId,text},
 // turn-done {sessionId,workedLabel?} (content arrived via
 // message/delta), turn-error {sessionId,message}, session-updated
 // {sessionId}. MessageDto tag "kind" = ChatMessage as-is.
@@ -71,6 +71,22 @@ export function startAgentEventBridge(deps: AgentEventDeps): AgentEventBridge {
         const current = idx >= 0 ? list[idx] : undefined;
         if (current?.kind === 'assistant') list[idx] = { ...current, text: current.text + ev.text };
         else if (idx < 0) list.push({ kind: 'assistant', id: ev.messageId, text: ev.text });
+        deps.setThread(ev.sessionId, list);
+        break;
+      }
+      case 'reasoning-delta': {
+        // Live provider reasoning for one round: append to that
+        // round's thought body (creating its row if needed). The
+        // persisted segment replaces these fragments on refetch.
+        if (!ev.sessionId || !ev.messageId || deps.isArchived(ev.sessionId)) break;
+        const list = deps.getThread(ev.sessionId);
+        const idx = list.findIndex((m) => m.id === ev.messageId);
+        const current = idx >= 0 ? list[idx] : undefined;
+        if (current?.kind === 'assistant') {
+          list[idx] = { ...current, thoughtBody: (current.thoughtBody ?? '') + ev.text };
+        } else if (idx < 0) {
+          list.push({ kind: 'assistant', id: ev.messageId, text: '', thoughtBody: ev.text });
+        }
         deps.setThread(ev.sessionId, list);
         break;
       }

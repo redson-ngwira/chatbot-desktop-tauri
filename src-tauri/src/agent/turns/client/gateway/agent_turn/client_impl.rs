@@ -34,6 +34,7 @@ impl GatewayConversationClient {
         tools: &[ToolSpec],
         cookie: &reqwest::header::HeaderValue,
         on_delta: &mut dyn FnMut(String),
+        on_reasoning: &mut dyn FnMut(String),
     ) -> Result<ModelReply, String> {
         let model = self.resolve_agent_model(cookie).await
             .ok_or("No configured coding model is available. Sign in or choose a model.")?;
@@ -123,7 +124,7 @@ impl GatewayConversationClient {
             }
             if is_stream {
                 // Once the server starts a stream, never replay the round.
-                return read_turn_stream(response, on_delta).await;
+                return read_turn_stream(response, on_delta, on_reasoning).await;
             }
             let bytes = read_bounded_body(response, MAX_FRAME_BYTES + 1).await
                 .map_err(|error| format!("gateway agent turn reply read failed: {error}"))?;
@@ -138,6 +139,9 @@ impl GatewayConversationClient {
             // conversation JSON path does. Honest, not fake-live.
             if !reply.text.is_empty() {
                 on_delta(reply.text.clone());
+            }
+            if !reply.reasoning.is_empty() {
+                on_reasoning(reply.reasoning.clone());
             }
             return Ok(reply);
         }

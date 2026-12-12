@@ -193,7 +193,7 @@ fn assemble_stream_joins_text_and_sorts_tool_fragments_by_index() {
 }
 
 #[test]
-fn assemble_stream_ignores_reasoning_and_skips_unnamed_fragments() {
+fn assemble_stream_collects_reasoning_apart_and_skips_unnamed_fragments() {
     let reply = assemble_stream(&[
         StreamEvent::Reasoning("thinking aloud".into()),
         StreamEvent::Delta("answer".into()),
@@ -204,6 +204,8 @@ fn assemble_stream_ignores_reasoning_and_skips_unnamed_fragments() {
         StreamEvent::Error("late provider error".into()),
     ]);
     assert_eq!(reply.text, "answer");
+    // Reasoning is collected apart from the visible text, never folded in.
+    assert_eq!(reply.reasoning, "thinking aloud");
     assert_eq!(
         reply.tool_calls,
         vec![ToolCallReq {

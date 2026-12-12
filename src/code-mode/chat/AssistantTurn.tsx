@@ -101,8 +101,11 @@ export default function AssistantTurn({
           ) : null}
         </>
       ) : null}
-      {message.thoughtLabel ? (
-        <ThoughtRow label={message.thoughtLabel} body={message.thoughtBody} />
+      {message.thoughtLabel || message.thoughtBody ? (
+        <ThoughtRow
+          label={message.thoughtLabel ?? 'Thinking'}
+          body={message.thoughtBody}
+        />
       ) : null}
       <MarkdownText text={message.text} onOpenCanvas={onOpenCanvas} />
       {showUsageBanner ? (

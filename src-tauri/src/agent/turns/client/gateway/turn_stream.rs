@@ -12,6 +12,7 @@ pub(super) const MAX_FRAME_BYTES: usize = 4 * 1024 * 1024;
 pub(super) async fn read_turn_stream(
     mut input: reqwest::Response,
     on_delta: &mut dyn FnMut(String),
+    on_reasoning: &mut dyn FnMut(String),
 ) -> Result<ModelReply, String> {
     let mut frame = Vec::new();
     let mut stream = TurnStream::default();
@@ -22,7 +23,7 @@ pub(super) async fn read_turn_stream(
             }
             frame.extend_from_slice(part);
             if part.last() == Some(&b'\n') {
-                if let Some(reply) = stream.read_frame(&frame, on_delta)? {
+                if let Some(reply) = stream.read_frame(&frame, on_delta, on_reasoning)? {
                     return Ok(reply);
                 }
                 frame.clear();
@@ -30,16 +31,21 @@ pub(super) async fn read_turn_stream(
         }
     }
     if !frame.is_empty()
-        && let Some(reply) = stream.read_frame(&frame, on_delta)?
+        && let Some(reply) = stream.read_frame(&frame, on_delta, on_reasoning)?
     {
         return Ok(reply);
     }
     Err("The Agent stream ended before a complete response arrived.".to_owned())
 }
 
+/// Cap on accumulated reasoning kept for the persisted thought body
+/// (the backend stream cap is 512 KB; the transcript stores less).
+const MAX_REASONING_BYTES: usize = 256 * 1024;
+
 #[derive(Default)]
 struct TurnStream {
     streamed: String,
+    streamed_reasoning: String,
     ready: bool,
 }
 
@@ -48,6 +54,7 @@ impl TurnStream {
         &mut self,
         frame: &[u8],
         on_delta: &mut dyn FnMut(String),
+        on_reasoning: &mut dyn FnMut(String),
     ) -> Result<Option<ModelReply>, String> {
         if frame.iter().all(u8::is_ascii_whitespace) {
             return Ok(None);
@@ -65,9 +72,20 @@ impl TurnStream {
                 self.streamed.push_str(delta);
                 on_delta(delta.to_owned());
             }
+            Some("reasoning") if self.ready => {
+                let piece = event.get("reasoning").and_then(Value::as_str)
+                    .ok_or("The Agent stream returned an invalid reasoning delta.")?;
+                if self.streamed_reasoning.len() + piece.len() <= MAX_REASONING_BYTES {
+                    self.streamed_reasoning.push_str(piece);
+                    on_reasoning(piece.to_owned());
+                }
+            }
             Some("complete") if self.ready => {
                 let result = event.get("result").ok_or("The Agent stream returned no final response.")?;
-                let reply = parse_agent_turn_response(result)?;
+                let mut reply = parse_agent_turn_response(result)?;
+                if reply.reasoning.is_empty() {
+                    reply.reasoning = self.streamed_reasoning.clone();
+                }
                 if reply.text.len() > AGENT_TURN_MAX_CONTENT_BYTES {
                     return Err("The Agent response exceeded the text size limit.".to_owned());
                 }

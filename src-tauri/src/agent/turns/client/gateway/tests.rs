@@ -409,13 +409,15 @@ fn no_cookie_is_honest_without_any_network() {
 #[test]
 fn parse_named_error_frame_and_json_error_surface_honestly() {
     let mut sink = |_: String| {};
+    let mut sink2 = |_: String| {};
     let error = parse_conversation_body(
         "event: error\ndata: {\"error\":\"boom\",\"code\":\"x\"}\n\n",
         &mut sink,
+        &mut sink2,
     )
     .unwrap_err();
     assert!(error.contains("boom"), "{error}");
-    let error = parse_conversation_body(r#"{"error":"nope"}"#, &mut sink).unwrap_err();
+    let error = parse_conversation_body(r#"{"error":"nope"}"#, &mut sink, &mut sink2).unwrap_err();
     assert!(error.contains("nope"), "{error}");
 }
 

@@ -50,10 +50,34 @@ impl EngineState {
             .map(|thread| counter_suffix(&thread.id))
             .max()
             .unwrap_or(0);
+        // A persisted "running" can only be a crash-interrupted turn:
+        // no host is running it now, so it settles to "done" at load.
+        let threads = file
+            .threads
+            .into_iter()
+            .map(|mut thread| {
+                if thread.status.as_deref() == Some("running") {
+                    thread.status = Some("done".to_owned());
+                }
+                thread
+            })
+            .collect();
         Self {
-            threads: file.threads,
+            threads,
             tasks: TaskStore::new(),
             session_counter,
+        }
+    }
+
+    /// Set (overwrite) a session's live status (`running` /
+    /// `waiting` / `done`). `false` for an unknown session.
+    pub fn set_status(&mut self, id: &str, status: &str) -> bool {
+        match self.thread_mut(id) {
+            Some(thread) => {
+                thread.status = Some(status.to_owned());
+                true
+            }
+            None => false,
         }
     }
 

@@ -54,8 +54,7 @@ fn delta_tap_client_forwards_deltas_to_channel_and_caller_in_order() {
     let mut tap = DeltaTapClient {
         inner: Box::new(StreamingStub {
             deltas: vec!["Hel".to_owned(), "lo".to_owned()],
-            reply: ModelReply {
-                text: "Hello".to_owned(),
+            reply: ModelReply { reasoning: String::new(), text: "Hello".to_owned(),
                 tool_calls: Vec::new(),
             },
         }),
@@ -65,6 +64,7 @@ fn delta_tap_client_forwards_deltas_to_channel_and_caller_in_order() {
         plan_mode: false,
         requested_task: None,
         app: None,
+        reasoning_rounds: 0,
     };
     let mut seen: Vec<String> = Vec::new();
     let reply = tap
@@ -84,8 +84,7 @@ fn delta_tap_client_carries_default_single_delta_for_plain_stub() {
     let (tx, rx) = std::sync::mpsc::channel::<HostAgentEvent>();
     let mut tap = DeltaTapClient {
         inner: Box::new(StubClient {
-            reply: ModelReply {
-                text: "whole".to_owned(),
+            reply: ModelReply { reasoning: String::new(), text: "whole".to_owned(),
                 tool_calls: Vec::new(),
             },
         }),
@@ -95,6 +94,7 @@ fn delta_tap_client_carries_default_single_delta_for_plain_stub() {
         plan_mode: false,
         requested_task: None,
         app: None,
+        reasoning_rounds: 0,
     };
     let mut seen: Vec<String> = Vec::new();
     tap.complete_streaming(&[], &[], &mut |delta| seen.push(delta))
@@ -129,8 +129,7 @@ fn completed_turn_appends_user_and_assistant_and_persists() {
     let (state, store) = temp_state("completed");
     let session = sessions::create_inner(&state, Some("Chat".into()), None).unwrap();
     let mut stub = StubClient {
-        reply: ModelReply {
-            text: "stub answer".into(),
+        reply: ModelReply { reasoning: String::new(), text: "stub answer".into(),
             tool_calls: Vec::new(),
         },
     };
@@ -178,8 +177,7 @@ fn reserved_assistant_id_is_the_final_assistant_message_id() {
     };
     let mut stub = StreamingStub {
         deltas: vec!["Hel".to_owned(), "lo".to_owned()],
-        reply: ModelReply {
-            text: "Hello".to_owned(),
+        reply: ModelReply { reasoning: String::new(), text: "Hello".to_owned(),
             tool_calls: Vec::new(),
         },
     };
@@ -208,8 +206,7 @@ fn reserved_assistant_id_is_the_final_assistant_message_id() {
     // The reservation is consumed exactly once: a follow-up turn
     // (no fresh reservation) mints a new assistant id.
     let mut second = StubClient {
-        reply: ModelReply {
-            text: "again".to_owned(),
+        reply: ModelReply { reasoning: String::new(), text: "again".to_owned(),
             tool_calls: Vec::new(),
         },
     };
@@ -250,8 +247,7 @@ fn needs_approval_turn_clears_reserved_assistant_id() {
     };
 
     let mut stub = StubClient {
-        reply: ModelReply {
-            text: String::new(),
+        reply: ModelReply { reasoning: String::new(), text: String::new(),
             tool_calls: vec![ToolCallReq {
                 name: "shell".into(),
                 args_json: r#"{"command":"touch marker.txt"}"#.into(),
@@ -276,8 +272,7 @@ fn needs_approval_turn_clears_reserved_assistant_id() {
     // so `run_turn_inner` must have cleared the reservation: the
     // next completed turn gets a fresh id, not the burned reserved one.
     let mut second = StubClient {
-        reply: ModelReply {
-            text: "done".to_owned(),
+        reply: ModelReply { reasoning: String::new(), text: "done".to_owned(),
             tool_calls: Vec::new(),
         },
     };
@@ -313,8 +308,7 @@ fn unapproved_shell_ends_turn_as_needs_approval_without_running() {
     let session = sessions::create_inner(&state, Some("Chat".into()), None).unwrap();
 
     let mut stub = StubClient {
-        reply: ModelReply {
-            text: String::new(),
+        reply: ModelReply { reasoning: String::new(), text: String::new(),
             tool_calls: vec![ToolCallReq {
                 name: "shell".into(),
                 args_json: r#"{"command":"touch marker.txt"}"#.into(),

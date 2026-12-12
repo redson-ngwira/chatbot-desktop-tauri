@@ -41,6 +41,12 @@ pub struct ModelReply {
     /// Assistant text accompanying the reply (may be empty when tool
     /// calls are present).
     pub text: String,
+    /// Provider reasoning text for this round (`reasoning_content` /
+    /// thinking deltas), concatenated in arrival order. Kept apart
+    /// from `text` — never folded into the visible answer — so the
+    /// turn loop can persist it as the round's expandable thought
+    /// body. Empty for providers/routes that send no reasoning.
+    pub reasoning: String,
     /// Tool calls to execute, in order.
     pub tool_calls: Vec<ToolCallReq>,
 }
@@ -110,6 +116,26 @@ pub trait ModelClient {
         let reply = self.complete(history, tools)?;
         if !reply.text.is_empty() {
             on_delta(reply.text.clone());
+        }
+        Ok(reply)
+    }
+
+    /// Like [`complete_streaming`](Self::complete_streaming), but also
+    /// reports reasoning pieces to `on_reasoning` as they arrive (the
+    /// live thought row). The default keeps non-streaming transports
+    /// honest: it forwards `complete_streaming` and, when the reply
+    /// carries aggregated reasoning, reports it as one piece.
+    /// `on_reasoning` pieces are never visible reply text.
+    fn complete_streaming_with_reasoning(
+        &mut self,
+        history: &[Message],
+        tools: &[ToolSpec],
+        on_delta: &mut dyn FnMut(String),
+        on_reasoning: &mut dyn FnMut(String),
+    ) -> Result<ModelReply, String> {
+        let reply = self.complete_streaming(history, tools, on_delta)?;
+        if !reply.reasoning.is_empty() {
+            on_reasoning(reply.reasoning.clone());
         }
         Ok(reply)
     }
@@ -212,6 +238,7 @@ mod tests {
 
     fn reply(text: &str) -> ModelReply {
         ModelReply {
+            reasoning: String::new(),
             text: text.to_owned(),
             tool_calls: Vec::new(),
         }

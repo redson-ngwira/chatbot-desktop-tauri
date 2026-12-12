@@ -166,8 +166,7 @@ fn first_send_in_a_folder_binds_root_and_derives_title() {
     let session = create_inner(&state, None, None).unwrap();
     assert_eq!(session.title, "New chat");
     let mut stub = StubClient {
-        reply: ModelReply {
-            text: "ok".into(),
+        reply: ModelReply { reasoning: String::new(), text: "ok".into(),
             tool_calls: Vec::new(),
         },
     };
@@ -210,16 +209,14 @@ fn bound_root_is_authoritative_over_a_different_send_cwd() {
     .unwrap();
     let mut seq = SeqStub {
         replies: [
-            ModelReply {
-                text: String::new(),
+            ModelReply { reasoning: String::new(), text: String::new(),
                 tool_calls: vec![ToolCallReq {
                     name: "write_file".into(),
                     args_json: r#"{"path":"marker.txt","content":"x"}"#.into(),
                     id: None,
                 }],
             },
-            ModelReply {
-                text: "written".into(),
+            ModelReply { reasoning: String::new(), text: "written".into(),
                 tool_calls: Vec::new(),
             },
         ]
@@ -262,8 +259,7 @@ fn empty_send_cwd_stays_rootless() {
     let (state, path) = test_state("emptycwd");
     let session = create_inner(&state, Some("Chat".into()), None).unwrap();
     let mut stub = StubClient {
-        reply: ModelReply {
-            text: "ok".into(),
+        reply: ModelReply { reasoning: String::new(), text: "ok".into(),
             tool_calls: Vec::new(),
         },
     };

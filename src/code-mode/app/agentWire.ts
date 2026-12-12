@@ -10,6 +10,7 @@ import type { ChatMessage, ContextCompactionNotice } from './data.ts';
 export type AgentEventWire =
   | { type: 'message'; sessionId: string; message: ChatMessage }
   | { type: 'assistant-delta'; sessionId: string; messageId: string; text: string }
+  | { type: 'reasoning-delta'; sessionId: string; messageId: string; text: string }
   | { type: 'assistant-draft-reset'; sessionId: string; messageId: string }
   | { type: 'tool-update'; sessionId: string; message: ChatMessage }
   | ({ type: 'context-compacted'; sessionId: string } & ContextCompactionNotice)
