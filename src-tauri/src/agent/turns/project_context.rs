@@ -11,7 +11,7 @@ const TOTAL_BUDGET: usize = 12_288;
 const FILE_BUDGET: usize = 3_072;
 const MAX_REFERENCES: usize = 4;
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileReference {
     file: String,

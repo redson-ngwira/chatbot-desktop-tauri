@@ -3985,6 +3985,7 @@ dependencies = [
  "redchats-state",
  "redchats-thread-store",
  "redchats-tools",
+ "serde",
  "serde_json",
  "thiserror 2.0.21",
 ]

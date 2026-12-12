@@ -7,8 +7,15 @@ import { useStoredSetting } from '../storedSetting.ts';
 
 const DEFAULT = 'Redchats default';
 
+const RUN_MODES = [
+  { id: 'auto-review', name: 'Auto-review (with Sandbox)' },
+  { id: 'allowlist', name: 'Allowlist' },
+  { id: 'run-everything', name: 'Run everything' },
+] as const;
+
 export default function AgentsSection() {
   const [modelId, setModelId] = useStoredSetting(DEFAULT_AGENT_MODEL_ID, '');
+  const [runMode, setRunMode] = useStoredSetting('agents.runMode', 'auto-review');
   const [models, setModels] = useState<AgentModel[]>();
   const [error, setError] = useState<string>();
   const desktop = isTauriEnvironment();
@@ -41,6 +48,13 @@ export default function AgentsSection() {
         </SettingRow>
       </GroupCard>
       <GroupCard label="Execution">
+        <SettingRow>
+          <SettingText label="Run mode" desc="Auto-review runs commands in the sandbox without asking; Allowlist asks first; Run everything never asks. Destructive commands stay blocked in every mode." />
+          <SettingsSelect label="Run mode"
+            value={RUN_MODES.find((m) => m.id === runMode)?.name ?? RUN_MODES[0].name}
+            options={RUN_MODES.map((m) => m.name)}
+            onChange={(value) => setRunMode(RUN_MODES.find((m) => m.name === value)?.id ?? 'auto-review')} />
+        </SettingRow>
         <SettingRow>
           <SettingText label="Workspace access" desc="Agent file tools operate in the conversation’s workspace. Ask, Plan, and Debug are read-only." />
         </SettingRow>

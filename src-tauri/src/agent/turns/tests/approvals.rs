@@ -4,6 +4,7 @@ use super::*;
 fn needs_approval_turn_persists_and_surfaces_pending_approval() {
     let cwd = temp_dir("pending-persist");
     let (state, store) = temp_state("pending-persist");
+    pin_allowlist_mode(&store);
     let session = sessions::create_inner(&state, Some("Chat".into()), None).unwrap();
 
     let mut stub = StubClient {

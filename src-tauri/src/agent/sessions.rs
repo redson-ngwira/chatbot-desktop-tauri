@@ -144,6 +144,7 @@ pub(crate) fn archive_inner(state: &AgentState, session_id: &str) -> CmdResult<b
     if let Ok(mut approvals) = state.lock_pending_approvals() {
         approvals.remove(session_id);
     }
+    state.persist_pending_approvals();
     let _ = state.clear_queue(session_id);
     Ok(changed)
 }

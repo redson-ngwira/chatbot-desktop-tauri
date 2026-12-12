@@ -29,6 +29,8 @@ export interface TauriDataSource extends CodeDataSource {
   dispose(): void;
   /** Pending call for a session (copy) or null; `once` executes and `decline` clears the host approval (tauriApproval.ts). */
   pendingApproval(sessionId: string): AgentPendingApproval | null;
+  /** Re-sync one session's pending approval from the host (session open/restart). */
+  fetchPendingApproval?(sessionId: string): Promise<void>;
   clearSessionPermissions?(sessionId: string): Promise<void>;
   decideApproval(sessionId: string, decision: PendingApprovalDecision): Promise<void>;
   /** Selected workspace root (store); undefined until resolved/outside Tauri. */
@@ -314,6 +316,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     },
     clearSessionPermissions(sessionId: string): Promise<void> { return call('agent_clear_session_permissions', { sessionId }); },
     pendingApproval(sessionId: string): AgentPendingApproval | null { return approvals?.get(sessionId) ?? null; },
+    async fetchPendingApproval(sessionId: string): Promise<void> { await ensureApprovals().fetchFor(sessionId); },
     async decideApproval(sessionId: string, decision: PendingApprovalDecision): Promise<void> {
       if (activeTurns.get(sessionId)) throw new Error('This Agent turn is already running.');
       const job = activeTurns.start(sessionId, (turn) => {

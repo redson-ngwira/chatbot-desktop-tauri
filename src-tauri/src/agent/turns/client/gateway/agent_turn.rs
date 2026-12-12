@@ -190,11 +190,39 @@ fn flush_tool_group(
     }
     let rows = std::mem::take(pending);
     match tool_group_entries(&rows, seen) {
-        Ok(entries) => {
+        Ok(mut entries) => {
             for entry in &entries {
                 if let Some(id) = entry.get("toolId").and_then(Value::as_str) {
                     seen.insert(id.to_owned());
                 }
+            }
+            // Merge a preceding lead-in segment into the calls entry:
+            // persisted history now carries the round's narration as
+            // its own assistant row right before its tool rows, and
+            // two consecutive assistant messages make several chat
+            // templates drop the tool_calls (the model then sees only
+            // its own narration and stops after one batch). One
+            // assistant entry — content plus calls — is the shape
+            // every template handles.
+            // Empty segments merge the same way (content stays ""):
+            // the point is removing the duplicate assistant entry.
+            let lead_in = match units.last() {
+                Some(Proj::Entry(previous))
+                    if previous.get("role").and_then(Value::as_str) == Some("assistant")
+                        && previous.get("calls").is_none() =>
+                {
+                    previous
+                        .get("content")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                }
+                _ => None,
+            };
+            if let Some(content) = lead_in {
+                if !content.is_empty() {
+                    entries[0]["content"] = json!(content);
+                }
+                units.pop();
             }
             units.push(Proj::Group(entries));
             Ok(())

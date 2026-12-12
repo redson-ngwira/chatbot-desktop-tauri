@@ -55,6 +55,16 @@ impl ApprovalMode {
             Self::RunEverything => "run-everything",
         }
     }
+
+    /// Parse the stable wire spelling ([`ApprovalMode::as_str`]).
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "auto-review" => Some(Self::AutoReview),
+            "allowlist" => Some(Self::Allowlist),
+            "run-everything" => Some(Self::RunEverything),
+            _ => None,
+        }
+    }
 }
 
 /// Agent configuration.

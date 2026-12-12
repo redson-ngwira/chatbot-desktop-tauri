@@ -9,7 +9,7 @@ use super::*;
 use redchats_protocol::Message;
 use serde_json::{Value, json};
 
-fn user(id: &str, text: &str) -> Message {
+pub(super) fn user(id: &str, text: &str) -> Message {
     Message::User {
         mode: None,
         id: id.into(),
@@ -17,7 +17,7 @@ fn user(id: &str, text: &str) -> Message {
     }
 }
 
-fn assistant(id: &str, text: &str) -> Message {
+pub(super) fn assistant(id: &str, text: &str) -> Message {
     Message::Assistant {
         id: id.into(),
         text: text.into(),
@@ -28,7 +28,7 @@ fn assistant(id: &str, text: &str) -> Message {
 }
 
 /// A tool row carrying full call identity (the stored shape).
-fn call_row(
+pub(super) fn call_row(
     id: &str,
     call_id: &str,
     name: &str,
@@ -66,7 +66,7 @@ fn legacy_row(id: &str) -> Message {
     }
 }
 
-fn roles(entries: &[Value]) -> Vec<&str> {
+pub(super) fn roles(entries: &[Value]) -> Vec<&str> {
     entries
         .iter()
         .map(|e| e["role"].as_str().unwrap())

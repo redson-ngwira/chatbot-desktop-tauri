@@ -17,7 +17,8 @@ pub use redchats_config::ApprovalMode;
 /// This is an execution boundary as well as a prompt hint: read-only
 /// modes are enforced by tool dispatch, even when a gateway model
 /// requests a write-capable tool.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum TurnMode {
     /// Normal code/build mode.
     #[default]

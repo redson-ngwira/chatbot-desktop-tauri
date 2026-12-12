@@ -407,6 +407,7 @@ pub(super) fn execute_approved_shell_inner(
     {
         pending.remove(session_id);
     }
+    state.persist_pending_approvals();
     Ok(ApprovedShellResult {
         status: stat.to_owned(),
         output: flattened,
