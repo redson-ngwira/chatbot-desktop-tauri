@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
+use serde::{Deserialize, Serialize};
+
 use redchats_agent_browser::capture::ChromiumDriver;
 use redchats_agent_core::session::SessionService;
 use redchats_code_core::policy::{AgentMode, Permissions, Requirement, ToolKind};
@@ -71,10 +73,12 @@ pub(crate) struct GrantRecord {
 
 /// One needs-approval call a finished turn left pending, keyed by
 /// session id (single recoverable pending approval per session).
-/// In-memory only: the host mints `call_id`. The continuation
+/// Persisted beside the thread store (`pending-approvals.json`) so a
+/// suspended approval survives an app restart and can still be
+/// resumed: the host mints `call_id`. The continuation
 /// points at the original tool row and stores its execution mode. Checkpoints
 /// are not state: they live in the `checkpoints` module store.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct PendingApprovalRecord {
     pub(crate) session_id: String,
     pub(crate) call_id: String,
@@ -87,7 +91,7 @@ pub(crate) struct PendingApprovalRecord {
     pub(crate) continuation: Option<PendingContinuation>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct PendingContinuation {
     pub(crate) row_id: String,
     pub(crate) model: String,
@@ -121,7 +125,8 @@ pub struct AgentState {
     /// Remembered project roots, most-recent-first (see `host`).
     /// Persisted best-effort to `projects_path` on change.
     pub(crate) projects: Arc<Mutex<Vec<super::host::ProjectInfo>>>,
-    /// Pending needs-approval calls by session id, in-memory only.
+    /// Pending needs-approval calls by session id; persisted to
+    /// `pending_path` when configured so approvals survive restart.
     pub(crate) pending_approvals: Arc<Mutex<HashMap<String, PendingApprovalRecord>>>,
     /// Live cooperative cancel flags by session id, in-memory only.
     /// One turn per session holds a flag; `agent_cancel_turn` flips
@@ -140,6 +145,7 @@ pub struct AgentState {
     pub(crate) grants_path: Option<PathBuf>,
     pub(crate) projects_path: Option<PathBuf>,
     pub(crate) plans_path: Option<PathBuf>,
+    pub(crate) pending_path: Option<PathBuf>,
     pub(crate) store_path: Option<PathBuf>,
 }
 
@@ -178,7 +184,11 @@ impl AgentState {
             .as_deref()
             .and_then(|path| path.parent())
             .map(|dir| dir.join("plans.json"));
-        Self::from_store_path(store_path, grants_path, projects_path, plans_path)
+        let pending_path = store_path
+            .as_deref()
+            .and_then(|path| path.parent())
+            .map(|dir| dir.join("pending-approvals.json"));
+        Self::from_store_path(store_path, grants_path, projects_path, plans_path, pending_path)
     }
 
     /// State backed by the app-data directory with durable defaults:
@@ -203,11 +213,13 @@ impl AgentState {
             env_path("REDCHATS_AGENT_GRANTS").unwrap_or_else(|| agent_dir.join("grants.json"));
         let projects_path = agent_dir.join("projects.json");
         let plans_path = agent_dir.join("plans.json");
+        let pending_path = agent_dir.join("pending-approvals.json");
         Self::from_store_path(
             Some(store_path),
             Some(grants_path),
             Some(projects_path),
             Some(plans_path),
+            Some(pending_path),
         )
     }
 
@@ -220,7 +232,8 @@ impl AgentState {
         let grants_path = path.parent().map(|dir| dir.join("grants.json"));
         let projects_path = path.parent().map(|dir| dir.join("projects.json"));
         let plans_path = path.parent().map(|dir| dir.join("plans.json"));
-        Self::from_store_path(Some(path), grants_path, projects_path, plans_path)
+        let pending_path = path.parent().map(|dir| dir.join("pending-approvals.json"));
+        Self::from_store_path(Some(path), grants_path, projects_path, plans_path, pending_path)
     }
 
     fn from_store_path(
@@ -228,6 +241,7 @@ impl AgentState {
         grants_path: Option<PathBuf>,
         projects_path: Option<PathBuf>,
         plans_path: Option<PathBuf>,
+        pending_path: Option<PathBuf>,
     ) -> Self {
         let sessions = store_path
             .as_deref()
@@ -254,6 +268,15 @@ impl AgentState {
                 serde_json::from_str::<HashMap<String, super::plans::PlanDto>>(&text).ok()
             })
             .unwrap_or_default();
+        // Suspended approvals survive restart so their cards can be
+        // resumed instead of stranding the session. Corrupt/missing
+        // file: empty (the approval is simply gone, never fabricated).
+        let pending_approvals: HashMap<String, PendingApprovalRecord> = pending_path
+            .as_deref()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .and_then(|text| serde_json::from_str::<Vec<PendingApprovalRecord>>(&text).ok())
+            .map(|records| records.into_iter().map(|r| (r.session_id.clone(), r)).collect())
+            .unwrap_or_default();
         Self {
             workspace_writer: Arc::new(Mutex::new(())),
             session_permissions: Arc::new(Mutex::new(HashMap::new())),
@@ -263,7 +286,7 @@ impl AgentState {
             grants: Arc::new(Mutex::new(grants)),
             browser: Arc::new(Mutex::new(None)),
             projects: Arc::new(Mutex::new(projects)),
-            pending_approvals: Arc::new(Mutex::new(HashMap::new())),
+            pending_approvals: Arc::new(Mutex::new(pending_approvals)),
             cancellations: Arc::new(Mutex::new(HashMap::new())),
             turn_requests: Arc::new(Mutex::new(HashSet::new())),
             follow_up_queue: Arc::new(Mutex::new(HashMap::new())),
@@ -271,7 +294,28 @@ impl AgentState {
             grants_path,
             projects_path,
             plans_path,
+            pending_path,
             store_path,
+        }
+    }
+
+    /// Persist the pending-approvals snapshot best-effort (mirrors
+    /// `record_grant`): call after any insert/remove with the lock
+    /// released. No path configured or any IO failure: the in-memory
+    /// map stays authoritative for this process.
+    pub(crate) fn persist_pending_approvals(&self) {
+        let Some(path) = self.pending_path.as_deref() else { return };
+        let snapshot: Vec<PendingApprovalRecord> = match self.pending_approvals.lock() {
+            Ok(pending) => pending.values().cloned().collect(),
+            Err(_) => return,
+        };
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(text) = serde_json::to_string_pretty(&snapshot) {
+            let _ = std::fs::write(path, text);
         }
     }
 

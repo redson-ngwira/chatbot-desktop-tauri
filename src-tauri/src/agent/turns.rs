@@ -133,8 +133,12 @@ pub(crate) fn run_turn_inner_with_mode(
     // Session-root rule (see `resolve_send_cwd`); a fresh bind is
     // persisted by the `state.persist()` at the end of this fn.
     let (cwd_path, _) = resolve_send_cwd(state, session_id, cwd)?;
+    let approval_mode = super::catalog::setting_string(state, "agents.runMode")
+        .and_then(|value| redchats_config::ApprovalMode::parse(&value))
+        .unwrap_or_default();
     let config = AgentConfig {
         model: Some(model.to_owned()).filter(|value| !value.trim().is_empty()),
+        approval_mode,
         ..AgentConfig::default()
     };
     // config.sandbox (default true) drives bubblewrap execution;
@@ -156,8 +160,15 @@ pub(crate) fn run_turn_inner_with_mode(
     handlers = handlers.with_agent_profiles(profiles.into_iter().map(|profile| (profile.name, profile.instructions)).collect());
     let permissions = state.session_permissions.lock().map_err(|error| error.to_string())?
         .get(session_id).cloned().unwrap_or_default();
+    // Run Mode (Settings > Agents): Auto-review lets sandboxed
+    // commands run without asking (Cursor's default); Run everything
+    // never asks; Allowlist asks unless allowlisted/session-granted.
+    // Built-in deny prefixes stay forbidden in every mode.
+    let auto_run_sandboxed = (permissions.run_in_sandbox && config.sandbox)
+        || (config.approval_mode == redchats_config::ApprovalMode::AutoReview && config.sandbox)
+        || config.approval_mode == redchats_config::ApprovalMode::RunEverything;
     let guardian = Guardian::from_config(&config).with_session_permissions(
-        permissions.commands, permissions.run_in_sandbox && config.sandbox,
+        permissions.commands, auto_run_sandboxed,
     );
     let policy: Policy = guardian.policy.clone();
     // Cooperative cancel flag in the state registry (cleared on settle).
@@ -258,7 +269,10 @@ pub(crate) fn run_turn_inner_with_mode(
             &handlers,
             &guardian,
             &policy,
-            None,
+            // Hard round cap: a model that keeps emitting tool calls
+            // must end (MaxStepsExceeded surfaces as a paused turn
+            // the user can continue) instead of looping unbounded.
+            Some(100),
             &mut events,
             factory,
             0,
@@ -274,6 +288,7 @@ pub(crate) fn run_turn_inner_with_mode(
                 if let Ok(mut pending) = state.lock_pending_approvals() {
                     pending.remove(session_id);
                 }
+                state.persist_pending_approvals();
                 if mode == TurnMode::Plan
                     && let Err(error) = plan_result::record_plan(state, &mut sessions, session_id, &text)
                 {
@@ -300,6 +315,7 @@ pub(crate) fn run_turn_inner_with_mode(
                 if let Ok(mut pending) = state.lock_pending_approvals() {
                     pending.insert(session_id.to_owned(), record);
                 }
+                state.persist_pending_approvals();
                 SendResult {
                     status: "needs_approval".to_owned(),
                     text: None,

@@ -205,7 +205,16 @@ fn queued_followups_chain_after_completion_in_order() {
 #[test]
 fn needs_approval_turn_does_not_chain_and_leaves_queue() {
     let cwd = temp_dir("no-chain");
-    let (state, store) = temp_state("no-chain");
+    // Isolated store dir: the settings file beside it must not leak
+    // into parallel tests sharing /tmp.
+    let store_dir = temp_dir("no-chain-store");
+    let store = store_dir.join("threads.json");
+    let state = AgentState::with_store_path(store.clone());
+    // Pin Allowlist run mode: under the Auto-review default the
+    // sandboxed `touch` would run without asking (by design), so
+    // the needs-approval path under test requires Allowlist.
+    let settings_path = store_dir.join("settings.json");
+    std::fs::write(&settings_path, r#"{"agents.runMode":"allowlist"}"#).unwrap();
     let session = sessions::create_inner(&state, Some("Chat".into()), None).unwrap();
     queue_message_inner(&state, &session.id, "later").unwrap();
 
@@ -241,6 +250,6 @@ fn needs_approval_turn_does_not_chain_and_leaves_queue() {
     );
     assert!(!cwd.join("marker.txt").exists(), "nothing may execute");
 
-    let _ = std::fs::remove_file(&store);
+    let _ = std::fs::remove_dir_all(&store_dir);
     let _ = std::fs::remove_dir_all(&cwd);
 }

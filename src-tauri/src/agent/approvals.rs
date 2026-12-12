@@ -176,6 +176,8 @@ pub(crate) fn clear_pending_approval_inner(
         return Ok(());
     }
     pending.remove(session_id);
+    drop(pending);
+    state.persist_pending_approvals();
     Ok(())
 }
 

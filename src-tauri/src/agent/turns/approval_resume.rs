@@ -88,6 +88,7 @@ pub(super) fn resolve_approval(
     }
     pending.remove(&record.session_id);
     drop(pending);
+    state.persist_pending_approvals();
     let (status, output) = if approved {
         run_approved_command(handlers, guardian, command)
     } else {

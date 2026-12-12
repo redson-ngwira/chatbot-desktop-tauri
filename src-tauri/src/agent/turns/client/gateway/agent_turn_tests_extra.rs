@@ -5,6 +5,7 @@ use super::mapping::{conversation_request, parse_agent_turn_response};
 use super::tests::{body_keys, gateway_client, recorded_paths, serve, stub, tool_spec};
 use super::tests::{tool_message, user_history};
 use super::*;
+use super::agent_turn_tests::{assistant, call_row, roles, user};
 use redchats_protocol::Message;
 use serde_json::{Value, json};
 
@@ -91,4 +92,44 @@ fn conversation_request_is_exact_frontend_shape() {
     }];
     let capped = conversation_request("model-a", &huge, &[], &system, true, 0);
     assert!(capped["content"].as_str().unwrap().len() <= 30_003);
+}
+
+#[test]
+fn transcript_merges_lead_in_segment_into_calls_entry() {
+    // Persisted intermediate segments sit right before their tool
+    // rows; the wire shape must be ONE assistant entry carrying
+    // both the lead-in content and the calls (two consecutive
+    // assistant messages make templates drop the calls).
+    let history = vec![
+        user("u1", "read both files"),
+        assistant("seg-1", "Let me read them first."),
+        call_row(
+            "t1",
+            "srv-1",
+            "read_file",
+            r#"{"path":"a.rs"}"#,
+            "done",
+            "alpha",
+        ),
+        assistant("seg-2", ""),
+        call_row(
+            "t2",
+            "srv-2",
+            "search_files",
+            r#"{"query":"needle"}"#,
+            "done",
+            "found",
+        ),
+        assistant("a1", "found it"),
+        user("u2", "thanks"),
+    ];
+    let entries = agent_turn_transcript(&history).unwrap();
+    assert_eq!(
+        roles(&entries),
+        ["user", "assistant", "tool", "assistant", "tool", "assistant", "user"]
+    );
+    assert_eq!(entries[1]["content"], "Let me read them first.");
+    assert_eq!(entries[1]["calls"][0]["id"], "srv-1");
+    assert_eq!(entries[3]["content"], "");
+    assert_eq!(entries[3]["calls"][0]["id"], "srv-2");
 }

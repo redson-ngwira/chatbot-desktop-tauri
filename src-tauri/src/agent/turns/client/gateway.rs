@@ -358,13 +358,7 @@ impl GatewayConversationClient {
         }
     }
 
-    fn round(
-        &mut self,
-        history: &[Message],
-        tools: &[ToolSpec],
-        on_delta: &mut dyn FnMut(String),
-        on_reasoning: &mut dyn FnMut(String),
-    ) -> Result<ModelReply, String> {
+    fn round(&mut self, history: &[Message], tools: &[ToolSpec], on_delta: &mut dyn FnMut(String), on_reasoning: &mut dyn FnMut(String)) -> Result<ModelReply, String> {
         if self.backend.is_empty() {
             return Err(
                 "gateway conversation client not configured: backend origin unavailable".to_owned(),

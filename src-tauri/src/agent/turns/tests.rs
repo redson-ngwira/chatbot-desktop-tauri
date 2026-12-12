@@ -115,12 +115,18 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 fn temp_state(tag: &str) -> (AgentState, PathBuf) {
-    let path = std::env::temp_dir().join(format!(
-        "redchats-agent-turn-{tag}-{}.json",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_file(&path);
+    // Unique subdir per state: settings.json (and pending-approvals.json)
+    // live beside the store and must not leak across parallel tests.
+    let dir = temp_dir(&format!("{tag}-store"));
+    let path = dir.join("threads.json");
     (AgentState::with_store_path(path.clone()), path)
+}
+
+/// Pin Allowlist run mode for needs-approval tests: under the
+/// Auto-review default, sandboxed shell commands run without asking.
+fn pin_allowlist_mode(store: &PathBuf) {
+    let settings = store.parent().unwrap().join("settings.json");
+    std::fs::write(&settings, r#"{"agents.runMode":"allowlist"}"#).unwrap();
 }
 
 #[test]
@@ -239,6 +245,7 @@ fn reserved_assistant_id_is_the_final_assistant_message_id() {
 fn needs_approval_turn_clears_reserved_assistant_id() {
     let cwd = temp_dir("reserved-clear");
     let (state, store) = temp_state("reserved-clear");
+    pin_allowlist_mode(&store);
     let session = sessions::create_inner(&state, Some("Chat".into()), None).unwrap();
 
     let reserved_id = {
@@ -305,6 +312,7 @@ fn needs_approval_turn_clears_reserved_assistant_id() {
 fn unapproved_shell_ends_turn_as_needs_approval_without_running() {
     let cwd = temp_dir("approval");
     let (state, store) = temp_state("approval");
+    pin_allowlist_mode(&store);
     let session = sessions::create_inner(&state, Some("Chat".into()), None).unwrap();
 
     let mut stub = StubClient {

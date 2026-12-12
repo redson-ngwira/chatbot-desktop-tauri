@@ -83,6 +83,9 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
     return () => window.removeEventListener('redchats-agent-data-changed', onChanged);
   }, [data]);
   useEffect(() => { configureWorkspaceAccount(accountId); }, [accountId]);
+  useEffect(() => { // A suspended approval must resurface when its session opens.
+    if (activeSessionId) void tauriData.fetchPendingApproval?.(activeSessionId);
+  }, [activeSessionId, tauriData]);
   const userName = useSessionUserLabel();
   const [nav, setNav] = useState(() => initialHistory(data.sessions()[0]?.id ?? null));
   const [mainChips, setMainChips] = useState<ContextChip[]>([]);
