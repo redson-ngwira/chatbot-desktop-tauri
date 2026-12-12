@@ -95,16 +95,20 @@ pub(super) fn run_turn_impl(
         let history = service.messages(&ctx.thread_id);
         let mut round_specs = specs.clone();
         if ctx.mode.permits_mutations() && model.can_start_dev_server() {
-            round_specs.push(ToolSpec {
-                name: START_DEV_SERVER.into(),
+            round_specs.push(ToolSpec { name: START_DEV_SERVER.into(),
                 description: "Start the project's development server on an explicit local port and open Browser after it responds.".into(),
-                input_schema_json: r#"{"type":"object","properties":{"program":{"type":"string"},"args":{"type":"array","items":{"type":"string"}},"port":{"type":"integer","minimum":1024,"maximum":65535},"directory":{"type":"string"}},"required":["program","port"],"additionalProperties":false}"#.into(),
-            });
-            round_specs.push(ToolSpec {
-                name: STOP_DEV_SERVER.into(),
+                input_schema_json: r#"{"type":"object","properties":{"program":{"type":"string"},"args":{"type":"array","items":{"type":"string"}},"port":{"type":"integer","minimum":1024,"maximum":65535},"directory":{"type":"string"}},"required":["program","port"],"additionalProperties":false}"#.into() });
+            round_specs.push(ToolSpec { name: STOP_DEV_SERVER.into(),
                 description: "Stop this conversation's development server started with start_dev_server.".into(),
-                input_schema_json: r#"{"type":"object","properties":{},"additionalProperties":false}"#.into(),
-            });
+                input_schema_json: r#"{"type":"object","properties":{},"additionalProperties":false}"#.into() });
+        }
+        // Web fetch is a host capability (bounded GET, text extraction);
+        // in Allowlist mode it is not offered — fetching is a network
+        // action the user must opt into via Auto-review/Run-everything.
+        if model.can_fetch_web() && ctx.approval_mode != crate::session::ApprovalMode::Allowlist {
+            round_specs.push(ToolSpec { name: WEB_FETCH.into(),
+                description: "Fetch an http(s) URL and return its readable text (HTML stripped). For searching the web use web_search.".into(),
+                input_schema_json: r#"{"type":"object","properties":{"url":{"type":"string"}},"required":["url"],"additionalProperties":false}"#.into() });
         }
         if model.can_inspect_preview() {
             round_specs.push(ToolSpec {
@@ -243,6 +247,28 @@ pub(super) fn run_turn_impl(
                             DispatchOutcome::Done(result.detail)
                         }
                         Err(error) => DispatchOutcome::Error(error),
+                    }
+                }
+            } else if call.name == WEB_SEARCH {
+                // Normally executed server-side inside the backend turn
+                // request; reaching the desktop means it was batched
+                // with desktop tools (which return immediately).
+                DispatchOutcome::Error(
+                    "web_search cannot be batched with desktop tools — it runs on the server and its results arrive in the next round. Call web_search alone, without file or shell tools in the same reply.".into(),
+                )
+            } else if call.name == WEB_FETCH {
+                if !round_specs.iter().any(|spec| spec.name == WEB_FETCH) {
+                    DispatchOutcome::Error("Web fetch is unavailable in this turn (not offered in Allowlist mode or by this host).".into())
+                } else {
+                    let url = serde_json::from_str::<serde_json::Value>(&call.args_json)
+                        .ok()
+                        .and_then(|v| v.get("url").and_then(serde_json::Value::as_str).map(str::to_owned));
+                    match url {
+                        Some(url) => match model.fetch_url(&url) {
+                            Ok(text) => DispatchOutcome::Done(text),
+                            Err(error) => DispatchOutcome::Error(error),
+                        },
+                        None => DispatchOutcome::Error("web_fetch requires a string \"url\"".into()),
                     }
                 }
             } else if call.name == STOP_DEV_SERVER {

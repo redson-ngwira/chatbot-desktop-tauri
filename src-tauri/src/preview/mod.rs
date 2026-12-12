@@ -13,6 +13,7 @@
 
 pub mod webview;
 pub(crate) mod dev_server;
+pub(crate) mod web_fetch;
 
 mod address;
 mod dto;

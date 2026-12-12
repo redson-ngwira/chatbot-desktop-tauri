@@ -79,6 +79,19 @@ pub trait ModelClient {
         Err("Development servers are unavailable in this host.".into())
     }
 
+    /// Whether this host can fetch a URL for the model (`web_fetch`
+    /// tool). Default false; desktop hosts implement it host-side so
+    /// fetching never becomes a backend SSRF surface.
+    fn can_fetch_web(&self) -> bool {
+        false
+    }
+
+    /// Fetch `url` and return readable text (HTML stripped), bounded.
+    /// Default: unavailable in this host.
+    fn fetch_url(&self, _url: &str) -> Result<String, String> {
+        Err("Web fetching is unavailable in this host.".into())
+    }
+
     /// Whether the host has permission to inspect a preview for this turn.
     fn can_inspect_preview(&self) -> bool {
         false

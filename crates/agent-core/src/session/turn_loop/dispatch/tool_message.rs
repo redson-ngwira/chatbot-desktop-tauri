@@ -49,6 +49,8 @@ fn verb_for(name: &str) -> &str {
         super::super::INTERACT_WITH_PREVIEW => "Operated",
         super::super::START_DEV_SERVER => "Started",
         super::super::STOP_DEV_SERVER => "Stopped",
+        super::super::WEB_FETCH => "Fetched",
+        super::super::WEB_SEARCH => "Searched web",
         other => other,
     }
 }
@@ -65,7 +67,7 @@ fn target_for(call: &ToolCallReq) -> String {
     let Ok(args) = serde_json::from_str::<Value>(&call.args_json) else {
         return call.name.clone();
     };
-    for field in ["path", "program", "command", "pattern", "query", "description"] {
+    for field in ["path", "program", "command", "pattern", "query", "url", "description"] {
         if let Some(value) = string_field(&args, field) {
             return value;
         }
