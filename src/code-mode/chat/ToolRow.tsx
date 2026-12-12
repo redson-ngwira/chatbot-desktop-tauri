@@ -10,6 +10,7 @@ import { countDiffStat, parseStat } from './diffStat.ts';
 import { toolDirectoryPath, toolFilePath } from './turnChanges.ts';
 import { searchToolRows } from './searchMatches.ts';
 import { deriveToolCallState, isPastTenseVerb, type ToolCallState } from './toolCallState.ts';
+import { highlightLines, tokClassName } from '../panes/codeHighlight.ts';
 import './toolCall.css';
 
 type ToolMessage = Extract<ChatMessage, { kind: 'tool' }>;
@@ -151,10 +152,49 @@ export default function ToolRow({
           ))}
         </ul>
       ) : open && message.detail ? (
-        <div className="cm-tool-detail" data-state={state}>{message.detail}</div>
+        message.name === 'read_file' ? (
+          <ReadDetail detail={message.detail} path={message.target} argsJson={message.argsJson} />
+        ) : (
+          <div className="cm-tool-detail" data-state={state}>{message.detail}</div>
+        )
       ) : null}
       {open && message.diff && message.diff.length > 0 ? (
         <DiffBlock lines={message.diff} path={message.target} />
+      ) : null}
+    </div>
+  );
+}
+
+const READ_MAX_LINES = 120;
+
+/** File content from a read_file result: syntax-highlighted lines
+ * with gutter numbers (Cursor renders reads as code, not raw text). */
+function ReadDetail({ detail, path, argsJson }: {
+  detail: string;
+  path: string;
+  argsJson?: string;
+}) {
+  let startLine = 1;
+  try {
+    const args = argsJson ? JSON.parse(argsJson) as { start_line?: unknown; startLine?: unknown } : null;
+    const raw = args?.start_line ?? args?.startLine;
+    if (typeof raw === 'number' && raw > 0) startLine = raw;
+  } catch { /* default to line 1 */ }
+  const allLines = detail.split('\n');
+  const shown = allLines.slice(0, READ_MAX_LINES);
+  const highlighted = highlightLines(shown.join('\n'), path);
+  return (
+    <div className="cm-tool-read" aria-label={`Content of ${path}`}>
+      {shown.map((line, i) => (
+        <div key={i} className="rp-line">
+          <span className="rp-gutter">{startLine + i}</span>
+          <span>{(highlighted[i] ?? []).map((tok, ti) => (
+            <span key={ti} className={tokClassName(tok)}>{tok.text}</span>
+          ))}{line === '' ? ' ' : null}</span>
+        </div>
+      ))}
+      {allLines.length > shown.length ? (
+        <p className="cm-tool-read-more">+{allLines.length - shown.length} more lines</p>
       ) : null}
     </div>
   );

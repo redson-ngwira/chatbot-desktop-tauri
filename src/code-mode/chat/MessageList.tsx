@@ -9,7 +9,8 @@ import PlanCard from './PlanCard.tsx';
 import ToolRow from './ToolRow.tsx';
 import { turnReviewAt, withTurnChanges, type TurnReview } from './turnChanges.ts';
 import UserBubble from './UserBubble.tsx';
-import { lastAssistantIndex, lastToolIndex } from './messageListModel.ts';
+import { groupToolRuns, lastAssistantIndex, lastToolIndex } from './messageListModel.ts';
+import ToolRunGroup from './ToolRunGroup.tsx';
 import { lastUserTextBefore, usageLimitBannerIndex } from './usageLimit.ts';
 import { planBuildSource, type PlanBuildKind, type PlanBuildSource } from './planBuild.ts';
 import './chat.css';
@@ -74,10 +75,36 @@ export default function MessageList({
   const lastTool = lastToolIndex(messages);
   const waitingForActivity = isSending && messages.at(-1)?.kind === 'user';
   const usageBannerAt = usageLimitBannerIndex(messages);
+  const renderToolMessage = (message: (typeof messages)[number], index: number) =>
+    message.kind === 'tool' ? (
+      <ToolRow
+        key={message.id}
+        message={message}
+        onOpenFile={onOpenFile}
+        onOpenDirectory={onOpenDirectory}
+        onOpenSession={onOpenSession}
+        running={Boolean(isSending) && index === lastTool}
+        pendingApproval={
+          pendingApprovalCallId != null
+          && pendingApprovalCallId !== ''
+          && message.callId === pendingApprovalCallId
+        }
+      />
+    ) : null;
+
   return (
     <div className="cm-chat">
       <div className="cm-chat-list" ref={contentRef}>
-        {messages.map((message, index) => {
+        {groupToolRuns(messages).map((item) => {
+          if (item.kind === 'tool-group') {
+            return (
+              <ToolRunGroup key={item.id} label={item.label}>
+                {item.indexes.map((idx) => renderToolMessage(messages[idx], idx))}
+              </ToolRunGroup>
+            );
+          }
+          const index = item.index;
+          const message = messages[index];
           switch (message.kind) {
             case 'user':
               return <UserBubble key={message.id} text={message.text} mode={message.mode} />;
@@ -115,21 +142,7 @@ export default function MessageList({
                 />
               );
             case 'tool':
-              return (
-                <ToolRow
-                  key={message.id}
-                  message={message}
-                  onOpenFile={onOpenFile}
-                  onOpenDirectory={onOpenDirectory}
-                  onOpenSession={onOpenSession}
-                  running={Boolean(isSending) && index === lastTool}
-                  pendingApproval={
-                    pendingApprovalCallId != null
-                    && pendingApprovalCallId !== ''
-                    && message.callId === pendingApprovalCallId
-                  }
-                />
-              );
+              return renderToolMessage(message, index);
             case 'plan':
               if (message.id === pinnedPlanId) return null;
               return (

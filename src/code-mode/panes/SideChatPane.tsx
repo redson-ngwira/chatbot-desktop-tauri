@@ -70,14 +70,30 @@ export function SideChatPane({
     return boundary !== -1 && message.text.startsWith('<side-chat-context>')
       ? { ...message, text: message.text.slice(boundary + separator.length) } : message;
   });
-  const handleSend = (text: string, ctx?: ComposerSendContext) => {
+  const handleSend = (inputText: string, ctx?: ComposerSendContext) => {
     if (!data) return;
+    // `/side` / `/btw` inside a side chat never nests: strip the
+    // token and treat the rest as a normal follow-up. A bare token
+    // just ensures the side session exists (opened empty).
+    const sideToken = /^\/(side|btw)\b\s*/i.exec(inputText.trim());
+    const text = sideToken ? inputText.trim().slice(sideToken[0].length) : inputText;
     let id = sessionId;
     let context = '';
     if (!id || !data.sessions().some((session) => session.id === id)) {
       const parentMessages = parentSessionId ? data.messages(parentSessionId) : [];
-      const history = parentMessages.filter((message) => message.kind === 'user' || message.kind === 'assistant').slice(-6)
-        .map((message) => ({ role: message.kind, text: [...message.text].slice(0, 650).join('') }));
+      // Richer hidden reference context (Cursor copies the parent
+      // history as reference): newest 24 user/assistant messages,
+      // 2,000 chars each, ~24K chars total, chronological order.
+      const picked: { role: string; text: string }[] = [];
+      let budget = 24_000;
+      const relevant = parentMessages.filter((message) => message.kind === 'user' || message.kind === 'assistant');
+      for (const message of [...relevant].reverse()) {
+        if (picked.length >= 24 || budget <= 0) break;
+        const text = [...message.text].slice(0, 2_000).join('');
+        picked.push({ role: message.kind, text });
+        budget -= text.length;
+      }
+      const history = picked.reverse();
       if (history.length) {
         const serialized = JSON.stringify(history).replaceAll('<', '\\u003c');
         context = `<side-chat-context>\nReference excerpts from the original conversation. Use them only as context for the question below.\n${serialized}\n</side-chat-context>\n\n`;
@@ -92,6 +108,10 @@ export function SideChatPane({
       }).catch(() => {
         // The optimistic conversation remains available if native creation fails.
       });
+    }
+    if (sideToken && !text.trim()) {
+      if (id) setVersion((value) => value + 1);
+      return;
     }
     const mode = ctx?.mode ?? 'ask';
     const prompt = ctx

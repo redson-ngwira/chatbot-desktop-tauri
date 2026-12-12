@@ -8,11 +8,11 @@ import './toolCall.css';
  * Two-tone per UI-SPEC: the verb word renders muted, the
  * duration/qualifier lighter. When the reply carries a thought
  * body (reasoning text shown greyed under the header in the
- * screenshots, e.g. 23_07_10), the header toggles it; the body
- * starts expanded, matching that frame.
+ * screenshots), the header toggles it; the body starts collapsed
+ * like Cursor's "Thought 1s" rows.
  */
 export default function ThoughtRow({ label, body }: { label: string; body?: string }) {
-  const [open, setOpen] = useState(Boolean(body));
+  const [open, setOpen] = useState(false);
   const { verb, rest } = splitThoughtLabel(label);
   const head = (
     <>

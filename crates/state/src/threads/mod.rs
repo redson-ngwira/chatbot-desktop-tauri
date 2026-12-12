@@ -101,6 +101,7 @@ impl EngineState {
         let record = ThreadRecord {
             id: id.to_owned(),
             title: normalized_title(title),
+            updated_at: redchats_thread_store::epoch_now(),
             updated_label: "now".to_owned(),
             status: Some("done".to_owned()),
             unread: false,
@@ -217,6 +218,7 @@ impl EngineState {
                 }
                 thread.messages.push(msg);
                 thread.updated_label = now_label.to_owned();
+                thread.updated_at = redchats_thread_store::epoch_now();
                 true
             }
             None => false,
@@ -276,6 +278,7 @@ impl EngineState {
         let record = ThreadRecord {
             id: new_id,
             title,
+            updated_at: redchats_thread_store::epoch_now(),
             updated_label: "now".to_owned(),
             status: Some("done".to_owned()),
             unread: false,

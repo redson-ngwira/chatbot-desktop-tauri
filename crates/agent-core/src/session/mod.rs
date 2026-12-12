@@ -125,6 +125,7 @@ impl SessionService {
         let mut file = self.engine.to_thread_store_file();
         if let Some(thread) = file.threads.iter_mut().find(|t| t.id == record.id) {
             thread.updated_label = now_label.to_owned();
+            thread.updated_at = 0;
         }
         let mut engine = EngineState::from_thread_store(file);
         *engine.tasks_mut() = tasks;
