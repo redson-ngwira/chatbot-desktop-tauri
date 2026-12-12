@@ -101,19 +101,34 @@ fn prepare_task(
     } else {
         prompt.to_owned()
     };
+    // Explore-subagent model override (Settings > Models): a
+    // concrete model id wins, "Disable" refuses, anything else
+    // (Default / Inherit from parent / unset) inherits the parent.
+    let child_model = match (agent.as_deref(), ctx.subagent_model.as_deref()) {
+        (Some("explore"), Some("Disable")) => {
+            return Err(invalid(
+                "The explore subagent is disabled in Settings > Models (Explore Subagent Model).".to_owned(),
+            ));
+        }
+        (Some("explore"), Some(model)) if !model.is_empty() && model != "Default" && model != "Inherit from parent" => {
+            model.to_owned()
+        }
+        _ => ctx.model.clone(),
+    };
     let title = string_field(args, "description").or(agent)
         .filter(|d| !d.trim().is_empty())
         .map(|title| title.chars().take(120).collect())
         .unwrap_or_else(|| "Subagent".to_owned());
     let cwd = workspace.as_ref().map_or(&ctx.cwd, |worker| &worker.root);
     let child = service.create(&title, "now", cwd.to_str());
-    let context = service.begin_turn_with_mode(
+    let mut context = service.begin_turn_with_mode(
         &child.id,
-        &ctx.model,
+        &child_model,
         ctx.approval_mode,
         cwd.clone(),
         if workspace.is_some() { TurnMode::WorktreeWorker } else { TurnMode::Ask },
     );
+    context.subagent_model = ctx.subagent_model.clone();
     Ok(PreparedTask { context, prompt, client, workspace })
 }
 

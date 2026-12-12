@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { filterModels, type ModelOption } from './composerLogic.ts';
+import { browserSettingStorage, readSetting } from '../settings/page/storedSetting.ts';
 
 // Demo fixtures mirroring the model picker in screenshot 22_54_54.
 // Replaced by the real model catalog through Composer's `models` prop.
@@ -31,7 +32,9 @@ export default function ModelMenu({
   onModelChange: (model: ModelOption) => void;
 }) {
   const [query, setQuery] = useState('');
-  const filtered = filterModels(models, query);
+  const visibleMap = readSetting<Record<string, boolean>>(browserSettingStorage(), 'models.visible', {});
+  const pickerModels = models.filter((model) => visibleMap[model.id] ?? true);
+  const filtered = filterModels(pickerModels.length > 0 ? pickerModels : models, query);
   const selected = models.find((m) => m.id === selectedId) ?? models[0];
   // Honest empty state (desktop app with no catalog yet): never
   // dress an empty list up as the "Auto" picker entry.
