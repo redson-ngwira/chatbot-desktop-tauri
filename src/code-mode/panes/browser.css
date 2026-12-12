@@ -47,10 +47,12 @@
 .brw-header { position: relative; }
 .brw-annotate-btn {
   display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
-  padding: 4px 10px; border-radius: 8px; font-size: 12.5px;
-  color: var(--muted, #555555);
+  padding: 4px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 550;
+  color: var(--brw-blue, #2f6fed);
 }
-.brw-annotate-btn:hover { background: var(--hover, #f0f0f0); color: var(--text, #252525); }
+.brw-annotate-btn:hover { background: var(--hover, #f0f0f0); color: var(--brw-blue, #2f6fed); }
+/* Annotating: 2px blue outline around the whole pane (Cursor). */
+.brw-root--annotating { box-shadow: inset 0 0 0 2px var(--brw-blue, #2f6fed); }
 .brw-annotate-btn svg { width: 13px; height: 13px; }
 .brw-annotate-btn.is-active { background: var(--brw-blue); color: #fff; }
 .brw-annotate-btn.is-active:hover { color: #fff; opacity: 0.92; }

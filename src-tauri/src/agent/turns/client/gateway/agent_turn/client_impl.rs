@@ -94,10 +94,13 @@ impl GatewayConversationClient {
                     }
                     if error.is_connect() || error.is_timeout() {
                         return Err(format!(
-                            "gateway agent turn failed: could not reach the agent server after retries ({error}). Check your connection, then send again."
+                            "gateway agent turn failed: could not reach the agent server after retries. Check your connection, then send again."
                         ));
                     }
-                    return Err(format!("gateway agent turn request failed: {error}"));
+                    return Err(format!(
+                        "gateway agent turn request failed: {}",
+                        super::super::helpers::friendly_transport_error(&error)
+                    ));
                 }
             };
             let status = response.status();

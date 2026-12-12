@@ -112,7 +112,7 @@ impl ToolHandlers {
     where
         F: Fn(&[String]) -> Decision,
     {
-        self.shell_tool_background(command, policy, classifier, false)
+        self.shell_tool_background(command, policy, classifier, false, None)
     }
 
     /// [`shell_tool`](Self::shell_tool) with an explicit background
@@ -127,6 +127,7 @@ impl ToolHandlers {
         policy: &Policy,
         classifier: F,
         background: bool,
+        cancel: Option<&crate::session::turn_loop::TurnCancel>,
     ) -> ShellOutcome
     where
         F: Fn(&[String]) -> Decision,
@@ -149,7 +150,7 @@ impl ToolHandlers {
         let class = classify(&words);
         let evaluation = policy.check(&words, &classifier);
         match evaluation.decision {
-            Decision::Allow => self.run(&words, background),
+            Decision::Allow => self.run(&words, background, cancel),
             Decision::Prompt | Decision::PromptUser => ShellOutcome::NeedsApproval {
                 command: command.to_owned(),
                 reason: format!("policy requires approval for {class:?} command; not executed"),
@@ -175,7 +176,12 @@ impl ToolHandlers {
     /// every launcher error to
     /// [`ShellOutcome::SandboxUnavailable`] because there the
     /// command definitely did not run.
-    fn run(&self, words: &[String], background: bool) -> ShellOutcome {
+    fn run(
+        &self,
+        words: &[String],
+        background: bool,
+        cancel: Option<&crate::session::turn_loop::TurnCancel>,
+    ) -> ShellOutcome {
         if background && !self.background_enabled() {
             return ShellOutcome::Forbidden {
                 command: words.join(" "),
@@ -183,7 +189,7 @@ impl ToolHandlers {
             };
         }
         if self.background_enabled() {
-            return self.run_logged(words, background);
+            return self.run_logged(words, background, cancel);
         }
         self.run_bounded_paths(words)
     }
@@ -231,7 +237,12 @@ impl ToolHandlers {
     /// registry for `background_tasks` list/read/kill. Output is
     /// merged stdout+stderr in the log (the foreground piped paths
     /// keep the streams separate).
-    fn run_logged(&self, words: &[String], background: bool) -> ShellOutcome {
+    fn run_logged(
+        &self,
+        words: &[String],
+        background: bool,
+        cancel: Option<&crate::session::turn_loop::TurnCancel>,
+    ) -> ShellOutcome {
         let timeout = self.command_timeout();
         let sandboxed = self.sandbox_policy().is_some();
         let (program, args): (String, Vec<String>) = if let Some(policy) = self.sandbox_policy() {
@@ -324,13 +335,37 @@ impl ToolHandlers {
             };
         }
         let started = std::time::Instant::now();
-        let status = loop {
-            match child.try_wait() {
-                Ok(Some(status)) => break Some(status),
-                Ok(None) if started.elapsed() >= timeout => break None,
-                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(25)),
-                Err(_) => break None,
+        // Cancel reaches the running command (not just turn seams):
+        // on cancel the process group is killed and reported as
+        // cancelled — never auto-backgrounded behind the user's back.
+        enum WaitEnd {
+            Exited(std::process::ExitStatus),
+            TimedOut,
+            Cancelled,
+        }
+        let end = loop {
+            if cancel.is_some_and(|c| c.is_cancelled()) {
+                redchats_linux_sandbox::kill_process_group(pid);
+                let _ = child.wait();
+                break WaitEnd::Cancelled;
             }
+            match child.try_wait() {
+                Ok(Some(status)) => break WaitEnd::Exited(status),
+                Ok(None) if started.elapsed() >= timeout => break WaitEnd::TimedOut,
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(25)),
+                Err(_) => break WaitEnd::Cancelled,
+            }
+        };
+        let status = match end {
+            WaitEnd::Exited(status) => Some(status),
+            WaitEnd::Cancelled => {
+                return ShellOutcome::Executed {
+                    stdout: read_tail(false),
+                    stderr: "cancelled by user while running; process group killed".to_owned(),
+                    code: None,
+                };
+            }
+            WaitEnd::TimedOut => None,
         };
         match status {
             Some(status) => ShellOutcome::Executed {

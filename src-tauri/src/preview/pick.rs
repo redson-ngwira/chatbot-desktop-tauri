@@ -13,6 +13,9 @@ pub struct RawPick {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selector: Option<String>,
     pub rect: RawPickRect,
+    /// Selection gesture: click | drag | adjust (absent on legacy picks).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -33,6 +36,8 @@ pub struct PickPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selector: Option<String>,
     pub rect: RawPickRect,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
 }
 pub fn validate_pick_payload(
     raw: &RawPick,
@@ -70,6 +75,9 @@ pub fn validate_pick_payload(
     {
         return Err(PreviewError::InvalidPick("selector is invalid"));
     }
+    if raw.via.as_deref().is_some_and(|via| via.len() > 16 || via.chars().any(char::is_control)) {
+        return Err(PreviewError::InvalidPick("via is invalid"));
+    }
     Ok(PickPayload {
         origin: raw.origin.clone(),
         tag: raw.tag.clone(),
@@ -77,6 +85,7 @@ pub fn validate_pick_payload(
         text: raw.text.clone(),
         selector: raw.selector.clone(),
         rect: raw.rect.clone(),
+        via: raw.via.clone(),
     })
 }
 
@@ -93,6 +102,7 @@ mod tests {
             role: "button".into(),
             text: "Save".into(),
             selector: None,
+            via: None,
             rect: RawPickRect {
                 left: 1.0,
                 top: 2.0,

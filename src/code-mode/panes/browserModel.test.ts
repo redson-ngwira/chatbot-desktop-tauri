@@ -167,7 +167,7 @@ describe('real recents persistence', () => {
 });
 
 describe('composeAnnotationMessage', () => {
-  it('composes one numbered line per note with the submitted url as context', () => {
+  it('composes parser-compatible numbered lines (chat annotation card shape)', () => {
     const text = composeAnnotationMessage(
       [
         { label: 'div #rso', text: 'make results airier' },
@@ -175,30 +175,29 @@ describe('composeAnnotationMessage', () => {
       ],
       { url: 'google.com/search?q=agents' },
     );
-    assert.ok(text.startsWith('Browser annotations for google.com/search?q=agents:'));
-    assert.ok(/^1\. div #rso: make results airier$/m.test(text));
-    assert.ok(/^2\. div: search box too wide$/m.test(text));
+    const lines = text.split('\n');
+    assert.equal(lines.length, 2);
+    assert.ok(/^1\. div: make results airier/.test(lines[0] ?? ''));
+    assert.match(lines[0] ?? '', /If any note is vague/);
+    assert.equal(lines[1], '2. div: search box too wide');
   });
 
-  it('falls back to the query, then a bare header; empty notes compose empty', () => {
-    assert.ok(composeAnnotationMessage([{ label: 'div', text: 'x' }], { query: 'good agent' })
-      .startsWith('Browser annotations for good agent:'));
-    assert.equal(composeAnnotationMessage([{ label: 'div', text: 'x' }]), 'Browser annotations:\n1. div: x');
+  it('bare note composes one line; empty notes compose empty', () => {
+    const text = composeAnnotationMessage([{ label: 'div', text: 'x' }]);
+    assert.ok(text.startsWith('1. div: x'));
     assert.equal(composeAnnotationMessage([]), '');
   });
 
-  it('keeps selector, tag, and element text per picked note', () => {
+  it('keeps selector and url context in the first-note suffix', () => {
     const text = composeAnnotationMessage(
       [{
         label: 'div#rso', text: 'make it airier', selector: '#rso', tag: 'div',
-        elementText: 'Results', xPct: 42, yPct: 17,
+        elementText: 'Results', xPct: 42, yPct: 17, sourceUrl: 'https://example.com/search',
       }],
       { url: 'https://example.com/search' },
     );
-    assert.equal(
-      text,
-      'Browser annotations for https://example.com/search:\n1. div#rso (selector #rso · tag div · "Results"): make it airier',
-    );
+    assert.ok(text.startsWith('1. div: make it airier'));
+    assert.ok(text.endsWith('— #rso · example.com/search'), text);
   });
 });
 
@@ -210,16 +209,15 @@ describe('annotationMessages (batch edits)', () => {
   it('batch ON sends one message with the full numbered list', () => {
     const messages = annotationMessages(notes, { url: 'example.com' }, true);
     assert.equal(messages.length, 1);
-    assert.ok(/^1\. div#rso/m.test(messages[0] ?? ''));
-    assert.ok(/^2\. point 10%\/20%: too wide$/m.test(messages[0] ?? ''));
+    assert.ok(/^1\. div: airier/m.test(messages[0] ?? ''));
+    assert.ok(/^2\. point: too wide$/m.test(messages[0] ?? ''));
   });
 
   it('batch OFF sends one message per note, keeping global numbers', () => {
     const messages = annotationMessages(notes, { url: 'example.com' }, false);
     assert.equal(messages.length, 2);
-    assert.ok((messages[0] ?? '').startsWith('Browser annotations for example.com:'));
-    assert.ok(/^1\. div#rso \(selector/m.test(messages[0] ?? ''));
-    assert.equal(messages[1], 'Browser annotations for example.com:\n2. point 10%/20%: too wide');
+    assert.ok((messages[0] ?? '').startsWith('1. div: airier'));
+    assert.equal(messages[1], '2. point: too wide');
     assert.deepEqual(annotationMessages([], { url: 'example.com' }, true), []);
     assert.deepEqual(annotationMessages([], { url: 'example.com' }, false), []);
   });

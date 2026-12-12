@@ -197,5 +197,6 @@ h4.cm-md-h, h5.cm-md-h, h6.cm-md-h { font-size: 13.5px; }
 }
 
 .cm-annot-icon { color: #2f6fed; flex: none; margin-top: 2px; }
+.cm-annot-glyph { color: #2f6fed; flex: none; }
 
 .cm-annot-tag { color: #2f6fed; font-weight: 550; }

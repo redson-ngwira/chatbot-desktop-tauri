@@ -145,9 +145,11 @@ pub trait ModelClient {
 ///
 /// Factory for fresh model clients, used to spawn sub-agents
 /// (`task` tool): each call builds an independent client for one
-/// child turn. Hosts supply this from their provider config;
-/// `None` at the call site disables sub-agents honestly.
-pub type ModelClientFactory = dyn Fn() -> Result<Box<dyn ModelClient + Send>, String> + Send + Sync;
+/// child turn for the given model id (empty = the host's captured
+/// parent/default model, so explore-subagent model overrides from
+/// Settings actually route). Hosts supply this from their provider
+/// config; `None` at the call site disables sub-agents honestly.
+pub type ModelClientFactory = dyn Fn(&str) -> Result<Box<dyn ModelClient + Send>, String> + Send + Sync;
 
 /// Records every history passed to [`ModelClient::complete`] so tests
 /// can assert what the model saw on later rounds (e.g. that a tool

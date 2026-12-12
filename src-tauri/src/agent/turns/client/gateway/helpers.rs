@@ -25,6 +25,22 @@ pub(super) fn retry_backoff(attempt: u32) -> Option<std::time::Duration> {
     }
 }
 
+/// Plain-language transport failure for transcript rows: connect /
+/// timeout failures get a human sentence; anything else is the
+/// reqwest message with the URL parenthetical stripped (raw
+/// `error sending request for url (https://…)` must never persist
+/// into a user-visible transcript row).
+pub(super) fn friendly_transport_error(error: &reqwest::Error) -> String {
+    if error.is_connect() || error.is_timeout() {
+        return "could not reach the agent server (check your connection and try again)".to_owned();
+    }
+    let text = error.to_string();
+    match text.find(" for url (") {
+        Some(idx) => text[..idx].to_owned(),
+        None => text,
+    }
+}
+
 pub(super) fn error_detail(value: &Value, body: &str) -> String {
     value
         .get("error")

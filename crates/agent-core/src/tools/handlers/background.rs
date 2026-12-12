@@ -26,14 +26,14 @@ pub(crate) struct BackgroundTask {
     pub(crate) exit_code: Option<i32>,
 }
 
-pub(crate) struct BackgroundState {
+pub struct BackgroundState {
     pub(crate) tasks: HashMap<String, BackgroundTask>,
     pub(crate) counter: u64,
 }
 
-pub(crate) type BackgroundRegistry = Arc<Mutex<BackgroundState>>;
+pub type BackgroundRegistry = Arc<Mutex<BackgroundState>>;
 
-pub(crate) fn new_registry() -> BackgroundRegistry {
+pub fn new_registry() -> BackgroundRegistry {
     Arc::new(Mutex::new(BackgroundState {
         tasks: HashMap::new(),
         counter: 0,

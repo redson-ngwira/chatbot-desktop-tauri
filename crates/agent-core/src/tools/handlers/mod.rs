@@ -25,6 +25,8 @@
 
 mod background;
 pub mod fs;
+
+pub use background::{BackgroundRegistry, new_registry};
 mod source_page;
 pub mod workspace;
 mod spill;
@@ -244,6 +246,16 @@ impl ToolHandlers {
     /// per-task log files under `dir` (created on demand), pollable
     /// and killable via the `background_tasks` tool.
     pub fn with_background_dir(mut self, dir: PathBuf) -> Self {
+        self.background_dir = Some(dir);
+        self
+    }
+
+    /// Share a host-owned registry (one per app process, in
+    /// AgentState) so tasks started in one turn stay pollable and
+    /// killable in later turns — handlers are rebuilt per turn, and
+    /// a per-turn registry would orphan every detached process.
+    pub fn with_background_registry(mut self, registry: BackgroundRegistry, dir: PathBuf) -> Self {
+        self.background_state = registry;
         self.background_dir = Some(dir);
         self
     }
