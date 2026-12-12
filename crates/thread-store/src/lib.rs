@@ -58,6 +58,11 @@ pub struct ThreadRecord {
     pub id: String,
     pub title: String,
     pub updated_label: String,
+    /// Epoch seconds of last activity (0 = unknown/legacy; labels
+    /// fall back to `updated_label`). Display labels are derived
+    /// from this at read time so sidebar times age correctly.
+    #[serde(default, skip_serializing_if = "is_zero_i64")]
+    pub updated_at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -80,10 +85,13 @@ impl ThreadRecord {
         title: impl Into<String>,
         updated_label: impl Into<String>,
     ) -> Self {
+        let updated_label: String = updated_label.into();
+        let updated_at = if updated_label == "now" { epoch_now() } else { 0 };
         Self {
             id: id.into(),
             title: title.into(),
-            updated_label: updated_label.into(),
+            updated_at,
+            updated_label,
             status: None,
             unread: false,
             pinned: false,
@@ -106,6 +114,8 @@ pub struct SessionSummary {
     pub id: String,
     pub title: String,
     pub updated_label: String,
+    #[serde(default, skip_serializing_if = "is_zero_i64")]
+    pub updated_at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -122,6 +132,7 @@ impl From<&ThreadRecord> for SessionSummary {
             id: thread.id.clone(),
             title: thread.title.clone(),
             updated_label: thread.updated_label.clone(),
+            updated_at: thread.updated_at,
             status: thread.status.clone(),
             unread: thread.unread,
             pinned: thread.pinned,
@@ -343,3 +354,15 @@ fn temp_sibling(path: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests;
+
+fn is_zero_i64(value: &i64) -> bool {
+    *value == 0
+}
+
+/// Current epoch seconds (0 when the clock is unavailable).
+pub fn epoch_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}

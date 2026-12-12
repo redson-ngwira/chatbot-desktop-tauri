@@ -134,13 +134,55 @@ pub fn record_message_to_protocol(message: MessageRecord) -> Message {
     }
 }
 
+/// Relative sidebar label from an epoch stamp ("now", "5m", "3h",
+/// "2d", then "12 Sep"). Falls back to the stored label for legacy
+/// records without a stamp (tests and pre-stamp stores).
+fn display_updated_label(updated_at: i64, fallback: &str) -> String {
+    // An explicit non-"now" stored label (tests, seeded stores) is
+    // authoritative; the epoch stamp only ages the default "now".
+    if updated_at <= 0 || fallback != "now" {
+        return fallback.to_owned();
+    }
+    let now = redchats_thread_store::epoch_now();
+    if now <= 0 {
+        return fallback.to_owned();
+    }
+    let diff = (now - updated_at).max(0);
+    if diff < 45 {
+        return "now".to_owned();
+    }
+    if diff < 3_600 {
+        return format!("{}m", diff / 60);
+    }
+    if diff < 86_400 {
+        return format!("{}h", diff / 3_600);
+    }
+    if diff < 7 * 86_400 {
+        return format!("{}d", diff / 86_400);
+    }
+    // Civil date from days since epoch (Howard Hinnant's algorithm).
+    let days = updated_at.div_euclid(86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let _year = if month <= 2 { y + 1 } else { y };
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    format!("{} {}", day, MONTHS[(month - 1) as usize])
+}
+
 /// Persisted session summary -> protocol [`SessionItem`] (the
 /// sidebar row; identical fields, no messages).
 pub fn summary_to_session_item(summary: &SessionSummary) -> SessionItem {
     SessionItem {
         id: summary.id.clone(),
         title: summary.title.clone(),
-        updated_label: summary.updated_label.clone(),
+        updated_label: display_updated_label(summary.updated_at, &summary.updated_label),
         status: summary.status.clone(),
         unread: summary.unread,
         pinned: summary.pinned,
@@ -154,7 +196,7 @@ pub fn thread_to_session_item(thread: &ThreadRecord) -> SessionItem {
     SessionItem {
         id: thread.id.clone(),
         title: thread.title.clone(),
-        updated_label: thread.updated_label.clone(),
+        updated_label: display_updated_label(thread.updated_at, &thread.updated_label),
         status: thread.status.clone(),
         unread: thread.unread,
         pinned: thread.pinned,
