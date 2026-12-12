@@ -330,12 +330,12 @@ export default function PanesHost({ visible = true, storageSession, workspace, o
           sessionId={planSessionId}
           documentId={document}
           repoName={(workspace ?? workspaceRoot)?.split('/').filter(Boolean).pop()}
-          building={Boolean(data?.isSending?.(planSessionIdProp ?? ''))}
+          building={Boolean(planSessionId && data?.isSending?.(planSessionId))}
           onTitle={(planTitle) => setTabState((s) => ({
             ...s,
             tabs: s.tabs.map((t) => t.kind === 'plan' ? { ...t, label: planTitle } : t),
           }))}
-          onBuild={data && planSessionIdProp ? async (kind, plan) => {
+          onBuild={data && planSessionId ? async (kind, plan) => {
             const { prompt, planBuild } = await resolvePlanHandoff(plan, kind);
             data.send(planSessionId, prompt, { mode: 'code', titleText: `Build ${plan.title}`, planBuild });
           } : undefined}

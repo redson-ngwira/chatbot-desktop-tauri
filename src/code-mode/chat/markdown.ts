@@ -9,10 +9,16 @@
 // Inline: **bold**, *italic* / _italic_, ~~strike~~, `code`,
 // [link](url), ![image](src). Unmatched markers stay literal.
 
+export interface MdListItem {
+  text: string;
+  /** Task-list state from `- [ ]` / `- [~]` / `- [x]` items. */
+  task?: 'pending' | 'in-progress' | 'done';
+}
+
 export type MdBlock =
   | { type: 'p'; text: string }
   | { type: 'h'; text: string; level: number }
-  | { type: 'ul'; items: string[] }
+  | { type: 'ul'; items: MdListItem[] }
   | { type: 'ol'; items: string[] }
   | { type: 'code'; text: string; lang?: string }
   | { type: 'quote'; text: string }
@@ -203,9 +209,16 @@ export function parseMarkdown(text: string): MdBlock[] {
     const bullet = BULLET.exec(line);
     if (bullet) {
       flushText();
+      const task = /^\[( |x|X|~)\]\s+(.*)$/.exec(bullet[1]);
+      const item: MdListItem = task
+        ? {
+          text: task[2],
+          task: task[1] === 'x' || task[1] === 'X' ? 'done' : task[1] === '~' ? 'in-progress' : 'pending',
+        }
+        : { text: bullet[1] };
       const last = blocks[blocks.length - 1];
-      if (last?.type === 'ul') last.items.push(bullet[1]);
-      else blocks.push({ type: 'ul', items: [bullet[1]] });
+      if (last?.type === 'ul') last.items.push(item);
+      else blocks.push({ type: 'ul', items: [item] });
       continue;
     }
     const numbered = NUMBERED.exec(line);

@@ -41,12 +41,35 @@ pub(super) fn friendly_transport_error(error: &reqwest::Error) -> String {
     }
 }
 
+fn collapse_ws(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// One-line, length-capped error detail for transcript rows. Raw
+/// HTTP bodies (provider block/challenge HTML pages with embedded
+/// base64 fonts ran to thousands of chars in the 2026-12-12
+/// screenshot) must never persist verbatim: JSON error fields pass
+/// through capped; HTML pages summarize to their `<title>`; other
+/// bodies collapse whitespace and cap.
 pub(super) fn error_detail(value: &Value, body: &str) -> String {
-    value
-        .get("error")
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-        .unwrap_or_else(|| truncate(body.trim(), 500))
+    if let Some(detail) = value.get("error").and_then(Value::as_str) {
+        return truncate(&collapse_ws(detail), 300);
+    }
+    let trimmed = body.trim();
+    if trimmed.starts_with('<') {
+        let title = trimmed
+            .split("<title>")
+            .nth(1)
+            .and_then(|rest| rest.split("</title>").next())
+            .map(collapse_ws)
+            .filter(|title| !title.is_empty());
+        let summary = match title {
+            Some(title) => format!("the gateway returned an HTML error page ({title})"),
+            None => "the gateway returned an HTML error page".to_owned(),
+        };
+        return truncate(&summary, 300);
+    }
+    truncate(&collapse_ws(trimmed), 300)
 }
 
 /// Why a conversation round failed before any reply was parsed.

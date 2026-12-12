@@ -1,4 +1,5 @@
 import { createElement } from 'react';
+import { Check, Circle, LoaderCircle } from 'lucide-react';
 import { canvasLinkTarget } from './artifactTarget.ts';
 import { parseInline, parseMarkdown, safeImageSrc, safeLinkHref, type MdInline } from './markdown.ts';
 import { highlightSource } from '../panes/codeHighlight.ts';
@@ -91,8 +92,12 @@ export default function MarkdownText({
             return (
               <ul key={i} className="cm-md-list">
                 {block.items.map((item, j) => (
-                  <li key={j}>
-                    <Inline text={item} onOpenCanvas={onOpenCanvas} />
+                  <li key={j} className={item.task ? 'cm-md-task' : undefined} data-task={item.task}>
+                    {item.task === 'pending' ? <Circle size={13} aria-hidden className="cm-md-task-icon" />
+                      : item.task === 'in-progress' ? <LoaderCircle size={13} aria-hidden className="cm-md-task-icon cm-md-task-spin" />
+                      : item.task === 'done' ? <Check size={13} aria-hidden className="cm-md-task-icon cm-md-task-done" />
+                      : null}
+                    <Inline text={item.text} onOpenCanvas={onOpenCanvas} />
                   </li>
                 ))}
               </ul>
