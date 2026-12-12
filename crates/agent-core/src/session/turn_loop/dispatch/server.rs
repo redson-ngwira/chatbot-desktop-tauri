@@ -50,7 +50,10 @@ pub(super) enum Translation {
 pub(super) fn translate_server_call(name: &str, args: &Value) -> Translation {
     match name {
         "run_command" => match program_args_command(args) {
-            Some(command) => Translation::Host("shell".to_owned(), json!({ "command": command })),
+            Some(command) => Translation::Host(
+                "shell".to_owned(),
+                with_background(json!({ "command": command }), args),
+            ),
             None => Translation::Error(
                 "run_command requires a non-empty string \"program\" and a string-array \
                  \"args\""
@@ -59,9 +62,10 @@ pub(super) fn translate_server_call(name: &str, args: &Value) -> Translation {
         },
         "run_project_command" if args.get("program").is_some() => {
             match program_args_command(args) {
-                Some(command) => {
-                    Translation::Host("shell".to_owned(), json!({ "command": command }))
-                }
+                Some(command) => Translation::Host(
+                    "shell".to_owned(),
+                    with_background(json!({ "command": command }), args),
+                ),
                 None => Translation::Error(
                     "run_project_command requires a non-empty string \"program\" and a \
                      string-array \"args\""
@@ -92,6 +96,16 @@ pub(super) fn translate_server_call(name: &str, args: &Value) -> Translation {
         "search_files" => Translation::Host("search_files".to_owned(), search_files_args(args)),
         other => Translation::Host(other.to_owned(), args.clone()),
     }
+}
+
+/// Carry an explicit `"background": true` from server args into the
+/// host shell args (absent/false adds nothing — stored transcript
+/// args stay verbatim either way; this is dispatch-local).
+fn with_background(mut host_args: Value, server_args: &Value) -> Value {
+    if server_args.get("background").and_then(Value::as_bool) == Some(true) {
+        host_args["background"] = json!(true);
+    }
+    host_args
 }
 
 /// `{program, args[]}` → one quoted shell command string. `None`
@@ -212,6 +226,11 @@ mod tests {
             serde_json::from_str(r#"{"program":"cargo","args":["test","--quiet"]}"#).unwrap();
         let (_, host_args) = host("run_command", &args);
         assert_eq!(host_args["command"], "cargo test --quiet");
+        // background=true carries through to the host shell args.
+        let args: Value =
+            serde_json::from_str(r#"{"program":"sleep","args":["30"],"background":true}"#).unwrap();
+        let (_, host_args) = host("run_command", &args);
+        assert_eq!(host_args["background"], json!(true));
     }
 
     #[test]

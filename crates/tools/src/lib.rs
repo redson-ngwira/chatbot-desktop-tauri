@@ -147,6 +147,11 @@ pub fn builtin_specs() -> Vec<ToolSpec> {
     };
     vec![
         spec(
+            "background_tasks",
+            "List background shell tasks, read their incremental output, or kill one by task_id.",
+            r#"{"type":"object","properties":{"action":{"type":"string","enum":["list","read","kill"]},"task_id":{"type":"string"}},"required":["action"],"additionalProperties":false}"#,
+        ),
+        spec(
             "create_directory",
             "Create one empty directory under the workspace. Its parent must exist.",
             r#"{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":1024}},"required":["path"],"additionalProperties":false}"#,
@@ -203,8 +208,8 @@ pub fn builtin_specs() -> Vec<ToolSpec> {
         ),
         spec(
             "run_project_command",
-            "Run a project command: a command string, or program plus args.",
-            r#"{"type":"object","properties":{"args":{"type":"array","items":{"type":"string"}},"command":{"type":"string"},"program":{"type":"string"}},"required":[],"additionalProperties":false}"#,
+            "Run a project command: a command string, or program plus args. Set background=true for long-running processes.",
+            r#"{"type":"object","properties":{"args":{"type":"array","items":{"type":"string"}},"background":{"type":"boolean"},"command":{"type":"string"},"program":{"type":"string"}},"required":[],"additionalProperties":false}"#,
         ),
         spec(
             "search_files",
@@ -213,8 +218,8 @@ pub fn builtin_specs() -> Vec<ToolSpec> {
         ),
         spec(
             "shell",
-            "Run a shell command and return its output.",
-            r#"{"type":"object","properties":{"command":{"type":"string"}},"required":["command"],"additionalProperties":false}"#,
+            "Run a shell command and return its output. Set background=true for long-running processes (servers, watchers): returns immediately with a task id to poll via background_tasks.",
+            r#"{"type":"object","properties":{"background":{"type":"boolean"},"command":{"type":"string"}},"required":["command"],"additionalProperties":false}"#,
         ),
         spec(
             "stage_document",
@@ -313,6 +318,7 @@ mod tests {
         assert_eq!(
             names,
             vec![
+                "background_tasks",
                 "create_directory",
                 "edit_file",
                 "find_paths",
@@ -372,7 +378,7 @@ mod tests {
         for spec in builtin_specs() {
             reg.register(spec).unwrap();
         }
-        assert_eq!(reg.list().len(), 17);
+        assert_eq!(reg.list().len(), 18);
         assert!(
             reg.validate_args("read_file", r#"{"path":"a.txt"}"#)
                 .is_ok()

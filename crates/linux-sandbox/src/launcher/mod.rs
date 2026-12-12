@@ -135,7 +135,15 @@ pub struct BoundedOutput {
 /// deadlock on a full pipe while we poll.
 pub fn run_bounded(command: &mut Command, timeout: Duration) -> std::io::Result<BoundedOutput> {
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    // Own process group so a timeout kill takes the whole tree
+    // (npm→node, sh→python) instead of orphaning grandchildren.
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
     let mut child = command.spawn()?;
+    let child_pid = child.id();
     let mut out_pipe = child.stdout.take().expect("stdout piped");
     let mut err_pipe = child.stderr.take().expect("stderr piped");
     let out_thread = std::thread::spawn(move || {
@@ -155,6 +163,7 @@ pub fn run_bounded(command: &mut Command, timeout: Duration) -> std::io::Result<
             Some(status) => break status,
             None if started.elapsed() >= timeout => {
                 timed_out = true;
+                kill_process_group(child_pid);
                 let _ = child.kill();
                 break child.wait()?;
             }
@@ -170,6 +179,22 @@ pub fn run_bounded(command: &mut Command, timeout: Duration) -> std::io::Result<
         timed_out,
     })
 }
+
+/// SIGKILL a whole process group (leader pid == pgid when spawned
+/// with `process_group(0)`), so grandchildren die with the child
+/// instead of orphaning. Best-effort via the system `kill` binary;
+/// non-unix falls back to nothing (caller kills the child itself).
+#[cfg(unix)]
+pub fn kill_process_group(pgid: u32) {
+    let _ = Command::new("kill")
+        .args(["-KILL", &format!("-{pgid}")])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+#[cfg(not(unix))]
+pub fn kill_process_group(_pgid: u32) {}
 
 /// [`run_sandboxed`] with a wall-clock bound: a child that outlives
 /// `timeout` is killed and reported as unsuccessful output whose

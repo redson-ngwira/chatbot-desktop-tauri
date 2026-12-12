@@ -16,6 +16,7 @@ use crate::tools::handlers::fs::AppliedTextEdit;
 pub(super) mod mode_policy;
 mod search;
 mod server;
+mod server_redirect;
 mod task;
 
 pub(super) use task::{TaskRuntime, dispatch_task, dispatch_task_pair, format_executed};
@@ -82,7 +83,7 @@ pub(crate) fn dispatch_tool(
     }
     let invalid =
         |detail: String| DispatchOutcome::Error(ToolError::InvalidArgs { detail }.to_string());
-    if let Some(outcome) = dispatch_code_alias(&name, &args, handlers, guardian, policy, cancel) {
+    if let Some(outcome) = dispatch_code_alias(&name, &args, handlers, guardian, policy, cancel, ctx.mode.permits_mutations()) {
         return outcome;
     }
     match name.as_str() {
@@ -167,7 +168,18 @@ pub(crate) fn dispatch_tool(
             let Some(command) = string_field(&args, "command") else {
                 return invalid("shell requires a string \"command\"".to_owned());
             };
-            dispatch_shell(&command, handlers, guardian, policy)
+            let background = args.get("background").and_then(Value::as_bool).unwrap_or(false);
+            dispatch_shell(&command, handlers, guardian, policy, ctx.mode.permits_mutations(), background)
+        }
+        "background_tasks" => {
+            let action = string_field(&args, "action").unwrap_or_default();
+            if action == "kill" && !ctx.mode.permits_mutations() {
+                return invalid("background_tasks kill is not available in read-only mode".to_owned());
+            }
+            match handlers.background_tool(&action, string_field(&args, "task_id").as_deref()) {
+                Ok(text) => DispatchOutcome::Done(text),
+                Err(detail) => DispatchOutcome::Error(detail),
+            }
         }
         other => DispatchOutcome::Error(
             ToolError::InvalidArgs {
@@ -192,6 +204,7 @@ fn dispatch_code_alias(
     guardian: &Guardian,
     policy: &Policy,
     cancel: &TurnCancel,
+    dev_server_offered: bool,
 ) -> Option<DispatchOutcome> {
     let invalid =
         |detail: String| DispatchOutcome::Error(ToolError::InvalidArgs { detail }.to_string());
@@ -245,7 +258,8 @@ fn dispatch_code_alias(
                         .to_owned(),
                 ));
             };
-            dispatch_shell(&command, handlers, guardian, policy)
+            let background = args.get("background").and_then(Value::as_bool).unwrap_or(false);
+            dispatch_shell(&command, handlers, guardian, policy, dev_server_offered, background)
         }
         "git_status" | "project_context" | "stage_document" => {
             DispatchOutcome::Error(format!("tool requires host: {name}"))
@@ -332,7 +346,14 @@ fn dispatch_shell(
     handlers: &ToolHandlers,
     guardian: &Guardian,
     policy: &Policy,
+    dev_server_offered: bool,
+    background: bool,
 ) -> DispatchOutcome {
+    if dev_server_offered && !background
+        && let Some(detail) = server_redirect::redirect_for(command)
+    {
+        return DispatchOutcome::Error(detail);
+    }
     match guardian.decide(command) {
         GuardianDecision::Allow => {}
         GuardianDecision::NeedsApproval => {
@@ -347,9 +368,9 @@ fn dispatch_shell(
             };
         }
     }
-    match handlers.shell_tool(command, policy, |words: &[String]| {
+    match handlers.shell_tool_background(command, policy, |words: &[String]| {
         guardian.classifier_decision(words)
-    }) {
+    }, background) {
         ShellOutcome::Executed {
             stdout,
             stderr,

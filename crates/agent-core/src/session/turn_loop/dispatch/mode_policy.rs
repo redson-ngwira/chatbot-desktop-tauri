@@ -10,7 +10,7 @@ pub(in crate::session::turn_loop) fn permits(mode: TurnMode, name: &str) -> bool
         || matches!(
         name,
         "read_file" | "read_document" | "grep" | "glob" | "list_files"
-        | "find_paths" | "search_files" | "project_matches"
+        | "find_paths" | "search_files" | "project_matches" | "background_tasks"
     )
 }
 

@@ -314,6 +314,48 @@ fn command_exceeding_timeout_is_killed_and_reported() {
 }
 
 #[test]
+fn explicit_background_returns_task_id_and_kill_stops_it() {
+    let (handlers, root) = setup("shell-background");
+    let log_dir = root.join("bg-logs");
+    let handlers = handlers.with_background_dir(log_dir);
+    let outcome = handlers.shell_tool_background("sleep 30", &Policy::empty(), |_| Decision::Allow, true);
+    let ShellOutcome::Executed { stderr, code, .. } = &outcome else {
+        panic!("expected Executed background start, got {outcome:?}");
+    };
+    assert_eq!(*code, None);
+    assert!(stderr.contains("Started in background as bg-"), "{stderr}");
+    let listed = handlers.background_tool("list", None).unwrap();
+    assert!(listed.contains("sleep 30") && listed.contains("running"), "{listed}");
+    let id = listed.split_whitespace().next().unwrap().to_owned();
+    let read = handlers.background_tool("read", Some(&id)).unwrap();
+    assert!(read.contains("running"), "{read}");
+    let killed = handlers.background_tool("kill", Some(&id)).unwrap();
+    assert!(killed.contains("killed"), "{killed}");
+    let listed = handlers.background_tool("list", None).unwrap();
+    assert!(listed.contains("finished"), "{listed}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn foreground_timeout_moves_to_background_instead_of_killing() {
+    let (handlers, root) = setup("shell-background-timeout");
+    let log_dir = root.join("bg-logs");
+    let handlers = handlers
+        .with_background_dir(log_dir)
+        .with_command_timeout(std::time::Duration::from_millis(250));
+    let outcome = handlers.shell_tool("sleep 30", &Policy::empty(), |_| Decision::Allow);
+    let ShellOutcome::Executed { stderr, .. } = &outcome else {
+        panic!("expected Executed timeout-to-background, got {outcome:?}");
+    };
+    assert!(stderr.contains("moved to the background"), "{stderr}");
+    let listed = handlers.background_tool("list", None).unwrap();
+    assert!(listed.contains("running"), "{listed}");
+    let id = listed.split_whitespace().next().unwrap().to_owned();
+    handlers.background_tool("kill", Some(&id)).unwrap();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn missing_program_is_executed_with_spawn_failure_on_stderr() {
     let (handlers, root) = setup("shell-missing-program");
     let outcome = handlers.shell_tool("redchats-no-such-program-xyz", &Policy::empty(), |_| {
