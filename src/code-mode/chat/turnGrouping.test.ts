@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ChatMessage } from '../app/data.ts';
 import {
-  activityVerbs, groupToolRuns, type ToolChatMessage,
+  activityTargets, activityVerbs, groupToolRuns, isCompletedReply, type ToolChatMessage,
 } from './messageListModel.ts';
 
 const tool = (id: string, name: string, target: string, extra: Partial<ToolChatMessage> = {}): ToolChatMessage => ({
@@ -97,6 +97,28 @@ describe('groupToolRuns (activity lines)', () => {
   it('keeps non-tool messages as plain items in order', () => {
     const items = groupToolRuns([msg('u1', 'user'), msg('a1', 'assistant')]);
     assert.deepEqual(items.map((i) => i.kind), ['message', 'message']);
+  });
+});
+
+describe('isCompletedReply (feedback-row placement)', () => {
+  it('segments followed by tools then more assistant text are not completed', () => {
+    const messages: ChatMessage[] = [
+      msg('u1', 'user'),
+      msg('a1', 'assistant'),
+      tool('t1', 'read_file', 'a.ts') as ChatMessage,
+      msg('a2', 'assistant'),
+      msg('u2', 'user'),
+      msg('a3', 'assistant'),
+    ];
+    assert.equal(isCompletedReply(messages, 1), false);
+    assert.equal(isCompletedReply(messages, 3), true);
+    assert.equal(isCompletedReply(messages, 5), true);
+    assert.equal(isCompletedReply(messages, 2), false);
+  });
+
+  it('a root listing target displays as workspace root but opens "."', () => {
+    const targets = activityTargets('read', [tool('1', 'list_files', '.')]);
+    assert.deepEqual(targets.map((t) => [t.text, t.path]), [['workspace root', '.']]);
   });
 });
 

@@ -59,8 +59,9 @@ export default function ToolRunGroup({
                   title={target.text}
                   onClick={() => {
                     const name = (target.tool.name ?? '').toLowerCase();
-                    if ((name === 'list_files' || name === 'glob') && onOpenDirectory) onOpenDirectory(target.text);
-                    else onOpenFile?.(target.text);
+                    const path = target.path ?? target.text;
+                    if ((name === 'list_files' || name === 'glob') && onOpenDirectory) onOpenDirectory(path);
+                    else onOpenFile?.(path);
                   }}
                 >
                   {target.text}

@@ -36,6 +36,7 @@ export default function AssistantTurn({
   message,
   sessionId,
   timeLabel,
+  showFeedback = true,
   onOpenCanvas,
   onBranch,
   showUsageBanner = false,
@@ -47,6 +48,12 @@ export default function AssistantTurn({
   /** Session key for the locally persisted vote (absent = in-memory only). */
   sessionId?: string | null;
   timeLabel?: string;
+  /**
+   * Feedback row (vote/copy/fork/time). Cursor shows it only under a
+   * completed answer — never under intermediate thought segments or
+   * live fragments — so MessageList enables it for the last reply.
+   */
+  showFeedback?: boolean;
   /** Opens the Canvas pane from a `canvas:` markdown link with its target. */
   onOpenCanvas?: (file?: string) => void;
   /** Branches the conversation (host session fork), when wired. */
@@ -129,6 +136,7 @@ export default function AssistantTurn({
           </button>
         </div>
       ) : null}
+      {showFeedback ? (
       <div className="cm-feedback">
         {variant === 'sidechat' ? (
           <span className="cm-feedback-prompt">How did the agent do?</span>
@@ -165,6 +173,7 @@ export default function AssistantTurn({
         ) : null}
         {timeLabel ? <time>{timeLabel}</time> : null}
       </div>
+      ) : null}
     </div>
   );
 }
