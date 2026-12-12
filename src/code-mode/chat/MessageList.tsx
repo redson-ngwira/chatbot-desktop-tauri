@@ -1,4 +1,3 @@
-import { LoaderCircle } from 'lucide-react';
 import type { Ref } from 'react';
 import type { ChatMessage } from '../app/data.ts';
 import AssistantTurn from './AssistantTurn.tsx';
@@ -183,8 +182,7 @@ export default function MessageList({
         })}
         {waitingForActivity ? (
           <div className="cm-live-progress" role="status">
-            <LoaderCircle size={13} className="cm-live-progress-icon" aria-hidden="true" />
-            Thinking
+            Thinking<span className="cm-live-dots" aria-hidden="true" />
           </div>
         ) : null}
       </div>

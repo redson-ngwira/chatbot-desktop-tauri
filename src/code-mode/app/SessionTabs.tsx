@@ -1,4 +1,4 @@
-import { LoaderCircle, Monitor, Plus } from 'lucide-react';
+import { Monitor, Plus } from 'lucide-react';
 import type { SessionItem } from './data.ts';
 
 export interface SessionTabsProps {
@@ -62,7 +62,7 @@ export default function SessionTabs({
           >
             <span className="cm-session-tab-title">{session.title}</span>
             {session.status === 'running' ? (
-              <span className="cm-session-spin" aria-hidden="true"><LoaderCircle size={12} aria-hidden /></span>
+              <span className="cm-session-spin" aria-hidden="true">✳</span>
             ) : session.status === 'waiting' ? (
               <span className="cm-session-dot cm-session-dot--waiting" aria-hidden="true" />
             ) : active ? <Monitor size={13} aria-hidden /> : null}

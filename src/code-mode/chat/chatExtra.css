@@ -7,6 +7,12 @@
   font-size: 12px;
 }
 
-.cm-live-progress { display: flex; align-items: center; gap: 6px; color: var(--cm-muted); font-size: 12.5px; }
-.cm-live-progress-icon { animation: cm-tool-spin 1s linear infinite; color: var(--cm-faint); }
-@media (prefers-reduced-motion: reduce) { .cm-live-progress-icon { animation: none; } }
+.cm-live-progress { color: var(--cm-muted); font-size: 12.5px; }
+.cm-live-dots::after { content: ''; animation: cm-live-dots 1.2s steps(4) infinite; }
+@keyframes cm-live-dots {
+  0% { content: ''; }
+  25% { content: '.'; }
+  50% { content: '..'; }
+  75% { content: '...'; }
+}
+@media (prefers-reduced-motion: reduce) { .cm-live-dots::after { animation: none; content: '...'; } }

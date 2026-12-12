@@ -1,8 +1,5 @@
 import { useState } from 'react';
-import {
-  Ban, ChevronRight, Clock, File, LoaderCircle, ShieldAlert, XCircle,
-  type LucideIcon,
-} from 'lucide-react';
+import { ChevronRight, File } from 'lucide-react';
 import type { ChatMessage } from '../app/data.ts';
 import DiffBlock from './DiffBlock.tsx';
 import { WorkerPatchReview } from './WorkerPatchReview.tsx';
@@ -14,15 +11,7 @@ import './toolCall.css';
 
 type ToolMessage = Extract<ChatMessage, { kind: 'tool' }>;
 
-/** Non-done states keep a small glyph; done/unknown rows are quiet text. */
-const STATE_ICON: Partial<Record<ToolCallState, LucideIcon>> = {
-  queued: Clock,
-  running: LoaderCircle,
-  failed: XCircle,
-  cancelled: Ban,
-  approval: ShieldAlert,
-};
-
+/** Settled rows are plain text; only non-done states get a word. */
 const STATE_LABEL: Partial<Record<ToolCallState, string>> = {
   queued: 'Queued',
   failed: 'Failed',
@@ -64,7 +53,6 @@ export default function ToolRow({
   const expandable = Boolean(
     message.detail || message.files || (message.diff && message.diff.length > 0),
   );
-  const StateIcon = STATE_ICON[state];
   const stateLabel = STATE_LABEL[state];
   const childId = message.name === 'task'
     ? /^subagent (new-chat-\d+) /.exec(message.detail ?? '')?.[1] : undefined;
@@ -79,11 +67,6 @@ export default function ToolRow({
     <div className="cm-tool-detail-block" data-state={state}>
       {heading ? (
         <div className="cm-tool-detail-head">
-          {StateIcon ? (
-            <span className="cm-tool-state-icon" data-state={state} aria-hidden>
-              <StateIcon size={12} aria-hidden />
-            </span>
-          ) : null}
           <span className="cm-activity-verb">{message.verb}</span>
           <span className="cm-tool-detail-target">{message.target}</span>
           {stat?.add ? <span className="cm-tool-stat-add">{stat.add}</span> : null}

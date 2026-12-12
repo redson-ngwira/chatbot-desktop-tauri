@@ -1,12 +1,12 @@
-// One Cursor activity line for a same-category run of tools:
-// progressive verb while live ("Exploring"), past tense once settled
-// ("Explored"), targets inline as file chips / mono command chips,
-// diff totals at the end, and a chevron that expands the individual
-// tool details. Failed groups start expanded so errors stay visible.
+// One activity line for a same-category run of tools, exactly as
+// the Cursor screenshots show it: plain text — verb, then targets
+// inline (file paths, commands, queries as plain words), diff
+// totals for edits. No icons, no chips, no card chrome. The verb
+// is progressive while live and past tense once settled; clicking
+// the line expands the individual tool details. Failed groups
+// start expanded so errors stay visible.
 import { useState, type ReactNode } from 'react';
-import { ChevronRight, LoaderCircle } from 'lucide-react';
 import type { MessageListItem } from './messageListModel.ts';
-import { FileTypeIcon } from './fileTypeIcon.tsx';
 import './toolCall.css';
 
 type ActivityItem = Extract<MessageListItem, { kind: 'activity' }>;
@@ -35,44 +35,38 @@ export default function ToolRunGroup({
       data-running={live || undefined}
       data-failed={item.failed || undefined}
     >
-      <div
-        className="cm-activity-row"
-        data-expandable={expandable || undefined}
-        onClick={expandable ? () => setUserOpen(!open) : undefined}
-        aria-label={label}
-      >
-        {live ? (
-          <span className="cm-activity-spinner" aria-hidden="true">
-            <LoaderCircle size={11} aria-hidden />
-          </span>
-        ) : null}
-        <span className="cm-activity-verb">{live ? item.verbProgressive : item.verb}</span>
+      <div className="cm-activity-row" data-expandable={expandable || undefined} aria-label={label}>
+        {expandable ? (
+          <button
+            type="button"
+            className="cm-activity-verb-btn"
+            aria-expanded={open}
+            onClick={() => setUserOpen(!open)}
+          >
+            {live ? item.verbProgressive : item.verb}
+          </button>
+        ) : (
+          <span className="cm-activity-verb">{live ? item.verbProgressive : item.verb}</span>
+        )}
         <span className="cm-activity-targets">
           {item.targets.map((target, i) => (
             <span key={`${target.text}-${i}`} className="cm-activity-target">
-              {i > 0 ? <span className="cm-activity-sep" aria-hidden="true">, </span> : null}
+              {i > 0 ? ', ' : ''}
               {target.kind === 'file' && (onOpenFile || onOpenDirectory) ? (
                 <button
                   type="button"
-                  className="cm-activity-chip"
+                  className="cm-activity-path"
                   title={target.text}
-                  onClick={(event) => {
-                    event.stopPropagation();
+                  onClick={() => {
                     const name = (target.tool.name ?? '').toLowerCase();
                     if ((name === 'list_files' || name === 'glob') && onOpenDirectory) onOpenDirectory(target.text);
                     else onOpenFile?.(target.text);
                   }}
                 >
-                  <FileTypeIcon path={target.text} />
-                  <span>{target.text}</span>
+                  {target.text}
                 </button>
-              ) : target.kind === 'file' ? (
-                <span className="cm-activity-chip cm-activity-chip--static">
-                  <FileTypeIcon path={target.text} />
-                  <span>{target.text}</span>
-                </span>
               ) : target.kind === 'command' ? (
-                <code className="cm-activity-command" title={target.text}>{target.text}</code>
+                <span className="cm-activity-command">{target.text}</span>
               ) : (
                 <span>{target.text}</span>
               )}
@@ -81,18 +75,6 @@ export default function ToolRunGroup({
         </span>
         {item.statAdd > 0 ? <span className="cm-tool-stat-add">+{item.statAdd}</span> : null}
         {item.statDel > 0 ? <span className="cm-tool-stat-del">-{item.statDel}</span> : null}
-        {item.failed ? <span className="cm-activity-failed">Failed</span> : null}
-        {expandable ? (
-          <button
-            type="button"
-            className="cm-activity-chevron-btn"
-            aria-expanded={open}
-            aria-label={open ? 'Collapse details' : 'Show details'}
-            onClick={(event) => { event.stopPropagation(); setUserOpen(!open); }}
-          >
-            <ChevronRight size={13} className="cm-tool-chevron" data-open={open || undefined} aria-hidden />
-          </button>
-        ) : null}
       </div>
       {open ? <div className="cm-activity-body">{children}</div> : null}
     </div>
