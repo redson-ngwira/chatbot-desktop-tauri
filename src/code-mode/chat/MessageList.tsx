@@ -8,7 +8,7 @@ import PlanCard from './PlanCard.tsx';
 import ToolRow from './ToolRow.tsx';
 import { turnReviewAt, withTurnChanges, type TurnReview } from './turnChanges.ts';
 import UserBubble from './UserBubble.tsx';
-import { groupToolRuns, lastAssistantIndex, lastToolIndex } from './messageListModel.ts';
+import { groupToolRuns, isCompletedReply, lastAssistantIndex, lastToolIndex } from './messageListModel.ts';
 import ToolRunGroup from './ToolRunGroup.tsx';
 import { lastUserTextBefore, usageLimitBannerIndex } from './usageLimit.ts';
 import { planBuildSource, type PlanBuildKind, type PlanBuildSource } from './planBuild.ts';
@@ -126,6 +126,8 @@ export default function MessageList({
                   key={`${sessionId ?? ''}:${message.id}`}
                   message={message}
                   sessionId={sessionId}
+                  showFeedback={isCompletedReply(messages, index) && message.text.trim() !== ''
+                    && !(index === lastAssistant && Boolean(isSending))}
                   timeLabel={index === lastAssistant ? (timeLabel ?? 'Just now') : undefined}
                   onOpenCanvas={onOpenCanvas}
                   onBranch={onBranch}

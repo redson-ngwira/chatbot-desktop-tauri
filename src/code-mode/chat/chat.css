@@ -107,7 +107,7 @@
   color: var(--cm-muted);
   margin-bottom: 6px;
 }
-.cm-thought-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.cm-thought-btn { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 .cm-thought-arrow { color: var(--cm-faint); transition: transform 120ms ease; flex: none; }
 .cm-thought-arrow[data-open='true'] { transform: rotate(90deg); }
 .cm-thought-body { font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }

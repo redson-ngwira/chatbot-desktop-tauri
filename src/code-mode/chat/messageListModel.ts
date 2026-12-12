@@ -14,6 +14,22 @@ export function lastAssistantIndex(messages: ChatMessage[]): number {
   return -1;
 }
 
+/**
+ * Whether the assistant message at `index` is a completed reply —
+ * the feedback row's home. Intermediate segments (followed by tool
+ * rows, then more assistant text) never carry it; a reply ends when
+ * the next non-tool message is a user/artifact row or the thread ends.
+ */
+export function isCompletedReply(messages: readonly ChatMessage[], index: number): boolean {
+  if (messages[index]?.kind !== 'assistant') return false;
+  for (let i = index + 1; i < messages.length; i += 1) {
+    const kind = messages[i].kind;
+    if (kind === 'tool') continue;
+    return kind !== 'assistant';
+  }
+  return true;
+}
+
 /** Index of the last tool row, or -1 when there is none. While the
  * session is sending this is the one row that may honestly render
  * as running (toolCallState); older rows already settled. */
@@ -52,6 +68,8 @@ export type ToolCategory = 'read' | 'search' | 'edit' | 'command' | 'task' | 'we
 export interface ActivityTarget {
   /** Display text (path, command, or query) exactly as reported. */
   text: string;
+  /** Open path when it differs from display text (root listing). */
+  path?: string;
   /** Owning tool (file chips resolve open actions from its name). */
   tool: ToolChatMessage;
   /** Chip flavor: file paths open, commands render mono, rest plain. */
@@ -149,15 +167,19 @@ export function activityTargets(
   const seen = new Set<string>();
   const targets: ActivityTarget[] = [];
   for (const tool of tools) {
-    const text = tool.target;
-    if (!text || seen.has(text)) continue;
+    const raw = tool.target;
+    if (!raw) continue;
+    // A root listing reports "." — as a chip it reads as a stray dot;
+    // name what it is instead (the workspace root it listed).
+    const text = raw === '.' && category === 'read' ? 'workspace root' : raw;
+    if (seen.has(text)) continue;
     seen.add(text);
     const kind = category === 'command'
       ? 'command'
       : category === 'read' || category === 'edit'
         ? 'file'
         : 'text';
-    targets.push({ text, tool, kind });
+    targets.push({ text, ...(text !== raw ? { path: raw } : {}), tool, kind });
   }
   return targets;
 }

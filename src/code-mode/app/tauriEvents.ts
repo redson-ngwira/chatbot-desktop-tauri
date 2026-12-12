@@ -41,7 +41,19 @@ export function startAgentEventBridge(deps: AgentEventDeps): AgentEventBridge {
   let disposed = false;
   const upsert = (sessionId: string, message: ChatMessage): void => {
     if (deps.isArchived(sessionId)) return;
-    const list = deps.getThread(sessionId);
+    let list = deps.getThread(sessionId);
+    // A persisted assistant segment supersedes the live reasoning
+    // fragments for its round (ids `<reserved>-r<n>`, empty text):
+    // drop any fragment whose streamed body this message carries,
+    // so the same thought never renders twice.
+    if (message.kind === 'assistant' && message.thoughtBody) {
+      const body = message.thoughtBody;
+      list = list.filter((m) => {
+        if (m.kind !== 'assistant' || m.id === message.id || m.text.trim() !== '') return true;
+        const frag = (m.thoughtBody ?? '').trim();
+        return frag === '' || !(body.includes(frag.slice(0, 200)) || frag.includes(body.slice(0, 200)));
+      });
+    }
     let idx = list.findIndex((m) => m.id === message.id);
     if (idx < 0 && message.kind === 'user') {
       deps.onUserTurn?.(sessionId);
