@@ -34,7 +34,14 @@ function parseAnnotations(text: string): AnnotationLine[] | null {
   return out;
 }
 
-export default function UserBubble({ text, mode: _mode }: { text: string; mode?: ComposerMode }) {
+/** Display text without the trailing `[mode: x]` send directive
+ * (prompt plumbing, never bubble content — Cursor pills are clean). */
+function displayText(text: string): string {
+  return text.replace(/\s*\[mode: [a-z-]+\]\s*$/, '');
+}
+
+export default function UserBubble({ text: rawText, mode: _mode }: { text: string; mode?: ComposerMode }) {
+  const text = displayText(rawText);
   // Screenshot 01_15_55: a sent `/canvas …` message keeps an orange
   // `/canvas` prefix span; every other user text renders plain. The
   // sent mode renders as a composer chip, never as a label on the

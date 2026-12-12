@@ -76,9 +76,22 @@ pub(super) fn record_plan(
     cwd: &std::path::Path,
 ) -> Result<(), String> {
     let Some((heading, body)) = answer.trim().split_once('\n') else { return Ok(()) };
-    let Some(title) = heading.trim().strip_prefix("# Plan: ").map(str::trim)
-        .filter(|title| !title.is_empty() && title.len() <= 240)
-    else { return Ok(()) };
+    let heading = heading.trim();
+    // Accept the guided `# Plan: <title>` form plus tolerant
+    // variants models actually emit (plain `# <title>` when the
+    // body carries a To-dos task list — the 2026-12-12 screenshot
+    // plan that otherwise stayed duplicated in chat prose).
+    const PREFIXES: [&str; 5] = ["# Plan: ", "# Plan — ", "# Plan - ", "## Plan: ", "## Plan — "];
+    let has_todos = body.lines().any(|line| {
+        let line = line.trim_start();
+        (line.starts_with("- [") || line.starts_with("* ["))
+            || line.trim_start_matches('#').trim().to_ascii_lowercase().contains("to-do")
+    });
+    let title = PREFIXES.iter().find_map(|prefix| heading.strip_prefix(prefix))
+        .or_else(|| if has_todos { heading.strip_prefix("# ").or_else(|| heading.strip_prefix("## ")) } else { None })
+        .map(str::trim)
+        .filter(|title| !title.is_empty() && title.len() <= 240);
+    let Some(title) = title else { return Ok(()) };
     let body = body.trim();
     if body.is_empty() { return Ok(()) }
     let Some(Message::Assistant { id, .. }) = sessions.messages(session_id).pop() else {

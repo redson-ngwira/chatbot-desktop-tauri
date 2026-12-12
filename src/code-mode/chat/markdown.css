@@ -228,3 +228,11 @@ h4.cm-md-h, h5.cm-md-h, h6.cm-md-h { font-size: 13.5px; }
   color: var(--cm-muted, #6f6f6a); border-radius: 6px; display: flex;
 }
 .cm-mermaid-toolbar button:hover { background: #f5f5f3; color: #141412; }
+
+/* Task-list items in prose (models write `- [ ]` plan to-dos) */
+.cm-md-task { display: flex; align-items: flex-start; gap: 7px; list-style: none; margin-left: -18px; }
+.cm-md-task-icon { color: var(--cm-faint); flex: none; margin-top: 2px; }
+.cm-md-task[data-task='done'] { color: var(--cm-faint); }
+.cm-md-task[data-task='done'] .cm-md-task-icon { color: #1a7f37; }
+.cm-md-task-spin { animation: cm-md-spin 1s linear infinite; }
+@keyframes cm-md-spin { to { transform: rotate(360deg); } }

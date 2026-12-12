@@ -377,15 +377,22 @@ pub(crate) fn run_turn_inner_with_mode(
                 // Persist the failure as a visible assistant row so it
                 // survives the frontend's post-send refetch (which
                 // would otherwise wipe a purely client-side error row).
+                // Cap the persisted detail: gateway errors are already
+                // summarized, but no model error may dump pages of raw
+                // provider HTML into the transcript (2026-12-12 shot).
+                let mut detail: String = message.chars().take(500).collect();
+                if message.chars().count() > 500 {
+                    detail.push('…');
+                }
                 sessions.complete_assistant(
                     session_id,
-                    &format!("Something went wrong: {message}"),
+                    &format!("Something went wrong: {detail}"),
                     None,
                     "now",
                 );
                 SendResult {
                     status: "error".to_owned(),
-                    text: Some(message),
+                    text: Some(detail),
                     pending_approval: None,
                 }
             }
