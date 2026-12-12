@@ -103,7 +103,9 @@ export default function AssistantTurn({
           </button>
           {workedOpen ? (
             <div className="cm-worked-detail">
-              {message.thoughtBody ?? message.thoughtLabel ?? `Worked for ${message.workedLabel}`}
+              {/* The thought body renders in its own ThoughtRow below;
+                  repeating it here showed the same text twice. */}
+              {message.thoughtLabel ?? `Worked for ${message.workedLabel}`}
             </div>
           ) : null}
         </>

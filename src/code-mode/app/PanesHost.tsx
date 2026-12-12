@@ -169,9 +169,15 @@ export default function PanesHost({ visible = true, storageSession, workspace, o
       setSideChatPrompt({ text: activateSignal.target, nonce: activateSignal.nonce });
     }
     // Artifact targets are real state, not generic pane opens.
+    // Re-opening the URL the browser tab already shows only focuses
+    // the tab (Cursor's Open Browser pill semantics) — no remount,
+    // no reload, no forced navigation away from the current page.
     if (activateSignal.kind === 'browser' && activateSignal.target) {
-      setBrowserUrl(activateSignal.target);
-      setBrowserSlot(activateSignal.nonce);
+      const hasBrowserTab = tabState.tabs.some((t) => t.kind === 'browser');
+      if (!hasBrowserTab || browserUrl !== activateSignal.target) {
+        setBrowserUrl(activateSignal.target);
+        setBrowserSlot(activateSignal.nonce);
+      }
     }
     if (activateSignal.kind === 'canvas') {
       setCanvasTarget({ path: activateSignal.target, nonce: activateSignal.nonce, workspace: activateSignal.workspace });
@@ -298,6 +304,18 @@ export default function PanesHost({ visible = true, storageSession, workspace, o
           key={browserSlot}
           initialUrl={browserUrl ?? undefined}
           onAddressChange={setBrowserUrl}
+          onTitle={(title) => {
+            // Tab label from the live page title (Cursor: `NSNX — :8000`).
+            let label = title;
+            try {
+              const parsed = new URL(browserUrl ?? '');
+              if (parsed.port) label = `${title} — :${parsed.port}`;
+            } catch { /* keep bare title */ }
+            setTabState((s) => ({
+              ...s,
+              tabs: s.tabs.map((t) => t.kind === 'browser' ? { ...t, label } : t),
+            }));
+          }}
           conversation={planSessionIdProp}
           devPreview={devPreview}
           onStopDevPreview={onStopDevPreview}

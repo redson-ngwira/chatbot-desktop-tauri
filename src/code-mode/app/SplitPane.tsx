@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Columns2, Monitor, MoreHorizontal, Rows2, X } from 'lucide-react';
+import { Columns2, Globe, Monitor, MoreHorizontal, Rows2, X } from 'lucide-react';
 import type { ChatMessage, CodeDataSource } from './data.ts';
 import MessageList from '../chat/MessageList.tsx';
 import AgentContextNotice from '../chat/AgentContextNotice.tsx';
@@ -161,6 +161,18 @@ export default function SplitPane({
           </div>
           <div className="cm-composer-zone">
             {contextCompaction ? <AgentContextNotice notice={contextCompaction} /> : null}
+            {(() => {
+              const lastBrowser = [...messages].reverse().find((m) => m.kind === 'browser-artifact');
+              const url = lastBrowser?.kind === 'browser-artifact' ? lastBrowser.url : undefined;
+              return url && onOpenBrowser ? (
+                <div className="cm-ctx-chips">
+                  <button type="button" className="cm-ctx-chip" onClick={() => onOpenBrowser(url)}>
+                    <Globe size={12} aria-hidden="true" />
+                    Browser
+                  </button>
+                </div>
+              ) : null;
+            })()}
             {composer}
           </div>
         </>

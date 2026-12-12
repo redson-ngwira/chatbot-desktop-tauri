@@ -53,7 +53,7 @@ fn non_streaming_scripted_emits_one_delta_with_full_text() {
 #[test]
 fn task_spawns_child_session_and_returns_its_reply() {
     let mut fx = fixture("subagent-basic", &[]);
-    let factory = || -> Result<Box<dyn ModelClient + Send>, String> {
+    let factory = |_model: &str| -> Result<Box<dyn ModelClient + Send>, String> {
         Ok(Box::new(ScriptedModel::new(vec![text_reply(
             "child result-42",
         )])))
@@ -134,7 +134,7 @@ fn adjacent_tasks_run_concurrently_and_keep_distinct_transcripts() {
     }
 
     let gate = Arc::new((Mutex::new(0), Condvar::new()));
-    let factory = move || -> Result<Box<dyn ModelClient + Send>, String> {
+    let factory = move |_model: &str| -> Result<Box<dyn ModelClient + Send>, String> {
         Ok(Box::new(Worker(gate.clone())))
     };
     let mut fx = fixture("subagent-parallel", &[]);
@@ -162,7 +162,7 @@ fn read_only_subagents_cannot_delegate_again() {
     let mut fx = fixture("subagent-depth", &[]);
     // Every spawned level answers with another task call first,
     // then a plain final reply.
-    let factory = || -> Result<Box<dyn ModelClient + Send>, String> {
+    let factory = |_model: &str| -> Result<Box<dyn ModelClient + Send>, String> {
         Ok(Box::new(ScriptedModel::new(vec![
             tool_reply("task", r#"{"prompt":"again"}"#),
             text_reply("level done"),

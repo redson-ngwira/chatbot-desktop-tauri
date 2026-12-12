@@ -136,9 +136,13 @@ pub(crate) fn run_turn_inner_with_mode(
     let approval_mode = super::catalog::setting_string(state, "agents.runMode")
         .and_then(|value| redchats_config::ApprovalMode::parse(&value))
         .unwrap_or_default();
+    let sandbox = super::catalog::setting_string(state, "agents.sandbox")
+        .map(|value| value != "false")
+        .unwrap_or(true);
     let config = AgentConfig {
         model: Some(model.to_owned()).filter(|value| !value.trim().is_empty()),
         approval_mode,
+        sandbox,
         ..AgentConfig::default()
     };
     // config.sandbox (default true) drives bubblewrap execution;
@@ -155,7 +159,10 @@ pub(crate) fn run_turn_inner_with_mode(
     let undo_dir = checkpoint_dir.as_ref().map(|dir| dir.join("direct-edits"));
     if let Some(dir) = spill_dir {
         if let Some(parent) = dir.parent() {
-            handlers = handlers.with_background_dir(parent.join("background"));
+            handlers = handlers.with_background_registry(
+                state.background_tasks.clone(),
+                parent.join("background"),
+            );
         }
         handlers = handlers.with_spiller(crate::agent::spill::spill_writer(dir));
     }
@@ -570,8 +577,9 @@ async fn drive_turns(
                 let context = project_context.clone();
                 let input_limits = model_input_limits.clone();
                 let cancel = turn_cancel.clone();
-                move || client::build_client(
-                    model.clone(), backend.clone(), cookie.clone(), Some(cwd.clone()), context.clone(), input_limits.clone(), None, cancel.clone(),
+                move |model_id: &str| client::build_client(
+                    if model_id.is_empty() { model.clone() } else { Some(model_id.to_owned()) },
+                    backend.clone(), cookie.clone(), Some(cwd.clone()), context.clone(), input_limits.clone(), None, cancel.clone(),
                 )
             };
             let context_observer: client::gateway::agent_turn::ContextObserver = {

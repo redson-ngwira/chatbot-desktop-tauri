@@ -14,31 +14,38 @@ export interface BrowserAnnotation {
   yPct?: number;
 }
 
-function annotationHeader(context: { url?: string | null; query?: string }): string {
-  const where = context.url?.trim() || context.query?.trim() || '';
-  return where ? `Browser annotations for ${where}:` : 'Browser annotations:';
+/** Element tag word for the chat card (`div`, `button`, …): the pick's
+ * real tag, else the selector's first segment, else `element`. The
+ * numbered-line shape (`1. div: …`) is what UserBubble parses into
+ * Cursor's annotation card — every line must match it, so context
+ * rides inside the note suffix instead of a header line. */
+function elementTag(note: BrowserAnnotation): string {
+  if (note.tag && /^[a-zA-Z][a-zA-Z0-9]*$/.test(note.tag)) return note.tag;
+  const fromSelector = /^([a-zA-Z][a-zA-Z0-9]*)/.exec(note.selector ?? '')?.[1];
+  if (fromSelector) return fromSelector;
+  const fromLabel = /^([a-zA-Z][a-zA-Z0-9]*)/.exec(note.label)?.[1];
+  return fromLabel ?? 'element';
 }
 
-/** One numbered line: label + pick detail (when present), then note text. */
-function annotationLine(note: BrowserAnnotation, number: number): string {
-  const details: string[] = [];
-  if (note.sourceUrl) details.push(note.sourceUrl);
-  if (note.selector && note.selector !== note.label) details.push(`selector ${note.selector}`);
-  if (note.tag) details.push(`tag ${note.tag}`);
-  if (note.elementText) details.push(`"${note.elementText}"`);
-  const head = details.length > 0 ? `${note.label} (${details.join(' · ')})` : note.label;
-  return `${number}. ${head}: ${note.text}`;
+const CLARIFY_SUFFIX = ' If any note is vague about what to change, inspect the page first and ask me what to change it to before editing.';
+
+/** One numbered line: `n. tag: note — selector · url`. */
+function annotationLine(note: BrowserAnnotation, number: number, clarify = false): string {
+  const context: string[] = [];
+  if (note.selector) context.push(note.selector);
+  if (note.sourceUrl) context.push(note.sourceUrl.replace(/^https?:\/\//, '').replace(/\/$/, ''));
+  const suffix = context.length > 0 ? ` — ${context.join(' · ')}` : '';
+  return `${number}. ${elementTag(note)}: ${note.text}${clarify ? CLARIFY_SUFFIX : ''}${suffix}`;
 }
 
-/** One agent message: submitted address/query context, then one numbered
- * line per note (selector identity included when picked). Empty -> ''. */
+/** One agent message: numbered annotation lines only (chat-card
+ * compatible), first line carrying the clarify-when-vague guidance. */
 export function composeAnnotationMessage(
   annotations: BrowserAnnotation[],
-  context: { url?: string | null; query?: string } = {},
+  _context: { url?: string | null; query?: string } = {},
 ): string {
   if (annotations.length === 0) return '';
-  const lines = annotations.map((note, i) => annotationLine(note, i + 1));
-  return [annotationHeader(context), ...lines].join('\n');
+  return annotations.map((note, i) => annotationLine(note, i + 1, i === 0)).join('\n');
 }
 
 /** Send messages for the draft: batch ON = ONE message with the full
@@ -50,8 +57,7 @@ export function annotationMessages(
 ): string[] {
   if (annotations.length === 0) return [];
   if (batchOn) return [composeAnnotationMessage(annotations, context)];
-  const header = annotationHeader(context);
-  return annotations.map((note, i) => `${header}\n${annotationLine(note, i + 1)}`);
+  return annotations.map((note, i) => annotationLine(note, i + 1, i === 0));
 }
 
 /** Append a trimmed note; blank text adds nothing. Pick identity fields are

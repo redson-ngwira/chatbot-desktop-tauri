@@ -16,6 +16,7 @@ const RUN_MODES = [
 export default function AgentsSection() {
   const [modelId, setModelId] = useStoredSetting(DEFAULT_AGENT_MODEL_ID, '');
   const [runMode, setRunMode] = useStoredSetting('agents.runMode', 'auto-review');
+  const [sandbox, setSandbox] = useStoredSetting('agents.sandbox', 'true');
   const [models, setModels] = useState<AgentModel[]>();
   const [error, setError] = useState<string>();
   const desktop = isTauriEnvironment();
@@ -54,6 +55,13 @@ export default function AgentsSection() {
             value={RUN_MODES.find((m) => m.id === runMode)?.name ?? RUN_MODES[0].name}
             options={RUN_MODES.map((m) => m.name)}
             onChange={(value) => setRunMode(RUN_MODES.find((m) => m.name === value)?.id ?? 'auto-review')} />
+        </SettingRow>
+        <SettingRow>
+          <SettingText label="Sandbox shell commands" desc="Run shell commands in the bubblewrap sandbox (workspace-writable, network-denied) instead of directly on the host." />
+          <SettingsSelect label="Sandbox shell commands"
+            value={sandbox === 'false' ? 'Off' : 'On'}
+            options={['On', 'Off']}
+            onChange={(value) => setSandbox(value === 'Off' ? 'false' : 'true')} />
         </SettingRow>
         <SettingRow>
           <SettingText label="Workspace access" desc="Agent file tools operate in the conversation’s workspace. Ask, Plan, and Debug are read-only." />

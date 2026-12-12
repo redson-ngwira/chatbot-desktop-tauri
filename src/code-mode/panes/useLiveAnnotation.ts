@@ -2,7 +2,17 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 import { resolvePreviewScope } from './browserPreview.ts';
 
-interface ElementPick { tag: string; role: string; text: string; selector?: string }
+interface ElementPick {
+  tag: string; role: string; text: string; selector?: string;
+  rect?: { left: number; top: number; width: number; height: number };
+  via?: string;
+}
+
+/** Short selector label for chips: `button #btnTick` when an id exists. */
+export function pickLabel(pick: ElementPick): string {
+  const id = /#([A-Za-z0-9_-]+)/.exec(pick.selector ?? '')?.[1];
+  return id ? `${pick.tag} #${id}` : pick.tag;
+}
 
 export function useLiveAnnotation(active: boolean, url: string | null) {
   const [pick, setPick] = useState<ElementPick | null>(null);

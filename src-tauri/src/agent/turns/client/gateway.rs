@@ -331,7 +331,8 @@ impl GatewayConversationClient {
                         continue;
                     }
                     return Err(RoundFailure::Fatal(format!(
-                        "gateway conversation request failed: {error}"
+                        "gateway conversation request failed: {}",
+                        helpers::friendly_transport_error(&error)
                     )));
                 }
             };

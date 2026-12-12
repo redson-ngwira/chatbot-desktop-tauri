@@ -134,7 +134,7 @@ fn sandboxed_shell_echo_is_done_or_error_never_direct_fallback() {
         ..AgentConfig::default()
     });
     let policy = guardian.policy.clone();
-    let outcome = dispatch_shell("echo hello-turn", &handlers, &guardian, &policy, false, false);
+    let outcome = dispatch_shell("echo hello-turn", &handlers, &guardian, &policy, false, false, &TurnCancel::default());
     if detect_backend().available {
         match outcome {
             DispatchOutcome::Done(text) => assert_eq!(text, "hello-turn\n"),

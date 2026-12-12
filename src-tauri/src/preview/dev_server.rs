@@ -226,9 +226,19 @@ fn open_ready(app: &AppHandle, previews: &PreviewStore, preview: &DevPreview, ca
     let deadline = Instant::now() + Duration::from_secs(6);
     while !cancel.is_cancelled() && Instant::now() < deadline {
         if super::webview::agent::inspection_available_at(previews, &preview.session_id, &preview.url) {
+            // Attach a page snapshot so the agent sees the rendered
+            // result (including error pages) in this tool result and
+            // can fix what it finds instead of reporting blind.
+            let snapshot = super::webview::inspect_for_agent(previews, &preview.session_id)
+                .map(|text| {
+                    let compact: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                    let excerpt: String = compact.chars().take(900).collect();
+                    format!("\nInitial page snapshot: {excerpt}")
+                })
+                .unwrap_or_default();
             return Ok(DevServerResult {
                 url: preview.url.clone(),
-                detail: format!("Development server is running at {} and attached to Browser. Inspect the page before testing it.", preview.url),
+                detail: format!("Development server is running at {} and attached to Browser. Inspect the page and test the main routes before reporting done; fix errors you find.{snapshot}", preview.url),
             });
         }
         thread::sleep(Duration::from_millis(150));
@@ -278,8 +288,12 @@ pub(crate) async fn code_attach_dev_preview(
     let mut jobs = servers.0.lock().map_err(|_| "Development server registry is unavailable.")?;
     let job = jobs.get_mut(&session_id)
         .filter(|job| job.preview.id == id && job.ready && alive(&terminals, job)
-            && job.attach_until > Instant::now() && !job.attached)
+            && (job.attached || job.attach_until > Instant::now()))
         .ok_or("Automatic browser access expired. Use Allow Agent inspection to share the open page.")?;
+    // Sliding window: re-attaching (pane reopen/remount) renews the
+    // grant instead of failing it — an already-attached preview must
+    // never report "expired" to the user.
+    job.attach_until = Instant::now() + Duration::from_secs(300);
     let url = Url::parse(&expected_url).map_err(|_| "The preview address is invalid.")?;
     let approved = Url::parse(&job.preview.url).map_err(|_| "The server address is invalid.")?;
     if origin_of(&url) != origin_of(&approved) || url.query().is_some() || url.fragment().is_some() {

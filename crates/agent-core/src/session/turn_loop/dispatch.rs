@@ -169,7 +169,7 @@ pub(crate) fn dispatch_tool(
                 return invalid("shell requires a string \"command\"".to_owned());
             };
             let background = args.get("background").and_then(Value::as_bool).unwrap_or(false);
-            dispatch_shell(&command, handlers, guardian, policy, ctx.mode.permits_mutations(), background)
+            dispatch_shell(&command, handlers, guardian, policy, ctx.mode.permits_mutations(), background, cancel)
         }
         "background_tasks" => {
             let action = string_field(&args, "action").unwrap_or_default();
@@ -259,7 +259,7 @@ fn dispatch_code_alias(
                 ));
             };
             let background = args.get("background").and_then(Value::as_bool).unwrap_or(false);
-            dispatch_shell(&command, handlers, guardian, policy, dev_server_offered, background)
+            dispatch_shell(&command, handlers, guardian, policy, dev_server_offered, background, cancel)
         }
         "git_status" | "project_context" | "stage_document" => {
             DispatchOutcome::Error(format!("tool requires host: {name}"))
@@ -348,6 +348,7 @@ fn dispatch_shell(
     policy: &Policy,
     dev_server_offered: bool,
     background: bool,
+    cancel: &TurnCancel,
 ) -> DispatchOutcome {
     if dev_server_offered && !background
         && let Some(detail) = server_redirect::redirect_for(command)
@@ -370,7 +371,7 @@ fn dispatch_shell(
     }
     match handlers.shell_tool_background(command, policy, |words: &[String]| {
         guardian.classifier_decision(words)
-    }, background) {
+    }, background, Some(cancel)) {
         ShellOutcome::Executed {
             stdout,
             stderr,

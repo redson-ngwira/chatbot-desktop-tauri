@@ -82,7 +82,6 @@ fn prepare_task(
             "subagents unavailable: no model client factory configured".to_owned(),
         ));
     };
-    let client = factory().map_err(DispatchOutcome::Error)?;
     let workspace = match args.get("mode").and_then(Value::as_str) {
         None | Some("explore") => None,
         Some("implement") if ctx.mode == TurnMode::Multitask => Some(
@@ -115,6 +114,7 @@ fn prepare_task(
         }
         _ => ctx.model.clone(),
     };
+    let client = factory(&child_model).map_err(DispatchOutcome::Error)?;
     let title = string_field(args, "description").or(agent)
         .filter(|d| !d.trim().is_empty())
         .map(|title| title.chars().take(120).collect())
@@ -158,7 +158,9 @@ fn run_task(
         worker_handlers.as_ref().unwrap_or(runtime.handlers),
         runtime.guardian,
         runtime.policy,
-        None,
+        // Same hard round cap as top-level turns: a looping subagent
+        // must end paused, not grow its thread forever.
+        Some(100),
         events,
         None,
         runtime.depth + 1,

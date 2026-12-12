@@ -130,13 +130,66 @@ export function IconButton({ icon, label, title: titleProp, onClick, disabled, c
 }
 
 // ---- charts (Cursor categories/series shapes + legacy labels/values) ----
+//
+// Cursor's SDK (chart-primitives.d.ts) is categories:string[] +
+// series:{name,data:number[],tone?}[] for bar/line, and flat
+// {label,value} points for pie. Model-written canvases routinely
+// deviate (categories as a field-name string, data-only shorthand,
+// {x,y} points, pie `category` labels) — normalize here so a shape
+// slip renders the chart instead of crashing the whole canvas.
 
-function normSeries(series: AnyProps[] = []) {
-  return series.map((s) => ({
-    label: s.name ?? s.label,
-    values: (s.data ?? s.values ?? []) as readonly number[],
-    color: toneHex(s.tone, s.color),
-  }));
+const LABEL_FIELDS = ['label', 'name', 'category', 'group', 'day', 'x', 'title'];
+
+function dataRows(props: AnyProps): AnyProps[] {
+  return Array.isArray(props.data) ? props.data : [];
+}
+
+function labelFieldOf(rows: AnyProps[]): string | undefined {
+  const first = rows.find((r) => r && typeof r === 'object');
+  return first ? LABEL_FIELDS.find((f) => f in first) : undefined;
+}
+
+function normCategories(props: AnyProps): string[] {
+  const rows = dataRows(props);
+  if (Array.isArray(props.categories)) return props.categories.map((c: unknown) => String(c ?? ''));
+  if (typeof props.categories === 'string' && props.categories && rows.length) {
+    return rows.map((r) => String(r?.[props.categories] ?? ''));
+  }
+  if (Array.isArray(props.labels)) return props.labels.map((c: unknown) => String(c ?? ''));
+  const field = labelFieldOf(rows);
+  if (field) return rows.map((r) => String(r?.[field] ?? ''));
+  return rows.map((_, i) => String(i + 1));
+}
+
+function normValues(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((v) => {
+    const n = typeof v === 'number' ? v : Number((v as AnyProps)?.y ?? (v as AnyProps)?.value ?? v);
+    return Number.isFinite(n) ? n : 0;
+  });
+}
+
+function normSeries(props: AnyProps) {
+  if (Array.isArray(props.series) && props.series.length > 0) {
+    return props.series.map((s: AnyProps) => ({
+      label: s.name ?? s.label,
+      values: normValues(s.data ?? s.values),
+      color: toneHex(s.tone, s.color),
+    }));
+  }
+  // Data-only shorthand: one series from the first numeric field.
+  const rows = dataRows(props);
+  const labelField = labelFieldOf(rows);
+  const first = rows.find((r) => r && typeof r === 'object');
+  const numField = first
+    ? Object.keys(first).find((k) => k !== labelField && typeof first[k] === 'number')
+    : undefined;
+  if (!numField) return [];
+  return [{
+    label: numField,
+    values: rows.map((r) => Number(r?.[numField]) || 0),
+    color: undefined as string | undefined,
+  }];
 }
 function refLine(props: AnyProps) {
   const ref = props.referenceLines?.[0];
@@ -152,8 +205,8 @@ export function BarChart(props: AnyProps) {
   const { slo, sloLabel } = refLine(props);
   return (
     <div data-canvas-component="BarChart" style={props.style}>
-      <CoreBar title={props.title} source={props.source} labels={props.categories ?? props.labels ?? []}
-        series={normSeries(props.series)} maxValue={props.maxValue ?? props.yMax} slo={slo} sloLabel={sloLabel}
+      <CoreBar title={props.title} source={props.source} labels={normCategories(props)}
+        series={normSeries(props)} maxValue={props.maxValue ?? props.yMax} slo={slo} sloLabel={sloLabel}
         formatValue={fmtWith(props)} stacked={props.stacked} normalized={props.normalized} />
     </div>
   );
@@ -161,18 +214,24 @@ export function BarChart(props: AnyProps) {
 export function LineChart(props: AnyProps) {
   return (
     <div data-canvas-component="LineChart" style={props.style}>
-      <CoreLine title={props.title} source={props.source} labels={props.categories ?? props.labels}
-        series={normSeries(props.series)} maxValue={props.maxValue ?? props.yMax} formatValue={fmtWith(props)}
+      <CoreLine title={props.title} source={props.source} labels={normCategories(props)}
+        series={normSeries(props)} maxValue={props.maxValue ?? props.yMax} formatValue={fmtWith(props)}
         referenceLines={props.referenceLines} />
     </div>
   );
 }
 export function PieChart(props: AnyProps) {
-  const total = (props.data ?? []).reduce((a: number, d: AnyProps) => a + Math.max(0, d.value ?? d.pct ?? 0), 0);
+  const points = dataRows(props).map((d: AnyProps, i) => ({
+    label: String(d.label ?? d.category ?? d.name ?? `Slice ${i + 1}`),
+    value: Math.max(0, Number(d.value ?? d.pct ?? 0) || 0),
+    pct: d.pct,
+    color: toneHex(d.tone, d.color),
+  }));
+  const total = points.reduce((a, d) => a + d.value, 0);
   return (
     <div data-canvas-component="PieChart" style={props.style}>
       <CoreDonut title={props.title} source={props.source}
-        data={(props.data ?? []).map((d: AnyProps) => ({ label: d.label, value: d.value, pct: d.pct, color: toneHex(d.tone, d.color) }))}
+        data={points}
         centerValue={props.centerValue ?? (props.donut === false ? '' : undefined)}
         centerLabel={props.centerLabel ?? (props.donut === false ? '' : (total > 0 ? 'Total' : undefined))} />
     </div>

@@ -8,7 +8,6 @@
   border-radius: 12px;
   background: var(--cm-card-bg, #fff);
   padding: 10px 12px;
-  max-width: 560px;
 }
 
 .cm-browser-thumb {

@@ -1,4 +1,3 @@
-import { MousePointerClick } from 'lucide-react';
 import type { ComposerMode } from '../composer/composerLogic.ts';
 import './markdown.css';
 
@@ -50,7 +49,7 @@ export default function UserBubble({ text, mode: _mode }: { text: string; mode?:
           <ol className="cm-annot-list">
             {annotations.map((note, i) => (
               <li key={i}>
-                <MousePointerClick size={12} className="cm-annot-icon" aria-hidden="true" />
+                <span className="cm-annot-glyph" aria-hidden="true">⌖</span>
                 <span>
                   <span className="cm-annot-tag">{note.tag}:</span> {note.rest}
                 </span>

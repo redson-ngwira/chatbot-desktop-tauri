@@ -318,7 +318,7 @@ fn explicit_background_returns_task_id_and_kill_stops_it() {
     let (handlers, root) = setup("shell-background");
     let log_dir = root.join("bg-logs");
     let handlers = handlers.with_background_dir(log_dir);
-    let outcome = handlers.shell_tool_background("sleep 30", &Policy::empty(), |_| Decision::Allow, true);
+    let outcome = handlers.shell_tool_background("sleep 30", &Policy::empty(), |_| Decision::Allow, true, None);
     let ShellOutcome::Executed { stderr, code, .. } = &outcome else {
         panic!("expected Executed background start, got {outcome:?}");
     };

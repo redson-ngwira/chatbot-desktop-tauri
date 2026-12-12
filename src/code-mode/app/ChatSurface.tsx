@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, Globe, X } from 'lucide-react';
+import { ArrowDown, Globe, Terminal, X } from 'lucide-react';
 import type { ChatMessage, ContextCompactionNotice } from './data.ts';
 import { planBuildSource, type PlanBuildKind, type PlanBuildSource } from '../chat/planBuild.ts';
 import type {
@@ -53,6 +53,10 @@ export interface ChatSurfaceProps {
   onDecideApproval?(decision: PendingApprovalDecision): void | Promise<void>;
   /** Resends the last user text from a usage-limit banner (host send), when wired. */
   onResume?: (text: string) => void;
+  /** A dev server is running for this session (terminal chip presence). */
+  hasDevServer?: boolean;
+  /** Browser pane is the active right-pane tab (chip blue dot). */
+  browserActive?: boolean;
 }
 
 /**
@@ -68,7 +72,7 @@ export default function ChatSurface({
   onBuildPlan, planBuilding,
   splitView, showRail, folderName, onOpenPane, onOpenSession,
   activeSessionId, pendingApproval, onDecideApproval, onResume,
-  contextCompaction,
+  contextCompaction, hasDevServer = false, browserActive = false,
 }: ChatSurfaceProps) {
   const follow = useThreadFollow(activeSessionId, splitView || chatOverride ? 0 : messages.length);
   // Sticky "Review Plan" foot card (screenshot 23_07_49): the latest
@@ -174,17 +178,29 @@ export default function ChatSurface({
                 />
               </div>
             ) : null}
-            {lastBrowserUrl !== undefined ? (
+            {lastBrowserUrl !== undefined || hasDevServer ? (
               <div className="cm-ctx-chips">
-                <button
-                  type="button"
-                  className="cm-ctx-chip"
-                  onClick={() => onOpenPane('browser', lastBrowserUrl)}
-                >
-                  <Globe size={12} aria-hidden="true" />
-                  Browser
-                  <span className="cm-ctx-dot" aria-hidden="true" />
-                </button>
+                {hasDevServer ? (
+                  <button
+                    type="button"
+                    className="cm-ctx-chip"
+                    onClick={() => onOpenPane('terminal')}
+                    title="Open the agent terminal running the dev server"
+                  >
+                    <Terminal size={12} aria-hidden="true" />
+                    1 Terminal
+                  </button>
+                ) : null}
+                {lastBrowserUrl !== undefined ? (
+                  <button
+                    type="button"
+                    className="cm-ctx-chip"
+                    onClick={() => onOpenPane('browser', lastBrowserUrl)}
+                  >
+                    {browserActive ? <span className="cm-ctx-dot" aria-hidden="true" /> : null}
+                    Browser
+                  </button>
+                ) : null}
               </div>
             ) : null}
             {composerThread}

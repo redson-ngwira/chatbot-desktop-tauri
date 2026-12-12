@@ -16,7 +16,7 @@ import { usePaneBounds } from './usePaneBounds.ts';
 import { useBrowserMenus } from './browserMenus.ts';
 import type { BrowserAnnotation, FitMode, RecentPage } from './browserModel.ts';
 import { AnnotatePrompt, DeviceBar } from './browserBlocks.tsx';
-import { useLiveAnnotation } from './useLiveAnnotation.ts';
+import { pickLabel, useLiveAnnotation } from './useLiveAnnotation.ts';
 import './panes.css';
 import './browser.css';
 import './browserExtra.css';
@@ -33,6 +33,8 @@ export interface BrowserPaneProps {
    * PanesHost via a real session send). Absent: Send stays disabled.
    */
   onSendAnnotations?: (text: string) => Promise<void>;
+  /** Live page title (tab strip label), when the host wants it. */
+  onTitle?: (title: string) => void;
 }
 interface Submitted { q: string; url: string }
 interface ShotState { text: string; dataUrl?: string; error?: boolean; width?: number; height?: number; url?: string }
@@ -56,7 +58,7 @@ function isLocalPreview(address: string): boolean {
  * Typing a query/URL + Enter loads it inline. Annotate listens for a user-selected element in the live preview. Recents persist in localStorage; DevTools stays honestly
  * disabled (no devtools feature in this build).
  */
-export function BrowserPane({ initialUrl: initialAddress, onAddressChange, conversation, devPreview, onStopDevPreview, onSendAnnotations }: BrowserPaneProps) {
+export function BrowserPane({ initialUrl: initialAddress, onAddressChange, conversation, devPreview, onStopDevPreview, onSendAnnotations, onTitle }: BrowserPaneProps) {
   const [initialUrl] = useState(initialAddress);
   const [query, setQuery] = useState(initialUrl ?? '');
   const [submitted, setSubmitted] = useState<Submitted | null>(() =>
@@ -81,6 +83,7 @@ export function BrowserPane({ initialUrl: initialAddress, onAddressChange, conve
     if (initialUrl?.trim()) launchPreview(searchUrlFor(initialUrl));
   }, [initialUrl, launchPreview]);
   const nav = preview.nav;
+  useEffect(() => { if (nav.title) onTitle?.(nav.title); }, [nav.title, onTitle]);
   const attached = useRef<string | null>(null);
   const declinedServer = useRef<string | null>(null);
   const [serverError, setServerError] = useState<string>();
@@ -201,8 +204,11 @@ export function BrowserPane({ initialUrl: initialAddress, onAddressChange, conve
     setSendingNotes(true);
     setSendError(null);
     try {
-      // One enqueue/send keeps the batch attached to a single conversation.
-      await onSendAnnotations(annotationMessages(annotations, {}, batchOn).join('\n\n'));
+      // Batch OFF = one message per note (each its own turn); batch ON
+      // = the single numbered message. Never join them into one send.
+      for (const message of annotationMessages(annotations, {}, batchOn)) {
+        await onSendAnnotations(message);
+      }
       setAnnotations((current) => current.filter((note) => !annotations.includes(note)));
     } catch {
       setSendError('Could not send browser feedback. Your notes are still here.');
@@ -275,13 +281,15 @@ export function BrowserPane({ initialUrl: initialAddress, onAddressChange, conve
   ) : null;
 
   return (
-    <div className="rp brw-root" aria-label="Browser preview">
+    <div className={`rp brw-root${annotate ? ' brw-root--annotating' : ''}`} aria-label="Browser preview">
       {annotate ? (
         <div className="brw-info-bar">
           <button type="button" className="rp-icon-btn brw-info-bar-close" aria-label="Exit Annotate" title="Exit Annotate" onClick={() => { setAnnotate(false); }}>
             <X aria-hidden />
           </button>
-          <span>{annotation.pick ? 'Describe the change' : 'Click an element on the page to annotate it'}</span>
+          <span>{annotation.pick
+            ? 'Hold Space to use page · Esc to cancel'
+            : 'Click or drag to select · Hold Space to use page · ↑↓ to adjust'}</span>
           <span className="brw-device-spacer" />
           {annotations.length > 0 ? (
             <span className="brw-send-wrap">
@@ -353,7 +361,7 @@ export function BrowserPane({ initialUrl: initialAddress, onAddressChange, conve
       {annotation.error ? <div className="brw-shot-status is-error" role="alert">{annotation.error}</div> : null}
       {annotate && annotation.pick ? (
         <div className="brw-live-note">
-          <AnnotatePrompt tag={annotation.pick.role || annotation.pick.tag} tagTitle={annotation.pick.text}
+          <AnnotatePrompt tag={pickLabel(annotation.pick)} tagTitle={annotation.pick.selector ?? annotation.pick.text}
             text={promptText} onText={setPromptText} batchOn={batchOn}
             onToggleBatch={() => setBatchOn((value) => !value)} onSubmit={submitAnnotation} />
         </div>

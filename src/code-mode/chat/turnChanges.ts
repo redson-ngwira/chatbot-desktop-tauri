@@ -49,10 +49,18 @@ export function withTurnChanges(messages: ChatMessage[]): ChatMessage[] {
   let turnId: string | undefined;
   let explicitSummary = false;
 
+  // Browser/canvas artifact cards render at the turn's bottom —
+  // after the Files Changed card, above the composer chips —
+  // matching Cursor's attachment-card order. Rust appends them
+  // mid-turn (right after the tool that created them); hold them
+  // here and flush after the turn summary.
+  const heldArtifacts: ChatMessage[] = [];
   const finish = () => {
     if (turnId && changes.size && !explicitSummary) {
       result.push({ kind: 'files-changed', id: `changes:${turnId}`, files: [...changes.values()] });
     }
+    result.push(...heldArtifacts);
+    heldArtifacts.length = 0;
     changes.clear();
     explicitSummary = false;
   };
@@ -66,6 +74,10 @@ export function withTurnChanges(messages: ChatMessage[]): ChatMessage[] {
     } else if (message.kind === 'tool' && message.stat === 'done' && EDIT_TOOLS.has(message.name ?? '')) {
       const path = toolFilePath(message);
       if (path) changes.set(path, { path, stat: changes.has(path) ? undefined : countDiffStat(message.diff) });
+    }
+    if (turnId && (message.kind === 'browser-artifact' || message.kind === 'canvas-artifact')) {
+      heldArtifacts.push(message);
+      continue;
     }
     result.push(message);
   }

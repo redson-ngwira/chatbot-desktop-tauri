@@ -418,6 +418,8 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
                 onDecideApproval={(decision) => {
                   if (activeSessionId !== null) return tauriData.decideApproval?.(activeSessionId, decision);
                 }}
+                hasDevServer={Boolean(devServer.preview)}
+                browserActive={panesOpen && paneSignal?.kind === 'browser' && (paneSignal.sessionId === undefined || paneSignal.sessionId === activeSessionId)}
                 onResume={activeSessionId !== null ? (text) => { sendWithAutoCreate(data, activeSessionId, text, { mode: 'code', titleText: text }); refreshFromSource(); } : undefined}
                 onOpenPane={openPane}
                 onOpenSession={handleSelectSession}

@@ -128,6 +128,10 @@ pub struct AgentState {
     /// Pending needs-approval calls by session id; persisted to
     /// `pending_path` when configured so approvals survive restart.
     pub(crate) pending_approvals: Arc<Mutex<HashMap<String, PendingApprovalRecord>>>,
+    /// Background shell tasks for the whole process: handlers are
+    /// rebuilt per turn, so the registry must outlive them or every
+    /// detached task would be orphaned at the turn boundary.
+    pub(crate) background_tasks: redchats_agent_core::tools::handlers::BackgroundRegistry,
     /// Live cooperative cancel flags by session id, in-memory only.
     /// One turn per session holds a flag; `agent_cancel_turn` flips
     /// it and the turn loop reads it at deterministic seams. The
@@ -287,6 +291,7 @@ impl AgentState {
             browser: Arc::new(Mutex::new(None)),
             projects: Arc::new(Mutex::new(projects)),
             pending_approvals: Arc::new(Mutex::new(pending_approvals)),
+            background_tasks: redchats_agent_core::tools::handlers::new_registry(),
             cancellations: Arc::new(Mutex::new(HashMap::new())),
             turn_requests: Arc::new(Mutex::new(HashSet::new())),
             follow_up_queue: Arc::new(Mutex::new(HashMap::new())),
