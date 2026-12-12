@@ -133,3 +133,36 @@ fn transcript_merges_lead_in_segment_into_calls_entry() {
     assert_eq!(entries[3]["content"], "");
     assert_eq!(entries[3]["calls"][0]["id"], "srv-2");
 }
+
+#[test]
+fn transcript_accepts_background_and_stop_dev_server_rows() {
+    // Regression: a turn that called background_tasks / stop_dev_server
+    // persisted those tool rows, then the NEXT round failed the whole
+    // turn with "tool name not in server catalogue" because the
+    // builder's allowlist predated both tools.
+    let history = vec![
+        user("u1", "run tests in background"),
+        call_row(
+            "t1",
+            "srv-bg",
+            "background_tasks",
+            r#"{"action":"list"}"#,
+            "done",
+            "bg-1 [running] sleep 30",
+        ),
+        call_row(
+            "t2",
+            "srv-stop",
+            "stop_dev_server",
+            r#"{}"#,
+            "done",
+            "Development server stopped.",
+        ),
+        assistant("a1", "done"),
+        user("u2", "thanks"),
+    ];
+    let entries = agent_turn_transcript(&history).unwrap();
+    assert_eq!(roles(&entries), ["user", "assistant", "tool", "tool", "assistant", "user"]);
+    assert_eq!(entries[1]["calls"][0]["name"], "background_tasks");
+    assert_eq!(entries[1]["calls"][1]["name"], "stop_dev_server");
+}

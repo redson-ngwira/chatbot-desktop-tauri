@@ -100,6 +100,11 @@ pub(super) fn run_turn_impl(
                 description: "Start the project's development server on an explicit local port and open Browser after it responds.".into(),
                 input_schema_json: r#"{"type":"object","properties":{"program":{"type":"string"},"args":{"type":"array","items":{"type":"string"}},"port":{"type":"integer","minimum":1024,"maximum":65535},"directory":{"type":"string"}},"required":["program","port"],"additionalProperties":false}"#.into(),
             });
+            round_specs.push(ToolSpec {
+                name: STOP_DEV_SERVER.into(),
+                description: "Stop this conversation's development server started with start_dev_server.".into(),
+                input_schema_json: r#"{"type":"object","properties":{},"additionalProperties":false}"#.into(),
+            });
         }
         if model.can_inspect_preview() {
             round_specs.push(ToolSpec {
@@ -237,6 +242,15 @@ pub(super) fn run_turn_impl(
                             browser_url = Some(result.url);
                             DispatchOutcome::Done(result.detail)
                         }
+                        Err(error) => DispatchOutcome::Error(error),
+                    }
+                }
+            } else if call.name == STOP_DEV_SERVER {
+                if !round_specs.iter().any(|spec| spec.name == STOP_DEV_SERVER) {
+                    DispatchOutcome::Error("This turn cannot stop a development server.".into())
+                } else {
+                    match model.stop_dev_server() {
+                        Ok(detail) => DispatchOutcome::Done(detail),
                         Err(error) => DispatchOutcome::Error(error),
                     }
                 }

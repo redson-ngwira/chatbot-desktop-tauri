@@ -41,6 +41,11 @@ impl ModelClient for DeltaTapClient {
         crate::preview::dev_server::start_for_agent(app, &self.session_id, workspace, arguments, cancel)
     }
 
+    fn stop_dev_server(&self) -> Result<String, String> {
+        let app = self.app.as_ref().ok_or("The desktop host is unavailable.")?;
+        crate::preview::dev_server::stop_for_agent(app, &self.session_id)
+    }
+
     fn can_inspect_preview(&self) -> bool {
         self.app.as_ref().is_some_and(|app| {
             let store = app.state::<crate::preview::PreviewStore>();

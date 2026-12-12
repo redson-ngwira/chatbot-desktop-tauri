@@ -37,7 +37,7 @@ pub(crate) const AGENT_TURN_MAX_CONTENT_BYTES: usize = 256_000;
 const AGENT_TURN_MAX_CALLS: usize = 8;
 /// The only tool names the backend transcript validator accepts
 /// (base and conditional definitions).
-const AGENT_TURN_ALLOWED_NAMES: [&str; 13] = [
+const AGENT_TURN_ALLOWED_NAMES: [&str; 15] = [
     "list_files",
     "read_file",
     "search_files",
@@ -51,6 +51,8 @@ const AGENT_TURN_ALLOWED_NAMES: [&str; 13] = [
     "inspect_browser_preview",
     "interact_with_browser_preview",
     "start_dev_server",
+    "stop_dev_server",
+    "background_tasks",
 ];
 
 pub(super) fn cap_atom_bytes(text: &str, max: usize) -> String {

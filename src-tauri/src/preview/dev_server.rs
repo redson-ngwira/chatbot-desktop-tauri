@@ -249,6 +249,20 @@ fn open_ready(app: &AppHandle, previews: &PreviewStore, preview: &DevPreview, ca
     })
 }
 
+/// Stop this conversation's dev server for the agent
+/// (`stop_dev_server` tool): the same registry stop the Browser
+/// pane's Stop button uses, reported as a tool result detail.
+pub(crate) fn stop_for_agent(app: &AppHandle, session_id: &str) -> Result<String, String> {
+    let servers = app.state::<DevServers>();
+    let terminal = app.state::<TerminalRegistry>();
+    let job = lookup(&servers, &terminal, session_id)?
+        .filter(|job| job.ready)
+        .ok_or("This conversation has no running development server to stop.")?;
+    let url = job.preview.url.clone();
+    stop(&servers, &terminal, session_id, &job.preview.id)?;
+    Ok(format!("Development server at {url} stopped."))
+}
+
 fn stop(servers: &DevServers, terminal: &TerminalRegistry, session_id: &str, id: &str) -> Result<(), String> {
     let mut jobs = servers.0.lock().map_err(|_| "Development server registry is unavailable.")?;
     let server = jobs.get(session_id).filter(|server| server.preview.id == id)
