@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, Check, ChevronDown, Copy, GitFork, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { AlertTriangle, Check, Copy, GitFork, ThumbsDown, ThumbsUp } from 'lucide-react';
 import type { ChatMessage } from '../app/data.ts';
 import ThoughtRow from './ThoughtRow.tsx';
 import MarkdownText from './MarkdownText.tsx';
@@ -92,7 +92,7 @@ export default function AssistantTurn({
             onClick={() => setWorkedOpen((v) => !v)}
           >
             Worked for {message.workedLabel}
-            <ChevronDown size={13} className="cm-worked-chevron" data-open={workedOpen || undefined} aria-hidden />
+            <span className="cm-worked-chevron" data-open={workedOpen || undefined} aria-hidden="true">⌄</span>
           </button>
           {workedOpen ? (
             <div className="cm-worked-detail">

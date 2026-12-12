@@ -13,8 +13,3 @@ export function fileTypeIcon(path: string) {
   if (/\.py$/i.test(path)) return { Icon: FileCode2, cls: 'cm-fc-icon cm-fc-icon--py' };
   return { Icon: FileText, cls: 'cm-fc-icon' };
 }
-
-export function FileTypeIcon({ path, size = 12 }: { path: string; size?: number }) {
-  const { Icon, cls } = fileTypeIcon(path);
-  return <Icon size={size} className={cls} aria-hidden />;
-}

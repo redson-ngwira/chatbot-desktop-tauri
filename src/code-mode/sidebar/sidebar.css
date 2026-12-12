@@ -224,14 +224,12 @@
 }
 
 .cm-session-spin {
-  display: inline-flex;
-  align-items: center;
   flex-shrink: 0;
   color: var(--cm-faint);
-}
-
-.cm-session-spin svg {
-  animation: cm-session-spin 1s linear infinite;
+  font-size: 11px;
+  line-height: 1;
+  display: inline-block;
+  animation: cm-session-spin 1.6s linear infinite;
 }
 
 @keyframes cm-session-spin {
@@ -239,7 +237,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cm-session-spin svg { animation: none; }
+  .cm-session-spin { animation: none; }
 }
 
 .cm-session-dot--waiting {

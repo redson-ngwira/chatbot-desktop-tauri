@@ -141,51 +141,37 @@
 .cm-tool-search-excerpt { font: 11px/1.45 ui-monospace, monospace; overflow-wrap: anywhere; }
 .cm-tool-search-note { display: block; padding: 5px 8px; color: var(--cm-muted); font-size: 12px; }
 
-/* Activity lines: one quiet Cursor row per same-category tool run.
-   Verb carries the tense (progressive live, past settled); targets
-   stay inline as chips so a collapsed line still names its files. */
+/* Activity lines: one quiet plain-text row per same-category tool
+   run, as in the Cursor screenshots — verb plus inline targets,
+   nothing else. Verb carries the tense (progressive live, past
+   settled); settled rows sit in the lighter grey. */
 .cm-activity { margin: 1px 0; }
 .cm-activity-row {
   display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 5px;
   font-size: 12.5px; line-height: 1.55; color: var(--cm-muted);
   padding: 1px 0;
 }
-.cm-activity-row[data-expandable='true'] { cursor: pointer; }
+.cm-activity-verb,
+.cm-activity-verb-btn { font-weight: 550; color: var(--cm-fg); }
 .cm-activity[data-running='true'] .cm-activity-row { color: var(--cm-faint); }
-.cm-activity[data-failed='true'] .cm-activity-verb { color: var(--cm-del-fg); }
-.cm-activity-verb { font-weight: 550; color: var(--cm-fg); }
-.cm-activity[data-running='true'] .cm-activity-verb { color: var(--cm-muted); }
+.cm-activity[data-running='true'] .cm-activity-verb,
+.cm-activity[data-running='true'] .cm-activity-verb-btn { color: var(--cm-muted); }
+.cm-activity-verb-btn {
+  font: inherit; background: none; border: 0; padding: 0; cursor: pointer;
+}
+.cm-activity-verb-btn:hover { text-decoration: underline; }
+.cm-activity-verb-btn:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .cm-activity-targets { display: inline; }
-.cm-activity-sep { color: var(--cm-faint); }
-.cm-activity-spinner { display: inline-flex; align-self: center; color: var(--cm-faint); }
-.cm-activity-spinner svg { animation: cm-tool-spin 1s linear infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .cm-activity-spinner svg { animation: none; }
+.cm-activity-path {
+  font: inherit; font-family: ui-monospace, monospace; font-size: 12px;
+  color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
+  overflow-wrap: anywhere; text-align: left;
 }
-.cm-activity-chip,
-.cm-activity-chip--static {
-  display: inline-flex; align-items: center; gap: 4px; vertical-align: baseline;
-  font: inherit; color: inherit; padding: 0 2px; margin: 0 -2px;
-  border: 0; border-radius: 5px; background: transparent; cursor: pointer;
-  max-width: 100%;
-}
-.cm-activity-chip span { overflow-wrap: anywhere; }
-.cm-activity-chip:hover { background: rgba(128, 128, 128, 0.12); color: var(--cm-fg); }
-.cm-activity-chip:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-.cm-activity-chip--static { cursor: default; }
+.cm-activity-path:hover { color: var(--cm-fg); text-decoration: underline; }
+.cm-activity-path:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .cm-activity-command {
-  font: 11.5px ui-monospace, monospace; color: var(--cm-muted);
-  background: rgba(128, 128, 128, 0.1); border-radius: 5px; padding: 0 5px;
-  overflow-wrap: anywhere;
+  font: 12px ui-monospace, monospace; overflow-wrap: anywhere;
 }
-.cm-activity-failed { color: var(--cm-del-fg); font-weight: 550; }
-.cm-activity-chevron-btn {
-  display: inline-flex; align-items: center; border: 0; background: transparent;
-  color: var(--cm-faint); cursor: pointer; padding: 0 2px; margin-left: auto; flex: none;
-}
-.cm-activity-chevron-btn:hover { color: var(--cm-fg); }
-.cm-activity .cm-tool-chevron { transition: transform 120ms ease; }
-.cm-activity .cm-tool-chevron[data-open] { transform: rotate(90deg); }
 .cm-activity-body { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px 14px; }
 .cm-tool-detail-head {
   display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;

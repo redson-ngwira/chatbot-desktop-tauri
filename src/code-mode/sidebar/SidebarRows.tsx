@@ -7,7 +7,7 @@
 // row hover AND on keyboard focus-within, so pin/delete stay reachable
 // without a mouse.
 import {
-  LoaderCircle, Trash2, FolderOpen, Pin, PinOff, Plus, X,
+  Trash2, FolderOpen, Pin, PinOff, Plus, X,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { SessionItem } from '../app/data.ts';
@@ -20,11 +20,7 @@ function SessionStatusGlyph({ session }: { session: SessionItem }) {
   // orange dot while blocked on the user, blue dot for finished-but-
   // unread output, hollow circle when idle/viewed.
   if (session.status === 'running') {
-    return (
-      <span className="cm-session-spin" aria-hidden="true">
-        <LoaderCircle size={12} aria-hidden="true" />
-      </span>
-    );
+    return <span className="cm-session-spin" aria-hidden="true">✳</span>;
   }
   if (session.status === 'waiting') {
     return <span className="cm-session-dot cm-session-dot--waiting" aria-hidden="true" />;
