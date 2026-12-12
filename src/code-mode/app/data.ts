@@ -71,6 +71,8 @@ export type ChatMessage =
   | { kind: 'assistant'; id: string; text: string; thoughtLabel?: string; thoughtBody?: string; workedLabel?: string }
   | { kind: 'tool'; id: string; verb: string; target: string; stat?: string; detail?: string; diff?: DiffLine[]; files?: string[]; callId?: string; name?: string; argsJson?: string }
   | { kind: 'plan'; id: string; title: string; summary: string }
+  | { kind: 'mode-switch'; id: string; state: string; reason: string; target: string }
+  | { kind: 'build'; id: string; planId: string; title: string; todos: { text: string; status: string }[] }
   | { kind: 'files-changed'; id: string; files: ChangedFile[] }
   | { kind: 'canvas-artifact'; id: string; title: string; file: string }
   | { kind: 'browser-artifact'; id: string; title: string; url: string; selector?: string };
@@ -84,6 +86,14 @@ export interface SendOptions {
   mode?: ComposerMode;
   attachmentIds?: string[];
   contextFiles?: ContextChip[];
+  /** Plan-build hand-off: host appends the Build progress segment
+   * and offers `todo_write` for this turn when present. */
+  planBuild?: {
+    documentId?: string;
+    kind: string;
+    title: string;
+    todos: { text: string; status: string }[];
+  };
 }
 
 export type QueueOptions = Pick<SendOptions, 'mode' | 'model' | 'contextFiles' | 'attachmentIds'> & { steer?: boolean };

@@ -41,6 +41,19 @@ pub(super) fn run_turn_impl(
     } else if service.engine().get(&ctx.thread_id).is_none() {
         return Err(TurnError::UnknownThread(ctx.thread_id.clone()));
     }
+    // Plan-build header: appended right after the user message so
+    // the transcript reads prompt → Build → work (Cursor order).
+    if let Some(build) = &ctx.plan_build {
+        append_tool_message(service, ctx, observer, Message::Build {
+            id: build.build_id.clone(),
+            plan_id: build.plan_id.clone(),
+            title: build.title.clone(),
+            todos: build.todos.iter().map(|todo| redchats_protocol::BuildTodo {
+                text: todo.text.clone(),
+                status: todo.status.clone(),
+            }).collect(),
+        })?;
+    }
     events.push(TurnEvent::Started {
         turn_id: ctx.turn_id,
     });
@@ -49,6 +62,9 @@ pub(super) fn run_turn_impl(
     // time only, stamped on the completing assistant message.
     let turn_started = Instant::now();
     model.set_turn_mode(ctx.mode);
+    // Live mode may change mid-turn exactly once: a user-approved
+    // `switch_mode` proposal flips Code → Plan for later rounds.
+    let mut live_mode = ctx.mode;
     if cancel.is_cancelled() {
         return cancelled(events);
     }
@@ -94,7 +110,10 @@ pub(super) fn run_turn_impl(
         }
         let history = service.messages(&ctx.thread_id);
         let mut round_specs = specs.clone();
-        if ctx.mode.permits_mutations() && model.can_start_dev_server() {
+        if live_mode != ctx.mode {
+            round_specs.retain(|spec| dispatch::mode_policy::permits(live_mode, &spec.name));
+        }
+        if live_mode.permits_mutations() && model.can_start_dev_server() {
             round_specs.push(ToolSpec { name: START_DEV_SERVER.into(),
                 description: "Start the project's development server on an explicit local port and open Browser after it responds.".into(),
                 input_schema_json: r#"{"type":"object","properties":{"program":{"type":"string"},"args":{"type":"array","items":{"type":"string"}},"port":{"type":"integer","minimum":1024,"maximum":65535},"directory":{"type":"string"}},"required":["program","port"],"additionalProperties":false}"#.into() });
@@ -110,13 +129,26 @@ pub(super) fn run_turn_impl(
                 description: "Fetch an http(s) URL and return its readable text (HTML stripped). For searching the web use web_search.".into(),
                 input_schema_json: r#"{"type":"object","properties":{"url":{"type":"string"}},"required":["url"],"additionalProperties":false}"#.into() });
         }
+        // SwitchMode proposal (Cursor parity): top-level Code turns
+        // only — subagents never prompt the user mid-turn.
+        if depth == 0 && live_mode == crate::session::TurnMode::Code {
+            round_specs.push(ToolSpec { name: SWITCH_MODE.into(),
+                description: "Propose switching this turn from Code mode to Plan mode (read-only planning). Use after briefly inspecting the workspace when the task has major trade-offs that should be locked before scaffolding code. The user sees your explanation and can Switch or Skip; if they switch, the turn continues read-only in Plan mode.".into(),
+                input_schema_json: r#"{"type":"object","properties":{"target_mode_id":{"type":"string","enum":["plan"]},"explanation":{"type":"string"}},"required":["target_mode_id"],"additionalProperties":false}"#.into() });
+        }
+        // Plan to-do tracking: only on an active plan-build turn.
+        if ctx.plan_build.is_some() {
+            round_specs.push(ToolSpec { name: TODO_WRITE.into(),
+                description: "Update the plan build's to-do list: send the full list with each item's text copied from the plan and its status (pending, in_progress, or completed). Mark a to-do in_progress when you start it and completed when it is done.".into(),
+                input_schema_json: r#"{"type":"object","properties":{"todos":{"type":"array","items":{"type":"object","properties":{"content":{"type":"string"},"text":{"type":"string"},"status":{"type":"string","enum":["pending","in_progress","in-progress","completed"]}},"required":["status"],"additionalProperties":false}}},"required":["todos"],"additionalProperties":false}"#.into() });
+        }
         if model.can_inspect_preview() {
             round_specs.push(ToolSpec {
                 name: INSPECT_PREVIEW.to_owned(),
                 description: "Inspect the local browser page the user shared with this conversation.".to_owned(),
                 input_schema_json: r#"{"type":"object","properties":{},"additionalProperties":false}"#.to_owned(),
             });
-            if ctx.mode.permits_mutations() {
+            if live_mode.permits_mutations() {
                 round_specs.push(ToolSpec {
                     name: INTERACT_WITH_PREVIEW.to_owned(),
                     description: "Request an approved local route, reload, click, or text input in the connected browser.".to_owned(),
@@ -249,6 +281,16 @@ pub(super) fn run_turn_impl(
                         Err(error) => DispatchOutcome::Error(error),
                     }
                 }
+            } else if call.name == SWITCH_MODE {
+                match handle_switch_mode(service, ctx, &mut live_mode, model, call, &id, observer) {
+                    Ok(text) => DispatchOutcome::Done(text),
+                    Err(detail) => DispatchOutcome::Error(detail),
+                }
+            } else if call.name == TODO_WRITE {
+                match handle_todo_write(service, ctx, model, call, observer) {
+                    Ok(text) => DispatchOutcome::Done(text),
+                    Err(detail) => DispatchOutcome::Error(detail),
+                }
             } else if call.name == WEB_SEARCH {
                 // Normally executed server-side inside the backend turn
                 // request; reaching the desktop means it was batched
@@ -322,6 +364,7 @@ pub(super) fn run_turn_impl(
                     if let Some(edit) = applied_edit {
                         edit_preview::attach(&edit, &mut message, edit_observer);
                     }
+                    attach_files(&mut message, &call.name, &output);
                     append_tool_message(service, ctx, observer, message)?;
                     if let Some(url) = browser_url {
                         append_tool_message(service, ctx, observer, Message::BrowserArtifact {
@@ -394,57 +437,5 @@ pub(super) fn run_turn_impl(
         if cancel.is_cancelled() {
             return cancelled(events);
         }
-    }
-}
-
-fn start_tool(
-    call: &ToolCallReq,
-    ctx: &TurnContext,
-    round: usize,
-    sequence: u64,
-    observer: Option<&ToolObserver<'_>>,
-    events: &mut Vec<TurnEvent>,
-) -> (String, String) {
-    events.push(TurnEvent::ToolStarted { name: call.name.clone() });
-    let id = format!("tool-{}-{sequence}-r{round}", ctx.turn_id);
-    let call_id = call.id.clone().filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| format!("call-{}-{sequence}", ctx.turn_id));
-    if let Some(observe) = observer {
-        let mut row = tool_message(&id, &call_id, call, "running", String::new());
-        if let Message::Tool { args_json, .. } = &mut row {
-            *args_json = None;
-        }
-        observe(&row);
-    }
-    (id, call_id)
-}
-
-/// Finish a cancelled turn at a loop seam. No assistant completion
-/// is appended (the model never produced a final answer); tool rows
-/// already recorded earlier in the turn remain in the transcript.
-fn cancelled(events: &mut Vec<TurnEvent>) -> Result<TurnOutcome, TurnError> {
-    events.push(TurnEvent::Cancelled);
-    Ok(TurnOutcome::Cancelled)
-}
-
-/// Append one protocol tool message through the engine (the
-/// protocol<->record conversion stays in `session::convert`).
-fn append_tool_message(
-    service: &mut SessionService,
-    ctx: &TurnContext,
-    observer: Option<&ToolObserver<'_>>,
-    message: Message,
-) -> Result<(), TurnError> {
-    let record = protocol_message_to_record(message.clone());
-    if service
-        .engine_mut()
-        .append_message(&ctx.thread_id, record, "now")
-    {
-        if let Some(observe) = observer {
-            observe(&message);
-        }
-        Ok(())
-    } else {
-        Err(TurnError::UnknownThread(ctx.thread_id.clone()))
     }
 }

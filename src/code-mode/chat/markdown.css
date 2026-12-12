@@ -200,3 +200,31 @@ h4.cm-md-h, h5.cm-md-h, h6.cm-md-h { font-size: 13.5px; }
 .cm-annot-glyph { color: #2f6fed; flex: none; }
 
 .cm-annot-tag { color: #2f6fed; font-weight: 550; }
+
+/* Mermaid diagrams (plans/chat): bordered surface like Cursor's
+   architecture blocks; click opens the zoom lightbox. */
+.cm-mermaid {
+  display: block; width: 100%; text-align: left; cursor: zoom-in;
+  background: #fff; border: 1px solid var(--cm-border, #e6e6e3);
+  border-radius: 10px; padding: 14px; margin: 10px 0;
+  overflow-x: auto;
+}
+.cm-mermaid svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+.cm-mermaid-lightbox {
+  position: fixed; inset: 0; z-index: 120; background: #fff;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden; cursor: zoom-out;
+}
+.cm-mermaid-stage { transition: transform 120ms ease; pointer-events: none; }
+.cm-mermaid-stage svg { max-width: 92vw; max-height: 88vh; height: auto; }
+.cm-mermaid-toolbar {
+  position: absolute; top: 14px; right: 14px; z-index: 2;
+  display: flex; gap: 2px; background: #fff;
+  border: 1px solid var(--cm-border, #e6e6e3); border-radius: 8px;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 8%); padding: 3px;
+}
+.cm-mermaid-toolbar button {
+  border: 0; background: none; padding: 5px; cursor: pointer;
+  color: var(--cm-muted, #6f6f6a); border-radius: 6px; display: flex;
+}
+.cm-mermaid-toolbar button:hover { background: #f5f5f3; color: #141412; }

@@ -349,14 +349,10 @@ export function BrowserPane({ initialUrl: initialAddress, onAddressChange, conve
 
       {deviceBar}
       {statusLine}
-      {devPreview ? (
-        <div className="brw-info-bar">
-          <span>Development server</span>
-          <button type="button" className="rp-btn" onClick={() => submitValue(devPreview.url)}>Open preview</button>
-          <button type="button" className="rp-btn" disabled={stopping || !onStopDevPreview}
-            onClick={() => void stopServer()}>{stopping ? 'Stopping…' : 'Stop server'}</button>
-        </div>
-      ) : null}
+      {/* No dev-server chrome bar: Cursor surfaces a running server as
+          a transcript card + composer chips, never as a banner over
+          the page. Stop/Open happen from the transcript card, the
+          Browser chip, and the agent's stop_dev_server tool. */}
       {serverError ? <div className="brw-shot-status is-error" role="alert">{serverError}</div> : null}
       {annotation.error ? <div className="brw-shot-status is-error" role="alert">{annotation.error}</div> : null}
       {annotate && annotation.pick ? (

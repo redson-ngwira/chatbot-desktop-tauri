@@ -172,6 +172,12 @@
 .cm-activity-command {
   font: 12px ui-monospace, monospace; overflow-wrap: anywhere;
 }
+.cm-tool-empty { color: var(--cm-faint); font-size: 12.5px; padding: 2px 0; }
+.cm-activity-chev {
+  color: var(--cm-faint); flex: none; align-self: center;
+  transition: transform 120ms ease;
+}
+.cm-activity-chev[data-open='true'] { transform: rotate(180deg); }
 .cm-activity-body { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px 14px; }
 .cm-tool-detail-head {
   display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;

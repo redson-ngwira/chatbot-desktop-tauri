@@ -37,6 +37,7 @@ mod deltas;
 mod dto;
 mod emit;
 mod plan_result;
+use plan_result::PlanBuildRequest;
 pub(crate) mod project_context;
 use project_context::FileReference;
 mod resolve;
@@ -109,7 +110,7 @@ pub(crate) fn run_turn_inner(
     factory: Option<&ModelClientFactory>,
 ) -> Result<TurnRun, String> {
     run_turn_inner_with_mode(
-        state, session_id, Some(text), model, cwd, client, spill_dir, factory, TurnMode::Code, None, None, None, &[], None,
+        state, session_id, Some(text), model, cwd, client, spill_dir, factory, TurnMode::Code, None, None, None, &[], None, None,
     )
 }
 
@@ -129,14 +130,15 @@ pub(crate) fn run_turn_inner_with_mode(
     request_cancel: Option<&TurnCancel>,
     context_files: &[FileReference],
     skill_home: Option<&std::path::Path>,
+    plan_build: Option<&PlanBuildRequest>,
 ) -> Result<TurnRun, String> {
     // Session-root rule (see `resolve_send_cwd`); a fresh bind is
     // persisted by the `state.persist()` at the end of this fn.
     let (cwd_path, _) = resolve_send_cwd(state, session_id, cwd)?;
-    let approval_mode = super::catalog::setting_string(state, "agents.runMode")
+    let approval_mode = super::settings_store::setting_string(state, "agents.runMode")
         .and_then(|value| redchats_config::ApprovalMode::parse(&value))
         .unwrap_or_default();
-    let sandbox = super::catalog::setting_string(state, "agents.sandbox")
+    let sandbox = super::settings_store::setting_string(state, "agents.sandbox")
         .map(|value| value != "false")
         .unwrap_or(true);
     let config = AgentConfig {
@@ -249,7 +251,18 @@ pub(crate) fn run_turn_inner_with_mode(
             cwd_path,
             mode,
         );
-        ctx.subagent_model = super::catalog::setting_string(state, "models.exploreModel");
+        ctx.subagent_model = super::settings_store::setting_string(state, "models.exploreModel");
+        if let Some(build) = plan_build {
+            ctx.plan_build = Some(redchats_agent_core::session::PlanBuildInfo {
+                plan_id: build.document_id.clone().unwrap_or_default(),
+                build_id: format!("build-{}", ctx.turn_id),
+                title: if build.title.trim().is_empty() { "Plan".to_owned() } else { build.title.clone() },
+                todos: build.todos.iter().map(|todo| redchats_agent_core::session::PlanBuildTodo {
+                    text: todo.text.clone(),
+                    status: if todo.status.trim().is_empty() { "pending".to_owned() } else { todo.status.clone() },
+                }).collect(),
+            });
+        }
         let record_edit = |id: &str, path: &std::path::Path, before: Option<&str>, after: &str| {
             if let Some(dir) = undo_dir {
                 let _ = super::edit_undo::record(dir, &ctx.cwd, session_id, id, path, before, after);
@@ -299,8 +312,8 @@ pub(crate) fn run_turn_inner_with_mode(
                     pending.remove(session_id);
                 }
                 state.persist_pending_approvals();
-                if mode == TurnMode::Plan
-                    && let Err(error) = plan_result::record_plan(state, &mut sessions, session_id, &text)
+                if (mode == TurnMode::Plan || plan_result::turn_switched_to_plan(&sessions, session_id))
+                    && let Err(error) = plan_result::record_plan(state, &mut sessions, session_id, &text, &ctx.cwd)
                 {
                     sessions.complete_assistant(session_id, &format!("Could not save the plan document: {error}"), None, "now");
                 }
@@ -432,13 +445,14 @@ pub async fn agent_send_message(
     mode: Option<String>,
     cwd: String,
     context_files: Option<Vec<FileReference>>,
+    plan_build: Option<PlanBuildRequest>,
 ) -> Result<SendResult, String> {
     let turn_mode = mode.as_deref().map(parse_mode).transpose()?.unwrap_or_default();
     let request = TurnRequest::acquire(agent_state.inner(), &session_id)?;
     if agent_state.lock_pending_approvals()?.contains_key(&session_id) {
         return Err("Resolve the pending command before sending another message.".to_owned());
     }
-    drive_turns(app, agent_state, api_state, session_id, Some(text), model, turn_mode, cwd, None, request.cancellation(), bounded_refs(context_files)).await
+    drive_turns(app, agent_state, api_state, session_id, Some(text), model, turn_mode, cwd, None, request.cancellation(), bounded_refs(context_files), plan_build).await
 }
 
 /// Decide a pending tool call by host-minted ID and continue the same conversation.
@@ -479,7 +493,7 @@ pub async fn agent_decide_approval(
     let context_files = continuation.context_files.clone();
     drive_turns(
         app, agent_state, api_state, session_id, None, model, mode, String::new(),
-        Some((record, approved)), request.cancellation(), context_files,
+        Some((record, approved)), request.cancellation(), context_files, None,
     ).await
 }
 
@@ -496,6 +510,7 @@ async fn drive_turns(
     mut approval: Option<(PendingApprovalRecord, bool)>,
     cancel: TurnCancel,
     mut context_files: Vec<FileReference>,
+    mut plan_build: Option<PlanBuildRequest>,
 ) -> Result<SendResult, String> {
     // Fail fast on a missing root; a fresh session bind persists
     // now so it survives even if the turn later fails to start.
@@ -539,6 +554,7 @@ async fn drive_turns(
             }
         });
         let turn_text = next_text.take();
+        let plan_build_turn = plan_build.take();
         let decision = approval.take();
         let ctx_model_turn = resolve_ctx_model(next_model.clone());
         let state_clone = agent_state.inner().clone();
@@ -618,6 +634,7 @@ async fn drive_turns(
                 session_id: session_for_turn.clone(),
                 message_id: tap_message_id,
                 plan_mode: mode_turn == TurnMode::Plan,
+                propose_plan: mode_turn == TurnMode::Code,
                 requested_task,
                 app: Some(turn_app.clone()),
                 reasoning_rounds: 0,
@@ -642,6 +659,7 @@ async fn drive_turns(
                 Some(&turn_cancel),
                 &references,
                 home.as_deref(),
+                plan_build_turn.as_ref(),
             )
         })
         .await

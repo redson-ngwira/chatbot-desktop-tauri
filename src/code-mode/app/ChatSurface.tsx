@@ -76,11 +76,12 @@ export default function ChatSurface({
 }: ChatSurfaceProps) {
   const follow = useThreadFollow(activeSessionId, splitView || chatOverride ? 0 : messages.length);
   // Sticky "Review Plan" foot card (screenshot 23_07_49): the latest
-  // plan message stays pinned above the composer while scrolling.
-  // Sticky Review Plan foot shows only when the plan is the final
-  // message (screenshots 23_07_49+); mid-thread plans render inline only.
-  const lastMessage = messages[messages.length - 1];
-  const lastPlan = lastMessage?.kind === 'plan' ? lastMessage : null;
+  // plan stays pinned above the composer through review — until a
+  // Build of it starts (a `build` segment after it takes over).
+  const lastPlanIndex = messages.map((m) => m.kind).lastIndexOf('plan');
+  const lastBuildIndex = messages.map((m) => m.kind).lastIndexOf('build');
+  const lastPlan = lastPlanIndex > lastBuildIndex && lastPlanIndex >= 0
+    ? messages[lastPlanIndex] : null;
   const openPlan = (plan: PlanBuildSource) => onOpenPane('plan', plan.documentId);
   // Real context chip only: the latest browser artifact's own url (never a
   // generic/unconditional chip); absent artifact = no chip at all.
@@ -178,7 +179,7 @@ export default function ChatSurface({
                 />
               </div>
             ) : null}
-            {lastBrowserUrl !== undefined || hasDevServer ? (
+            {hasDevServer || (lastBrowserUrl !== undefined && !browserActive) ? (
               <div className="cm-ctx-chips">
                 {hasDevServer ? (
                   <button
@@ -191,13 +192,13 @@ export default function ChatSurface({
                     1 Terminal
                   </button>
                 ) : null}
-                {lastBrowserUrl !== undefined ? (
+                {lastBrowserUrl !== undefined && !browserActive ? (
                   <button
                     type="button"
                     className="cm-ctx-chip"
                     onClick={() => onOpenPane('browser', lastBrowserUrl)}
                   >
-                    {browserActive ? <span className="cm-ctx-dot" aria-hidden="true" /> : null}
+                    <span className="cm-ctx-dot" aria-hidden="true" />
                     Browser
                   </button>
                 ) : null}

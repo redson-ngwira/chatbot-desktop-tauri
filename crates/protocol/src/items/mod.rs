@@ -73,6 +73,15 @@ pub struct ChangedFile {
     pub stat: Option<String>,
 }
 
+/// One plan to-do inside a `Build` progress header; `status` is
+/// pending | in-progress | completed (host todo tool vocabulary).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildTodo {
+    pub text: String,
+    pub status: String,
+}
+
 /// One chat message (frontend `ChatMessage` union).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
@@ -129,6 +138,23 @@ pub enum Message {
         title: String,
         summary: String,
     },
+    /// Model-proposed mode switch (Cursor `SwitchMode` tool card):
+    /// `state` is proposed → switched/skipped once the user (or the
+    /// countdown) decides; `reason` is the model's explanation.
+    ModeSwitch {
+        id: String,
+        state: String,
+        reason: String,
+        target: String,
+    },
+    /// Plan-build progress header: appended when a plan Build starts
+    /// and updated in place by the host `todo_write` tool.
+    Build {
+        id: String,
+        plan_id: String,
+        title: String,
+        todos: Vec<BuildTodo>,
+    },
     FilesChanged {
         id: String,
         files: Vec<ChangedFile>,
@@ -152,6 +178,8 @@ impl Message {
             | Self::Assistant { id, .. }
             | Self::Tool { id, .. }
             | Self::Plan { id, .. }
+            | Self::ModeSwitch { id, .. }
+            | Self::Build { id, .. }
             | Self::FilesChanged { id, .. }
             | Self::CanvasArtifact { id, .. }
             | Self::BrowserArtifact { id, .. } => id,

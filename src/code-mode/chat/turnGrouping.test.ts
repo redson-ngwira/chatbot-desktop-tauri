@@ -1,11 +1,12 @@
-// Cursor-style activity grouping for the transcript: consecutive
-// same-category tools form one quiet line (verb + inline targets);
-// a category change starts a new line. See messageListModel.ts.
+// Cursor-style activity rollup for the transcript: one counted line
+// per tool run between assistant segments ("Explored 1 search, ran
+// 1 command"), with per-category parts. See messageListModel.ts.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ChatMessage } from '../app/data.ts';
 import {
-  activityTargets, activityVerbs, groupToolRuns, isCompletedReply, type ToolChatMessage,
+  activityPartLabel, activityTargets, activityVerbs, groupToolRuns, isCompletedReply,
+  type ToolChatMessage,
 } from './messageListModel.ts';
 
 const tool = (id: string, name: string, target: string, extra: Partial<ToolChatMessage> = {}): ToolChatMessage => ({
@@ -16,8 +17,8 @@ const msg = (id: string, kind: 'user' | 'assistant'): ChatMessage =>
     ? { kind: 'user', id, text: `text ${id}` }
     : { kind: 'assistant', id, text: `text ${id}` }) as ChatMessage;
 
-describe('groupToolRuns (activity lines)', () => {
-  it('groups consecutive same-category tools and splits on category change', () => {
+describe('groupToolRuns (activity rollup)', () => {
+  it('folds a mixed run into one item with per-category counted parts', () => {
     const messages: ChatMessage[] = [
       msg('u1', 'user'),
       tool('t1', 'read_file', 'src/a.ts') as ChatMessage,
@@ -29,32 +30,22 @@ describe('groupToolRuns (activity lines)', () => {
       msg('a1', 'assistant'),
     ];
     const items = groupToolRuns(messages);
-    assert.deepEqual(items.map((i) => i.kind), ['message', 'activity', 'activity', 'activity', 'message']);
-    const read = items[1];
-    assert.equal(read.kind, 'activity');
-    if (read.kind === 'activity') {
-      assert.equal(read.category, 'read');
-      assert.equal(read.verb, 'Explored');
-      assert.equal(read.verbProgressive, 'Exploring');
-      assert.deepEqual(read.targets.map((t) => t.text), ['src/a.ts', 'src/b.ts']);
-      assert.equal(read.targets[0].kind, 'file');
-      assert.deepEqual(read.indexes, [1, 2, 3]);
-    }
-    const search = items[2];
-    assert.equal(search.kind, 'activity');
-    if (search.kind === 'activity') {
-      assert.equal(search.verb, 'Searched');
-      assert.equal(search.targets[0].kind, 'text');
-    }
-    const run = items[3];
+    assert.deepEqual(items.map((i) => i.kind), ['message', 'activity', 'message']);
+    const run = items[1];
     assert.equal(run.kind, 'activity');
     if (run.kind === 'activity') {
-      assert.equal(run.verb, 'Ran');
-      assert.equal(run.targets[0].kind, 'command');
+      assert.deepEqual(run.indexes, [1, 2, 3, 4, 5, 6]);
+      assert.deepEqual(run.parts.map((p) => p.category), ['read', 'search', 'command']);
+      assert.equal(activityPartLabel(run.parts[0], false, true), 'Explored 2 files');
+      // Search folds into "explored N search" inside a mixed rollup.
+      assert.equal(activityPartLabel(run.parts[1], false, false), 'explored 1 search');
+      assert.equal(activityPartLabel(run.parts[2], false, false), 'ran 2 commands');
+      assert.deepEqual(run.targets.map((t) => t.text),
+        ['src/a.ts', 'src/b.ts', 'rate-limit', 'cargo test', 'cargo clippy']);
     }
   });
 
-  it('reads a single file as "Read", sums edit stats, and flags live/failed rows', () => {
+  it('names a single read/edit, counts multi-file edits, sums stats, flags live/failed', () => {
     const messages: ChatMessage[] = [
       tool('t1', 'read_file', 'risk.py', { verb: 'Read' }) as ChatMessage,
       tool('t2', 'edit_file', 'risk.py', { verb: 'Edited', stat: '+6 -5' }) as ChatMessage,
@@ -63,21 +54,52 @@ describe('groupToolRuns (activity lines)', () => {
       tool('t5', 'shell', 'pytest -q', { verb: 'Ran', stat: 'error' }) as ChatMessage,
     ];
     const items = groupToolRuns(messages);
-    assert.deepEqual(items.map((i) => (i.kind === 'activity' ? i.verb : i.kind)),
-      ['Read', 'Edited', 'Ran']);
-    const edit = items[1];
-    assert.equal(edit.kind, 'activity');
-    if (edit.kind === 'activity') {
-      assert.equal(edit.statAdd, 9);
-      assert.equal(edit.statDel, 5);
-      assert.equal(edit.failed, false);
-    }
-    const run = items[2];
+    assert.equal(items.length, 1);
+    const run = items[0];
     assert.equal(run.kind, 'activity');
     if (run.kind === 'activity') {
+      assert.equal(activityPartLabel(run.parts[0], false, true), 'Read risk.py');
+      assert.equal(activityPartLabel(run.parts[1], false, false), 'edited 2 files');
+      assert.equal(activityPartLabel(run.parts[2], false, false), 'ran 2 commands');
+      assert.equal(run.statAdd, 9);
+      assert.equal(run.statDel, 5);
+      assert.equal(run.parts[1].statAdd, 9);
       assert.equal(run.running, true); // host `running` stat on t4
       assert.equal(run.failed, true); // t5 errored
-      assert.equal(run.verbProgressive, 'Running');
+      // Live clause names the running (last) tool specifically.
+      assert.equal(activityPartLabel(run.parts[2], true, false), 'running pytest -q');
+    }
+  });
+
+  it('standalone shapes: searched-files pattern, single command, edits from diff counts', () => {
+    const search = groupToolRuns([
+      tool('t1', 'search_files', '**/*.ts in sdk') as ChatMessage,
+    ])[0];
+    assert.equal(search.kind, 'activity');
+    if (search.kind === 'activity') {
+      assert.equal(activityPartLabel(search.parts[0], false, true), 'Searched files **/*.ts in sdk');
+    }
+    const command = groupToolRuns([
+      tool('t1', 'shell', 'Inspect workspace contents') as ChatMessage,
+    ])[0];
+    assert.equal(command.kind, 'activity');
+    if (command.kind === 'activity') {
+      assert.equal(activityPartLabel(command.parts[0], true, true), 'Running Inspect workspace contents');
+      assert.equal(activityPartLabel(command.parts[0], false, true), 'Ran Inspect workspace contents');
+    }
+    // No numeric stat: the preview diff count feeds the header total.
+    const edited = groupToolRuns([
+      tool('t1', 'edit_file', 'a.py', {
+        verb: 'Edited',
+        diff: [
+          { kind: 'add', text: 'x' }, { kind: 'add', text: 'y' }, { kind: 'del', text: 'z' },
+        ] as ToolChatMessage['diff'],
+      }) as ChatMessage,
+    ])[0];
+    assert.equal(edited.kind, 'activity');
+    if (edited.kind === 'activity') {
+      assert.equal(edited.statAdd, 2);
+      assert.equal(edited.statDel, 1);
     }
   });
 
@@ -86,12 +108,12 @@ describe('groupToolRuns (activity lines)', () => {
       { kind: 'tool', id: 't1', verb: 'Exploring', target: '3 files' } as ChatMessage,
       { kind: 'tool', id: 't2', verb: 'Ran', target: 'ls' } as ChatMessage,
     ]);
-    const first = items[0];
-    assert.equal(first.kind, 'activity');
-    if (first.kind === 'activity') assert.equal(first.category, 'read');
-    const second = items[1];
-    assert.equal(second.kind, 'activity');
-    if (second.kind === 'activity') assert.equal(second.category, 'command');
+    assert.equal(items.length, 1);
+    const run = items[0];
+    assert.equal(run.kind, 'activity');
+    if (run.kind === 'activity') {
+      assert.deepEqual(run.parts.map((p) => p.category), ['read', 'command']);
+    }
   });
 
   it('keeps non-tool messages as plain items in order', () => {

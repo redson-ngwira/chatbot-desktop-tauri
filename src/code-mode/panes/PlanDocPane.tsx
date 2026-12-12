@@ -1,58 +1,34 @@
-import { useEffect, useState } from 'react';
-import { ChevronRight, LoaderCircle, Pencil, Save } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, LoaderCircle, Pencil, Save } from 'lucide-react';
 import type { PlanBlock } from './fixtures.ts';
 import { PLAN_BLOCKS, PLAN_CRUMBS, PLAN_TITLE } from './fixtures.ts';
 import { agentPlanGet, agentPlanSave } from '../bridge/ports/plan.ts';
 import { isTauriAvailable } from './browserPreview.ts';
 import MarkdownText from '../chat/MarkdownText.tsx';
-import type { PlanBuildSource } from '../chat/planBuild.ts';
+import PlanTodos from './PlanTodos.tsx';
+import { renderPlanBlock } from './planPreviewBlocks.tsx';
+import { appendTodo, parsePlanTodos } from './planTodos.ts';
+import type { PlanBuildKind, PlanBuildSource } from '../chat/planBuild.ts';
 import './panes.css';
 
 export interface PlanDocPaneProps {
   crumbs?: string[];
+  /** Workspace folder name for the breadcrumb's first crumb. */
+  repoName?: string;
   title?: string;
   blocks?: PlanBlock[];
-  /** Host send for Build: receives the current plan markdown; must really send it. */
-  onBuild?: (plan: PlanBuildSource) => void | Promise<void>;
+  /** Host send for Build: receives the kind + current plan markdown; must really send it. */
+  onBuild?: (kind: PlanBuildKind, plan: PlanBuildSource) => void | Promise<void>;
+  /** Host build-in-flight state (session sending); drives Building… + todo refresh. */
+  building?: boolean;
+  /** Loaded plan title (host labels the pane tab with it). */
+  onTitle?: (title: string) => void;
   documentId?: string;
   /**
    * Plan key for agent_plan_get/agent_plan_save in real mode (Tauri
    * without explicit fixture blocks). PanesHost supplies a stable id.
    */
   sessionId?: string;
-}
-
-function renderBlock(block: PlanBlock, i: number) {
-  switch (block.kind) {
-    case 'h2':
-      return <h2 key={i}>{block.text}</h2>;
-    case 'p':
-      return <p key={i}>{block.text}</p>;
-    case 'ol':
-      return (
-        <ol key={i}>
-          {block.items.map((item) => (
-            <li key={item.lead}>
-              <strong>{item.lead}</strong>
-              {item.rest}
-            </li>
-          ))}
-        </ol>
-      );
-    case 'code':
-      return (
-        <div className="rp-plan-code" key={i}>
-          {block.lines.map((line, li) => (
-            <div key={li}>
-              {line.map((tok, ti) => (
-                <span key={ti} className={tok.c ? `rp-tok-${tok.c}` : undefined}>{tok.text}</span>
-              ))}
-              {line.length === 0 ? ' ' : null}
-            </div>
-          ))}
-        </div>
-      );
-  }
 }
 
 function errText(e: unknown): string {
@@ -69,10 +45,12 @@ function errText(e: unknown): string {
  * Tauri, or with explicit `blocks`, it stays the labelled fixture
  * preview. Build without an `onBuild` host stays honestly disabled.
  */
-export function PlanDocPane({ crumbs, title, blocks, onBuild, sessionId, documentId }: PlanDocPaneProps) {
+export function PlanDocPane({ crumbs, repoName, title, blocks, onBuild, building: hostBuilding, onTitle, sessionId, documentId }: PlanDocPaneProps) {
   const preview = blocks !== undefined || !isTauriAvailable();
   const planKey = documentId ?? sessionId;
-  const [building, setBuilding] = useState(false);
+  const [localBuilding, setBuilding] = useState(false);
+  const building = hostBuilding ?? localBuilding;
+  const [buildMenuOpen, setBuildMenuOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState(title ?? '');
@@ -113,11 +91,13 @@ export function PlanDocPane({ crumbs, title, blocks, onBuild, sessionId, documen
 
   const markEdited = () => setSaveState((s) => (s === 'saved' ? 'idle' : s));
 
-  const save = async (): Promise<boolean> => {
+  const save = async (override?: { title: string; markdown: string }): Promise<boolean> => {
     if (preview || !planKey || saveState === 'saving') return false;
     setSaveState('saving'); setSaveError(null);
     try {
-      const plan = await agentPlanSave({ sessionId: planKey, title: draftTitle, markdown: draft });
+      const plan = await agentPlanSave({
+        sessionId: planKey, title: override?.title ?? draftTitle, markdown: override?.markdown ?? draft,
+      });
       setDraftTitle(plan.title); setDraft(plan.markdown);
       setSavedTitle(plan.title); setSavedMarkdown(plan.markdown);
       setSavedAt(plan.updatedAt ?? '');
@@ -129,20 +109,44 @@ export function PlanDocPane({ crumbs, title, blocks, onBuild, sessionId, documen
     }
   };
 
-  const build = async () => {
+  const build = async (kind: PlanBuildKind) => {
     if (building || !onBuild || (!preview && (loadState !== 'ready' || !draft.trim()))) return;
     setBuilding(true);
     setBuildError(null);
+    setBuildMenuOpen(false);
     try {
       if (!preview && dirty && !(await save())) return; // save error surfaces in the status row
-      await onBuild({ title: preview ? title ?? PLAN_TITLE : draftTitle, summary: preview ? '' : draft });
+      await onBuild(kind, { title: preview ? title ?? PLAN_TITLE : draftTitle, summary: preview ? '' : draft });
     } catch (error) {
       setBuildError(errText(error));
     } finally { setBuilding(false); }
   };
 
+  // While a build runs, the host todo tool rewrites plan checkboxes;
+  // poll the saved plan (never while editing or dirty) so the
+  // checklist follows the build instead of freezing at open time.
+  useEffect(() => {
+    if (preview || !planKey || !building || editing || dirty) return;
+    const timer = window.setInterval(() => {
+      agentPlanGet({ sessionId: planKey }).then((plan) => {
+        if (plan && plan.markdown !== savedMarkdown) {
+          setDraft(plan.markdown); setSavedMarkdown(plan.markdown);
+          setDraftTitle(plan.title); setSavedTitle(plan.title);
+          setSavedAt(plan.updatedAt ?? '');
+        }
+      }).catch(() => undefined);
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [preview, planKey, building, editing, dirty, savedMarkdown]);
+
   const shownTitle = preview ? (title ?? PLAN_TITLE) : (draftTitle || savedTitle || 'Plan');
-  const shownCrumbs = preview ? (crumbs ?? PLAN_CRUMBS) : (crumbs ?? ['Plans', shownTitle]);
+  const shownCrumbs = preview ? (crumbs ?? PLAN_CRUMBS)
+    : (crumbs ?? [...(repoName ? [repoName] : []), 'Plans', shownTitle]);
+  const parsedTodos = useMemo(() => parsePlanTodos(draft), [draft]);
+
+  useEffect(() => {
+    if (!preview && shownTitle && shownTitle !== 'Plan') onTitle?.(shownTitle);
+  }, [preview, shownTitle, onTitle]);
   const shownBlocks = blocks ?? PLAN_BLOCKS;
   const statusText = saveState === 'saving'
     ? 'Saving…'
@@ -171,7 +175,7 @@ export function PlanDocPane({ crumbs, title, blocks, onBuild, sessionId, documen
           <button
             type="button"
             className="rp-btn rp-btn-orange rp-build-main"
-            onClick={() => void build()}
+            onClick={() => void build('build')}
             disabled={building || !onBuild || (!preview && (loadState !== 'ready' || !draft.trim() || saveState === 'saving'))}
             title={onBuild ? undefined : preview ? 'Build needs the desktop app' : 'Build sends the plan to the agent — no agent connection is wired'}
             aria-label="Build plan"
@@ -184,13 +188,30 @@ export function PlanDocPane({ crumbs, title, blocks, onBuild, sessionId, documen
               'Build'
             )}
           </button>
+          <button
+            type="button"
+            className="rp-btn rp-btn-orange rp-build-chev"
+            aria-label="Build options"
+            aria-haspopup="menu"
+            aria-expanded={buildMenuOpen}
+            disabled={building || !onBuild}
+            onClick={() => setBuildMenuOpen((value) => !value)}
+          >
+            <ChevronDown size={13} aria-hidden />
+          </button>
+          {buildMenuOpen ? (
+            <div className="rp-build-menu" role="menu" aria-label="Build options">
+              <button type="button" role="menuitem" onClick={() => void build('local')}>Build Locally</button>
+              <button type="button" role="menuitem" onClick={() => void build('parallel')}>Build in Parallel</button>
+            </div>
+          ) : null}
         </span>
       </div>
 
       <div className="rp-plan-scroll">
         <div className="rp-plan-body">
           {preview ? (
-            shownBlocks.map(renderBlock)
+            shownBlocks.map(renderPlanBlock)
           ) : loadState === 'loading' ? (
             <p>Loading plan…</p>
           ) : loadState === 'error' ? (
@@ -235,9 +256,19 @@ export function PlanDocPane({ crumbs, title, blocks, onBuild, sessionId, documen
                 <span role="status" style={{ fontSize: 12.5 }}>{statusText}</span>
               </div>
               </> : null}
-              {!editing && (draft.trim()
-                ? <MarkdownText text={draft} />
-                : <p>This plan is empty. Choose Edit plan to add content.</p>)}
+              {!editing && (draft.trim() ? (
+                <>
+                  <MarkdownText text={parsedTodos.hasSection ? parsedTodos.body : draft} />
+                  <PlanTodos
+                    todos={parsedTodos.todos}
+                    onAdd={async (text) => {
+                      const next = appendTodo(draft, text);
+                      setDraft(next);
+                      await save({ title: draftTitle, markdown: next });
+                    }}
+                  />
+                </>
+              ) : <p>This plan is empty. Choose Edit plan to add content.</p>)}
             </>
           )}
         </div>

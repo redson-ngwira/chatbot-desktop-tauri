@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { canvasLinkTarget } from './artifactTarget.ts';
 import { parseInline, parseMarkdown, safeImageSrc, safeLinkHref, type MdInline } from './markdown.ts';
 import { highlightSource } from '../panes/codeHighlight.ts';
+import MermaidDiagram from '../panes/MermaidDiagram.tsx';
 import './markdown.css';
 
 function Inline({ text, onOpenCanvas }: { text: string; onOpenCanvas?: (file?: string) => void }) {
@@ -107,6 +108,9 @@ export default function MarkdownText({
               </ol>
             );
           case 'code': {
+            if ((block.lang ?? '').toLowerCase() === 'mermaid') {
+              return <MermaidDiagram key={i} source={block.text} />;
+            }
             // Syntax tokens from panes/codeHighlight (rp-tok-* classes,
             // palette in markdown.css); unknown language renders plain.
             const tokens = highlightSource(block.text, block.lang ?? '');

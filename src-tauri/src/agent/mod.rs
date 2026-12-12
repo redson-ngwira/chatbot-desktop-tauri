@@ -56,6 +56,8 @@ pub mod host;
 pub mod home_layout;
 pub mod hooks_gate;
 pub mod ide;
+pub(crate) mod mode_switch;
+pub(crate) mod settings_store;
 pub(crate) mod model_context;
 pub mod observability;
 pub mod plans;

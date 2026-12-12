@@ -37,11 +37,12 @@ pub(crate) const AGENT_TURN_MAX_CONTENT_BYTES: usize = 256_000;
 const AGENT_TURN_MAX_CALLS: usize = 8;
 /// The only tool names the backend transcript validator accepts
 /// (base and conditional definitions).
-const AGENT_TURN_ALLOWED_NAMES: [&str; 17] = [
+const AGENT_TURN_ALLOWED_NAMES: [&str; 19] = [
     "list_files", "read_file", "search_files", "write_file", "edit_file",
     "run_command", "run_project_check", "run_project_command", "create_directory",
     "task", "inspect_browser_preview", "interact_with_browser_preview",
     "start_dev_server", "stop_dev_server", "background_tasks", "web_search", "web_fetch",
+    "switch_mode", "todo_write",
 ];
 
 pub(super) fn cap_atom_bytes(text: &str, max: usize) -> String {
@@ -301,6 +302,8 @@ fn transcript_with_budget(history: &[Message], max_bytes: usize) -> Result<(Vec<
                 }
             }
             Message::Plan { .. }
+            | Message::ModeSwitch { .. }
+            | Message::Build { .. }
             | Message::FilesChanged { .. }
             | Message::CanvasArtifact { .. }
             | Message::BrowserArtifact { .. } => {

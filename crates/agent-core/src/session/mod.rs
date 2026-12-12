@@ -22,7 +22,7 @@ pub mod snapshots;
 pub mod turn_context;
 pub mod turn_loop;
 
-pub use turn_context::{ApprovalMode, TurnContext, TurnMode};
+pub use turn_context::{ApprovalMode, PlanBuildInfo, PlanBuildTodo, TurnContext, TurnMode};
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -385,6 +385,7 @@ impl SessionService {
             mode,
             cwd,
             subagent_model: None,
+            plan_build: None,
         }
     }
 

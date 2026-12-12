@@ -15,6 +15,7 @@ export interface CodeSendOptions extends SendOptions {
   action?: Extract<SendAction, 'send' | 'force-send' | 'queue-or-steer'>;
   mode?: ComposerMode;
   chips?: ContextChip[];
+  // planBuild rides on SendOptions (data.ts).
 }
 
 /** Active session id, or a freshly created session's id (bound to the

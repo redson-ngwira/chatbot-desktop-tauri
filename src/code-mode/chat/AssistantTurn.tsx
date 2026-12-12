@@ -37,6 +37,7 @@ export default function AssistantTurn({
   sessionId,
   timeLabel,
   showFeedback = true,
+  live = false,
   onOpenCanvas,
   onBranch,
   showUsageBanner = false,
@@ -54,6 +55,8 @@ export default function AssistantTurn({
    * live fragments — so MessageList enables it for the last reply.
    */
   showFeedback?: boolean;
+  /** This segment is the live streaming fragment of the sending turn. */
+  live?: boolean;
   /** Opens the Canvas pane from a `canvas:` markdown link with its target. */
   onOpenCanvas?: (file?: string) => void;
   /** Branches the conversation (host session fork), when wired. */
@@ -73,7 +76,6 @@ export default function AssistantTurn({
   const [vote, setVote] = useState<FeedbackVote | null>(() =>
     sessionId ? loadVote(defaultVoteStorage(), sessionId, message.id) : null);
   const [copied, setCopied] = useState(false);
-  const [workedOpen, setWorkedOpen] = useState(false);
 
   const onVote = (next: FeedbackVote): void => {
     setVote(vote === next ? null : next);
@@ -91,29 +93,15 @@ export default function AssistantTurn({
   return (
     <div>
       {message.workedLabel ? (
-        <>
-          <button
-            type="button"
-            className="cm-worked"
-            aria-expanded={workedOpen}
-            onClick={() => setWorkedOpen((v) => !v)}
-          >
-            Worked for {message.workedLabel}
-            <span className="cm-worked-chevron" data-open={workedOpen || undefined} aria-hidden="true">⌄</span>
-          </button>
-          {workedOpen ? (
-            <div className="cm-worked-detail">
-              {/* The thought body renders in its own ThoughtRow below;
-                  repeating it here showed the same text twice. */}
-              {message.thoughtLabel ?? `Worked for ${message.workedLabel}`}
-            </div>
-          ) : null}
-        </>
+        /* Plain meta label: the expandable thought body lives in the
+           ThoughtRow below; a second toggle repeating it was removed. */
+        <div className="cm-worked">Worked for {message.workedLabel}</div>
       ) : null}
       {message.thoughtLabel || message.thoughtBody ? (
         <ThoughtRow
           label={message.thoughtLabel ?? 'Thinking'}
           body={message.thoughtBody}
+          defaultOpen={live && !!message.thoughtBody}
         />
       ) : null}
       <MarkdownText text={message.text} onOpenCanvas={onOpenCanvas} />

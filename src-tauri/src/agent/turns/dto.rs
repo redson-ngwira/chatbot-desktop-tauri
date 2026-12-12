@@ -73,6 +73,18 @@ pub(crate) fn message_to_dto(message: &Message) -> MessageDto {
             args_json,
         },
         Message::Plan { id, title, summary } => MessageDto::Plan { id, title, summary },
+        Message::ModeSwitch { id, state, reason, target } => {
+            MessageDto::ModeSwitch { id, state, reason, target }
+        }
+        Message::Build { id, plan_id, title, todos } => MessageDto::Build {
+            id,
+            plan_id,
+            title,
+            todos: todos
+                .into_iter()
+                .map(|todo| super::super::protocol::BuildTodoDto { text: todo.text, status: todo.status })
+                .collect(),
+        },
         Message::FilesChanged { id, files } => MessageDto::FilesChanged {
             id,
             files: files

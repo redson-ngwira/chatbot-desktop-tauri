@@ -1,6 +1,6 @@
 //! `AgentState` lock accessors and turn-cancellation registry.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, MutexGuard};
 
@@ -58,6 +58,24 @@ impl AgentState {
         self.plans
             .lock()
             .map_err(|error| format!("agent plans lock poisoned: {error}"))
+    }
+
+    /// Lock live mode-switch proposal senders (see `mode_switch`).
+    pub(crate) fn lock_mode_switch_pending(
+        &self,
+    ) -> Result<MutexGuard<'_, HashMap<String, std::sync::mpsc::Sender<bool>>>, String> {
+        self.mode_switch_pending
+            .lock()
+            .map_err(|error| format!("agent mode-switch lock poisoned: {error}"))
+    }
+
+    /// Lock ask-once consumption (see `mode_switch`).
+    pub(crate) fn lock_mode_switch_asked(
+        &self,
+    ) -> Result<MutexGuard<'_, HashSet<String>>, String> {
+        self.mode_switch_asked
+            .lock()
+            .map_err(|error| format!("agent mode-switch lock poisoned: {error}"))
     }
 
     /// Install a fresh cancel flag for `session_id`, replacing any

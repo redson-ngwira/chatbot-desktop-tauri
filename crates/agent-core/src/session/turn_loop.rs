@@ -30,7 +30,9 @@
 
 mod cancel;
 mod labels;
+mod plan_tools;
 mod run_impl;
+use plan_tools::{append_tool_message, cancelled, handle_switch_mode, handle_todo_write, start_tool};
 
 use run_impl::run_turn_impl;
 mod dispatch;
@@ -50,7 +52,7 @@ pub type ToolObserver<'a> = dyn Fn(&Message) + 'a;
 pub type EditObserver<'a> = dyn Fn(&str, &std::path::Path, Option<&str>, &str) + 'a;
 
 pub use crate::tools::handlers::fs::MAX_EDIT_SNAPSHOT_BYTES;
-use dispatch::{DispatchOutcome, TaskRuntime, dispatch_task_pair, dispatch_tool, tool_message};
+use dispatch::{DispatchOutcome, TaskRuntime, attach_files, dispatch_task_pair, dispatch_tool, tool_message};
 use redchats_execpolicy_rules::Policy;
 use redchats_protocol::Message;
 use redchats_tools::{ToolRegistry, ToolSpec, builtin_specs};
@@ -76,6 +78,8 @@ const START_DEV_SERVER: &str = "start_dev_server";
 const STOP_DEV_SERVER: &str = "stop_dev_server";
 const WEB_FETCH: &str = "web_fetch";
 const WEB_SEARCH: &str = "web_search";
+const SWITCH_MODE: &str = "switch_mode";
+const TODO_WRITE: &str = "todo_write";
 
 /// One observable step of a turn, in emission order.
 #[derive(Debug, Clone, PartialEq, Eq)]

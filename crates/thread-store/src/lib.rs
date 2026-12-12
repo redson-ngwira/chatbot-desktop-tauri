@@ -172,6 +172,14 @@ pub struct ChangedFileRecord {
     pub stat: Option<String>,
 }
 
+/// One plan to-do inside a `Build` progress header.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildTodoRecord {
+    pub text: String,
+    pub status: String,
+}
+
 /// One chat message. Mirrors frontend `ChatMessage` and backend
 /// `MessageDto`: `kind` tag in kebab-case, camelCase fields.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -225,6 +233,18 @@ pub enum MessageRecord {
         title: String,
         summary: String,
     },
+    ModeSwitch {
+        id: String,
+        state: String,
+        reason: String,
+        target: String,
+    },
+    Build {
+        id: String,
+        plan_id: String,
+        title: String,
+        todos: Vec<BuildTodoRecord>,
+    },
     FilesChanged {
         id: String,
         files: Vec<ChangedFileRecord>,
@@ -248,6 +268,8 @@ impl MessageRecord {
             | Self::Assistant { id, .. }
             | Self::Tool { id, .. }
             | Self::Plan { id, .. }
+            | Self::ModeSwitch { id, .. }
+            | Self::Build { id, .. }
             | Self::FilesChanged { id, .. }
             | Self::CanvasArtifact { id, .. }
             | Self::BrowserArtifact { id, .. } => id,

@@ -122,6 +122,20 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   const activeSession = sessions.find((s) => s.id === activeSessionId);
   const messages = activeSessionId !== null ? data.messages(activeSessionId) : [];
   const latestPlan = [...messages].reverse().find((message) => message.kind === 'plan');
+  // A mid-turn switch_mode approval flips the composer to Plan for
+  // the next send (the running turn already switched host-side).
+  // Historical settled cards on load do not flip it.
+  const seenSwitchRef = useRef<string | null>(null);
+  useEffect(() => {
+    const switched = [...messages].reverse()
+      .find((message) => message.kind === 'mode-switch' && message.state === 'switched');
+    if (!switched || seenSwitchRef.current === switched.id) return;
+    const transition = seenSwitchRef.current !== null;
+    seenSwitchRef.current = switched.id;
+    if (transition) {
+      setComposerSeed((seed) => ({ ...seed, mode: 'plan', nonce: seed.nonce + 1 }));
+    }
+  }, [messages]);
   const mentionFiles = useMentionFiles();
   const devServer = useDevPreview(activeSessionId, (preview) => {
     setView('chat');
@@ -244,9 +258,12 @@ export default function CodeApp({ data: dataProp, accountId, panes, chat, childr
   }
 
   async function handleBuildPlan(kind: PlanBuildKind, plan: PlanBuildSource): Promise<void> {
-    const text = await resolvePlanHandoff(plan, kind);
-    const targetId = sendWithAutoCreate(data, activeSessionId, text, { mode: 'code', titleText: text });
+    const { prompt: text, planBuild } = await resolvePlanHandoff(plan, kind);
+    const targetId = sendWithAutoCreate(data, activeSessionId, text, { mode: 'code', titleText: text, planBuild });
     if (targetId !== activeSessionId) activateSession(targetId);
+    // Building runs in Code mode: drop any Plan chip (screenshot
+    // 23_08_12 chain: chip gone once Build starts).
+    setComposerSeed((seed) => ({ mode: 'code', text: seed.text, nonce: seed.nonce + 1 }));
     refreshFromSource();
   }
 
