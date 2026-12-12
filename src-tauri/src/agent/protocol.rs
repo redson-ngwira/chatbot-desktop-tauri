@@ -187,6 +187,15 @@ pub enum AgentEvent {
         session_id: String,
         message_id: String,
     },
+    /// Incremental provider reasoning for one model round: the
+    /// frontend appends it to that round's thought body live. The
+    /// persisted segment (with its measured label) replaces the live
+    /// fragments when the thread refetch lands.
+    ReasoningDelta {
+        session_id: String,
+        message_id: String,
+        text: String,
+    },
     /// A tool call started/finished (mirrors the tool row payload).
     ToolUpdate {
         session_id: String,

@@ -1,6 +1,8 @@
 //! Turn-loop core: model rounds + tool execution loop.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
+
+use super::labels::{cap_thought_body, thought_label_for, worked_label_for};
 
 use super::*;
 
@@ -115,14 +117,32 @@ pub(super) fn run_turn_impl(
         }
         // Streaming seam: each reported piece becomes an
         // AssistantDelta immediately, before this round's finish.
+        // Reasoning pieces collect separately — they persist as the
+        // round's thought body, never as visible text.
         let round_started = Instant::now();
+        let mut round_reasoning = String::new();
         let reply = {
             let mut on_delta = |text: String| {
                 events.push(TurnEvent::AssistantDelta { text });
             };
-            model
-                .complete_streaming(&history, &round_specs, &mut on_delta)
+            let mut on_reasoning = |piece: String| {
+                round_reasoning.push_str(&piece);
+            };
+            model.complete_streaming_with_reasoning(
+                &history,
+                &round_specs,
+                &mut on_delta,
+                &mut on_reasoning,
+            )
         };
+        // Prefer the live-collected pieces; fall back to the reply's
+        // aggregated reasoning for transports that only report it
+        // in the completed reply.
+        if round_reasoning.is_empty()
+            && let Ok(reply) = &reply
+        {
+            round_reasoning = reply.reasoning.clone();
+        }
         // Cancel during the round stops before dispatching its tools.
         if cancel.is_cancelled() {
             return cancelled(events);
@@ -133,11 +153,13 @@ pub(super) fn run_turn_impl(
             if next_steering.is_some() { continue; }
             let text = reply.text;
             let thought_label = thought_label_for(round_started.elapsed());
+            let thought_body = cap_thought_body(&round_reasoning);
             let worked_label = worked_label_for(turn_started.elapsed());
             if !service.complete_assistant_labeled(
                 &ctx.thread_id,
                 &text,
                 Some(thought_label.as_str()),
+                thought_body.as_deref(),
                 worked_label.as_deref(),
                 "now",
             ) {
@@ -145,6 +167,24 @@ pub(super) fn run_turn_impl(
             }
             events.push(TurnEvent::Finished { text: text.clone() });
             return Ok(TurnOutcome::Completed { text });
+        }
+        // Persist this round's lead-in/reasoning as its own segment
+        // before the tool rows, so the transcript reads Thought →
+        // lead-in → tools, in order (Cursor's interleaved rows).
+        // Empty rounds (silent tool batches) append nothing.
+        let lead_body = cap_thought_body(&round_reasoning);
+        if !reply.text.trim().is_empty() || lead_body.is_some() {
+            let thought_label = thought_label_for(round_started.elapsed());
+            if let Some(segment) = service.append_assistant_segment(
+                &ctx.thread_id,
+                &reply.text,
+                Some(thought_label.as_str()),
+                lead_body.as_deref(),
+                "now",
+            ) && let Some(observe) = observer
+            {
+                observe(&segment);
+            }
         }
         let mut pending_parallel = None;
         for (index, call) in reply.tool_calls.iter().enumerate() {
@@ -347,37 +387,6 @@ fn cancelled(events: &mut Vec<TurnEvent>) -> Result<TurnOutcome, TurnError> {
     Ok(TurnOutcome::Cancelled)
 }
 
-/// Cursor's thought meta line from a measured model-round duration:
-/// sub-second rounds read "Thought briefly", longer ones carry the
-/// elapsed time ("Thought 7s", "Thought 1m 9s").
-fn thought_label_for(elapsed: Duration) -> String {
-    match format_duration(elapsed) {
-        Some(duration) => format!("Thought {duration}"),
-        None => "Thought briefly".to_owned(),
-    }
-}
-
-/// Whole-turn duration for the "Worked for …" row; sub-second turns
-/// omit the row entirely instead of showing a zero.
-fn worked_label_for(elapsed: Duration) -> Option<String> {
-    format_duration(elapsed)
-}
-
-fn format_duration(elapsed: Duration) -> Option<String> {
-    let secs = elapsed.as_secs();
-    if secs < 1 {
-        return None;
-    }
-    let (mins, rem) = (secs / 60, secs % 60);
-    if mins == 0 {
-        Some(format!("{secs}s"))
-    } else if rem == 0 {
-        Some(format!("{mins}m"))
-    } else {
-        Some(format!("{mins}m {rem}s"))
-    }
-}
-
 /// Append one protocol tool message through the engine (the
 /// protocol<->record conversion stays in `session::convert`).
 fn append_tool_message(
@@ -397,27 +406,5 @@ fn append_tool_message(
         Ok(())
     } else {
         Err(TurnError::UnknownThread(ctx.thread_id.clone()))
-    }
-}
-
-#[cfg(test)]
-mod label_tests {
-    use std::time::Duration;
-
-    use super::{format_duration, thought_label_for, worked_label_for};
-
-    #[test]
-    fn thought_label_uses_briefly_under_a_second_then_elapsed() {
-        assert_eq!(thought_label_for(Duration::from_millis(400)), "Thought briefly");
-        assert_eq!(thought_label_for(Duration::from_secs(7)), "Thought 7s");
-        assert_eq!(thought_label_for(Duration::from_secs(69)), "Thought 1m 9s");
-        assert_eq!(thought_label_for(Duration::from_secs(120)), "Thought 2m");
-    }
-
-    #[test]
-    fn worked_label_omits_subsecond_turns() {
-        assert_eq!(worked_label_for(Duration::from_millis(10)), None);
-        assert_eq!(worked_label_for(Duration::from_secs(21)).as_deref(), Some("21s"));
-        assert_eq!(format_duration(Duration::from_secs(61)).as_deref(), Some("1m 1s"));
     }
 }

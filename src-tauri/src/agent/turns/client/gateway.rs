@@ -359,6 +359,7 @@ impl GatewayConversationClient {
         history: &[Message],
         tools: &[ToolSpec],
         on_delta: &mut dyn FnMut(String),
+        on_reasoning: &mut dyn FnMut(String),
     ) -> Result<ModelReply, String> {
         if self.backend.is_empty() {
             return Err(
@@ -372,7 +373,7 @@ impl GatewayConversationClient {
                 tokio::select! {
                     biased;
                     () = wait_for_stop(&cancel) => Err("Agent turn stopped.".to_owned()),
-                    result = self.agent_turn_round(history, tools, &cookie, on_delta) => result,
+                    result = self.agent_turn_round(history, tools, &cookie, on_delta, on_reasoning) => result,
                 }
             });
         }
@@ -410,7 +411,7 @@ impl GatewayConversationClient {
         // the next round sends only what is new, preamble included.
         self.preamble_sent = true;
         self.tools_sent = pending_tool_count(history);
-        parse_conversation_body(&text, on_delta)
+        parse_conversation_body(&text, on_delta, on_reasoning)
     }
 }
 
@@ -426,16 +427,15 @@ impl ModelClient for GatewayConversationClient {
     }
 
     fn complete(&mut self, history: &[Message], tools: &[ToolSpec]) -> Result<ModelReply, String> {
-        self.round(history, tools, &mut |_| {})
+        self.round(history, tools, &mut |_| {}, &mut |_| {})
     }
 
-    fn complete_streaming(
-        &mut self,
-        history: &[Message],
-        tools: &[ToolSpec],
-        on_delta: &mut dyn FnMut(String),
-    ) -> Result<ModelReply, String> {
-        self.round(history, tools, on_delta)
+    fn complete_streaming(&mut self, history: &[Message], tools: &[ToolSpec], on_delta: &mut dyn FnMut(String)) -> Result<ModelReply, String> {
+        self.round(history, tools, on_delta, &mut |_| {})
+    }
+
+    fn complete_streaming_with_reasoning(&mut self, history: &[Message], tools: &[ToolSpec], on_delta: &mut dyn FnMut(String), on_reasoning: &mut dyn FnMut(String)) -> Result<ModelReply, String> {
+        self.round(history, tools, on_delta, on_reasoning)
     }
 }
 

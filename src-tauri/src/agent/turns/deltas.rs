@@ -16,6 +16,10 @@ pub(crate) struct DeltaTapClient {
     pub(crate) plan_mode: bool,
     pub(crate) requested_task: Option<ToolCallReq>,
     pub(crate) app: Option<tauri::AppHandle>,
+    /// Completed model rounds this tap has served; reasoning pieces
+    /// are keyed by round so each round's live thought row stays its
+    /// own instead of merging into the final message's row.
+    pub(crate) reasoning_rounds: u64,
 }
 
 impl ModelClient for DeltaTapClient {
@@ -69,10 +73,48 @@ impl ModelClient for DeltaTapClient {
         tools: &[ToolSpec],
         on_delta: &mut dyn FnMut(String),
     ) -> Result<ModelReply, String> {
+        self.complete_tapped(history, tools, on_delta, &mut |_| {})
+    }
+
+    fn complete_streaming_with_reasoning(
+        &mut self,
+        history: &[Message],
+        tools: &[ToolSpec],
+        on_delta: &mut dyn FnMut(String),
+        on_reasoning: &mut dyn FnMut(String),
+    ) -> Result<ModelReply, String> {
+        self.reasoning_rounds += 1;
+        let round_message_id = format!("{}-r{}", self.message_id, self.reasoning_rounds);
+        let tx = self.tx.clone();
+        let session_id = self.session_id.clone();
+        // Reasoning pieces forward live under this round's own id;
+        // the caller's collector still receives every piece.
+        self.complete_tapped(history, tools, on_delta, &mut |piece| {
+            let _ = tx.send(AgentEvent::ReasoningDelta {
+                session_id: session_id.clone(),
+                message_id: round_message_id.clone(),
+                text: piece.clone(),
+            });
+            on_reasoning(piece);
+        })
+    }
+}
+
+impl DeltaTapClient {
+    /// Shared tap path: canvas/plan request shaping, live text
+    /// deltas under the reserved message id, draft reset when the
+    /// round yields tools, and live reasoning forwarding.
+    fn complete_tapped(
+        &mut self,
+        history: &[Message],
+        tools: &[ToolSpec],
+        on_delta: &mut dyn FnMut(String),
+        on_reasoning: &mut dyn FnMut(String),
+    ) -> Result<ModelReply, String> {
         if let Some(task) = self.requested_task.take()
             && tools.iter().any(|tool| tool.name == "task")
         {
-            return Ok(ModelReply { text: String::new(), tool_calls: vec![task] });
+            return Ok(ModelReply { reasoning: String::new(), text: String::new(), tool_calls: vec![task] });
         }
         let tx = &self.tx;
         let session_id = &self.session_id;
@@ -93,7 +135,7 @@ impl ModelClient for DeltaTapClient {
             super::canvas_result::prepare(messages);
         }
         let history = request_history.as_deref().unwrap_or(history);
-        let reply = self.inner.complete_streaming(history, tools, &mut |delta| {
+        let reply = self.inner.complete_streaming_with_reasoning(history, tools, &mut |delta| {
             emitted = true;
             let _ = tx.send(AgentEvent::AssistantDelta {
                 session_id: session_id.clone(),
@@ -101,7 +143,7 @@ impl ModelClient for DeltaTapClient {
                 text: delta.clone(),
             });
             on_delta(delta);
-        });
+        }, on_reasoning);
         if emitted && !reply.as_ref().is_ok_and(|reply| reply.tool_calls.is_empty()) {
             let _ = tx.send(AgentEvent::AssistantDraftReset {
                 session_id: session_id.clone(),

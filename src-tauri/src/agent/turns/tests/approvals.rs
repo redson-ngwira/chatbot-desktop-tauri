@@ -7,8 +7,7 @@ fn needs_approval_turn_persists_and_surfaces_pending_approval() {
     let session = sessions::create_inner(&state, Some("Chat".into()), None).unwrap();
 
     let mut stub = StubClient {
-        reply: ModelReply {
-            text: String::new(),
+        reply: ModelReply { reasoning: String::new(), text: String::new(),
             tool_calls: vec![ToolCallReq {
                 name: "shell".into(),
                 args_json: r#"{"command":"touch marker.txt"}"#.into(),

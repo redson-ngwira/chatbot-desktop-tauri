@@ -155,8 +155,7 @@ fn queued_followups_chain_after_completion_in_order() {
     let mut last_status: String;
     loop {
         let mut stub = StubClient {
-            reply: ModelReply {
-                text: "stub answer".into(),
+            reply: ModelReply { reasoning: String::new(), text: "stub answer".into(),
                 tool_calls: Vec::new(),
             },
         };
@@ -211,8 +210,7 @@ fn needs_approval_turn_does_not_chain_and_leaves_queue() {
     queue_message_inner(&state, &session.id, "later").unwrap();
 
     let mut stub = StubClient {
-        reply: ModelReply {
-            text: String::new(),
+        reply: ModelReply { reasoning: String::new(), text: String::new(),
             tool_calls: vec![ToolCallReq {
                 name: "shell".into(),
                 args_json: r#"{"command":"touch marker.txt"}"#.into(),

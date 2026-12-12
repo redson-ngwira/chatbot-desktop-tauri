@@ -235,8 +235,8 @@ impl SessionService {
 
     /// Append a completed assistant message. `thought_label`, when
     /// given, renders as the message's thought row; `thought_body`
-    /// stays `None` (provider reasoning is never persisted here) and
-    /// `worked_label` starts as `None`. If an assistant id was
+    /// and `worked_label` start as `None` (use
+    /// [`Self::complete_assistant_labeled`] to stamp them). If an assistant id was
     /// reserved via [`reserve_assistant_id`](Self::reserve_assistant_id)
     /// it becomes this message's id and the reservation is consumed
     /// (exactly once); otherwise a fresh counter id is minted.
@@ -249,17 +249,20 @@ impl SessionService {
         thought_label: Option<&str>,
         now_label: &str,
     ) -> bool {
-        self.complete_assistant_labeled(thread_id, text, thought_label, None, now_label)
+        self.complete_assistant_labeled(thread_id, text, thought_label, None, None, now_label)
     }
 
     /// Like [`Self::complete_assistant`], additionally stamping the
-    /// measured whole-turn duration (`worked_label`, e.g. `"1m 9s"`)
-    /// the UI renders as its "Worked for …" row.
+    /// provider reasoning (`thought_body`, the round's expandable
+    /// thought text) and the measured whole-turn duration
+    /// (`worked_label`, e.g. `"1m 9s"`) the UI renders as its
+    /// "Worked for …" row.
     pub fn complete_assistant_labeled(
         &mut self,
         thread_id: &str,
         text: &str,
         thought_label: Option<&str>,
+        thought_body: Option<&str>,
         worked_label: Option<&str>,
         now_label: &str,
     ) -> bool {
@@ -275,11 +278,48 @@ impl SessionService {
             id,
             text: text.to_owned(),
             thought_label: thought_label.map(str::to_owned),
-            thought_body: None,
+            thought_body: thought_body.map(str::to_owned),
             worked_label: worked_label.map(str::to_owned),
         };
         let record = convert::protocol_message_to_record(message);
         self.engine.append_message(thread_id, record, now_label)
+    }
+
+    /// Append one intermediate assistant segment from a model round
+    /// that is about to dispatch tools (its lead-in text and/or
+    /// reasoning), so the transcript keeps the round's thought row
+    /// and lead-in in order between tool batches instead of dropping
+    /// them. Always mints a fresh id — never consumes the reserved
+    /// final-message id. Returns the appended message for observers,
+    /// or `None` for an unknown session.
+    pub fn append_assistant_segment(
+        &mut self,
+        thread_id: &str,
+        text: &str,
+        thought_label: Option<&str>,
+        thought_body: Option<&str>,
+        now_label: &str,
+    ) -> Option<Message> {
+        if self.engine.get(thread_id).is_none() {
+            return None;
+        }
+        let message = Message::Assistant {
+            id: self.next_message_id("assistant"),
+            text: text.to_owned(),
+            thought_label: thought_label.map(str::to_owned),
+            thought_body: thought_body.map(str::to_owned),
+            worked_label: None,
+        };
+        let record = convert::protocol_message_to_record(message.clone());
+        self.engine.append_message(thread_id, record, now_label);
+        Some(message)
+    }
+
+    /// Persist the session's live status (`running` / `waiting` /
+    /// `done`) so sidebar state is host truth, not a frontend guess.
+    /// `false` for an unknown session.
+    pub fn set_session_status(&mut self, thread_id: &str, status: &str) -> bool {
+        self.engine.set_status(thread_id, status)
     }
 
     /// Archive a session: removes it together with its messages.

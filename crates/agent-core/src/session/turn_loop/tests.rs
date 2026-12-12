@@ -16,6 +16,7 @@ use super::{TurnEvent, TurnOutcome, run_turn};
 
 mod cancel;
 mod delta;
+mod reasoning;
 mod steering;
 
 struct Fixture {
@@ -87,6 +88,7 @@ impl Fixture {
 
 fn text_reply(text: &str) -> ModelReply {
     ModelReply {
+        reasoning: String::new(),
         text: text.to_owned(),
         tool_calls: Vec::new(),
     }
@@ -94,6 +96,7 @@ fn text_reply(text: &str) -> ModelReply {
 
 fn tool_reply(name: &str, args_json: &str) -> ModelReply {
     ModelReply {
+        reasoning: String::new(),
         text: String::new(),
         tool_calls: vec![ToolCallReq {
             name: name.to_owned(),

@@ -77,7 +77,7 @@ export default function MessageList({
   // row and no text yet this round, the transcript shows "Thinking".
   const waitingForActivity = Boolean(isSending) && (
     lastMessage?.kind === 'user'
-    || (lastMessage?.kind === 'assistant' && lastMessage.text.trim() === '')
+    || (lastMessage?.kind === 'assistant' && lastMessage.text.trim() === '' && !lastMessage.thoughtBody)
   );
   const usageBannerAt = usageLimitBannerIndex(messages);
   const renderToolMessage = (message: (typeof messages)[number], index: number, showHeading = false) =>

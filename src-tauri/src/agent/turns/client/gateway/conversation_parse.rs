@@ -17,8 +17,7 @@ fn parse_json_reply(value: &Value, body: &str) -> Result<ModelReply, String> {
     }
     let tool_calls = extract_tool_calls(value);
     if let Some(content) = value.get("content").and_then(Value::as_str) {
-        return Ok(ModelReply {
-            text: content.to_owned(),
+        return Ok(ModelReply { reasoning: String::new(), text: content.to_owned(),
             tool_calls,
         });
     }
@@ -27,14 +26,12 @@ fn parse_json_reply(value: &Value, body: &str) -> Result<ModelReply, String> {
         .and_then(|message| message.get("content"))
         .and_then(Value::as_str)
     {
-        return Ok(ModelReply {
-            text: message.to_owned(),
+        return Ok(ModelReply { reasoning: String::new(), text: message.to_owned(),
             tool_calls,
         });
     }
     if !tool_calls.is_empty() {
-        return Ok(ModelReply {
-            text: String::new(),
+        return Ok(ModelReply { reasoning: String::new(), text: String::new(),
             tool_calls,
         });
     }
@@ -54,6 +51,7 @@ fn parse_json_reply(value: &Value, body: &str) -> Result<ModelReply, String> {
 pub fn parse_conversation_body(
     body: &str,
     on_delta: &mut dyn FnMut(String),
+    on_reasoning: &mut dyn FnMut(String),
 ) -> Result<ModelReply, String> {
     let trimmed = body.trim();
     if trimmed.starts_with('{') {
@@ -62,6 +60,9 @@ pub fn parse_conversation_body(
         let reply = parse_json_reply(&value, body)?;
         if !reply.text.is_empty() {
             on_delta(reply.text.clone());
+        }
+        if !reply.reasoning.is_empty() {
+            on_reasoning(reply.reasoning.clone());
         }
         return Ok(reply);
     }
@@ -101,6 +102,7 @@ pub fn parse_conversation_body(
                         return Err(format!("gateway conversation error: {message}"));
                     }
                     StreamEvent::Delta(text) => on_delta(text.clone()),
+                    StreamEvent::Reasoning(piece) => on_reasoning(piece.clone()),
                     _ => {}
                 }
                 events.push(event);
@@ -132,6 +134,18 @@ pub fn parse_conversation_body(
                 }
             }
             Some("start" | "conversation" | "images" | "image_generation" | "activity") => {}
+            Some("reasoning") => match payload.get("reasoning").and_then(Value::as_str) {
+                Some(piece) => {
+                    on_reasoning(piece.to_owned());
+                    events.push(StreamEvent::Reasoning(piece.to_owned()));
+                }
+                None => {
+                    return Err(
+                        "gateway conversation error: malformed reasoning frame: missing reasoning"
+                            .to_owned(),
+                    );
+                }
+            },
             Some("delta") => match payload.get("text").and_then(Value::as_str) {
                 Some(text) => {
                     on_delta(text.to_owned());

@@ -34,6 +34,12 @@ pub fn parse_openai_completion(value: &Value) -> Result<ModelReply, String> {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
+    let reasoning = message
+        .get("reasoning_content")
+        .or_else(|| message.get("reasoning"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
     let mut tool_calls = Vec::new();
     if let Some(calls) = message.get("tool_calls").and_then(Value::as_array) {
         for call in calls {
@@ -59,7 +65,7 @@ pub fn parse_openai_completion(value: &Value) -> Result<ModelReply, String> {
             });
         }
     }
-    Ok(ModelReply { text, tool_calls })
+    Ok(ModelReply { reasoning, text, tool_calls })
 }
 
 /// Assemble a streamed reply from parsed [`StreamEvent`]s. Pure —
@@ -67,9 +73,10 @@ pub fn parse_openai_completion(value: &Value) -> Result<ModelReply, String> {
 ///
 /// - Visible text is the concatenation of [`StreamEvent::Delta`]
 ///   pieces in arrival order.
-/// - [`StreamEvent::Reasoning`] is ignored for text: it is never
-///   folded into the reply and never reported as a delta (the parser
-///   keeps it distinct precisely so callers can discard it knowingly).
+/// - [`StreamEvent::Reasoning`] pieces concatenate into
+///   [`ModelReply::reasoning`] in arrival order: kept apart from the
+///   visible text so the turn loop can persist them as the round's
+///   thought body, and never reported as visible deltas.
 /// - [`StreamEvent::ToolCallDelta`] fragments accumulate per `index`
 ///   in a [`BTreeMap`] (id/name take the latest fragment that carries
 ///   one, arguments append), then emit sorted by `index`. An entry
@@ -91,10 +98,12 @@ pub fn assemble_stream(events: &[StreamEvent]) -> ModelReply {
     }
 
     let mut text = String::new();
+    let mut reasoning = String::new();
     let mut fragments: BTreeMap<usize, Fragment> = BTreeMap::new();
     for event in events {
         match event {
             StreamEvent::Delta(piece) => text.push_str(piece),
+            StreamEvent::Reasoning(piece) => reasoning.push_str(piece),
             StreamEvent::ToolCallDelta {
                 index,
                 id,
@@ -110,7 +119,7 @@ pub fn assemble_stream(events: &[StreamEvent]) -> ModelReply {
                 }
                 fragment.arguments.push_str(arguments);
             }
-            StreamEvent::Reasoning(_) | StreamEvent::Done | StreamEvent::Error(_) => {}
+            StreamEvent::Done | StreamEvent::Error(_) => {}
         }
     }
     let tool_calls = fragments
@@ -129,5 +138,5 @@ pub fn assemble_stream(events: &[StreamEvent]) -> ModelReply {
             })
         })
         .collect();
-    ModelReply { text, tool_calls }
+    ModelReply { reasoning, text, tool_calls }
 }

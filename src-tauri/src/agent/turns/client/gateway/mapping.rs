@@ -215,8 +215,7 @@ pub fn ephemeral_request(model: Option<&str>, history: &[Message]) -> Value {
 /// Parse an ephemeral reply (`{content, error}` per the frontend).
 pub fn parse_ephemeral_response(value: &Value) -> Result<ModelReply, String> {
     match value.get("content").and_then(Value::as_str) {
-        Some(content) if !content.is_empty() => Ok(ModelReply {
-            text: content.to_owned(),
+        Some(content) if !content.is_empty() => Ok(ModelReply { reasoning: String::new(), text: content.to_owned(),
             tool_calls: Vec::new(),
         }),
         _ => {
@@ -304,6 +303,12 @@ pub fn parse_agent_turn_response(value: &Value) -> Result<ModelReply, String> {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
+    let reasoning = message
+        .get("reasoning")
+        .or_else(|| message.get("reasoning_content"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
     let mut tool_calls = Vec::new();
     if let Some(calls) = message.get("calls").and_then(Value::as_array) {
         for call in calls {
@@ -333,5 +338,5 @@ pub fn parse_agent_turn_response(value: &Value) -> Result<ModelReply, String> {
             });
         }
     }
-    Ok(ModelReply { text, tool_calls })
+    Ok(ModelReply { reasoning, text, tool_calls })
 }

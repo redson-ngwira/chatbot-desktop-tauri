@@ -45,8 +45,7 @@ impl ModelClient for CancelOnSecondRound {
             self.cancel.cancel();
             Self::write_call("second.txt")
         };
-        Ok(ModelReply {
-            text: String::new(),
+        Ok(ModelReply { reasoning: String::new(), text: String::new(),
             tool_calls: vec![call],
         })
     }
@@ -170,8 +169,7 @@ fn before_edit_hook_can_refuse_a_write() {
     );
 
     let mut fx2 = fixture("before-edit-hook-refuse", &[]);
-    let mut blocked = crate::client::ScriptedModel::new(vec![ModelReply {
-        text: String::new(),
+    let mut blocked = crate::client::ScriptedModel::new(vec![ModelReply { reasoning: String::new(), text: String::new(),
         tool_calls: vec![CancelOnSecondRound::write_call("blocked.txt")],
     }]);
     let mut events2 = Vec::new();
