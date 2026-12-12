@@ -329,6 +329,7 @@ impl SessionService {
             approval_mode,
             mode,
             cwd,
+            subagent_model: None,
         }
     }
 

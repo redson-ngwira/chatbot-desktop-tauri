@@ -374,6 +374,68 @@ pub fn code_project_context(app: tauri::AppHandle, root: String) -> Result<Exten
     Ok(context)
 }
 
+/// Settings file beside the thread store (`settings.json`).
+fn settings_path(state: &super::state::AgentState) -> Option<PathBuf> {
+    state.store_path.as_ref().and_then(|path| path.parent()).map(|dir| dir.join("settings.json"))
+}
+
+fn read_settings_map(state: &super::state::AgentState) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    let Some(path) = settings_path(state) else { return Ok(serde_json::Map::new()) };
+    match fs::read_to_string(&path) {
+        Ok(text) => serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|v| v.as_object().cloned())
+            .ok_or_else(|| "settings file is not a JSON object".to_owned()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(serde_json::Map::new()),
+        Err(e) => Err(format!("cannot read settings: {e}")),
+    }
+}
+
+/// One persisted setting as a string (turn-time consumers).
+pub(crate) fn setting_string(state: &super::state::AgentState, key: &str) -> Option<String> {
+    read_settings_map(state).ok()?.get(key).and_then(|v| v.as_str()).map(str::to_owned)
+}
+
+/// `agent_settings_get`: every persisted host setting as one
+/// JSON object ({} when none stored yet). Frontend settings
+/// sections hydrate from this and write through on change;
+/// localStorage remains the fast cache / outside-Tauri fallback.
+#[tauri::command]
+pub fn agent_settings_get(
+    agent: tauri::State<'_, super::state::AgentState>,
+) -> Result<serde_json::Value, String> {
+    Ok(serde_json::Value::Object(read_settings_map(agent.inner())?))
+}
+
+/// `agent_settings_set`: persist one setting (atomic write).
+#[tauri::command]
+pub fn agent_settings_set(
+    agent: tauri::State<'_, super::state::AgentState>,
+    key: String,
+    value: serde_json::Value,
+) -> Result<(), String> {
+    if key.trim().is_empty() || key.len() > 128 || key.chars().any(char::is_control) {
+        return Err("invalid settings key".to_owned());
+    }
+    if serde_json::to_string(&value).map(|s| s.len()).unwrap_or(usize::MAX) > 64 * 1024 {
+        return Err("setting value too large".to_owned());
+    }
+    let path = settings_path(agent.inner()).ok_or("settings storage unavailable")?;
+    let mut map = read_settings_map(agent.inner())?;
+    map.insert(key, value);
+    let text = serde_json::to_string_pretty(&serde_json::Value::Object(map))
+        .map_err(|e| format!("cannot encode settings: {e}"))?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("cannot create settings folder: {e}"))?;
+    }
+    let temp = path.with_extension("json.tmp");
+    fs::write(&temp, text.as_bytes()).map_err(|e| format!("cannot write settings: {e}"))?;
+    fs::rename(&temp, &path).map_err(|e| {
+        let _ = fs::remove_file(&temp);
+        format!("cannot store settings: {e}")
+    })
+}
+
 #[tauri::command]
 pub fn code_execution_capabilities() -> Result<ExecutionCapabilities, String> {
     Ok(capabilities_inner())

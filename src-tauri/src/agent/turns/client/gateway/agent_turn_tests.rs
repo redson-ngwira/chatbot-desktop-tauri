@@ -220,14 +220,12 @@ fn transcript_rejects_bad_args_duplicates_and_oversized_groups() {
 fn transcript_truncates_oldest_groups_to_entry_cap() {
     let mut history = Vec::new();
     for i in 0..300 {
-        history.push(user(&format!("u{i}"), &format!("prompt {i}")));
-        history.push(assistant(&format!("a{i}"), &format!("answer {i}")));
+        history.extend([user(&format!("u{i}"), &format!("prompt {i}")), assistant(&format!("a{i}"), &format!("answer {i}"))]);
     }
     history.push(user("u-final", "final prompt"));
     // 601 projected entries -> oldest complete groups drain to the
     // ~55% target (281 entries) with carried notes on the first user.
     let entries = agent_turn_transcript(&history).unwrap();
-    assert!(entries.len() <= 512, "len {}", entries.len());
     assert_eq!(entries.len(), 281);
     assert_eq!(entries[0]["role"], "user");
     let first = entries[0]["content"].as_str().unwrap();
@@ -252,8 +250,7 @@ fn transcript_keeps_finished_actions_when_an_active_turn_loses_old_rounds() {
         ));
     }
     let entries = agent_turn_transcript(&history).unwrap();
-    // Capped at 256K per result, the sole turn drains oldest rounds
-    // to the ~55% target, keeping the last four rounds verbatim.
+    // Capped at 256K per result, the sole turn drains oldest rounds to ~55%.
     assert_eq!(roles(&entries), ["user", "assistant", "tool", "assistant", "tool", "assistant", "tool", "assistant", "tool", "assistant", "tool", "assistant", "tool", "assistant", "tool", "assistant", "tool"]);
     let first = entries[0]["content"].as_str().unwrap();
     assert!(first.contains("Tool read_file finished for \"part-1.rs\""));
@@ -269,8 +266,7 @@ fn transcript_truncates_oldest_groups_to_byte_cap_and_caps_content() {
     let big = "x".repeat(600_000);
     let mut history = Vec::new();
     for i in 0..20 {
-        history.push(user(&format!("u{i}"), &format!("prompt {i}")));
-        history.push(assistant(&format!("a{i}"), &big));
+        history.extend([user(&format!("u{i}"), &format!("prompt {i}")), assistant(&format!("a{i}"), &big)]);
     }
     history.push(user("u-final", "final"));
     let entries = agent_turn_transcript(&history).unwrap();

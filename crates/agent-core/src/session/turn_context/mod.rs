@@ -91,6 +91,9 @@ pub struct TurnContext {
     pub approval_mode: ApprovalMode,
     pub mode: TurnMode,
     pub cwd: PathBuf,
+    /// Optional model override for spawned `explore` subagents
+    /// (Settings > Models); None/`Default` inherits `model`.
+    pub subagent_model: Option<String>,
 }
 
 #[cfg(test)]
@@ -114,6 +117,7 @@ mod tests {
             approval_mode: ApprovalMode::Allowlist,
             mode: TurnMode::Plan,
             cwd: PathBuf::from("/tmp/work"),
+            subagent_model: None,
         };
         assert_eq!(ctx.turn_id, 3);
         assert_eq!(ctx.thread_id, "new-chat-1");

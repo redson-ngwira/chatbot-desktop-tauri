@@ -398,6 +398,8 @@ pub fn run() {
         agent::catalog::code_project_context,
         agent::skill_catalog::agent_install_skill_folder,
         agent::catalog::code_execution_capabilities,
+        agent::catalog::agent_settings_get,
+        agent::catalog::agent_settings_set,
         agent::tickets::code_begin_run,
         agent::tickets::code_prepare_tool,
         agent::tickets::code_execute_tool,

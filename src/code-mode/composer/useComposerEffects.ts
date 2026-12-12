@@ -1,12 +1,22 @@
 import { useEffect, type RefObject } from 'react';
 import type { ModelOption } from './composerLogic.ts';
-import { getDefaultAgentModel } from '../settings/page/preferences.ts';
+import { getCoordinatorEffort, getDefaultAgentModel } from '../settings/page/preferences.ts';
 
 export function defaultComposerModel(models: ModelOption[]): string {
   const available = models.filter((model) => !model.unavailable);
   const preferred = getDefaultAgentModel();
-  return available.find((model) => model.id === preferred)?.id
-    ?? available.find((model) => model.id === 'auto/best-free')?.id
+  const byId = available.find((model) => model.id === preferred)?.id;
+  if (byId) return byId;
+  // Coordinator effort (Settings > Models): prefer a matching
+  // effort variant ("... High Fast", "Medium") for new composers.
+  const effort = getCoordinatorEffort().trim().toLowerCase();
+  if (effort) {
+    const byEffort = available.find((model) =>
+      (model.fact ?? '').toLowerCase().includes(effort)
+      || (effort === 'low' && (model.fact ?? '').toLowerCase().includes('fast')));
+    if (byEffort) return byEffort.id;
+  }
+  return available.find((model) => model.id === 'auto/best-free')?.id
     ?? available[0]?.id ?? '';
 }
 

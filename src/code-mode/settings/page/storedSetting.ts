@@ -1,10 +1,13 @@
-// Local persistence for settings choices. This is honest browser
-// localStorage state — it survives a reload in this webview but does
-// NOT write host/Rust configuration and does not change agent
-// behaviour. The adapter is pure over a two-method storage interface
-// (node-testable with a fake); `useStoredSetting` is the thin React
+// Settings persistence: localStorage fast cache + host-written
+// settings.json (agent_settings_get/set) so choices survive
+// reinstalls and are readable by the Rust turn loop (e.g. the
+// explore-subagent model). Outside Tauri only localStorage applies.
+// The pure read/write/resolve helpers stay node-testable over a
+// two-method storage interface; `useStoredSetting` is the React
 // wrapper used by the settings sections.
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { isTauriEnvironment } from '../../app/tauriEnv.ts';
 
 export const SETTINGS_STORAGE_PREFIX = 'redchats.settings.v1.';
 
@@ -60,21 +63,42 @@ export function resolveSettingValue<T>(prev: T, next: SettingUpdate<T>): T {
   return typeof next === 'function' ? (next as (prev: T) => T)(prev) : next;
 }
 
+let hostSettingsPromise: Promise<Record<string, unknown> | null> | null = null;
+
+/** Host settings map, fetched once per app run (null outside Tauri). */
+function fetchHostSettings(): Promise<Record<string, unknown> | null> {
+  if (!isTauriEnvironment()) return Promise.resolve(null);
+  hostSettingsPromise ??= invoke<Record<string, unknown>>('agent_settings_get', {})
+    .catch(() => null);
+  return hostSettingsPromise;
+}
+
 export function useStoredSetting<T>(
   id: string,
   fallback: T,
 ): [T, (next: SettingUpdate<T>) => void] {
   const [value, setValue] = useState<T>(() => readSetting(browserSettingStorage(), id, fallback));
-  // Mirror of the latest value so updater functions resolve against the
-  // newest state (even for back-to-back calls before a re-render) and
-  // the storage write stays outside React's state updater.
+  const hydratedRef = useRef(false);
   const valueRef = useRef(value);
+  useEffect(() => {
+    if (hydratedRef.current) return;
+    hydratedRef.current = true;
+    void fetchHostSettings().then((map) => {
+      if (map && id in map) {
+        valueRef.current = map[id] as T;
+        setValue(map[id] as T);
+      }
+    });
+  }, [id]);
   const update = useCallback(
     (next: SettingUpdate<T>): void => {
       const resolved = resolveSettingValue(valueRef.current, next);
       valueRef.current = resolved;
       setValue(resolved);
       writeSetting(browserSettingStorage(), id, resolved);
+      if (isTauriEnvironment()) {
+        void invoke('agent_settings_set', { key: id, value: resolved }).catch(() => undefined);
+      }
     },
     [id],
   );

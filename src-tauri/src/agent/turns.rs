@@ -220,13 +220,14 @@ pub(crate) fn run_turn_inner_with_mode(
     let (result, new_messages, events) = {
         let before = sessions.messages(session_id).len();
         let undo_dir = undo_dir.as_deref().filter(|_| sessions.session_root(session_id).is_some());
-        let ctx = sessions.begin_turn_with_mode(
+        let mut ctx = sessions.begin_turn_with_mode(
             session_id,
             model,
             config.approval_mode,
             cwd_path,
             mode,
         );
+        ctx.subagent_model = super::catalog::setting_string(state, "models.exploreModel");
         let record_edit = |id: &str, path: &std::path::Path, before: Option<&str>, after: &str| {
             if let Some(dir) = undo_dir {
                 let _ = super::edit_undo::record(dir, &ctx.cwd, session_id, id, path, before, after);

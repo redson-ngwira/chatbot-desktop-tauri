@@ -5,7 +5,7 @@ import {
   GroupCard, SettingRow, SettingText, SettingsSelect, Toggle,
 } from '../controls.tsx';
 import { useStoredSetting } from '../storedSetting.ts';
-import { agentModels, modelLabels } from '../../../bridge/ports/models.ts';
+import { agentModels } from '../../../bridge/ports/models.ts';
 import type { AgentModel } from '../../../bridge/ports/models.ts';
 import { isTauriAvailable } from '../../../panes/browserPreview.ts';
 import './models.css';
@@ -55,7 +55,31 @@ export default function ModelsSection() {
   }, [reloadNonce]);
 
   const models = state.status === 'ready' ? state.models : [];
-  const labels = modelLabels(models);
+  // Explore-subagent choices carry model IDs (the host resolves
+  // them at turn time); labels are display-only.
+  const exploreChoices = [
+    { value: 'Default', label: 'Default' },
+    { value: 'Disable', label: 'Disable' },
+    { value: 'Inherit from parent', label: 'Inherit from parent' },
+    ...models.map((m) => ({
+      value: m.id,
+      label: [m.label?.trim() ? m.label : m.id, m.facts?.trim() ?? '']
+        .filter(Boolean).join(' '),
+    })),
+  ];
+  const exploreLabel = exploreChoices.find((c) => c.value === exploreModel)?.label ?? 'Default';
+
+  // Migrate values persisted by the old label-based dropdown.
+  useEffect(() => {
+    if (state.status !== 'ready' || exploreModel === 'Default') return;
+    const known = exploreChoices.some((c) => c.value === exploreModel);
+    if (!known) {
+      const byLabel = models.find((m) => (m.label?.trim() ? m.label : m.id) === exploreModel);
+      setExploreModel(byLabel ? byLabel.id : 'Default');
+    }
+    // exploreChoices/models change with the catalogue; run when they do.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.status, models.length]);
   const needle = query.trim().toLowerCase();
   const shown = models.filter(
     (m) => !needle || `${m.label} ${m.id}`.toLowerCase().includes(needle),
@@ -76,9 +100,12 @@ export default function ModelsSection() {
           />
           <SettingsSelect
             label="Explore Subagent Model"
-            options={['Default', ...labels.slice(0, 4)]}
-            value={exploreModel}
-            onChange={setExploreModel}
+            options={exploreChoices.map((c) => c.label)}
+            value={exploreLabel}
+            onChange={(label) => {
+              const choice = exploreChoices.find((c) => c.label === label);
+              if (choice) setExploreModel(choice.value);
+            }}
           />
         </SettingRow>
       </GroupCard>
