@@ -11,13 +11,57 @@ const MAX_PREVIEW_BYTES: usize = 24 * 1024;
 
 /// Use the exact text pair from the successful write. A later filesystem
 /// read could pick up unrelated edits and make them appear to be the Agent's.
+/// Also stamps the tool row's `stat` with the full before/after
+/// `+add -del` counts (Cursor's `Edited 2 files +48` header reads
+/// them); when the changed window is too large to diff exactly the
+/// stat stays the plain settled word and callers fall back to the
+/// bounded preview counts — never an invented number.
 pub(super) fn attach(edit: &AppliedTextEdit, message: &mut Message, observe: Option<&EditObserver<'_>>) {
-    let Message::Tool { id, diff, .. } = message else { return };
+    let Message::Tool { id, diff, stat, .. } = message else { return };
     let before = edit.before.as_deref();
     if let Some(observe) = observe {
         observe(id, &edit.path, before, &edit.after);
     }
     *diff = inline_diff(before, Some(&edit.after));
+    if let Some(counts) = stat_string(before, Some(&edit.after)) {
+        *stat = Some(counts);
+    }
+}
+
+/// `+48`, `-12`, or `+48 -12` from the exact text pair, or `None`
+/// when unchanged / too large to diff within the cell cap.
+fn stat_string(before: Option<&str>, after: Option<&str>) -> Option<String> {
+    if before == after { return None; }
+    let before = before.unwrap_or_default();
+    let after = after.unwrap_or_default();
+    let before_lines = before.split_terminator('\n');
+    let after_lines = after.split_terminator('\n');
+    let before_len = before_lines.clone().count();
+    let after_len = after_lines.clone().count();
+    let prefix = before_lines.clone().zip(after_lines.clone()).take_while(|(a, b)| a == b).count();
+    let suffix_limit = before_len.min(after_len) - prefix;
+    let suffix = before_lines.clone().rev().zip(after_lines.clone().rev()).take(suffix_limit)
+        .take_while(|(a, b)| a == b).count();
+    let before_count = before_len - prefix - suffix;
+    let after_count = after_len - prefix - suffix;
+    if (before_count + 1).saturating_mul(after_count + 1) > MAX_DIFF_CELLS {
+        return None;
+    }
+    let before_window: Vec<String> = before_lines.skip(prefix).take(before_count).map(str::to_owned).collect();
+    let after_window: Vec<String> = after_lines.skip(prefix).take(after_count).map(str::to_owned).collect();
+    let mut add = 0usize;
+    let mut del = 0usize;
+    for line in diff_lines(&before_window, &after_window) {
+        match line.kind {
+            DiffKind::Add => add += 1,
+            DiffKind::Del => del += 1,
+            DiffKind::Ctx => {}
+        }
+    }
+    let mut parts = Vec::new();
+    if add > 0 { parts.push(format!("+{add}")); }
+    if del > 0 { parts.push(format!("-{del}")); }
+    if parts.is_empty() { None } else { Some(parts.join(" ")) }
 }
 
 fn inline_diff(before: Option<&str>, after: Option<&str>) -> Option<Vec<DiffLine>> {
@@ -84,6 +128,14 @@ fn inline_diff(before: Option<&str>, after: Option<&str>) -> Option<Vec<DiffLine
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stat_string_counts_the_full_pair_and_skips_noops() {
+        assert_eq!(stat_string(Some("a\nb\nc"), Some("a\nx\nc\nd")).as_deref(), Some("+2 -1"));
+        assert_eq!(stat_string(None, Some("x\ny")).as_deref(), Some("+2"));
+        assert_eq!(stat_string(Some("x"), Some("x")), None);
+        assert_eq!(stat_string(Some("x"), None).as_deref(), Some("-1"));
+    }
 
     #[test]
     fn small_edit_in_large_file_keeps_original_line_numbers() {

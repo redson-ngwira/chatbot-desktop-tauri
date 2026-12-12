@@ -79,6 +79,27 @@ impl TurnMode {
     }
 }
 
+/// One to-do carried into a plan-build turn (initial state).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanBuildTodo {
+    pub text: String,
+    /// pending | in-progress | completed
+    pub status: String,
+}
+
+/// Active plan build for this turn: the turn loop appends the
+/// `Build` progress segment after the user message and the host
+/// `todo_write` tool updates it (and the saved plan) in place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanBuildInfo {
+    /// Saved-plan key (`plan-doc-…`); empty when the plan has no
+    /// host document (store updates are then skipped).
+    pub plan_id: String,
+    pub build_id: String,
+    pub title: String,
+    pub todos: Vec<PlanBuildTodo>,
+}
+
 /// Snapshot of everything one turn needs at its start.
 ///
 /// `turn_id` is monotonic per `SessionService` (starting at 1), not
@@ -95,6 +116,8 @@ pub struct TurnContext {
     /// Optional model override for spawned `explore` subagents
     /// (Settings > Models); None/`Default` inherits `model`.
     pub subagent_model: Option<String>,
+    /// Present only on a plan Build turn (see [`PlanBuildInfo`]).
+    pub plan_build: Option<PlanBuildInfo>,
 }
 
 #[cfg(test)]
@@ -119,6 +142,7 @@ mod tests {
             mode: TurnMode::Plan,
             cwd: PathBuf::from("/tmp/work"),
             subagent_model: None,
+            plan_build: None,
         };
         assert_eq!(ctx.turn_id, 3);
         assert_eq!(ctx.thread_id, "new-chat-1");

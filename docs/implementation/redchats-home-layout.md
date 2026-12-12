@@ -69,6 +69,29 @@ the local `~/.cursor` tree, `~/.cursor/skills-cursor/canvas/SKILL.md`
     `.canvas.data.json` sidecar (`agent_canvas_data_read/write`),
     hydrated before first render; `useCanvasAction` `openFile`
     opens the editor, chat actions post to the parent chat.
+- **implemented-unverified (Plan Mode parity, 2026-12-12)**
+  - `switch_mode` tool: Code turns explore first, then the model
+    can propose Plan mode; the host pauses on a timed card
+    (20s → Skip, like Cursor) with an Always-ask preference
+    (`agent/mode_switch.rs`, `settings.json` key
+    `modeSwitchPreference`). On Switch the same turn continues
+    read-only in Plan mode and the composer chip flips; settled
+    cards persist as `mode-switch` transcript segments.
+  - Plan documents mirror to `<project>/.redchats/plans/
+    <slug>.plan.md` (Cursor frontmatter: name/overview/todos/
+    isProject) on record; `plans.json` stays the registry.
+    `todo_write` rewrites plan checkboxes and the `build`
+    progress segment during Build; Build(Locally|in Parallel)
+    rides the existing task-subagent machinery for parallel.
+  - Plan pane renders markdown tables/code/mermaid (lazy,
+    click-to-zoom lightbox) and the parsed To-dos checklist
+    (`+ New` persists); chat gains the counted activity rollup
+    and real `+N −N` edit stats from the host diff pair.
+  - Not live-verified with a model yet: the switch prompt,
+    question-style compliance, and Build todo flow need a real
+    drive (see UI-SPEC gap table). Structured clarifying-question
+    panel (Cursor 2.1+) is still planned; questions currently
+    ride plan guidance as numbered markdown (launch-era form).
 - **planned (P3, tracked — not built)**
   - Per-project `mcps/` runtime execution. Blocker: tool specs for
     gateway turns are server-owned (`/api/agent/turn`), so local

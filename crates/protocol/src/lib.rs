@@ -23,6 +23,6 @@ pub use approvals::{ApprovalDecision, Decision, PendingApproval};
 pub use budget::TokenBudget;
 pub use capabilities::{EnforcementLevel, ExecutionCapabilities, SandboxBackend};
 pub use items::{
-    AGENT_EVENT, AgentEvent, ChangedFile, DiffLine, DiffLineKind, FILES_CHANGED_EVENT, Message,
-    ModelInfo, SessionItem,
+    AGENT_EVENT, AgentEvent, BuildTodo, ChangedFile, DiffLine, DiffLineKind, FILES_CHANGED_EVENT,
+    Message, ModelInfo, SessionItem,
 };

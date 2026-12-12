@@ -145,8 +145,8 @@ export function useChatSplits({
 
   async function leafBuildPlan(leafId: string, kind: PlanBuildKind, plan: PlanBuildSource): Promise<void> {
     const sessionId = ensureLeafSession(leafId);
-    const text = await resolvePlanHandoff(plan, kind);
-    const opts: CodeSendOptions = { mode: 'code', titleText: text };
+    const { prompt: text, planBuild } = await resolvePlanHandoff(plan, kind);
+    const opts: CodeSendOptions = { mode: 'code', titleText: text, planBuild };
     data.send(sessionId, text, opts);
   }
 

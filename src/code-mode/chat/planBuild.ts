@@ -34,10 +34,17 @@ const DIRECTIVE: Record<PlanBuildKind, string> = {
 /**
  * A single, testable prompt: directive + plan title, with the editable
  * plan summary appended when present. No fake tool result is implied.
+ * The instruction lines mirror Cursor's build hand-off (screenshot
+ * GateGuard quote): implement the attached plan, never edit the plan
+ * document itself, and keep its to-dos current via todo_write.
  */
 export function planBuildPrompt(plan: PlanBuildSource, kind: PlanBuildKind): string {
   const title = plan.title.trim() || 'Untitled plan';
   const directive = `${DIRECTIVE[kind]}: ${title}`;
   const summary = plan.summary.trim();
-  return summary === '' ? directive : `${directive}\n\n${summary}`;
+  if (summary === '') return directive;
+  const parallel = kind === 'parallel'
+    ? '\n\nBuild in parallel: delegate independent to-dos to separate task subagents concurrently, and keep dependent steps in order.'
+    : '';
+  return `${directive}\n\nImplement the plan as specified below; it is attached for your reference. Do NOT edit the plan document itself. Track progress with todo_write: mark each to-do in-progress when you start it and completed when it is done.${parallel}\n\n${summary}`;
 }

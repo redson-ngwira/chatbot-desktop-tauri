@@ -437,4 +437,4 @@ mod tests;
 
 mod tool_message;
 
-pub(super) use tool_message::tool_message;
+pub(super) use tool_message::{attach_files, tool_message};

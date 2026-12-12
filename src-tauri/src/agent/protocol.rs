@@ -111,6 +111,18 @@ pub enum MessageDto {
         title: String,
         summary: String,
     },
+    ModeSwitch {
+        id: String,
+        state: String,
+        reason: String,
+        target: String,
+    },
+    Build {
+        id: String,
+        plan_id: String,
+        title: String,
+        todos: Vec<BuildTodoDto>,
+    },
     FilesChanged {
         id: String,
         files: Vec<ChangedFileDto>,
@@ -134,11 +146,20 @@ impl MessageDto {
             | Self::Assistant { id, .. }
             | Self::Tool { id, .. }
             | Self::Plan { id, .. }
+            | Self::ModeSwitch { id, .. }
+            | Self::Build { id, .. }
             | Self::FilesChanged { id, .. }
             | Self::CanvasArtifact { id, .. }
             | Self::BrowserArtifact { id, .. } => id,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildTodoDto {
+    pub text: String,
+    pub status: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -268,6 +268,7 @@ export function createTauriDataSource(deps: TauriDataSourceDeps = {}): TauriData
     if (opts?.model) args.model = opts.model;
     if (opts?.mode) args.mode = opts.mode;
     if (opts?.contextFiles?.length) args.contextFiles = opts.contextFiles;
+    if (opts?.planBuild) args.planBuild = opts.planBuild;
     let settledId = sessionId;
     const job = activeTurns.start(sessionId, async (turn) => {
       const id = pending ? await pending : sessionId;

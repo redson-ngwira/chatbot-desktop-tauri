@@ -20,10 +20,10 @@
 //! enums derive `PartialEq`, which the round-trip tests below rely
 //! on directly (no serde-string comparison needed).
 
-use redchats_protocol::{ChangedFile, DiffLine, DiffLineKind, Message, SessionItem};
+use redchats_protocol::{BuildTodo, ChangedFile, DiffLine, DiffLineKind, Message, SessionItem};
 use redchats_thread_store::{
-    ChangedFileRecord, DiffLineKind as DiffLineKindRecord, DiffLineRecord, MessageRecord,
-    SessionSummary, ThreadRecord,
+    BuildTodoRecord, ChangedFileRecord, DiffLineKind as DiffLineKindRecord, DiffLineRecord,
+    MessageRecord, SessionSummary, ThreadRecord,
 };
 
 /// Protocol [`Message`] -> persisted [`MessageRecord`].
@@ -67,6 +67,18 @@ pub fn protocol_message_to_record(message: Message) -> MessageRecord {
             args_json,
         },
         Message::Plan { id, title, summary } => MessageRecord::Plan { id, title, summary },
+        Message::ModeSwitch { id, state, reason, target } => {
+            MessageRecord::ModeSwitch { id, state, reason, target }
+        }
+        Message::Build { id, plan_id, title, todos } => MessageRecord::Build {
+            id,
+            plan_id,
+            title,
+            todos: todos
+                .into_iter()
+                .map(|todo| BuildTodoRecord { text: todo.text, status: todo.status })
+                .collect(),
+        },
         Message::FilesChanged { id, files } => MessageRecord::FilesChanged {
             id,
             files: files.into_iter().map(changed_file_to_record).collect(),
@@ -121,6 +133,18 @@ pub fn record_message_to_protocol(message: MessageRecord) -> Message {
             args_json,
         },
         MessageRecord::Plan { id, title, summary } => Message::Plan { id, title, summary },
+        MessageRecord::ModeSwitch { id, state, reason, target } => {
+            Message::ModeSwitch { id, state, reason, target }
+        }
+        MessageRecord::Build { id, plan_id, title, todos } => Message::Build {
+            id,
+            plan_id,
+            title,
+            todos: todos
+                .into_iter()
+                .map(|todo| BuildTodo { text: todo.text, status: todo.status })
+                .collect(),
+        },
         MessageRecord::FilesChanged { id, files } => Message::FilesChanged {
             id,
             files: files.into_iter().map(changed_file_to_protocol).collect(),

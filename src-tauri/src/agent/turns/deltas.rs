@@ -1,6 +1,6 @@
 //! Live delta tap for the turn runner (moved from `turns.rs`).
 
-use redchats_agent_core::client::{DevServerResult, ModelClient, ModelReply, ToolCallReq};
+use redchats_agent_core::client::{DevServerResult, ModeSwitchDecision, ModelClient, ModelReply, ToolCallReq};
 use redchats_protocol::Message;
 use redchats_tools::ToolSpec;
 use tauri::Manager;
@@ -14,6 +14,8 @@ pub(crate) struct DeltaTapClient {
     pub(crate) session_id: String,
     pub(crate) message_id: String,
     pub(crate) plan_mode: bool,
+    /// Top-level Code turn: append explore-then-propose guidance.
+    pub(crate) propose_plan: bool,
     pub(crate) requested_task: Option<ToolCallReq>,
     pub(crate) app: Option<tauri::AppHandle>,
     /// Completed model rounds this tap has served; reasoning pieces
@@ -24,7 +26,23 @@ pub(crate) struct DeltaTapClient {
 
 impl ModelClient for DeltaTapClient {
     fn set_turn_mode(&mut self, mode: redchats_agent_core::session::TurnMode) {
+        // Keep the tap's own plan flag in sync (mid-turn switch_mode
+        // flips it): request shaping reads `plan_mode` per round.
+        self.plan_mode = mode == redchats_agent_core::session::TurnMode::Plan;
         self.inner.set_turn_mode(mode);
+    }
+
+    fn decide_mode_switch(&self, thread_id: &str, _reason: &str) -> Result<ModeSwitchDecision, String> {
+        let app = self.app.as_ref().ok_or("Mode switching is unavailable in this host.")?;
+        let state = app.state::<crate::agent::state::AgentState>();
+        let switched = crate::agent::mode_switch::decide_via_gate(state.inner(), thread_id)?;
+        Ok(if switched { ModeSwitchDecision::Switch } else { ModeSwitchDecision::Skip })
+    }
+
+    fn apply_plan_todos(&self, plan_id: &str, updates: &[(usize, &str)]) -> Result<(), String> {
+        let app = self.app.as_ref().ok_or("Plan to-do tracking is unavailable in this host.")?;
+        let state = app.state::<crate::agent::state::AgentState>();
+        crate::agent::plans::apply_todos(state.inner(), plan_id, updates)
     }
 
     fn can_start_dev_server(&self) -> bool {
@@ -139,6 +157,8 @@ impl DeltaTapClient {
         }).unwrap_or(false);
         let mut request_history = if self.plan_mode {
             Some(super::plan_result::request_history(history))
+        } else if self.propose_plan {
+            Some(super::plan_result::code_request_history(history))
         } else {
             canvas.then(|| history.to_vec())
         };

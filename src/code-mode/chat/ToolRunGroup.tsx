@@ -1,18 +1,21 @@
-// One activity line for a same-category run of tools, exactly as
-// the Cursor screenshots show it: plain text — verb, then targets
-// inline (file paths, commands, queries as plain words), diff
-// totals for edits. No icons, no chips, no card chrome. The verb
-// is progressive while live and past tense once settled; clicking
-// the line expands the individual tool details. Failed groups
-// start expanded so errors stay visible.
+// One rollup line per tool run between assistant segments, exactly
+// as the Cursor screenshots show it: plain text clauses —
+// "Explored 1 search, ran 1 command" settled, "Edited 2 files +48"
+// for edits — with the live clause naming the running tool
+// specifically ("Running Inspect workspace contents"). No icons,
+// no chips, no card chrome; a chevron appears when the run expands
+// to its individual tool rows. Failed runs start expanded.
 import { useState, type ReactNode } from 'react';
-import type { MessageListItem } from './messageListModel.ts';
+import { ChevronDown } from 'lucide-react';
+import { activityPartLabel, type ActivityPart, type MessageListItem } from './messageListModel.ts';
 import './toolCall.css';
 
 type ActivityItem = Extract<MessageListItem, { kind: 'activity' }>;
 
+const partLabel = activityPartLabel;
+
 export default function ToolRunGroup({
-  item, running = false, onOpenFile, onOpenDirectory, children,
+  item, running = false, children,
 }: {
   item: ActivityItem;
   /** Caller-known live state (latest tool while its session sends). */
@@ -26,7 +29,39 @@ export default function ToolRunGroup({
   const open = userOpen ?? item.failed;
   const expandable = item.tools.length > 1
     || item.tools.some((t) => t.detail || t.files?.length || t.diff?.length);
-  const label = `${live ? item.verbProgressive : item.verb} ${item.targets.map((t) => t.text).join(', ')}`;
+  const lastTool = item.tools[item.tools.length - 1];
+  const livePartOf = (part: ActivityPart): boolean =>
+    live && !!lastTool && part.tools.includes(lastTool);
+  const label = item.parts
+    .map((part, i) => partLabel(part, livePartOf(part), i === 0))
+    .join(', ');
+  const statText = [
+    item.statAdd > 0 ? `+${item.statAdd}` : '',
+    item.statDel > 0 ? `-${item.statDel}` : '',
+  ].filter(Boolean).join(' ');
+
+  const row = (
+    <>
+      {item.parts.map((part, i) => (
+        <span key={`${part.category}-${i}`}>
+          {i > 0 ? ', ' : ''}
+          <span className="cm-activity-verb">{partLabel(part, livePartOf(part), i === 0)}</span>
+          {part.category === 'edit' && part.statAdd > 0 ? <span className="cm-tool-stat-add"> +{part.statAdd}</span> : null}
+          {part.category === 'edit' && part.statDel > 0 ? <span className="cm-tool-stat-del"> -{part.statDel}</span> : null}
+        </span>
+      ))}
+      {item.parts.every((p) => p.category !== 'edit') && statText ? (
+        <>
+          {' '}
+          <span className="cm-tool-stat-add">{item.statAdd > 0 ? `+${item.statAdd}` : ''}</span>
+          {item.statDel > 0 ? <span className="cm-tool-stat-del">-{item.statDel}</span> : null}
+        </>
+      ) : null}
+      {expandable ? (
+        <ChevronDown size={13} className="cm-activity-chev" data-open={open || undefined} aria-hidden />
+      ) : null}
+    </>
+  );
 
   return (
     <div
@@ -43,39 +78,11 @@ export default function ToolRunGroup({
             aria-expanded={open}
             onClick={() => setUserOpen(!open)}
           >
-            {live ? item.verbProgressive : item.verb}
+            {row}
           </button>
         ) : (
-          <span className="cm-activity-verb">{live ? item.verbProgressive : item.verb}</span>
+          row
         )}
-        <span className="cm-activity-targets">
-          {item.targets.map((target, i) => (
-            <span key={`${target.text}-${i}`} className="cm-activity-target">
-              {i > 0 ? ', ' : ''}
-              {target.kind === 'file' && (onOpenFile || onOpenDirectory) ? (
-                <button
-                  type="button"
-                  className="cm-activity-path"
-                  title={target.text}
-                  onClick={() => {
-                    const name = (target.tool.name ?? '').toLowerCase();
-                    const path = target.path ?? target.text;
-                    if ((name === 'list_files' || name === 'glob') && onOpenDirectory) onOpenDirectory(path);
-                    else onOpenFile?.(path);
-                  }}
-                >
-                  {target.text}
-                </button>
-              ) : target.kind === 'command' ? (
-                <span className="cm-activity-command">{target.text}</span>
-              ) : (
-                <span>{target.text}</span>
-              )}
-            </span>
-          ))}
-        </span>
-        {item.statAdd > 0 ? <span className="cm-tool-stat-add">+{item.statAdd}</span> : null}
-        {item.statDel > 0 ? <span className="cm-tool-stat-del">-{item.statDel}</span> : null}
       </div>
       {open ? <div className="cm-activity-body">{children}</div> : null}
     </div>

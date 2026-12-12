@@ -5,6 +5,8 @@ import BrowserCard from './BrowserCard.tsx';
 import CanvasCard from './CanvasCard.tsx';
 import FilesChangedCard from './FilesChangedCard.tsx';
 import PlanCard from './PlanCard.tsx';
+import ModeSwitchCard from './ModeSwitchCard.tsx';
+import BuildCard from './BuildCard.tsx';
 import ToolRow from './ToolRow.tsx';
 import { turnReviewAt, withTurnChanges, type TurnReview } from './turnChanges.ts';
 import UserBubble from './UserBubble.tsx';
@@ -79,6 +81,10 @@ export default function MessageList({
     lastMessage?.kind === 'user'
     || (lastMessage?.kind === 'assistant' && lastMessage.text.trim() === '' && !lastMessage.thoughtBody)
   );
+  // Between settled tool rows and the next model round Cursor shows
+  // the quiet phase line instead of blank space.
+  const planningNextMoves = Boolean(isSending) && lastMessage?.kind === 'tool'
+    && lastMessage.stat?.trim().toLowerCase() !== 'running';
   const usageBannerAt = usageLimitBannerIndex(messages);
   const renderToolMessage = (message: (typeof messages)[number], index: number, showHeading = false) =>
     message.kind === 'tool' ? (
@@ -111,7 +117,8 @@ export default function MessageList({
                 onOpenFile={onOpenFile}
                 onOpenDirectory={onOpenDirectory}
               >
-                {item.indexes.map((idx) => renderToolMessage(messages[idx], idx, item.tools.length > 1))}
+                {item.indexes.map((idx) => renderToolMessage(messages[idx], idx,
+                  item.tools.length > 1 || (messages[idx].kind === 'tool' && !!messages[idx].diff?.length)))}
               </ToolRunGroup>
             );
           }
@@ -126,6 +133,7 @@ export default function MessageList({
                   key={`${sessionId ?? ''}:${message.id}`}
                   message={message}
                   sessionId={sessionId}
+                  live={Boolean(isSending) && index === lastAssistant}
                   showFeedback={isCompletedReply(messages, index) && message.text.trim() !== ''
                     && !(index === lastAssistant && Boolean(isSending))}
                   timeLabel={index === lastAssistant ? (timeLabel ?? 'Just now') : undefined}
@@ -169,6 +177,10 @@ export default function MessageList({
                   building={planBuilding}
                 />
               );
+            case 'mode-switch':
+              return <ModeSwitchCard key={message.id} message={message} sessionId={sessionId} />;
+            case 'build':
+              return <BuildCard key={message.id} message={message} />;
             case 'files-changed':
               return (
                 <FilesChangedCard
@@ -186,6 +198,8 @@ export default function MessageList({
           <div className="cm-live-progress" role="status">
             Thinking<span className="cm-live-dots" aria-hidden="true" />
           </div>
+        ) : planningNextMoves ? (
+          <div className="cm-live-progress" role="status">Planning next moves</div>
         ) : null}
       </div>
     </div>

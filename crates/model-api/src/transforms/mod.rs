@@ -226,6 +226,8 @@ pub fn build_chat_request_with(
             }
             // Thread artifacts, not provider chat turns (see fn docs).
             redchats_protocol::Message::Plan { .. }
+            | redchats_protocol::Message::ModeSwitch { .. }
+            | redchats_protocol::Message::Build { .. }
             | redchats_protocol::Message::FilesChanged { .. }
             | redchats_protocol::Message::CanvasArtifact { .. }
             | redchats_protocol::Message::BrowserArtifact { .. } => {}

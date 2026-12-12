@@ -146,6 +146,14 @@ pub struct AgentState {
     /// `plans_path` at construction (corrupt/unreadable → empty) and
     /// rewritten best-effort on save.
     pub(crate) plans: Arc<Mutex<HashMap<String, super::plans::PlanDto>>>,
+    /// Live mode-switch proposals by session id (see `mode_switch`):
+    /// the turn thread blocks on the channel; the decide command
+    /// sends the user's choice. In-memory only — a restart mid-prompt
+    /// simply loses the proposal (the turn dies with the process).
+    pub(crate) mode_switch_pending: Arc<Mutex<HashMap<String, std::sync::mpsc::Sender<bool>>>>,
+    /// Sessions that have consumed their one "ask once" prompt
+    /// (mode-switch preference `ask-once`), in-memory only.
+    pub(crate) mode_switch_asked: Arc<Mutex<std::collections::HashSet<String>>>,
     pub(crate) grants_path: Option<PathBuf>,
     pub(crate) projects_path: Option<PathBuf>,
     pub(crate) plans_path: Option<PathBuf>,
@@ -296,6 +304,8 @@ impl AgentState {
             turn_requests: Arc::new(Mutex::new(HashSet::new())),
             follow_up_queue: Arc::new(Mutex::new(HashMap::new())),
             plans: Arc::new(Mutex::new(plans)),
+            mode_switch_pending: Arc::new(Mutex::new(HashMap::new())),
+            mode_switch_asked: Arc::new(Mutex::new(std::collections::HashSet::new())),
             grants_path,
             projects_path,
             plans_path,

@@ -56,6 +56,15 @@ pub struct DevServerResult {
     pub detail: String,
 }
 
+/// User decision on a model-proposed mode switch (`switch_mode`
+/// tool): Switch applies the new mode mid-turn, Skip keeps the
+/// current mode and the turn continues building.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModeSwitchDecision {
+    Switch,
+    Skip,
+}
+
 /// Object-safe model client used by the turn loop.
 pub trait ModelClient {
     fn set_turn_mode(&mut self, _mode: crate::session::TurnMode) {}
@@ -90,6 +99,26 @@ pub trait ModelClient {
     /// Default: unavailable in this host.
     fn fetch_url(&self, _url: &str) -> Result<String, String> {
         Err("Web fetching is unavailable in this host.".into())
+    }
+
+    /// Ask the user about a model-proposed mode switch (`switch_mode`
+    /// tool), blocking until they decide or the host's prompt times
+    /// out (timeout = Skip). Desktop hosts implement this against
+    /// the pending-switch registry; default: unavailable.
+    fn decide_mode_switch(
+        &self,
+        _thread_id: &str,
+        _reason: &str,
+    ) -> Result<ModeSwitchDecision, String> {
+        Err("Mode switching is unavailable in this host.".into())
+    }
+
+    /// Persist plan to-do statuses after a `todo_write` call
+    /// (`(index, pending|in-progress|completed)` pairs, indexes into
+    /// the plan's to-do list). Desktop hosts rewrite the saved plan
+    /// document; default: unavailable.
+    fn apply_plan_todos(&self, _plan_id: &str, _updates: &[(usize, &str)]) -> Result<(), String> {
+        Err("Plan to-do tracking is unavailable in this host.".into())
     }
 
     /// Whether the host has permission to inspect a preview for this turn.

@@ -87,6 +87,8 @@ impl ContextManager {
             Message::Tool { target, detail, .. } => Self::estimate_tokens(target)
                 .saturating_add(detail.as_deref().map_or(0, Self::estimate_tokens)),
             Message::Plan { .. }
+            | Message::ModeSwitch { .. }
+            | Message::Build { .. }
             | Message::FilesChanged { .. }
             | Message::CanvasArtifact { .. }
             | Message::BrowserArtifact { .. } => 0,

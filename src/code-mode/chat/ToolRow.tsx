@@ -11,6 +11,13 @@ import './toolCall.css';
 
 type ToolMessage = Extract<ChatMessage, { kind: 'tool' }>;
 
+/** Host empty-result spellings (dispatch.rs / search.rs) render as
+ * Cursor's muted "No files found" card, not raw parentheticals. */
+function isEmptyResult(detail: string): boolean {
+  const text = detail.trim();
+  return text === '(no matches)' || text === '(no matches in scanned files)' || text === '(empty folder)';
+}
+
 /** Settled rows are plain text; only non-done states get a word. */
 const STATE_LABEL: Partial<Record<ToolCallState, string>> = {
   queued: 'Queued',
@@ -68,7 +75,18 @@ export default function ToolRow({
       {heading ? (
         <div className="cm-tool-detail-head">
           <span className="cm-activity-verb">{message.verb}</span>
-          <span className="cm-tool-detail-target">{message.target}</span>
+          {message.name && ['read_file', 'read_document', 'write_file', 'edit_file'].includes(message.name) && onOpenFile ? (
+            <button
+              type="button"
+              className="cm-activity-path"
+              title={message.target}
+              onClick={() => onOpenFile(message.target)}
+            >
+              {message.target}
+            </button>
+          ) : (
+            <span className="cm-tool-detail-target">{message.target}</span>
+          )}
           {stat?.add ? <span className="cm-tool-stat-add">{stat.add}</span> : null}
           {stat?.del ? <span className="cm-tool-stat-del">{stat.del}</span> : null}
           {stateLabel ? (
@@ -118,6 +136,8 @@ export default function ToolRow({
       ) : open && message.detail ? (
         message.name === 'read_file' ? (
           <ReadDetail detail={message.detail} path={message.target} argsJson={message.argsJson} />
+        ) : isEmptyResult(message.detail) ? (
+          <div className="cm-tool-files"><div className="cm-tool-empty">No files found</div></div>
         ) : (
           <div className="cm-tool-detail" data-state={state}>{message.detail}</div>
         )

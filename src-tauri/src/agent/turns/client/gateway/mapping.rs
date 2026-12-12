@@ -200,6 +200,8 @@ pub fn ephemeral_request(model: Option<&str>, history: &[Message]) -> Value {
                 push("assistant", &content);
             }
             Message::Plan { .. }
+            | Message::ModeSwitch { .. }
+            | Message::Build { .. }
             | Message::FilesChanged { .. }
             | Message::CanvasArtifact { .. }
             | Message::BrowserArtifact { .. } => {}

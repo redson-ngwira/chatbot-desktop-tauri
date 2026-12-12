@@ -82,7 +82,7 @@ export default function PlanCard({
               >
                 {busy ? 'Building…' : PLAN_BUILD_LABELS.build}
               </button>
-              {!generated ? <button
+              <button
                 type="button"
                 className="cm-plan-build-chev"
                 aria-label="Build options"
@@ -92,8 +92,8 @@ export default function PlanCard({
                 onClick={() => setBuildMenuOpen((v) => !v)}
               >
                 <ChevronDown size={13} aria-hidden />
-              </button> : null}
-              {!generated && buildMenuOpen ? (
+              </button>
+              {buildMenuOpen ? (
                 <div className="cm-plan-build-menu" role="menu" aria-label="Build options">
                   {(['local', 'parallel'] as const).map((kind) => (
                     <button

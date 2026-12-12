@@ -7,13 +7,19 @@ import './toolCall.css';
  * as in the Cursor screenshots: plain muted text with a small "›" at
  * the right edge when it expands, body starting collapsed.
  */
-export default function ThoughtRow({ label, body }: { label: string; body?: string }) {
-  const [open, setOpen] = useState(false);
+export default function ThoughtRow({ label, body, defaultOpen = false }: {
+  label: string;
+  body?: string;
+  /** Live reasoning streams open; settles collapsed (user toggle wins). */
+  defaultOpen?: boolean;
+}) {
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
+  const open = userOpen ?? defaultOpen;
   const { verb, rest } = splitThoughtLabel(label);
   const head = (
     <>
       <span className="cm-thought-verb">{verb}</span>
-      {rest ? <span className="cm-thought-rest">{/^\d/.test(rest) ? ' · ' : ' '}{rest}</span> : null}
+      {rest ? <span className="cm-thought-rest"> {rest}</span> : null}
     </>
   );
   if (!body) {
@@ -29,7 +35,7 @@ export default function ThoughtRow({ label, body }: { label: string; body?: stri
         type="button"
         className="cm-thought-btn"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setUserOpen(!open)}
       >
         <span>{head}</span>
         <span className="cm-thought-arrow" data-open={open || undefined} aria-hidden="true">›</span>
