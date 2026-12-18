@@ -4081,6 +4081,7 @@ name = "redchats-code-core"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "redchats-apply-patch",
  "serde",
  "serde_json",
  "sha2",

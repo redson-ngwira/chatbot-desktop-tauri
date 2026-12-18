@@ -4,10 +4,9 @@
 //! resolve under the root, and any target whose canonical form
 //! escapes the root is [`ToolError::OutsideRoot`].
 
-use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
-use redchats_apply_patch::{PatchError, apply_search_replace};
+use redchats_apply_patch::{PatchError, edit_text};
 use redchats_code_core::{CheckedTarget, PathError, atomic_write, atomic_write_if_unchanged, resolve, snapshot_bounded};
 use redchats_file_search::{FileSearchError, GrepMatch, GrepMode, find_files, grep};
 
@@ -16,9 +15,6 @@ use super::{ToolError, ToolHandlers};
 /// Whole-file cap for [`ToolHandlers::read_file`] (256 KiB),
 /// mirroring the context-fragments text-file cap.
 pub const MAX_READ_BYTES: u64 = 256 * 1024;
-
-/// Bound the text held while preparing a search-and-replace edit.
-const MAX_PATCH_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Largest UTF-8 file captured for direct Agent review and undo.
 pub const MAX_EDIT_SNAPSHOT_BYTES: u64 = 4 * 1024 * 1024;
@@ -120,15 +116,15 @@ impl ToolHandlers {
     }
 
     pub(crate) fn write_file_recorded(&self, path: &str, content: String) -> Result<Option<AppliedTextEdit>, ToolError> {
+        ensure_recordable(path, &content)?;
         let target = self.target_for_write(path)?;
-        let before = match snapshot_bounded(&target, MAX_EDIT_SNAPSHOT_BYTES) {
-            Ok(before) => before,
-            Err(PathError::SnapshotTooLarge { .. } | PathError::NotUtf8) => {
-                atomic_write(&target, &content).map_err(|error| mutation_error(path, error))?;
-                return Ok(None);
-            }
-            Err(error) => return Err(mutation_error(path, error)),
-        };
+        // Never fall back to an unguarded overwrite when the original
+        // cannot be captured for the user's review and undo history.
+        let before = snapshot_bounded(&target, MAX_EDIT_SNAPSHOT_BYTES)
+            .map_err(|error| mutation_error(path, error))?;
+        if let Some(previous) = &before {
+            ensure_recordable(path, previous)?;
+        }
         if before.as_deref() == Some(content.as_str()) {
             return Ok(None);
         }
@@ -151,14 +147,11 @@ impl ToolHandlers {
         replace: &str,
     ) -> Result<Option<AppliedTextEdit>, ToolError> {
         let target = self.mutation_target(path)?;
-        let content = snapshot_bounded(&target, MAX_PATCH_BYTES)
+        let content = snapshot_bounded(&target, MAX_EDIT_SNAPSHOT_BYTES)
             .map_err(|error| mutation_error(path, error))?
             .ok_or_else(|| ToolError::NotFound { path: path.to_owned() })?;
-        let use_crlf = content.contains("\r\n")
-            && content.match_indices('\n').all(|(index, _)| index > 0 && content.as_bytes()[index - 1] == b'\r');
-        let find = patch_line_endings(find, use_crlf);
-        let replace = patch_line_endings(replace, use_crlf);
-        let patched = apply_search_replace(&content, &find, &replace).map_err(|source| {
+        ensure_recordable(path, &content)?;
+        let patched = edit_text(&content, find, replace).map_err(|source| {
             let detail = match source {
                 PatchError::NotFound => {
                     format!("find text not found in {path}")
@@ -167,6 +160,7 @@ impl ToolHandlers {
             };
             ToolError::InvalidArgs { detail }
         })?;
+        ensure_recordable(path, &patched)?;
         if patched == content {
             return Ok(None);
         }
@@ -212,12 +206,20 @@ impl ToolHandlers {
     }
 }
 
-fn patch_line_endings(text: &str, use_crlf: bool) -> Cow<'_, str> {
-    if use_crlf && text.contains('\n') {
-        Cow::Owned(text.replace("\r\n", "\n").replace('\n', "\r\n"))
-    } else {
-        Cow::Borrowed(text)
+fn ensure_recordable(path: &str, content: &str) -> Result<(), ToolError> {
+    if content.len() as u64 > MAX_EDIT_SNAPSHOT_BYTES {
+        return Err(ToolError::TooLarge {
+            path: path.to_owned(),
+            size: content.len() as u64,
+            limit: MAX_EDIT_SNAPSHOT_BYTES,
+        });
     }
+    if content.contains('\0') {
+        return Err(ToolError::InvalidArgs {
+            detail: "Recorded edits require UTF-8 text without NUL bytes.".to_owned(),
+        });
+    }
+    Ok(())
 }
 
 fn mutation_error(path: &str, error: PathError) -> ToolError {

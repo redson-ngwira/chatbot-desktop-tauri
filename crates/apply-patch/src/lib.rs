@@ -30,6 +30,9 @@ pub use diff::apply_unified_diff;
 /// a search-and-replace edit.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum PatchError {
+    /// Two or more possible starts, including overlapping matches.
+    #[error("Ambiguous replacement. Include more context.")]
+    AmbiguousEdit,
     /// The patch was empty, or contained file headers but no hunks.
     #[error("empty patch: no hunks to apply")]
     EmptyPatch,
@@ -108,4 +111,43 @@ pub fn apply_search_replace(
         1 => Ok(content.replacen(find, replace, 1).to_owned()),
         count => Err(PatchError::MultipleOccurrences { count }),
     }
+}
+
+pub mod line_diff;
+pub mod review;
+pub use diff::apply_review_patch;
+
+fn crlf_only(text: &str) -> bool {
+    text.contains("\r\n")
+        && text
+            .match_indices('\n')
+            .all(|(index, _)| index > 0 && text.as_bytes()[index - 1] == b'\r')
+}
+
+/// Exact replacement for agent tools. On exclusively CRLF files, accept the
+/// LF form sent by models. Mixed line endings always require exact bytes.
+pub fn edit_text(content: &str, old: &str, new: &str) -> Result<String, PatchError> {
+    if old.is_empty() {
+        return Err(PatchError::EmptyFind);
+    }
+    let eol = |s: &str| s.replace("\r\n", "\n").replace('\n', "\r\n");
+    let (old_windows, new_windows);
+    let (old, new) = if crlf_only(content) {
+        old_windows = eol(old);
+        new_windows = eol(new);
+        (old_windows.as_str(), new_windows.as_str())
+    } else {
+        (old, new)
+    };
+    let first = content.find(old).ok_or(PatchError::NotFound)?;
+    if content.rfind(old) != Some(first) {
+        // Non-overlapping matches undercount repeated prefixes ("aa" in
+        // "aaa"). Two positions suffice to disqualify the edit.
+        return Err(PatchError::AmbiguousEdit);
+    }
+    let mut result = String::with_capacity(content.len() - old.len() + new.len());
+    result.push_str(&content[..first]);
+    result.push_str(new);
+    result.push_str(&content[first + old.len()..]);
+    Ok(result)
 }

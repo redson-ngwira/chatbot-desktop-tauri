@@ -220,3 +220,17 @@ fn glob_tool_lists_by_name_substring() {
     assert_eq!(handlers.glob_tool("").unwrap().len(), 3);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn recorded_writes_refuse_binary_input_and_ambiguous_edits() {
+    let (handlers, root) = handlers_with_file("recorded-binary", "data.bin", "old");
+    std::fs::write(root.join("data.bin"), [0xff, 0x00]).unwrap();
+    assert!(handlers.write_file_recorded("data.bin", "replace".into()).is_err());
+    assert_eq!(std::fs::read(root.join("data.bin")).unwrap(), [0xff, 0x00]);
+    assert!(handlers.write_file_recorded("nested/file", "bad\0value".into()).is_err());
+    assert!(!root.join("nested").exists());
+    handlers.write_file("letter.txt", "λλλ").unwrap();
+    assert!(handlers.edit_file_recorded("letter.txt", "λλ", "x").is_err());
+    assert_eq!(std::fs::read_to_string(root.join("letter.txt")).unwrap(), "λλλ");
+    let _ = std::fs::remove_dir_all(&root);
+}

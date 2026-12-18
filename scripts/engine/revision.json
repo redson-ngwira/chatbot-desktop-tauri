@@ -1,0 +1,10 @@
+{
+  "commit": "9c2e8bb561d21c402da462f0aa3a4d6367ea89c0",
+  "files": {
+    "crates/apply-patch/Cargo.toml": "7d90c225312ec22fcd48a15bfb9040d9147618720934bbc40ef8e08241f4d98c",
+    "crates/apply-patch/src/diff.rs": "cd2d9d2999dea4c73524ff403ba97f5f8bc5d840889312f747d4ad3cc843569d",
+    "crates/apply-patch/src/lib.rs": "c550dd01328b6d27eb6ad219d47da0d9f9c1b13b2a3d9af11a298e798a70544f",
+    "crates/apply-patch/src/line_diff.rs": "05f29148e906765ef728a338322e5cc2ea2fc8778a679a24d77f4ed5ef795ee0",
+    "crates/apply-patch/src/review.rs": "c30db64dc5b76f7acd2fcdbc805fbe62c69f760631c7e31f3e2682cacebb3534"
+  }
+}

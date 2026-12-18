@@ -60,7 +60,32 @@ pub fn apply_unified_diff(original: &str, patch: &str) -> Result<String, PatchEr
     if patch.trim().is_empty() {
         return Err(PatchError::EmptyPatch);
     }
-    let hunks = parse_patch(patch)?;
+    apply(original, patch, None)
+}
+
+/// Apply only a single reviewed file section, and require exact path and
+/// end-of-line agreement. This route never performs creates or renames.
+pub fn apply_review_patch(path: &str, original: &str, patch: &str) -> Result<String, PatchError> {
+    let windows = crate::crlf_only(original);
+    let normalized = original.replace("\r\n", "\n");
+    if normalized.contains('\r') || (!windows && original.contains('\r')) {
+        return Err(malformed(
+            "Use edit_file for mixed or nonstandard line endings.",
+        ));
+    }
+    if patch.contains('\0') || patch.replace("\r\n", "\n").contains('\r') {
+        return Err(malformed("Invalid patch text."));
+    }
+    let result = apply(&normalized, patch, Some(path))?;
+    Ok(if windows {
+        result.replace('\n', "\r\n")
+    } else {
+        result
+    })
+}
+
+fn apply(original: &str, patch: &str, target: Option<&str>) -> Result<String, PatchError> {
+    let hunks = parse_patch(patch, target)?;
     let orig = split_original(original);
     let mut result: Vec<SrcLine> = Vec::with_capacity(orig.len());
     let mut orig_pos = 0usize;
@@ -102,7 +127,9 @@ pub fn apply_unified_diff(original: &str, patch: &str) -> Result<String, PatchEr
                 BodyKind::Context | BodyKind::Removed => {
                     let found = orig.get(orig_pos);
                     match found {
-                        Some(line) if line.text == body.text => {}
+                        Some(line)
+                            if line.text == body.text
+                                && (target.is_none() || line.has_newline != body.no_newline) => {}
                         _ => {
                             return Err(PatchError::ContextMismatch {
                                 hunk: hunk_idx,
@@ -251,13 +278,18 @@ fn parse_hunk_header(line: &str, line_no: usize) -> Result<Hunk, PatchError> {
     })
 }
 
-fn parse_patch(patch: &str) -> Result<Vec<Hunk>, PatchError> {
+fn parse_patch(patch: &str, target: Option<&str>) -> Result<Vec<Hunk>, PatchError> {
     let lines: Vec<&str> = patch.lines().collect();
     let mut idx = 0usize;
     let mut hunks: Vec<Hunk> = Vec::new();
     let mut first_identity: Option<String> = None;
 
     while idx < lines.len() {
+        if target.is_some() && (first_identity.is_some() || !is_header(lines[idx], "---")) {
+            return Err(malformed(
+                "Expected one file section with no preamble or extra lines.",
+            ));
+        }
         // Skip preamble (e.g. `diff --git ...`, `index ...`) up to the
         // next `---` header; a hunk seen here means headers are absent.
         let mut found = false;
@@ -289,6 +321,14 @@ fn parse_patch(patch: &str) -> Result<Vec<Hunk>, PatchError> {
         let new_path = header_path(lines[idx], idx + 1)?;
         idx += 1;
 
+        if let Some(path) = target {
+            let exact = old_path == path && new_path == path;
+            let prefixed = old_path.strip_prefix("a/") == Some(path)
+                && new_path.strip_prefix("b/") == Some(path);
+            if !exact && !prefixed {
+                return Err(malformed("Patch headers must both name the reviewed path."));
+            }
+        }
         let identity = if new_path == "/dev/null" {
             normalize_path(&old_path)
         } else {
@@ -329,7 +369,7 @@ fn parse_patch(patch: &str) -> Result<Vec<Hunk>, PatchError> {
             let hunk_idx = hunks.len();
             let mut hunk = parse_hunk_header(line, idx + 1)?;
             idx += 1;
-            parse_hunk_body(&lines, &mut idx, hunk_idx, &mut hunk)?;
+            parse_hunk_body(&lines, &mut idx, hunk_idx, &mut hunk, target.is_some())?;
             hunks.push(hunk);
         }
     }
@@ -348,6 +388,7 @@ fn parse_hunk_body(
     idx: &mut usize,
     hunk_idx: usize,
     hunk: &mut Hunk,
+    strict: bool,
 ) -> Result<(), PatchError> {
     let (mut old_seen, mut new_seen) = (0usize, 0usize);
     while old_seen < hunk.old_count || new_seen < hunk.new_count {
@@ -412,6 +453,9 @@ fn parse_hunk_body(
         // counted line, which the loop condition would otherwise miss).
         let mut no_newline = false;
         if *idx < lines.len() && lines[*idx].starts_with('\\') {
+            if strict && lines[*idx] != r"\ No newline at end of file" {
+                return Err(malformed("Invalid end-of-file marker."));
+            }
             no_newline = true;
             *idx += 1;
         }
