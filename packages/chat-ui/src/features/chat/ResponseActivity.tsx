@@ -11,6 +11,8 @@ const activities: Record<string, string> = {
   place_search: 'Finding places',
   render_ui: 'Putting your answer together',
   list_sandbox_files: 'Finding available files',
+  inspect_workspace_files: 'Checking draft files',
+  publish_workspace_files: 'Attaching reviewed files',
   run_sandbox_code: 'Running code',
   create_document: 'Creating your file',
   create_document_illustration: 'Illustrating your file',

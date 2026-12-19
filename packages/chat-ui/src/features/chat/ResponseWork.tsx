@@ -10,6 +10,8 @@ const labels: Record<string, string> = {
   read_skill: 'Read a skill',
   read_skill_resource: 'Read a skill reference',
   list_sandbox_files: 'Find available files',
+  inspect_workspace_files: 'Check draft files',
+  publish_workspace_files: 'Attach reviewed files',
   run_sandbox_code: 'Run code',
   create_document: 'Create a document',
   create_document_illustration: 'Illustrate a document',
