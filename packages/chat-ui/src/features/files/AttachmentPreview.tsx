@@ -5,6 +5,8 @@ import type { Attachment } from '../../shared/types';
 import DownloadLink from '../../shared/ui/DownloadLink';
 import Modal from '../../shared/ui/Modal';
 import { useFileURL } from '../../shared/ui/PrivateMedia';
+import MediaPlayer from './MediaPlayer';
+import { mediaKind } from './mediaKind';
 import { useLocalAttachmentURL } from './AttachmentTile';
 
 export default function AttachmentPreview({
@@ -18,25 +20,18 @@ export default function AttachmentPreview({
 }) {
   const [failed, setFailed] = useState(false);
   const path = file.id ? `/api/uploads/${file.id}` : '';
-  const remote = useFileURL(local ? '' : path);
+  const kind = mediaKind(file);
+  const remote = useFileURL(local || kind ? '' : path);
   const localURL = useLocalAttachmentURL(local);
   const src = local ? localURL : remote.url;
   return createPortal(
     <Modal title={file.name} wide className="sent-attachment-modal" onClose={onClose}>
-      {remote.error || failed ? (
+      {kind ? (
+        <MediaPlayer name={file.name} kind={kind} path={local ? '' : path} localURL={localURL} />
+      ) : remote.error || failed ? (
         <p role="status">Preview unavailable.</p>
       ) : src ? (
-        file.mime?.startsWith('audio/') ? (
-          <audio
-            src={src}
-            preload="none"
-            controls
-            aria-label={file.name}
-            onError={() => setFailed(true)}
-          />
-        ) : (
-          <img src={src} alt={file.name} onError={() => setFailed(true)} />
-        )
+        <img src={src} alt={file.name} onError={() => setFailed(true)} />
       ) : (
         <p role="status">Opening preview…</p>
       )}

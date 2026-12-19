@@ -1,0 +1,44 @@
+.file-playback {
+  width: min(100%, 64rem);
+  min-width: 0;
+  margin-inline: auto;
+}
+.file-playback video,
+.file-playback audio {
+  display: block;
+  width: 100%;
+}
+.file-playback video {
+  max-height: 65dvh;
+  object-fit: contain;
+  background: #101012;
+  border-radius: 10px;
+}
+.file-card .file-playback video {
+  max-height: min(26rem, 54dvh);
+  border-radius: 0;
+}
+.media-unavailable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.media-load {
+  width: 100%;
+  min-height: 44px;
+  background: var(--hover);
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+}
+.media-load:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}

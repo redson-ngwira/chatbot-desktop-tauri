@@ -13,12 +13,15 @@ import {
   FileText,
   Image,
   Music2,
+  Video,
   Presentation,
 } from 'lucide-react';
 import type { Attachment } from '../../shared/types';
 import { fileSize } from './FileLibrary';
 import { canPreviewDocument, filePresentation } from '../library/filePresentation';
 import { detailStore, openDetail, type DetailFile } from '../chat/details/store';
+import MediaPlayer from './MediaPlayer';
+import { mediaKind } from './mediaKind';
 import FileTextPreview from './FileTextPreview';
 import SourceFileMark from './SourceFileMark';
 import FileBundleDownload from './FileBundleDownload';
@@ -34,7 +37,7 @@ export default function FileCards({
   const previewFiles = files.filter(
     (file): file is DetailFile => !!file.id && canPreviewDocument(file),
   );
-  const bundleIds = [...new Set(files.flatMap((file) => file.id ? [file.id] : []))];
+  const bundleIds = [...new Set(files.flatMap((file) => (file.id ? [file.id] : [])))];
   return (
     <div className={`file-cards ${generated ? 'generated-files' : ''}`}>
       {files.map((file, i) => (
@@ -69,26 +72,28 @@ function FileCard({
     () => false,
   );
   const { label, tone } = filePresentation({ mime: file.mime || '', name: file.name });
+  const playable = mediaKind(file);
   const Mark =
-    file.mime === 'application/pdf'
-      ? FileType
-      : file.mime?.includes('presentationml')
-        ? Presentation
-        : tone === 'spreadsheet'
-          ? FileSpreadsheet
-          : tone === 'text'
-            ? Braces
-            : tone === 'image'
-              ? Image
-              : tone === 'audio'
-                ? Music2
-                : file.mime === 'application/zip'
-                  ? FileArchive
-                  : FileText;
+    playable === 'video'
+      ? Video
+      : file.mime === 'application/pdf'
+        ? FileType
+        : file.mime?.includes('presentationml')
+          ? Presentation
+          : tone === 'spreadsheet'
+            ? FileSpreadsheet
+            : tone === 'text'
+              ? Braces
+              : tone === 'image'
+                ? Image
+                : tone === 'audio'
+                  ? Music2
+                  : file.mime === 'application/zip'
+                    ? FileArchive
+                    : FileText;
   const url = `/api/uploads/${file.id}`;
   const image = file.mime?.startsWith('image/');
-  const audio = file.mime?.startsWith('audio/');
-  const media = useFileURL(image || audio ? url : '');
+  const media = useFileURL(image && file.id ? url : '');
   const [preview, setPreview] = useState(false);
   const openPreview = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (isNativeClient()) {
@@ -130,8 +135,8 @@ function FileCard({
             <img src={media.url} alt={generated ? 'Generated image' : file.name} loading="lazy" />
           </a>
         )}
-        {audio && file.id && (
-          <audio controls preload="none" src={media.url} aria-label={file.name} />
+        {playable && file.id && (
+          <MediaPlayer key={url} name={file.name} kind={playable} path={url} compact />
         )}
         <div className={`file-card-info${documentId ? ' file-card-openable' : ''}`}>
           {documentId ? (
@@ -180,7 +185,7 @@ function FileCard({
             </a>
           )}
         </div>
-        {!image && !audio && !documentId && file.content && (
+        {!image && !playable && !documentId && file.content && (
           <FileTextPreview name={file.name} content={file.content} />
         )}
         {media.error && <p role="status">{media.error}</p>}

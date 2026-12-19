@@ -3,7 +3,7 @@ import type { Attachment } from '../../shared/types';
 import { openDetail } from '../chat/details/store';
 import { isMarkdownFile, isOfficeFile } from '../library/filePresentation';
 import AttachmentPreview from './AttachmentPreview';
-import AttachmentTile, { attachmentIsImage } from './AttachmentTile';
+import AttachmentTile, { canPreviewAttachment } from './AttachmentTile';
 import FileCards from './FileCards';
 
 export default function SentAttachments({ files }: { files: Attachment[] }) {
@@ -27,8 +27,7 @@ export default function SentAttachments({ files }: { files: Attachment[] }) {
 function SentAttachment({ file }: { file: Attachment }) {
   const [open, setOpen] = useState(false);
   const path = `/api/uploads/${file.id}`;
-  const image = attachmentIsImage(file);
-  const audio = file.mime?.startsWith('audio/');
+  const playable = canPreviewAttachment(file);
   const document =
     file.id &&
     (isMarkdownFile(file) ||
@@ -42,7 +41,7 @@ function SentAttachment({ file }: { file: Attachment }) {
       <AttachmentTile
         file={file}
         onOpen={
-          image || audio
+          playable
             ? () => setOpen(true)
             : document
               ? () => openDetail({ kind: 'document', file: document })

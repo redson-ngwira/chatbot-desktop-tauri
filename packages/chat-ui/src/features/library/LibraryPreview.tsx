@@ -1,28 +1,9 @@
 import LibraryImagePreview from './LibraryImagePreview';
 import { useState } from 'react';
-import { useFileURL } from '../../shared/ui/PrivateMedia';
+import MediaPlayer from '../files/MediaPlayer';
 import LibraryThumbnail from './LibraryThumbnail';
 import DocumentPreview from './DocumentPreview';
 import type { LibraryFile } from './types';
-function OriginalMedia({ file }: { file: LibraryFile }) {
-  const media = useFileURL(`/api/uploads/${file.id}`);
-  return media.error ? (
-    <p role="status">{media.error}</p>
-  ) : file.mime.startsWith('video/') ? (
-    <video
-      className="library-original"
-      controls
-      playsInline
-      preload="metadata"
-      src={media.url}
-      aria-label={file.name}
-    />
-  ) : file.mime.startsWith('image/') ? (
-    <img className="library-original" src={media.url} alt={file.name} />
-  ) : (
-    <audio controls preload="none" src={media.url} aria-label={file.name} />
-  );
-}
 export default function LibraryPreview({
   file,
   fullPage = false,
@@ -48,7 +29,13 @@ export default function LibraryPreview({
       </section>
     );
   if (file.mime.startsWith('audio/') || file.mime.startsWith('video/'))
-    return <OriginalMedia file={file} />;
+    return (
+      <MediaPlayer
+        name={file.name}
+        kind={file.mime.startsWith('video/') ? 'video' : 'audio'}
+        path={`/api/uploads/${file.id}`}
+      />
+    );
   const supported =
     file.mime === 'application/zip' ||
     file.mime.startsWith('text/') ||

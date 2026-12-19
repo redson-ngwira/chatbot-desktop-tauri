@@ -1,9 +1,19 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Braces, File, FileSpreadsheet, FileText, Image, Music2, Presentation } from 'lucide-react';
+import {
+  Braces,
+  File,
+  FileSpreadsheet,
+  FileText,
+  Image,
+  Music2,
+  Video,
+  Presentation,
+} from 'lucide-react';
 import type { Attachment } from '../../shared/types';
 import { useFileURL } from '../../shared/ui/PrivateMedia';
 import DownloadLink from '../../shared/ui/DownloadLink';
 import { filePresentation } from '../library/filePresentation';
+import { mediaKind } from './mediaKind';
 import './attachment-tiles.css';
 
 const appearances = {
@@ -11,6 +21,7 @@ const appearances = {
   doc: { icon: FileText, label: 'Word' },
   sheet: { icon: FileSpreadsheet, label: 'Spreadsheet' },
   slides: { icon: Presentation, label: 'Slides' },
+  video: { icon: Video, label: 'Video' },
   audio: { icon: Music2, label: 'Audio' },
   text: { icon: Braces, label: 'Text & code' },
   file: { icon: File, label: 'File' },
@@ -20,14 +31,19 @@ export function attachmentIsImage(file: Attachment) {
   return !!file.mime?.startsWith('image/') || /\.(?:png|jpe?g|webp)$/i.test(file.name);
 }
 
+export function canPreviewAttachment(file: Attachment) {
+  return attachmentIsImage(file) || !!mediaKind(file);
+}
+
 function appearance(file: Attachment) {
+  const playable = mediaKind(file);
+  if (playable) return playable;
   const ext = file.name.split('.').pop()?.toLowerCase();
   const { tone } = filePresentation({ name: file.name, mime: file.mime ?? '' });
   if (tone === 'pdf' || ext === 'pdf') return 'pdf';
   if (tone === 'spreadsheet' || ext === 'xlsx' || ext === 'csv') return 'sheet';
   if (ext === 'pptx' || file.mime?.includes('presentationml')) return 'slides';
   if (tone === 'document' || ext === 'docx') return 'doc';
-  if (tone === 'audio' || /\.(?:wav|mp3|m4a|ogg|webm|flac|aac)$/i.test(file.name)) return 'audio';
   return tone === 'text' ? 'text' : 'file';
 }
 

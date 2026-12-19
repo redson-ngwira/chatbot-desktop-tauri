@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, ChevronDown, Download, FileText, FolderInput, History, Info, Mic, Play, Share2, Star, X } from 'lucide-react';
 import { api, APIError } from '../../shared/lib/api';
 import DownloadLink from '../../shared/ui/DownloadLink';
+import MediaPlayer from '../files/MediaPlayer';
 import { useFileURL } from '../../shared/ui/PrivateMedia';
 import { libraryAPI } from '../../shared/graphql/library';
 import { useLibraryDetail } from '../library/useLibraryDetail';
@@ -104,7 +105,7 @@ export default function FileViewer({
   }, [id, mime, pdf, image, audio, video, previewVersion, revision]);
 
   const media = useFileURL(
-    image || audio || video ? `/api/uploads/${id}/inline?revision=${revision}` : '',
+    image ? `/api/uploads/${id}/inline?revision=${revision}` : '',
   );
   const slides = preview?.slides ?? [];
 
@@ -236,10 +237,12 @@ export default function FileViewer({
             <WorkbookPreview sheets={preview.sheets} />
           ) : pdf ? (
             <PdfPreview url={`/api/uploads/${id}/inline?revision=${revision}`} name={file.name} />
-          ) : audio ? (
-            media.url ? <audio controls src={media.url} aria-label={file.name} /> : <p role="status">Loading audio…</p>
-          ) : video ? (
-            media.url ? <video className="viewer-image" controls playsInline src={media.url} aria-label={file.name} /> : <p role="status">Loading video…</p>
+          ) : audio || video ? (
+            <MediaPlayer
+              name={file.name}
+              kind={video ? 'video' : 'audio'}
+              path={`/api/uploads/${id}/inline?revision=${revision}`}
+            />
           ) : image && media.url ? (
             <ImageTools
               fileId={file.id}

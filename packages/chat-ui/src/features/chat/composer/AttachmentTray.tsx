@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { Attachment } from '../../../shared/types';
 import AttachmentPreview from '../../files/AttachmentPreview';
-import AttachmentTile, { attachmentIsImage } from '../../files/AttachmentTile';
+import AttachmentTile, { canPreviewAttachment } from '../../files/AttachmentTile';
 import type { AttachmentPreview as AttachmentPreviewState, UploadTask } from './useAttachments';
 
 export default function AttachmentTray({
@@ -47,7 +47,7 @@ export default function AttachmentTray({
                 file={file}
                 local={preview?.file}
                 onOpen={
-                  attachmentIsImage(file) && (file.id || preview)
+                  canPreviewAttachment(file) && (file.id || preview)
                     ? () => setSelected({ file, local: preview?.file })
                     : undefined
                 }
@@ -119,7 +119,7 @@ export default function AttachmentTray({
                 file={file}
                 local={task.file}
                 onOpen={
-                  attachmentIsImage(file)
+                  canPreviewAttachment(file)
                     ? () => setSelected({ file, local: task.file })
                     : undefined
                 }
