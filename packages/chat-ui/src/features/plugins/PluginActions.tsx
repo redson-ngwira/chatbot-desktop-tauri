@@ -1,138 +1,109 @@
-import { useEffect, useState } from 'react';
-import { Check, ShieldCheck, X } from 'lucide-react';
-import { pluginAPI } from './api';
+import { useEffect, useRef, useState } from 'react';
 import { hasServerFeature } from '../../shared/lib/client';
-import type { PluginAction } from './types';
-import PluginActionArguments, { actionLabel } from './PluginActionArguments';
-import PluginResult from './PluginResult';
-export default function PluginActions({
-  userId,
-  conversationId,
-  busy,
-  onUse,
-}: {
-  userId?: string;
-  conversationId?: string;
+import ActionCard from './review/ActionCard';
+import { decide, loadReviews, sameProposal, type Review, type Scope } from './review/actions';
+
+interface Options {
   busy: boolean;
-  onUse: (action: PluginAction) => void;
+  onUse?: (item: Review) => void;
+  onChange?: () => void;
+}
+
+export default function PluginActions({ userId, conversationId, ...props }: Options & {
+  userId?: string; conversationId?: string;
 }) {
-  const [data, setData] = useState<{
-      owner?: string;
-      conversation?: string;
-      items: PluginAction[];
-    }>({ items: [] }),
-    [error, setError] = useState(''),
-    [working, setWorking] = useState(''),
-    [version, setVersion] = useState(0);
+  if (!userId || !conversationId || !hasServerFeature('plugins')) return null;
+  return <ActionList key={userId + ':' + conversationId} conversationId={conversationId} {...props} />;
+}
+
+export function ActionList({ conversationId, runId, busy, onUse, onChange }: Options & Scope) {
+  const [items, setItems] = useState<Review[]>();
+  const [confirming, setConfirming] = useState<Review>();
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [working, setWorking] = useState('');
+  const [revision, setRevision] = useState(0);
+  const lock = useRef(false);
+  const active = useRef(false);
+  const generation = useRef(0);
+  const scoped = hasServerFeature('scoped-action-review');
+
   useEffect(() => {
-    if (!userId || !conversationId || !hasServerFeature('plugins')) return;
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (working) return;
     const abort = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
-      if (document.visibilityState === 'hidden') {
-        timer = setTimeout(load, 5000);
-        return;
-      }
+      clearTimeout(timer);
+      if (document.hidden || lock.current) return;
+      const ticket = ++generation.current;
       try {
-        const items = await pluginAPI.actions(conversationId, abort.signal);
-        if (!abort.signal.aborted) {
-          setData({ owner: userId, conversation: conversationId, items });
-          setError('');
+        const next = await loadReviews({ conversationId, runId }, scoped, abort.signal);
+        if (abort.signal.aborted || ticket !== generation.current) return;
+        setItems(next);
+        setConfirming(prior => prior && next.some(item => sameProposal(item, prior)) ? prior : undefined);
+        setError('');
+        if (busy || runId || next.some(item => ['pending', 'running'].includes(item.status))) {
+          timer = setTimeout(load, busy ? 4000 : 12000);
         }
-      } catch (e) {
-        if (!abort.signal.aborted) setError((e as Error).message);
-      } finally {
-        if (!abort.signal.aborted) timer = setTimeout(load, busy ? 4000 : 15000);
+      } catch (reason) {
+        if (abort.signal.aborted || ticket !== generation.current) return;
+        setConfirming(undefined);
+        setError(reason instanceof Error ? reason.message : 'Could not load actions.');
       }
     };
     void load();
+    document.addEventListener('visibilitychange', load);
     return () => {
       abort.abort();
       clearTimeout(timer);
+      document.removeEventListener('visibilitychange', load);
     };
-  }, [userId, conversationId, busy, version]);
-  const items = data.owner === userId && data.conversation === conversationId ? data.items : [];
-  const decide = async (action: PluginAction, decision: 'approve' | 'reject') => {
-    if (working) return;
-    setWorking(action.id);
-    setError('');
+  }, [conversationId, runId, busy, scoped, revision, working]);
+
+  async function submit(item: Review, choice: 'approve' | 'reject') {
+    if (lock.current || error || !items?.includes(item) ||
+        (choice === 'approve' && (!confirming || !sameProposal(item, confirming)))) return;
+    lock.current = true;
+    ++generation.current;
+    setWorking(item.id);
+    setConfirming(undefined);
+    setNotice('');
     try {
-      const value = await pluginAPI.decide(action.id, decision);
-      setData((p) => ({ ...p, items: p.items.map((a) => (a.id === value.id ? value : a)) }));
-    } catch (e) {
-      setError((e as Error).message);
-      setVersion((v) => v + 1);
+      const receipt = await decide({ conversationId, runId }, item, choice);
+      if (!active.current) return;
+      setItems(previous => previous?.map(row => row.id === item.id ? receipt : row));
+      if (runId) setNotice(receipt.status === 'complete' ? 'The app confirmed the action.' :
+        receipt.status === 'rejected' ? 'Action declined.' : 'Check the connected account before continuing.');
+    } catch {
+      if (!active.current) return;
+      setItems(previous => previous?.filter(row => row.id !== item.id));
+      setNotice('Decision unconfirmed. Check the connected account before trying again.');
     } finally {
-      setWorking('');
+      lock.current = false;
+      if (active.current) {
+        setWorking('');
+        setRevision(value => value + 1);
+        onChange?.();
+      }
     }
-  };
-  if (!items.length && !error) return null;
-  return (
-    <section className="plugin-action-list" aria-label="Connected app actions">
-      {items.map((action) => (
-        <article key={action.id} className={`plugin-action-card ${action.status}`}>
-          <header>
-            <ShieldCheck size={17} />
-            <strong>{action.pluginName}</strong>
-            <span>
-              {action.status === 'pending'
-                ? 'Needs approval'
-                : action.status === 'complete'
-                  ? 'Completed'
-                  : action.status === 'unknown'
-                    ? 'Result unconfirmed'
-                    : action.status === 'failed'
-                      ? 'Failed'
-                      : action.status}
-            </span>
-          </header>
-          <p className="plugin-action-title">{actionLabel(action.tool)}</p>
-          <PluginActionArguments action={action} />
-          {action.status === 'complete' && action.result ? (
-            <PluginResult result={action.result} />
-          ) : (
-            action.result && (
-              <p className="plugin-action-outcome" role="status">
-                {action.result}
-              </p>
-            )
-          )}
-          {action.status === 'pending' && (
-            <div>
-              <button
-                className="primary-button"
-                disabled={!!working}
-                onClick={() => void decide(action, 'approve')}
-              >
-                <Check size={14} />
-                {working === action.id
-                  ? 'Working…'
-                  : /(?:^|_)(?:send_email|send_message)$/i.test(action.tool)
-                    ? 'Approve and send'
-                    : 'Allow once'}
-              </button>
-              <button
-                className="secondary-button"
-                disabled={!!working}
-                onClick={() => void decide(action, 'reject')}
-              >
-                <X size={14} />
-                Decline
-              </button>
-            </div>
-          )}
-          {action.status === 'complete' && (
-            <button className="plugin-use-result" disabled={busy} onClick={() => onUse(action)}>
-              Use result in chat
-            </button>
-          )}
-        </article>
-      ))}
-      {error && (
-        <p className="form-error" role="alert">
-          {error} <button onClick={() => setVersion((v) => v + 1)}>Refresh actions</button>
-        </p>
-      )}
-    </section>
-  );
+  }
+
+  if (!runId && !items?.length && !error && !notice) return null;
+  return <section className="plugin-action-list" aria-label="Connected app actions">
+    {notice && <p role="status">{notice}</p>}
+    {error && <p className="form-error" role="alert">{error}{' '}
+      <button type="button" onClick={() => setRevision(value => value + 1)}>Refresh actions</button>
+    </p>}
+    {runId && !items && !error && <p role="status">Loading approvals…</p>}
+    {runId && !items?.length && items && !error && !notice && <p>No actions need approval.</p>}
+    {items?.map(item => <ActionCard key={item.id} item={item} busy={busy}
+      working={working === item.id} disabled={!!working || !!error}
+      confirming={!!confirming && sameProposal(item, confirming)}
+      onReview={setConfirming} onDecide={submit} onUse={onUse} />)}
+  </section>;
 }

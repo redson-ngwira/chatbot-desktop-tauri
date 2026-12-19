@@ -63,7 +63,7 @@ export default function WorkRunStatus({
         )}
       </details>
       {approvalsOpen && run && (
-        <WorkApprovalsDialog runId={run.id} onChange={onApprovalChange} onClose={() => setApprovalsOpen(false)} />
+        <WorkApprovalsDialog conversationId={run.conversationId} runId={run.id} onChange={onApprovalChange} onClose={() => setApprovalsOpen(false)} />
       )}
     </section>
   );

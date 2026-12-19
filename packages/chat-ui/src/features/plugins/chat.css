@@ -258,3 +258,28 @@
   font-size: 13px;
   line-height: 1.5;
 }
+.plugin-action-card .action-arguments {
+  padding: 12px;
+  margin: 8px 0;
+  border-radius: 8px;
+  background: var(--sidebar);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.6 ui-monospace, monospace;
+  unicode-bidi: isolate;
+  user-select: text;
+}
+.plugin-action-card .action-operation,
+.plugin-action-card header strong {
+  overflow-wrap: anywhere;
+}
+.plugin-action-card .action-choices {
+  flex-wrap: wrap;
+}
+.plugin-action-card .action-choices button {
+  min-height: 40px;
+}
+.work-approvals-dialog .plugin-action-list {
+  margin: 0;
+  padding: 0;
+}

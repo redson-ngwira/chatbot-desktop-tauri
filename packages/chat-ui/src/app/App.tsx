@@ -1396,19 +1396,20 @@ function App({
                 conversationId={current?.id}
                 busy={busy || workBusy}
                 onUse={(action) => {
-                  if (
-                    plugins.installed.some(
-                      (plugin) => plugin.id === action.pluginId && usablePlugin(plugin),
-                    )
-                  ) {
-                    plugins.select([
-                      action.pluginId,
-                      ...plugins.selected.filter((id) => id !== action.pluginId),
-                    ]);
+                  if (draft || files.length) {
+                    notify('Send or clear your draft before using an app result.');
+                    return;
                   }
+                  if (!plugins.installed.some(
+                    plugin => plugin.id === action.pluginId && usablePlugin(plugin)
+                  )) {
+                    notify('Reconnect the app before using this result.');
+                    return;
+                  }
+                  plugins.select([action.pluginId]);
                   setMode('chat');
                   setDraft(
-                    `Use the confirmed result of plugin action ${action.id} to continue the task.`,
+                    `Use read_app_action to check action ${action.id} and summarize the confirmed result.`,
                   );
                   requestAnimationFrame(() =>
                     document
