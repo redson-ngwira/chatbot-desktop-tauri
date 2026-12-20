@@ -84,6 +84,7 @@ function App({
   const { theme, setTheme } = useTheme();
   const [mode, setMode] = useState<CreationMode>('chat');
   const [reviewWorkPlan, setReviewWorkPlan] = useState(false);
+  const [automaticWorkApps, setAutomaticWorkApps] = useState(false);
   const [retrySources, setRetrySources] = useState<{
     projectId: string;
     fileIds: string[];
@@ -174,6 +175,7 @@ function App({
   }, []);
   const onNavigate = useCallback(() => {
     setReviewWorkPlan(false);
+    setAutomaticWorkApps(false);
     setRetrySources(undefined);
     route.leave();
     endVoice();
@@ -337,10 +339,11 @@ function App({
       if (session?.models.includes(restored.model)) setModel(restored.model);
       setRetrySources(restored.projectSources ?? undefined);
       setReviewWorkPlan(restored.reviewPlan);
+      setAutomaticWorkApps(false);
       const notes = ['Review the restored task before running it again.'];
       if (available.length !== results.length)
         notes.push('Some original attachments are no longer available.');
-      if (restored.requiresReview) notes.push('Review which plugins and skills to use.');
+      if (restored.requiresReview) notes.push('Review which apps and skills to use.');
       notify(notes.join(' '));
       clearRetryLink();
       requestAnimationFrame(() => window.dispatchEvent(new Event('chat:focus')));
@@ -512,6 +515,7 @@ function App({
       setRetrySources(undefined);
     }
     setReviewWorkPlan(false);
+    setAutomaticWorkApps(false);
     setWorkDraft(value);
     setMode('chat');
     const url = new URL(location.href);
@@ -524,6 +528,11 @@ function App({
     if (!session?.user || !session.configured || !model || loadingChat || busy || workBusy) return;
     const content = draft.trim();
     if (!content && !files.length) return;
+    if (!composerCanUseTools && !plugins.paused && plugins.selected.length) {
+      notify('Remove the selected apps or choose a model with app support.');
+      return;
+    }
+    const automaticApps = automaticWorkApps && !plugins.paused && composerCanUseTools;
     try {
       const next = await work.start({
         content,
@@ -534,14 +543,15 @@ function App({
         mode: mode === 'chat' ? undefined : mode,
         projectSources: retrySources?.projectId === projectID ? retrySources : undefined,
         pluginIds: plugins.paused ? [] : plugins.selected,
-        automaticApps: !plugins.paused,
-        disableApps: plugins.paused,
+        automaticApps,
+        disableApps: plugins.paused || (!automaticApps && !plugins.selected.length),
         skillIds: skills.selected.filter((skill) => !skill.automatic).map((skill) => skill.id),
       });
       if (!next || currentID.current !== current?.id) return;
       setDraft('');
       setFiles([]);
       setReviewWorkPlan(false);
+      setAutomaticWorkApps(false);
       setRetrySources(undefined);
       setLinkedRun('');
       const url = new URL(location.href);
@@ -955,6 +965,9 @@ function App({
         <ComposerAppsMenu
           state={plugins}
           canUse={composerCanUseTools}
+          workMode={workMode}
+          automaticWorkApps={automaticWorkApps}
+          onAutomaticWorkApps={setAutomaticWorkApps}
           onManage={onPlugins}
           onBundledSkill={(id, slug, name) => {
             plugins.select([...plugins.selected, id]);
@@ -977,6 +990,11 @@ function App({
       <SelectedPlugins
         state={plugins}
         busy={busy || workBusy}
+        onRemoveAutomatic={
+          workMode && automaticWorkApps && !plugins.paused
+            ? () => setAutomaticWorkApps(false)
+            : undefined
+        }
         onRemove={(slug) => setDraft((value) => removeAppMentions(value, slug))}
       />
     ) : null,
@@ -1092,6 +1110,7 @@ function App({
           busy={busy || workBusy}
           canSend={cloudAvailable && !work.checking}
           workMode={workMode}
+          submittingWork={work.pending}
           modelControl={
             workMode && (
               <ModelPicker
@@ -1105,17 +1124,18 @@ function App({
           }
           stopping={work.stopping || !!work.run?.cancelRequested && work.running}
           workControls={
-            workMode && !current && (
+            workMode && !work.running && (
               <WorkComposerOptions
                 disabled={busy || workBusy}
                 projectId={projectID}
-                projects={projects.items}
+                projects={current ? undefined : projects.items}
                 onProject={setProjectID}
                 onNewProject={() => onProjects(undefined, true)}
                 files={files}
                 onFile={onLibraryAttach}
                 onLibrary={session?.user ? onLibraryPicker : undefined}
-                onPlugins={plugins.supported ? onPlugins : undefined}
+                reviewPlan={reviewWorkPlan}
+                onReviewPlan={setReviewWorkPlan}
               />
             )
           }

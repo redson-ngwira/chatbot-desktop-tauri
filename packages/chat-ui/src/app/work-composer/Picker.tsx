@@ -28,7 +28,12 @@ export default function WorkPicker({
   }
 
   useEffect(() => {
-    if (!open || disabled) return;
+    if (disabled) {
+      setOpen(false);
+      setQuery('');
+      return;
+    }
+    if (!open) return;
     search.current?.focus();
     const dismiss = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) close();
@@ -41,7 +46,29 @@ export default function WorkPicker({
     <div
       className="work-picker"
       ref={root}
+      onBlur={(event) => {
+        if (open && event.relatedTarget && !root.current?.contains(event.relatedTarget)) close();
+      }}
       onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
+        if (open && event.target === search.current && event.key === 'Enter') {
+          event.preventDefault();
+          return;
+        }
+        if (open && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+          const options = Array.from(
+            root.current?.querySelectorAll<HTMLButtonElement>(
+              '.work-picker-panel button:not(:disabled)',
+            ) ?? [],
+          );
+          if (!options.length) return;
+          event.preventDefault();
+          const at = options.findIndex((option) => option === document.activeElement);
+          const next = event.key === 'ArrowDown' ? at + 1 : at < 0 ? options.length - 1 : at - 1;
+          if (next < 0 || next >= options.length) search.current?.focus();
+          else options[next].focus();
+          return;
+        }
         if (event.key === 'Escape' && open) {
           event.stopPropagation();
           close(true);

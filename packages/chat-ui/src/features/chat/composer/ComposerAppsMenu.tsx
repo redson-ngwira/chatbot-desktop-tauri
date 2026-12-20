@@ -9,11 +9,17 @@ import ComposerSearchMenu from './ComposerSearchMenu';
 export default function ComposerAppsMenu({
   state,
   canUse,
+  workMode = false,
+  automaticWorkApps = false,
+  onAutomaticWorkApps,
   onManage,
   onBundledSkill,
 }: {
   state: PluginsState;
   canUse: boolean;
+  workMode?: boolean;
+  automaticWorkApps?: boolean;
+  onAutomaticWorkApps?: (enabled: boolean) => void;
   onManage: () => void;
   onBundledSkill: (id: string, slug: string, skill: string) => void;
 }) {
@@ -116,26 +122,39 @@ export default function ComposerAppsMenu({
                 Retry loading apps
               </Dropdown.Item>
             )}
-            <Dropdown.Separator className="workspace-menu-separator" />
-            <ComposerMenuSection
-              label={
-                <>
-                  <SlidersHorizontal size={15} />
-                  <span className="composer-pick-name">Tool access</span>
-                </>
-              }
-            >
-              <Dropdown.CheckboxItem
-                className="workspace-menu-item"
-                checked={!state.paused}
-                disabled={!canUse}
-                onSelect={(event) => event.preventDefault()}
-                onCheckedChange={(checked) => state.pause(!checked)}
-              >
-                <span className="composer-pick-name">Allow apps for this response</span>
-                <span className="composer-pick-switch" aria-hidden />
-              </Dropdown.CheckboxItem>
-            </ComposerMenuSection>
+            {(!workMode || available.some((app) => app.automatic)) && (
+              <>
+                <Dropdown.Separator className="workspace-menu-separator" />
+                <ComposerMenuSection
+                  label={
+                    <>
+                      <SlidersHorizontal size={15} />
+                      <span className="composer-pick-name">Tool access</span>
+                    </>
+                  }
+                >
+                  <Dropdown.CheckboxItem
+                    className="workspace-menu-item"
+                    checked={!state.paused && (!workMode || automaticWorkApps)}
+                    disabled={!canUse}
+                    onSelect={(event) => event.preventDefault()}
+                    onCheckedChange={(checked) => {
+                      if (workMode) {
+                        if (checked === true) state.pause(false);
+                        onAutomaticWorkApps?.(checked === true);
+                      } else state.pause(!checked);
+                    }}
+                  >
+                    <span className="composer-pick-name">
+                      {workMode
+                        ? 'Use automatic apps for this task'
+                        : 'Allow apps for this response'}
+                    </span>
+                    <span className="composer-pick-switch" aria-hidden />
+                  </Dropdown.CheckboxItem>
+                </ComposerMenuSection>
+              </>
+            )}
           </>
         );
       }}

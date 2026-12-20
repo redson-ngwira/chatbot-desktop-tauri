@@ -1,4 +1,4 @@
-import { Check, Folder, FolderPlus, Library, Puzzle } from 'lucide-react';
+import { Check, Folder, FolderPlus, Library, ListChecks } from 'lucide-react';
 import type { Attachment } from '../shared/types';
 import WorkPicker from './work-composer/Picker';
 import WorkFiles from './work-composer/Files';
@@ -15,7 +15,8 @@ export default function WorkComposerOptions({
   files,
   onFile,
   onLibrary,
-  onPlugins,
+  reviewPlan,
+  onReviewPlan,
 }: {
   disabled: boolean;
   projectId: string;
@@ -25,7 +26,8 @@ export default function WorkComposerOptions({
   files: Attachment[];
   onFile: (file: Attachment) => void;
   onLibrary?: () => void;
-  onPlugins?: () => void;
+  reviewPlan: boolean;
+  onReviewPlan: (enabled: boolean) => void;
 }) {
   const match = (name: string, query: string) =>
     name.toLowerCase().includes(query.trim().toLowerCase());
@@ -33,7 +35,7 @@ export default function WorkComposerOptions({
     <div className="work-context" role="group" aria-label="Work context">
       {projects && (
         <WorkPicker
-          label={projects.find(({ id }) => id === projectId)?.name ?? 'Choose project'}
+          label={projects.find(({ id }) => id === projectId)?.name ?? 'Project'}
           icon={<Folder size={15} />}
           disabled={disabled}
           placeholder="Search projects"
@@ -61,6 +63,9 @@ export default function WorkComposerOptions({
                   >
                     No project
                   </button>
+                )}
+                {!projects.some(({ name }) => match(name, query)) && (
+                  <p role="status">{query.trim() ? 'No matching projects.' : 'No projects yet.'}</p>
                 )}
                 {projects
                   .filter(({ name }) => match(name, query))
@@ -106,11 +111,18 @@ export default function WorkComposerOptions({
           )}
         </WorkPicker>
       )}
-      {onPlugins && (
-        <button type="button" className="work-picker-trigger" disabled={disabled} onClick={onPlugins}>
-          <Puzzle size={15} aria-hidden /> Plugins
-        </button>
-      )}
+      <button
+        type="button"
+        className="work-picker-trigger work-review-plan"
+        aria-pressed={reviewPlan}
+        aria-label="Review plan first"
+        title="Pause before starting so you can review and change the plan"
+        disabled={disabled}
+        onClick={() => onReviewPlan(!reviewPlan)}
+      >
+        {reviewPlan ? <Check size={15} aria-hidden /> : <ListChecks size={15} aria-hidden />}
+        <span>Review plan first</span>
+      </button>
     </div>
   );
 }

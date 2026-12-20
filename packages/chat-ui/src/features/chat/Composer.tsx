@@ -64,6 +64,7 @@ export default function Composer({
   onVoice,
   onDictate,
   workMode = false,
+  submittingWork = false,
   workControls,
   modelControl,
 }: {
@@ -109,6 +110,7 @@ export default function Composer({
   onVoice: () => void;
   onDictate: () => void;
   workMode?: boolean;
+  submittingWork?: boolean;
   workControls?: ReactNode;
   modelControl?: ReactNode;
 }) {
@@ -311,7 +313,7 @@ export default function Composer({
                 attachmentPolicy().maxFiles
               }
               onAttach={() => (canUpload ? picker.current?.click() : onLogin())}
-              onLibrary={onLibrary}
+              onLibrary={workControls ? undefined : onLibrary}
               appsMenu={mode === 'image' ? undefined : appsMenu}
               skillsMenu={mode === 'image' ? undefined : skillsMenu}
               onImage={
@@ -367,8 +369,9 @@ export default function Composer({
               slash.inputProps.onSelect();
               mentions.inputProps.onSelect();
             }}
-            aria-label="Message Redchats"
-            placeholder={workMode ? 'What should we work on?' : 'Write a message…'}
+            aria-label={workMode ? "Describe the task" : "Message Redchats"}
+            readOnly={submittingWork}
+            placeholder={workMode ? 'Describe the result you want…' : 'Write a message…'}
             rows={1}
             maxLength={32000}
             value={draft}
@@ -377,13 +380,13 @@ export default function Composer({
               mentions.inputProps.onSelect();
             }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || submittingWork) return;
               if (mentions.keyDown(e)) return;
               if (slash.keyDown(e)) return;
               if (recall(e)) return;
               if (
                 e.key === 'Enter' &&
                 !e.shiftKey &&
-                !e.nativeEvent.isComposing &&
                 (sendWithEnter || e.ctrlKey || e.metaKey)
               ) {
                 e.preventDefault();
@@ -450,8 +453,8 @@ export default function Composer({
             ) : draft.trim() || files.length || !canVoice ? (
               <button
                 className="send-button"
-                aria-label="Send message"
-                title="Send message"
+                aria-label={workMode ? 'Start task' : 'Send message'}
+                title={workMode ? 'Start task' : 'Send message'}
                 disabled={!canSend || reading || (!draft.trim() && !files.length)}
               >
                 <ArrowUp size={19} strokeWidth={2.2} />
@@ -459,8 +462,8 @@ export default function Composer({
             ) : null}
           </div>
         </div>
+        {workControls}
       </form>
-      {workControls}
       <CommandMenu
         state={mentions.open ? mentions : slash}
         anchor={form}

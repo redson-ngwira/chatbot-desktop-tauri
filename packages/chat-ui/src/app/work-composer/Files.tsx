@@ -18,6 +18,8 @@ export default function WorkFiles({
   const [status, setStatus] = useState('Loading files…');
   useEffect(() => {
     const controller = new AbortController();
+    setStatus('Loading files…');
+    setFiles([]);
     const timer = setTimeout(
       () => {
         void libraryAPI

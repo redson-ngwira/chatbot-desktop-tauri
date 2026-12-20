@@ -6,15 +6,30 @@ export default function SelectedPlugins({
   state,
   busy,
   onRemove,
+  onRemoveAutomatic,
 }: {
   state: PluginsState;
   busy: boolean;
+  onRemoveAutomatic?: () => void;
   onRemove: (slug: string) => void;
 }) {
   const selected = state.paused ? [] : state.installed.filter((p) => state.selected.includes(p.id));
-  if (!selected.length) return null;
+  if (!selected.length && !onRemoveAutomatic) return null;
   return (
     <div className="plugin-composer-controls" role="group" aria-label="Apps for this message">
+      {onRemoveAutomatic && (
+        <span className="plugin-selected-chip">
+          Automatic apps
+          <button
+            type="button"
+            aria-label="Turn off automatic apps for this task"
+            disabled={busy}
+            onClick={onRemoveAutomatic}
+          >
+            <X size={13} />
+          </button>
+        </span>
+      )}
       {selected.map((p) => (
         <span className="plugin-selected-chip" key={p.id}>
           <PluginIcon manifest={p.manifest} />
