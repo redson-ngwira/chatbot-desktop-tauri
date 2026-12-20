@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { workspace } from '../../shared/graphql/workspace';
 import { APIError, api, post } from '../../shared/lib/api';
+import { useSubmission } from './submission/useSubmission';
 import type { Chat } from '../../shared/types';
 
 export type WorkRun = {
@@ -25,10 +26,12 @@ const runPath = (id: string) => `/conversations/${encodeURIComponent(id)}/work`;
 
 export function useWorkRun(
   conversationId: string,
-  enabled: boolean,
+  owner: string,
   onSaved: (chat: Chat) => void,
   linkedRun = '',
 ) {
+  const enabled = !!owner;
+  const submission = useSubmission(owner);
   const [run, setRun] = useState<WorkRun | null>(null);
   const [selectedRun, setSelectedRun] = useState<WorkRun | null>(null);
   const [checkedConversation, setCheckedConversation] = useState('');
@@ -38,7 +41,7 @@ export function useWorkRun(
   const [stopping, setStopping] = useState(false);
   const submitting = useRef(false);
   const stopRequested = useRef(false);
-  const request = useRef<{ body: string; key: string }>(undefined);
+
   const saved = useRef(onSaved);
   const generation = useRef(0);
   saved.current = onSaved;
@@ -131,24 +134,26 @@ export function useWorkRun(
     };
   }, [conversationId, enabled, linkedRun, refresh]);
 
-  async function start(input: object) {
+  async function start(input: object, draft: string) {
     if (submitting.current) return;
     submitting.current = true;
     setPending(true);
-    const body = JSON.stringify([conversationId, input]);
-    if (request.current?.body !== body) request.current = { body, key: crypto.randomUUID() };
     try {
       generation.current++;
-      const result = await api<WorkRun>(
+      const result = await submission.send(
         conversationId ? runPath(conversationId) : '/work/runs',
-        post({ ...input, requestId: request.current.key }),
+        input,
+        draft,
+        conversationId,
       );
+      if (!result) return;
       generation.current++;
       setRun(result);
       setError('');
       setRefresh((value) => value + 1);
-      request.current = undefined;
-      return (stopRequested.current && active(result) ? await cancel(result.id) : undefined) ?? result;
+
+      if (stopRequested.current && active(result)) return await cancel(result.id);
+      return result;
     } finally {
       submitting.current = false;
       stopRequested.current = false;
@@ -164,6 +169,7 @@ export function useWorkRun(
   async function stop() {
     if (stopRequested.current) return;
     if (submitting.current) {
+      submission.markStopRequested();
       stopRequested.current = true;
       setStopping(true);
       return;
@@ -186,9 +192,10 @@ export function useWorkRun(
         `/work/runs/${encodeURIComponent(runId)}/cancel`,
         post({}),
       );
+      if (stopped.id !== runId) throw new Error('Could not verify the cancellation.');
       generation.current++;
-      setRun((previous) => previous?.id === runId ? stopped : previous);
-      setSelectedRun((previous) => previous?.id === runId ? stopped : previous);
+      setRun((previous) => (previous?.id === runId ? stopped : previous));
+      setSelectedRun((previous) => (previous?.id === runId ? stopped : previous));
       setRefresh((value) => value + 1);
       return stopped;
     } catch (err) {
@@ -196,10 +203,15 @@ export function useWorkRun(
     }
   }
   return {
+    submission,
     run: current,
-    displayRun: enabled && selectedRun && selectedRun.id === linkedRun && selectedRun.conversationId === conversationId
-      ? selectedRun
-      : current,
+    displayRun:
+      enabled &&
+      selectedRun &&
+      selectedRun.id === linkedRun &&
+      selectedRun.conversationId === conversationId
+        ? selectedRun
+        : current,
     checking: enabled && !!conversationId && !current && checkedConversation !== conversationId,
     running: active(current),
     pending,

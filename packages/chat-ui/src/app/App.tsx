@@ -42,6 +42,7 @@ import type { SearchHit } from '../features/search/useConversationSearch';
 import { useChat } from '../features/chat/useChat';
 import { useContextHandoff } from '../features/chat/useContextHandoff';
 import { useWorkRun } from '../features/chat/useWorkRun';
+import WorkRecovery from '../features/chat/submission/WorkRecovery';
 import WorkRunStatus from '../features/chat/WorkRunStatus';
 import { draftWorkFromReply } from '../features/chat/workHandoff';
 import { hasServerFeature, isNativeClient } from '../shared/lib/client';
@@ -409,7 +410,7 @@ function App({
   const activeLinkedRun = new URLSearchParams(location.search).get('run') === linkedRun ? linkedRun : '';
   const work = useWorkRun(
     current?.id ?? '',
-    !!session?.user,
+    session?.user?.id ?? '',
     (chat) => {
       if (busy || currentID.current !== chat.conversation.id) return;
       setCurrent(chat.conversation);
@@ -418,6 +419,9 @@ function App({
     },
     activeLinkedRun,
   );
+  const recovery = work.submission.recovery;
+  const draftSignature = (text: string, attachments: { id: string }[]) =>
+    JSON.stringify([current?.id ?? '', text, attachments.map(file => file.id)]);
   const displayRun = work.displayRun;
   const workMode = current ? !!(displayRun || work.run) : workDraft;
   const workBusy = work.pending || work.running;
@@ -524,6 +528,37 @@ function App({
     history.replaceState(history.state, '', url.pathname + url.search + url.hash);
   }
 
+  function openRecoveredTask() {
+    if (!recovery?.run || work.pending || loadingChat || busy) return;
+    const { run, attempt } = recovery;
+    const submittedDraft = attempt.draft === draftSignature(draft, files);
+    if (run.conversationId !== current?.id && (draft || files.length) && !submittedDraft) {
+      notify('Your draft is still here. Send or clear it before opening a different task.');
+      return;
+    }
+    if (current?.id === run.conversationId) {
+      if (submittedDraft) {
+        setDraft('');
+        setFiles([]);
+        setReviewWorkPlan(false);
+        setAutomaticWorkApps(false);
+        setRetrySources(undefined);
+      }
+      work.submission.clear(attempt);
+      work.refresh();
+      openWorkRun(run.conversationId, run.id);
+    } else {
+      void openChat(run.conversationId, () => {
+        work.submission.clear(attempt);
+        setLinkedRun(run.id);
+        const url = new URL(location.href);
+        url.searchParams.set('mode', 'work');
+        url.searchParams.set('run', run.id);
+        history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+      });
+    }
+  }
+
   async function submitWork() {
     if (!session?.user || !session.configured || !model || loadingChat || busy || workBusy) return;
     const content = draft.trim();
@@ -534,6 +569,7 @@ function App({
     }
     const automaticApps = automaticWorkApps && !plugins.paused && composerCanUseTools;
     try {
+      const submitted = draftSignature(draft, files);
       const next = await work.start({
         content,
         model,
@@ -546,8 +582,15 @@ function App({
         automaticApps,
         disableApps: plugins.paused || (!automaticApps && !plugins.selected.length),
         skillIds: skills.selected.filter((skill) => !skill.automatic).map((skill) => skill.id),
-      });
+      }, submitted);
       if (!next || currentID.current !== current?.id) return;
+      const accepted = work.submission.accepted();
+      if (!accepted || draftSignature(retryDraft.current.draft, retryDraft.current.files) !== submitted) return;
+      if (!current) {
+        void openChat(next.conversationId, () => work.submission.clear(accepted));
+        return;
+      }
+      work.submission.clear(accepted);
       setDraft('');
       setFiles([]);
       setReviewWorkPlan(false);
@@ -560,7 +603,6 @@ function App({
         history.replaceState(history.state, '', url.pathname + url.search + url.hash);
       }
       onFollow();
-      if (!current) void openChat(next.conversationId);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Couldn’t start Work.');
     }
@@ -1099,6 +1141,16 @@ function App({
             onLeave={!current ? newChat : undefined}
           />
         )}
+        {recovery && !work.pending && (
+          <WorkRecovery
+            key={recovery.attempt.key}
+            recovery={recovery}
+            disabled={busy || loadingChat}
+            onCheck={() => void work.submission.check(recovery.attempt)}
+            onOpen={openRecoveredTask}
+            onDismiss={() => work.submission.clear(recovery.attempt)}
+          />
+        )}
         <Composer
           {...composerFeatures}
           key={`${session?.user?.id ?? 'guest'}:${current?.id ?? 'new-chat'}`}
@@ -1108,7 +1160,8 @@ function App({
           files={files}
           setFiles={setFiles}
           busy={busy || workBusy}
-          canSend={cloudAvailable && !work.checking}
+          canSend={cloudAvailable && !work.checking &&
+            (!workMode || !recovery || (recovery.state === 'missing' && !!recovery.attempt.body && !recovery.attempt.stopRequested))}
           workMode={workMode}
           submittingWork={work.pending}
           modelControl={

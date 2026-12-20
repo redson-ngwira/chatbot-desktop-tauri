@@ -1,0 +1,23 @@
+.work-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  width: min(100%, var(--chat-column));
+  margin: 0 auto 8px;
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: start;
+}
+.work-recovery span {
+  flex: 1 1 16rem;
+  overflow-wrap: anywhere;
+}
+.work-recovery button {
+  min-height: 36px;
+  font-weight: 500;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
