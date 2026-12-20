@@ -1,6 +1,8 @@
 import { Check, Folder, FolderPlus, Library, ListChecks } from 'lucide-react';
 import type { Attachment } from '../shared/types';
 import WorkPicker from './work-composer/Picker';
+import Sources from './work-composer/Sources';
+import type { ProjectSourcesState } from './work-composer/useProjectSources';
 import WorkFiles from './work-composer/Files';
 import './work-composer/work-composer.css';
 
@@ -10,6 +12,7 @@ export default function WorkComposerOptions({
   disabled,
   projectId,
   projects,
+  sources,
   onProject,
   onNewProject,
   files,
@@ -21,6 +24,7 @@ export default function WorkComposerOptions({
   disabled: boolean;
   projectId: string;
   projects?: Choice[];
+  sources: ProjectSourcesState;
   onProject: (id: string) => void;
   onNewProject: () => void;
   files: Attachment[];
@@ -88,6 +92,7 @@ export default function WorkComposerOptions({
           )}
         </WorkPicker>
       )}
+      <Sources key={projectId} state={sources} disabled={disabled} />
       {onLibrary && (
         <WorkPicker
           label="Files"

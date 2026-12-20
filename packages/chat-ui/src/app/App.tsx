@@ -57,6 +57,7 @@ import { useAccountPreferences } from '../features/settings/useAccountPreference
 import Welcome from '../features/chat/Welcome';
 import Topbar from './Topbar';
 import EphemeralChat from '../features/chat/ephemeral/EphemeralChat';
+import { useProjectSources, type ProjectSelection } from './work-composer/useProjectSources';
 import WorkComposerOptions from './WorkComposerOptions';
 import ModelPicker from './ModelPicker';
 import { usePreferredModel } from '../features/models/usePreferredModel';
@@ -86,11 +87,7 @@ function App({
   const [mode, setMode] = useState<CreationMode>('chat');
   const [reviewWorkPlan, setReviewWorkPlan] = useState(false);
   const [automaticWorkApps, setAutomaticWorkApps] = useState(false);
-  const [retrySources, setRetrySources] = useState<{
-    projectId: string;
-    fileIds: string[];
-    includeInstructions: boolean;
-  }>();
+  const [sourceChoice, setSourceChoice] = useState<ProjectSelection>();
   const [linkedRun, setLinkedRun] = useState(() =>
     typeof location === 'undefined' ? '' : (new URLSearchParams(location.search).get('run') ?? ''),
   );
@@ -177,7 +174,7 @@ function App({
   const onNavigate = useCallback(() => {
     setReviewWorkPlan(false);
     setAutomaticWorkApps(false);
-    setRetrySources(undefined);
+    setSourceChoice(undefined);
     route.leave();
     endVoice();
     setSearchHistory(true);
@@ -317,7 +314,7 @@ function App({
         model: string;
         mode: string;
         fileIds: string[];
-        projectSources: typeof retrySources;
+        projectSources: typeof sourceChoice;
         reviewPlan: boolean;
         requiresReview: boolean;
       }>(`/work/runs/${encodeURIComponent(retry ?? '')}/retry-draft`, {
@@ -338,7 +335,12 @@ function App({
       setDraft(restored.content);
       setMode(isCreationMode(restored.mode) ? restored.mode : 'chat');
       if (session?.models.includes(restored.model)) setModel(restored.model);
-      setRetrySources(restored.projectSources ?? undefined);
+      const original = restored.projectSources;
+      setSourceChoice(original ? {
+        projectId: original.projectId,
+        fileIds: original.fileIds ?? [],
+        includeInstructions: original.includeInstructions === true,
+      } : undefined);
       setReviewWorkPlan(restored.reviewPlan);
       setAutomaticWorkApps(false);
       const notes = ['Review the restored task before running it again.'];
@@ -424,6 +426,8 @@ function App({
     JSON.stringify([current?.id ?? '', text, attachments.map(file => file.id)]);
   const displayRun = work.displayRun;
   const workMode = current ? !!(displayRun || work.run) : workDraft;
+  const workProject = current ? current.projectId ?? '' : projectID;
+  const sources = useProjectSources(session?.user?.id, workProject, workMode && !work.running, sourceChoice, setSourceChoice);
   const workBusy = work.pending || work.running;
   const contextHandoff = useContextHandoff({
     conversationId: session?.user ? current?.id : undefined,
@@ -516,7 +520,7 @@ function App({
 
   function updateWorkDraftMode(value: boolean) {
     if (!value || current) {
-      setRetrySources(undefined);
+      setSourceChoice(undefined);
     }
     setReviewWorkPlan(false);
     setAutomaticWorkApps(false);
@@ -542,7 +546,7 @@ function App({
         setFiles([]);
         setReviewWorkPlan(false);
         setAutomaticWorkApps(false);
-        setRetrySources(undefined);
+        setSourceChoice(undefined);
       }
       work.submission.clear(attempt);
       work.refresh();
@@ -561,6 +565,10 @@ function App({
 
   async function submitWork() {
     if (!session?.user || !session.configured || !model || loadingChat || busy || workBusy) return;
+    if (sources.blocked) {
+      notify('Review the project sources before starting Work.');
+      return;
+    }
     const content = draft.trim();
     if (!content && !files.length) return;
     if (!composerCanUseTools && !plugins.paused && plugins.selected.length) {
@@ -574,10 +582,10 @@ function App({
         content,
         model,
         attachments: files,
-        projectId: projectID,
+        projectId: workProject,
         reviewPlan: reviewWorkPlan,
         mode: mode === 'chat' ? undefined : mode,
-        projectSources: retrySources?.projectId === projectID ? retrySources : undefined,
+        projectSources: sources.selection,
         pluginIds: plugins.paused ? [] : plugins.selected,
         automaticApps,
         disableApps: plugins.paused || (!automaticApps && !plugins.selected.length),
@@ -595,7 +603,7 @@ function App({
       setFiles([]);
       setReviewWorkPlan(false);
       setAutomaticWorkApps(false);
-      setRetrySources(undefined);
+      setSourceChoice(undefined);
       setLinkedRun('');
       const url = new URL(location.href);
       if (url.searchParams.has('run')) {
@@ -1160,7 +1168,7 @@ function App({
           files={files}
           setFiles={setFiles}
           busy={busy || workBusy}
-          canSend={cloudAvailable && !work.checking &&
+          canSend={cloudAvailable && !work.checking && !sources.blocked &&
             (!workMode || !recovery || (recovery.state === 'missing' && !!recovery.attempt.body && !recovery.attempt.stopRequested))}
           workMode={workMode}
           submittingWork={work.pending}
@@ -1180,9 +1188,13 @@ function App({
             workMode && !work.running && (
               <WorkComposerOptions
                 disabled={busy || workBusy}
-                projectId={projectID}
+                projectId={workProject}
+                sources={sources}
                 projects={current ? undefined : projects.items}
-                onProject={setProjectID}
+                onProject={(id) => {
+                  if (id !== projectID) setSourceChoice(undefined);
+                  setProjectID(id);
+                }}
                 onNewProject={() => onProjects(undefined, true)}
                 files={files}
                 onFile={onLibraryAttach}

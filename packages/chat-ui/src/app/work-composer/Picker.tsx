@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Search } from 'lucide-react';
 
 export default function WorkPicker({
@@ -19,7 +19,47 @@ export default function WorkPicker({
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const id = useId();
+
+  useLayoutEffect(() => {
+    if (!open || disabled) return;
+    const position = () => {
+      const menu = panel.current;
+      const anchor = menu?.offsetParent;
+      if (!menu || !anchor) return;
+      const bounds = anchor.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const top = viewport?.offsetTop ?? 0;
+      const bottom = top + (viewport?.height ?? window.innerHeight);
+      const above = bounds.top - top - 18;
+      const below = bottom - bounds.bottom - 18;
+      const preferBelow = !!menu.closest('.empty-main');
+      const needed = Math.min(menu.scrollHeight + 2, 420);
+      const down = preferBelow
+        ? below >= needed || below >= above
+        : above < needed && below > above;
+      menu.style.top = down ? 'calc(100% + 6px)' : 'auto';
+      menu.style.bottom = down ? 'auto' : 'calc(100% + 6px)';
+      menu.style.maxHeight = Math.max(0, Math.min(420, down ? below : above)) + 'px';
+      menu.style.transform = '';
+      const rect = menu.getBoundingClientRect();
+      const shift = Math.max(12 - rect.left, Math.min(0, window.innerWidth - 12 - rect.right));
+      if (shift) menu.style.transform = 'translateX(' + shift + 'px)';
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    if (panel.current) observer.observe(panel.current);
+    window.addEventListener('resize', position);
+    window.visualViewport?.addEventListener('resize', position);
+    window.visualViewport?.addEventListener('scroll', position);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', position);
+      window.visualViewport?.removeEventListener('resize', position);
+      window.visualViewport?.removeEventListener('scroll', position);
+    };
+  }, [open, disabled]);
 
   function close(restoreFocus = false) {
     setOpen(false);
@@ -89,7 +129,7 @@ export default function WorkPicker({
         <span>{label}</span>
       </button>
       {open && !disabled && (
-        <div className="work-picker-panel" id={id} role="group" aria-label={label}>
+        <div ref={panel} className="work-picker-panel" id={id} role="group" aria-label={label}>
           {placeholder && (
             <label className="work-picker-search">
               <Search size={14} aria-hidden />
