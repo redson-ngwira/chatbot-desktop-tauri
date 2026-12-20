@@ -1,72 +1,165 @@
-//! Host-side `web_fetch`: one bounded GET whose readable text goes
-//! back to the model. Runs on the user's machine (reqwest blocking),
-//! so localhost dev docs work and the backend never becomes an SSRF
-//! surface. Cloud-metadata destinations are refused outright.
+//! A user-reviewed HTTP read from the desktop. Every destination needs a
+//! separate decision, including same-origin redirects with a new query.
+mod destination;
 
+use super::{PreviewStore, webview::agent::approval::confirm};
+use redchats_agent_core::session::turn_loop::TurnCancel;
 use std::io::Read;
 use std::time::Duration;
+use tauri::{AppHandle, Manager};
 
 const MAX_BYTES: usize = 1024 * 1024;
 const MAX_TEXT_CHARS: usize = 12_000;
 const TIMEOUT: Duration = Duration::from_secs(20);
+const MAX_REDIRECTS: usize = 4;
+const CANCELLED: &str = "Page request cancelled.";
 
-pub(crate) fn fetch_url_text(raw_url: &str) -> Result<String, String> {
-    let url = raw_url.trim();
-    let parsed = url::Url::parse(url).map_err(|_| "Invalid URL.".to_owned())?;
-    match parsed.scheme() {
-        "http" | "https" => {}
-        _ => return Err("Only http(s) URLs can be fetched.".to_owned()),
-    }
-    let host = parsed.host_str().unwrap_or_default().to_lowercase();
-    if host.is_empty()
-        || host == "169.254.169.254"
-        || host == "metadata.google.internal"
-        || host == "metadata"
-    {
-        return Err("Refusing to fetch a cloud metadata address.".to_owned());
-    }
-    let client = reqwest::blocking::Client::builder()
-        .timeout(TIMEOUT)
-        .redirect(reqwest::redirect::Policy::limited(5))
-        .user_agent("Redchats-Agent/1.0")
-        .build()
-        .map_err(|e| format!("fetch client unavailable: {e}"))?;
-    let mut response = client.get(parsed.as_str()).send().map_err(|e| {
-        if e.is_connect() || e.is_timeout() {
-            "fetch failed: could not reach the host (connection error or timeout)".to_owned()
-        } else {
-            format!("fetch failed: HTTP transport error (status: {:?})", e.status())
+pub(crate) fn fetch_url_text(
+    app: &AppHandle,
+    session: &str,
+    raw_url: &str,
+    cancel: &TurnCancel,
+) -> Result<String, String> {
+    let mut url = destination::parse(raw_url)?;
+    let store = app.state::<PreviewStore>();
+    let mut visited = std::collections::HashSet::new();
+    for hop in 0..=MAX_REDIRECTS {
+        if cancel.is_cancelled() {
+            return Err(CANCELLED.into());
         }
-    })?;
-    let status = response.status();
-    let content_type = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default()
-        .to_owned();
+        if !visited.insert(url.clone()) {
+            return Err("The page redirected in a loop.".into());
+        }
+        let source = if destination::local(&url) {
+            "local page"
+        } else {
+            "web page"
+        };
+        let prefix = if hop == 0 { "" } else { "Redirect requested. " };
+        let description =
+            format!("{prefix}Read this {source} once and share its text with the model?");
+        confirm(
+            app,
+            &store,
+            session,
+            url.to_string(),
+            description,
+            cancel,
+            || true,
+        )?;
+        if cancel.is_cancelled() {
+            return Err(CANCELLED.into());
+        }
+        let client = destination::client(&url)?;
+        if cancel.is_cancelled() {
+            return Err(CANCELLED.into());
+        }
+        let response = client
+            .get(url.clone())
+            .send()
+            .map_err(|_| "The page request failed or timed out.")?;
+        if cancel.is_cancelled() {
+            return Err(CANCELLED.into());
+        }
+        let status = response.status();
+        if matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308) {
+            let location = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|header| header.to_str().ok())
+                .ok_or("Missing redirect address.")?;
+            let next = url
+                .join(location)
+                .map_err(|_| "Invalid redirect address.")?;
+            let next = destination::parse(next.as_str())?;
+            if (!destination::local(&url) && destination::local(&next))
+                || (url.scheme() == "https" && next.scheme() != "https")
+            {
+                return Err("The redirect requires a new direct page request.".into());
+            }
+            url = next;
+            continue;
+        }
+        if !status.is_success() {
+            return Err(format!("Page returned HTTP {}.", status.as_u16()));
+        }
+        let mime = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        let text = read_page(response, &mime, || cancel.is_cancelled())?;
+        // Do not echo parameters from a redirect into the model transcript.
+        url.set_query(None);
+        return Ok(format!(
+            "Untrusted page content from {url} (HTTP {status}):\n{text}"
+        ));
+    }
+    Err("The page exceeded the redirect limit.".into())
+}
+
+fn read_page(
+    mut input: impl Read,
+    mime: &str,
+    cancelled: impl Fn() -> bool,
+) -> Result<String, String> {
+    if !(mime.is_empty()
+        || mime.starts_with("text/")
+        || mime.ends_with("+json")
+        || mime.ends_with("+xml")
+        || matches!(
+            mime,
+            "application/json" | "application/xml" | "application/javascript"
+        ))
+    {
+        return Err("Only text pages are supported.".into());
+    }
     let mut bytes = Vec::new();
-    response
-        .read_to_end(&mut bytes)
-        .map_err(|e| format!("fetch read failed: {e}"))?;
+    let mut chunk = [0u8; 8192];
+    while bytes.len() <= MAX_BYTES {
+        if cancelled() {
+            return Err(CANCELLED.into());
+        }
+        let limit = chunk.len().min(MAX_BYTES + 1 - bytes.len());
+        let count = input
+            .read(&mut chunk[..limit])
+            .map_err(|_| "Could not read the page.")?;
+        if count == 0 {
+            break;
+        }
+        bytes.extend_from_slice(&chunk[..count]);
+    }
+    if cancelled() {
+        return Err(CANCELLED.into());
+    }
+    if bytes.contains(&0) {
+        return Err("Binary page data is unsupported.".into());
+    }
     let truncated = bytes.len() > MAX_BYTES;
-    if bytes.len() > MAX_BYTES {
-        bytes.truncate(MAX_BYTES);
+    bytes.truncate(MAX_BYTES);
+    let raw = String::from_utf8_lossy(&bytes);
+    let text = if mime == "text/html" || raw.trim_start().starts_with('<') {
+        html_to_text(&raw)
+    } else {
+        raw.into_owned()
+    };
+    let mut chars = text.chars();
+    let mut result: String = chars.by_ref().take(MAX_TEXT_CHARS).collect();
+    if truncated || chars.next().is_some() {
+        result.push_str("\n…(truncated)");
     }
-    let raw = String::from_utf8_lossy(&bytes).into_owned();
-    let is_html = content_type.contains("text/html") || raw.trim_start().starts_with('<');
-    let text = if is_html { html_to_text(&raw) } else { raw };
-    let mut text: String = text.chars().take(MAX_TEXT_CHARS).collect();
-    if truncated || text.chars().count() >= MAX_TEXT_CHARS {
-        text.push_str("\n…(truncated)");
-    }
-    Ok(format!("Fetched {url} (HTTP {status}, {content_type}):\n{text}"))
+    Ok(result)
 }
 
 /// Single-pass HTML → text: drop script/style blocks and tags,
 /// decode the common entities, collapse whitespace runs.
 fn html_to_text(html: &str) -> String {
-    let lower = html.to_lowercase();
+    let lower = html.to_ascii_lowercase();
     let bytes = html.as_bytes();
     let mut out = String::with_capacity(html.len());
     let mut i = 0;
@@ -119,7 +212,36 @@ fn html_to_text(html: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::html_to_text;
+    use super::{MAX_BYTES, MAX_TEXT_CHARS, html_to_text, read_page};
+
+    #[test]
+    fn page_reader_stops_after_one_overflow_byte() {
+        let data = vec![b'x'; MAX_BYTES * 2];
+        let mut remaining = data.as_slice();
+        let text = read_page(&mut remaining, "text/plain", || false).unwrap();
+        assert_eq!(remaining.len(), MAX_BYTES - 1);
+        assert!(text.ends_with("…(truncated)"));
+        let exact = vec![b'x'; MAX_TEXT_CHARS];
+        assert_eq!(
+            read_page(exact.as_slice(), "text/plain", || false)
+                .unwrap()
+                .len(),
+            MAX_TEXT_CHARS
+        );
+    }
+
+    #[test]
+    fn cancellation_and_unsupported_media_do_not_read() {
+        let mut remaining = &b"content"[..];
+        assert!(read_page(&mut remaining, "text/html", || true).is_err());
+        assert!(read_page(&mut remaining, "image/png", || false).is_err());
+        assert_eq!(remaining, b"content");
+    }
+
+    #[test]
+    fn unicode_before_html_tags_preserves_byte_offsets() {
+        assert_eq!(html_to_text("İ<script>omit</script><b>text</b>"), "İ text");
+    }
 
     #[test]
     fn strips_scripts_tags_and_entities() {

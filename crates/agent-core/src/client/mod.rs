@@ -97,7 +97,7 @@ pub trait ModelClient {
 
     /// Fetch `url` and return readable text (HTML stripped), bounded.
     /// Default: unavailable in this host.
-    fn fetch_url(&self, _url: &str) -> Result<String, String> {
+    fn fetch_url(&self, _url: &str, _cancel: &crate::session::turn_loop::TurnCancel) -> Result<String, String> {
         Err("Web fetching is unavailable in this host.".into())
     }
 

@@ -64,6 +64,7 @@ impl GatewayConversationClient {
                 .post(&url)
                 .header(reqwest::header::COOKIE, cookie.clone())
                 .header(reqwest::header::ACCEPT, MEDIA_TYPE)
+                .header("X-Redchats-Desktop-Web-Fetch", if tools.iter().any(|tool| tool.name == "web_fetch") { "review" } else { "off" })
                 .json(&body);
             if read_only {
                 request = request.header("X-Redchats-Desktop-Tool-Mode", "read-only");

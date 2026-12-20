@@ -68,8 +68,9 @@ impl ModelClient for DeltaTapClient {
         self.app.is_some()
     }
 
-    fn fetch_url(&self, url: &str) -> Result<String, String> {
-        crate::preview::web_fetch::fetch_url_text(url)
+    fn fetch_url(&self, url: &str, cancel: &redchats_agent_core::session::turn_loop::TurnCancel) -> Result<String, String> {
+        let app = self.app.as_ref().ok_or("Page approval is unavailable in this host.")?;
+        crate::preview::web_fetch::fetch_url_text(app, &self.session_id, url, cancel)
     }
 
     fn can_inspect_preview(&self) -> bool {

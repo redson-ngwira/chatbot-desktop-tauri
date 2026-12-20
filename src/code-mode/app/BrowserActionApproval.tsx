@@ -58,9 +58,10 @@ export default function BrowserActionApproval({ sessions }: { sessions: SessionI
 
   return (
     <section className="cm-browser-approval" aria-label="Browser action approval" aria-live="polite">
-      <div>
+      <div key={request.id}>
         <strong>{request.description}</strong>
-        <p>{request.origin}{conversation ? ` · ${conversation.title}` : ''}</p>
+        <code dir="ltr" tabIndex={0}>{request.origin}</code>
+        {conversation && <p>Session · <bdi>{conversation.title}</bdi></p>}
         {error?.id === request.id ? <p role="alert">{error.detail}</p> : null}
       </div>
       <button type="button" disabled={sending === request.id} onClick={() => void submit(false)}>Deny</button>
