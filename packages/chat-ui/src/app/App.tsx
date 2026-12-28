@@ -314,6 +314,7 @@ function App({
         model: string;
         mode: string;
         fileIds: string[];
+        attachmentOrder?: Array<{ id: string } | { name: string; content: string }>;
         projectSources: typeof sourceChoice;
         reviewPlan: boolean;
         requiresReview: boolean;
@@ -321,7 +322,11 @@ function App({
         signal: controller.signal,
       });
       if (restored.conversationId !== current?.id) return;
-      const results = await Promise.allSettled(savedFiles(restored.fileIds));
+      const order = restored.attachmentOrder ?? restored.fileIds.map((id) => ({ id }));
+      const results = await Promise.allSettled(order.map(async (entry) => {
+        if ('id' in entry) return (await libraryAPI.file(entry.id, 0, controller.signal)).file;
+        return { name: entry.name, content: entry.content, mime: 'text/plain' };
+      }));
       if (controller.signal.aborted) return;
       if (retryDraft.current.draft.trim() || retryDraft.current.files.length) {
         clearRetryLink();
@@ -329,7 +334,7 @@ function App({
         return;
       }
       const available = results.flatMap((result) =>
-        result.status === 'fulfilled' ? [result.value.file] : [],
+        result.status === 'fulfilled' ? [result.value] : [],
       );
       setFiles(available);
       setDraft(restored.content);
@@ -357,9 +362,6 @@ function App({
         activeURL.searchParams.delete('retry');
         history.replaceState(history.state, '', activeURL.pathname + activeURL.search + activeURL.hash);
       }
-    }
-    function savedFiles(ids: string[]) {
-      return ids.map((id) => libraryAPI.file(id, 0, controller.signal));
     }
     void restore().catch((err) => {
       if (!controller.signal.aborted) notify(err instanceof Error ? err.message : 'Could not restore the task.');
