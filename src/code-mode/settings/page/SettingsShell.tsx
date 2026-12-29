@@ -8,7 +8,7 @@ import { Input } from '../../ui/index.ts';
 import { userInitials } from '../../sidebar/model.ts';
 import { isTauriEnvironment } from '../../app/tauriEnv.ts';
 import {
-  filterSettingsNav, settingsTitle,
+  filterSettingsNav, settingsTitle, SETTINGS_NAV,
 } from './controlsLogic.ts';
 import AppearanceSection from './sections/AppearanceSection.tsx';
 import AgentsSection from './sections/AgentsSection.tsx';
@@ -19,7 +19,8 @@ import BrowserSection from './sections/BrowserSection.tsx';
 import CodeIntelligenceSection from './sections/CodeIntelligenceSection.tsx';
 import BetaSection from './sections/BetaSection.tsx';
 import PlanUsageSection from './sections/PlanUsageSection.tsx';
-import EmptySection from './sections/EmptySection.tsx';
+import { GroupCard, SettingRow, SettingText, SettingsSelect, Toggle } from './controls.tsx';
+import { useStoredSetting, browserSettingStorage, readSetting } from './storedSetting.ts';
 import './settingsPage.css';
 
 const NAV_ICONS: Record<string, typeof SettingsIcon> = {
@@ -35,6 +36,31 @@ const NAV_ICONS: Record<string, typeof SettingsIcon> = {
   beta: FlaskConical,
 };
 
+const sectionNames = SETTINGS_NAV.map((entry) => entry.label);
+
+function GeneralSection() {
+  const [modifier, setModifier] = useStoredSetting('general.modifierToSend', false);
+  const [start, setStart] = useStoredSetting('general.firstSection', 'Appearance');
+  return (
+    <>
+      <GroupCard label="Composer">
+        <SettingRow>
+          <SettingText label="Enter inserts a new line"
+            desc="Use Ctrl or Command with Enter to send. During a task, the same shortcut queues your message." />
+          <Toggle label="Enter inserts a new line" checked={modifier === true} onChange={setModifier} />
+        </SettingRow>
+      </GroupCard>
+      <GroupCard label="Navigation">
+        <SettingRow>
+          <SettingText label="Open settings to" desc="Choose the first section you see when opening settings." />
+          <SettingsSelect label="First settings section" options={sectionNames}
+            value={sectionNames.includes(start) ? start : 'Appearance'} onChange={setStart} />
+        </SettingRow>
+      </GroupCard>
+    </>
+  );
+}
+
 function SectionContent({ id }: { id: string }) {
   switch (id) {
     case 'appearance': return <AppearanceSection />;
@@ -46,7 +72,7 @@ function SectionContent({ id }: { id: string }) {
     case 'browser-network': return <BrowserSection />;
     case 'code-intelligence': return <CodeIntelligenceSection />;
     case 'beta': return <BetaSection />;
-    default: return <EmptySection label={settingsTitle(id)} />;
+    default: return <GeneralSection />;
   }
 }
 
@@ -104,7 +130,10 @@ export default function SettingsShell({
 }) {
   const sessionLabel = useSessionUserLabel();
   const displayName = userName?.trim() ? userName : sessionLabel;
-  const [section, setSection] = useState('appearance');
+  const [section, setSection] = useState(() => {
+    const preference = readSetting(browserSettingStorage(), 'general.firstSection', 'Appearance');
+    return SETTINGS_NAV.find((entry) => entry.label === preference)?.id ?? 'appearance';
+  });
   const [query, setQuery] = useState('');
   const items = filterSettingsNav(query);
 

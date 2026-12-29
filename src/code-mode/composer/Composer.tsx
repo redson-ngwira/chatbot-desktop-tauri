@@ -5,6 +5,7 @@ import AttachButton from './AttachButton.tsx';
 import { AttachmentChips, ContextChips, QueuedChips } from './AttachmentChips.tsx';
 import { uploadAttachment } from '../bridge/ports/upload.ts';
 import MentionMenu, { DEMO_FILES, type MentionFile } from './MentionMenu.tsx';
+import { browserSettingStorage, readSetting } from '../settings/page/storedSetting.ts';
 import ModePanel, { MODE_META } from './ModePanel.tsx';
 import McpPanel from './McpPanel.tsx';
 import ModelMenu, { DEMO_MODELS } from './ModelMenu.tsx';
@@ -153,8 +154,11 @@ export default function Composer({
     }
     if ((e.metaKey || e.ctrlKey) && e.key === '/') { e.preventDefault(); cycleModel(1); return; }
     if (e.target === textareaRef.current && e.key === 'Enter') {
+      if (e.nativeEvent.isComposing) return;
+      const modifier = readSetting<boolean>(browserSettingStorage(), 'general.modifierToSend', false) === true;
+      if (modifier && !e.ctrlKey && !e.metaKey) return;
       const action = resolveSendKey({
-        key: e.key, isSending, metaKey: e.metaKey, ctrlKey: e.ctrlKey,
+        key: e.key, isSending, metaKey: !modifier && e.metaKey, ctrlKey: !modifier && e.ctrlKey,
         shiftKey: e.shiftKey, hasText,
       });
       if (action === 'send' || action === 'force-send' || action === 'queue-or-steer') {
