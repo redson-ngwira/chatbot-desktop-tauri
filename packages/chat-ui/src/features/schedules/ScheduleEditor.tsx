@@ -106,7 +106,7 @@ export default function ScheduleEditor({
       triggerCondition: eventTrigger ? condition.trim() : '',
       weekdaysOnly: !eventTrigger && repeat === 'weekdays',
       endAt,
-      webSearch,
+      webSearch: mode !== 'image' && webSearch,
     });
   }
 
@@ -262,14 +262,27 @@ export default function ScheduleEditor({
             ))}
           </select>
         </label>
-        <label className="schedule-web-search">
+        {(session.capabilities?.imageGeneration || mode === 'image') && (
+          <label className="work-field">
+            <input
+              type="checkbox"
+              checked={mode === 'image'}
+              onChange={(event) => setMode(event.target.checked ? 'image' : 'chat')}
+            />
+            Generate an image each run
+          </label>
+        )}
+        {mode === 'image' && (
+          <p>Each run uses your image provider quota. Only the task description is sent.</p>
+        )}
+        {mode !== 'image' && <label className="schedule-web-search">
           <input
             type="checkbox"
             checked={webSearch}
             onChange={(event) => setWebSearch(event.target.checked)}
           />
           Search the web during runs
-        </label>
+        </label>}
       </details>
       {timeError && (
         <p role="alert" className="work-error">

@@ -282,7 +282,7 @@ export default function Composer({
         />
         {skillsSlot}
         {pluginsSlot}
-        {mode !== 'chat' && mode !== 'image' && (
+        {mode !== 'chat' && (
           <div className="creation-bar">
             <span>{creationModeLabels[mode]}</span>
             <button
@@ -317,10 +317,10 @@ export default function Composer({
               appsMenu={mode === 'image' ? undefined : appsMenu}
               skillsMenu={mode === 'image' ? undefined : skillsMenu}
               onImage={
-                !workMode && canImage && mode !== 'image'
+                canImage && mode !== 'image'
                   ? () => {
-                      setMode('chat');
-                      if (!draft.trim()) setDraft('Create an image of ');
+                      setMode('image');
+                      setWebSearch(false);
                       requestAnimationFrame(() => text.current?.focus());
                     }
                   : undefined
@@ -371,7 +371,7 @@ export default function Composer({
             }}
             aria-label={workMode ? "Describe the task" : "Message Redchats"}
             readOnly={submittingWork}
-            placeholder={workMode ? 'Describe the result you want…' : 'Write a message…'}
+            placeholder={mode === 'image' ? 'Describe the image you want…' : workMode ? 'Describe the result you want…' : 'Write a message…'}
             rows={1}
             maxLength={32000}
             value={draft}

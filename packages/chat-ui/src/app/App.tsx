@@ -577,7 +577,17 @@ function App({
       notify('Remove the selected apps or choose a model with app support.');
       return;
     }
-    const automaticApps = automaticWorkApps && !plugins.paused && composerCanUseTools;
+    if (mode === 'image') {
+      if (!content || files.some((file) => !file.mime?.startsWith('image/'))) {
+        notify('Describe the image and attach only image references.');
+        return;
+      }
+      if ((!plugins.paused && plugins.selected.length) || skills.selected.some((skill) => !skill.automatic)) {
+        notify('Switch back to Chat response and remove selected apps and skills first.');
+        return;
+      }
+    }
+    const automaticApps = mode !== 'image' && automaticWorkApps && !plugins.paused && composerCanUseTools;
     try {
       const submitted = draftSignature(draft, files);
       const next = await work.start({
@@ -1387,8 +1397,8 @@ function App({
                 onImage={
                   !!session.user && !voiceOpen && composerFeatures.canImage
                     ? () => {
-                        setMode('chat');
-                        if (!draft.trim()) setDraft('Create an image of ');
+                        setMode('image');
+                        setWebSearch(false);
                         window.dispatchEvent(new Event('chat:focus'));
                       }
                     : undefined
