@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 export type WordBlock = {
   style: string;
@@ -8,20 +8,27 @@ export type WordBlock = {
   header?: boolean;
 };
 
-function ContentBlock({ block }: { block: WordBlock }) {
+function ContentBlock({ block, query }: { block: WordBlock; query: string }) {
+  function highlight(value = '') {
+    if (!query) return value;
+    const pattern = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return value.split(new RegExp('(' + pattern + ')', 'gi')).map((part, i) =>
+      i % 2 ? <mark key={i}>{part}</mark> : part,
+    );
+  }
   switch (block.style) {
     case 'title':
-      return <h3 className="word-page-title">{block.text}</h3>;
+      return <h3 className="word-page-title">{highlight(block.text)}</h3>;
     case 'heading':
-      return <h4>{block.text}</h4>;
+      return <h4>{highlight(block.text)}</h4>;
     case 'subheading':
-      return <h5>{block.text}</h5>;
+      return <h5>{highlight(block.text)}</h5>;
     case 'quote':
-      return <blockquote>{block.text}</blockquote>;
+      return <blockquote>{highlight(block.text)}</blockquote>;
     case 'code':
       return (
         <pre>
-          <code>{block.text}</code>
+          <code>{highlight(block.text)}</code>
         </pre>
       );
     case 'image':
@@ -37,7 +44,7 @@ function ContentBlock({ block }: { block: WordBlock }) {
                 <tr>
                   {header.map((cell, index) => (
                     <th key={index} scope="col">
-                      {cell}
+                      {highlight(cell)}
                     </th>
                   ))}
                 </tr>
@@ -47,7 +54,7 @@ function ContentBlock({ block }: { block: WordBlock }) {
               {(header ? rows.slice(1) : rows).map((row, i) => (
                 <tr key={i}>
                   {row.map((cell, j) => (
-                    <td key={j}>{cell}</td>
+                    <td key={j}>{highlight(cell)}</td>
                   ))}
                 </tr>
               ))}
@@ -56,19 +63,52 @@ function ContentBlock({ block }: { block: WordBlock }) {
         </div>
       );
     default:
-      return <p data-style={block.style}>{block.text}</p>;
+      return <p data-style={block.style}>{highlight(block.text)}</p>;
   }
 }
 
 export default function WordPreview({ pages }: { pages: WordBlock[][] }) {
   const [active, setActive] = useState(0);
-  const index = Math.min(active, pages.length - 1);
-  if (index < 0) return null;
+  const [search, setSearch] = useState('');
+  const [size, setSize] = useState(100);
+  const reader = useRef<HTMLDivElement>(null);
+  const query = search.trim();
+  const matches = useMemo(() => {
+    const needle = query.toLowerCase();
+    return pages.map((_, i) => i).filter(i => !needle || pages[i].some(block =>
+      block.text?.toLowerCase().includes(needle) ||
+      block.rows?.some(row => row.some(cell => cell.toLowerCase().includes(needle))),
+    ));
+  }, [pages, query]);
+  const index = matches.includes(active) ? active : matches[0] ?? 0;
+  const position = matches.indexOf(index);
+  useEffect(() => {
+    const target = reader.current?.querySelector('article mark') ?? reader.current?.querySelector('article');
+    target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    reader.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  }, [index, query]);
+  if (!pages.length) return <p>No readable pages.</p>;
   return (
-    <div className={pages.length > 1 ? 'word-preview word-preview-paged' : 'word-preview'}>
+    <div className="word-reader" ref={reader}>
+      <div className="word-tools" role="group" aria-label="Reading controls">
+        <input type="search" placeholder="Find in document" aria-label="Find in document"
+          value={search} onChange={e => setSearch(e.target.value)} />
+        <button type="button" disabled={position <= 0} aria-label="Previous page"
+          onClick={() => setActive(matches[position - 1])}>‹</button>
+        {matches.length ? (
+          <select aria-label="Go to page" value={index} onChange={e => setActive(Number(e.target.value))}>
+            {matches.map(i => <option key={i} value={i}>Page {i + 1} of {pages.length}</option>)}
+          </select>
+        ) : <span role="status">No matches</span>}
+        <button type="button" disabled={position + 1 >= matches.length} aria-label="Next page"
+          onClick={() => setActive(matches[position + 1])}>›</button>
+        <button type="button" disabled={size <= 80} aria-label="Decrease text size" onClick={() => setSize(size - 10)}>A−</button>
+        <button type="button" disabled={size >= 160} aria-label="Increase text size" onClick={() => setSize(size + 10)}>A+</button>
+      </div>
+      {!!matches.length && <div className={pages.length > 1 ? 'word-preview word-preview-paged' : 'word-preview'}>
       {pages.length > 1 && (
         <nav className="word-pages" aria-label="Document pages">
-          {pages.map((page, i) => (
+          {matches.map(i => (
             <button
               type="button"
               key={i}
@@ -76,7 +116,7 @@ export default function WordPreview({ pages }: { pages: WordBlock[][] }) {
               onClick={() => setActive(i)}
             >
               <span className="word-page-miniature" aria-hidden="true">
-                {page.slice(0, 7).map((block, j) => (
+                {pages[i].slice(0, 7).map((block, j) => (
                   <span key={j} className="word-page-miniature-block" data-style={block.style}>
                     {block.image ? (
                       <img src={block.image} alt="" loading="lazy" />
@@ -95,11 +135,12 @@ export default function WordPreview({ pages }: { pages: WordBlock[][] }) {
           ))}
         </nav>
       )}
-      <article className="word-page" aria-label={'Document page ' + (index + 1)}>
+      <article style={{ fontSize: size / 100 + "rem" }} className="word-page" aria-label={'Document page ' + (index + 1)}>
         {pages[index].map((block, i) => (
-          <ContentBlock block={block} key={i} />
+          <ContentBlock query={query} block={block} key={i} />
         ))}
       </article>
+      </div>}
     </div>
   );
 }

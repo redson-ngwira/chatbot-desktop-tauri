@@ -50,7 +50,7 @@ export default function DocumentPreview({ id, name, onSuggest }: {
   const language = name ? sourceFileType(name)?.syntax : undefined;
   return (
     <section className="library-document-preview" aria-label="File content preview">
-      {hasWordPages && data.pages && <WordPreview pages={data.pages} />}
+      {hasWordPages && data.pages && <WordPreview key={id} pages={data.pages} />}
       {!hasWordPages &&
         data.text !== undefined &&
         (data.kind === 'markdown' ? (

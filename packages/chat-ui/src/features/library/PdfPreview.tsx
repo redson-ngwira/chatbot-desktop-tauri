@@ -22,7 +22,8 @@ export default function PdfPreview({ url, name }: { url: string; name: string })
   const [loadError, setLoadError] = useState('');
   const [pageError, setPageError] = useState('');
   const [loadingPage, setLoadingPage] = useState(false);
-  const [scale, setScale] = useState(1.25);
+  const [scale, setScale] = useState(1);
+  const [width, setWidth] = useState(0);
   const [active, setActive] = useState(1);
   const [pageInput, setPageInput] = useState('1');
   const [attempt, setAttempt] = useState(0);
@@ -34,6 +35,7 @@ export default function PdfPreview({ url, name }: { url: string; name: string })
     let task: ReturnType<typeof getDocument> | undefined;
     setLoaded(undefined);
     setLoadError('');
+    setScale(1);
     async function open() {
       if (isNativeClient()) {
         const response = await clientFetch(url, { signal: controller.signal });
@@ -63,7 +65,17 @@ export default function PdfPreview({ url, name }: { url: string; name: string })
   }, [url, attempt]);
 
   useEffect(() => {
-    if (!pdf || !host.current) return;
+    const panel = host.current?.parentElement;
+    if (!pdf || !panel) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setWidth(Math.floor(entry.contentRect.width));
+    });
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [pdf]);
+
+  useEffect(() => {
+    if (!pdf || !host.current || width < 1) return;
     const container = host.current;
     const canvas = document.createElement('canvas');
     let cancelled = false;
@@ -74,7 +86,16 @@ export default function PdfPreview({ url, name }: { url: string; name: string })
       .getPage(active)
       .then(async (page) => {
         if (cancelled) return;
-        const viewport = page.getViewport({ scale });
+        const base = page.getViewport({ scale: 1 });
+        const fit = (width / base.width) * scale;
+        const resolution = Math.min(
+          fit * window.devicePixelRatio,
+          4096 / Math.max(base.width, base.height),
+          Math.sqrt(6000000 / (base.width * base.height)),
+        );
+        const viewport = page.getViewport({ scale: resolution });
+        canvas.style.width = Math.round(base.width * fit) + 'px';
+        canvas.style.height = Math.round(base.height * fit) + 'px';
         canvas.width = Math.ceil(viewport.width);
         canvas.height = Math.ceil(viewport.height);
         canvas.className = 'pdf-page-canvas';
@@ -102,7 +123,7 @@ export default function PdfPreview({ url, name }: { url: string; name: string })
       render?.cancel();
       canvas.remove();
     };
-  }, [pdf, active, scale]);
+  }, [pdf, active, scale, width]);
 
   function goTo(page: number) {
     const next = Number.isInteger(page) ? Math.min(pages, Math.max(1, page)) : active;
@@ -190,7 +211,9 @@ export default function PdfPreview({ url, name }: { url: string; name: string })
           >
             −
           </button>
-          <span>{Math.round(scale * 100)}%</span>
+          <button type="button" className="pdf-fit" aria-label="Fit page to width" onClick={() => setScale(1)}>
+            {scale === 1 ? 'Fit' : Math.round(scale * 100) + '%'}
+          </button>
           <button
             type="button"
             onClick={() => setScale((value) => Math.min(2.5, value + 0.25))}

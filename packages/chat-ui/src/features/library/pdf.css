@@ -109,3 +109,21 @@
   text-align: center;
   font: inherit;
 }
+
+.pdf-pages {
+  align-items: flex-start;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.pdf-page-host {
+  flex: none;
+  margin-inline: auto;
+  max-width: none;
+}
+.pdf-page-host canvas {
+  display: block;
+  max-width: none;
+}
+.pdf-controls .pdf-fit { width: 54px; font-size: 13px; }
+.pdf-pages > p { align-self: center; }
