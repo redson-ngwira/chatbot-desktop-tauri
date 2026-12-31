@@ -95,7 +95,7 @@ export default function WorkComposerOptions({
       <Sources key={projectId} state={sources} disabled={disabled} />
       {onLibrary && (
         <WorkPicker
-          label="Files"
+          label={files.length ? 'Files · ' + files.length : 'Files'}
           icon={<Library size={15} />}
           disabled={disabled}
           placeholder="Search Library"
@@ -126,7 +126,7 @@ export default function WorkComposerOptions({
         onClick={() => onReviewPlan(!reviewPlan)}
       >
         {reviewPlan ? <Check size={15} aria-hidden /> : <ListChecks size={15} aria-hidden />}
-        <span>Review plan first</span>
+        <span>{reviewPlan ? 'Review before starting' : 'Review plan first'}</span>
       </button>
     </div>
   );

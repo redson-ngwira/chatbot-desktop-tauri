@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Keyboard, LoaderCircle, Mic, MicOff, PhoneOff, Square, Volume2 } from 'lucide-react';
 import { api } from '../../shared/lib/api';
 import type { Conversation, Message } from '../../shared/types';
-import NavigationGlyph from '../../shared/brand/NavigationGlyph';
+import { DeviceVoice, deviceVoice } from './device';
 import { stopPlayback } from './playback';
 import { StandardVoice } from './standard';
 import { RealtimeVoice } from './realtime';
@@ -32,7 +32,7 @@ export default function VoiceDock(props: Props) {
   const connection = useRef<VoiceConnection | undefined>(undefined);
   const [options, setOptions] = useState<Options>();
   const [phase, setPhase] = useState<VoicePhase>('connecting');
-  const [mode, setMode] = useState<'live' | 'standard'>('standard');
+  const [mode, setMode] = useState<'live' | 'standard' | 'device'>('standard');
   const [muted, setMuted] = useState(false);
   const [error, setError] = useState('');
   const [user, setUser] = useState('');
@@ -59,10 +59,24 @@ export default function VoiceDock(props: Props) {
       saved: (conversation, messages) => latest.current.onSaved(conversation, messages),
     };
     void api<Options>('/voice/options', { signal: controller.signal })
+      .catch(error => {
+        if (!deviceVoice() || controller.signal.aborted) throw error;
+        return { realtime: false, standard: false, dictation: false };
+      })
       .then(async (value) => {
         if (!alive) return;
         setOptions(value);
         const live = value.realtime && !forceStandard.current;
+        if (!live && !value.standard && deviceVoice()) {
+          const voice = new DeviceVoice(callbacks, text => latest.current.onTurn(text), () => latest.current.onStopTurn());
+          connection.current = voice;
+          setActiveVoice(voice);
+          setMode('device');
+          setMuted(false);
+          setError('');
+          await voice.start();
+          return;
+        }
         if (!live && !value.standard)
           throw new Error('Voice is not configured on this server. You can continue in text.');
         setMode(live ? 'live' : 'standard');
@@ -111,6 +125,7 @@ export default function VoiceDock(props: Props) {
       void connection.current?.close();
     };
   }, [retry]);
+  const micOff = mode === 'device' ? phase !== 'listening' : muted;
   const label = muted
     ? 'Microphone muted'
     : {
@@ -118,19 +133,20 @@ export default function VoiceDock(props: Props) {
         listening: 'Listening',
         thinking: 'Thinking…',
         speaking: 'Speaking',
-        muted: 'Microphone muted',
+        muted: mode === 'device' ? 'Tap the mic to talk' : 'Microphone muted',
         error: 'Voice could not connect',
       }[phase];
   return (
     <section className="voice-dock" aria-label="Voice conversation">
       <div className="voice-dock-header">
         <span className={`voice-indicator ${muted ? 'muted' : phase}`} aria-hidden="true">
-          <NavigationGlyph name="voice" size={24} />
+          <span className="voice-bars"><i /><i /><i /><i /><i /></span>
         </span>
         <div>
           <strong role="status">{label}</strong>
           <small>
-            {mode === 'live'
+            {mode === 'device' ? 'Browser voice · Your browser may process audio online.'
+              : mode === 'live'
               ? 'Live voice · browsing and file tools unavailable'
               : 'Standard voice · replies take a moment'}
           </small>
@@ -163,16 +179,16 @@ export default function VoiceDock(props: Props) {
       <div className="voice-dock-controls">
         <button
           className={`icon-button ${muted ? 'voice-muted' : ''}`}
-          aria-label={muted ? 'Unmute microphone' : 'Mute microphone'}
-          aria-pressed={muted}
-          disabled={phase === 'connecting' || phase === 'error'}
+          aria-label={micOff ? 'Start microphone' : 'Mute microphone'}
+          aria-pressed={micOff}
+          disabled={phase === 'connecting' || phase === 'error' || (mode === 'device' && (phase === 'thinking' || phase === 'speaking'))}
           onClick={() => {
-            const value = !muted;
-            setMuted(value);
+            const value = !micOff;
+            if (mode !== 'device') setMuted(value);
             connection.current?.mute(value);
           }}
         >
-          {muted ? <MicOff size={20} /> : <Mic size={20} />}
+          {micOff ? <MicOff size={20} /> : <Mic size={20} />}
         </button>
         {(phase === 'speaking' || phase === 'thinking') && (
           <button className="voice-interrupt" onClick={() => connection.current?.interrupt()}>
@@ -224,11 +240,11 @@ export default function VoiceDock(props: Props) {
             value={text}
             maxLength={8000}
             onChange={(event) => setText(event.target.value)}
-            disabled={phase === 'connecting' || phase === 'error'}
+            disabled={phase === 'connecting' || phase === 'error' || (mode === 'device' && (phase === 'thinking' || phase === 'speaking'))}
           />
           <button
             className="secondary-button small"
-            disabled={!text.trim() || phase === 'connecting' || phase === 'error'}
+            disabled={!text.trim() || phase === 'connecting' || phase === 'error' || (mode === 'device' && (phase === 'thinking' || phase === 'speaking'))}
           >
             Send
           </button>

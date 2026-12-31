@@ -138,3 +138,87 @@
   object-fit: contain;
   flex-shrink: 0;
 }
+
+.guest-page, .account-page {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  overflow: auto;
+  padding: 0 clamp(16px, 4vw, 48px) max(16px, env(safe-area-inset-bottom));
+}
+.guest-page[hidden] { display: none; }
+.guest-page header, .guest-page header span, .account-back {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.guest-page header {
+  padding: 18px 0;
+  gap: 14px;
+}
+.guest-page header span {
+  margin-right: auto;
+  font-weight: 650;
+  letter-spacing: -.04em;
+  font-size: 19px;
+}
+.guest-page header button, .account-back { min-height: 44px; }
+.guest-page header .primary-button, .guest-page .ephemeral-note .primary-button {
+  border-radius: 24px;
+  padding: 0 18px;
+  min-height: 42px;
+}
+.guest-page .ephemeral-chat {
+  flex: 1;
+  min-height: 0;
+  width: min(100%, 740px);
+  justify-content: center;
+  padding-bottom: min(10vh, 85px);
+}
+.guest-page .ephemeral-chat:has(.ephemeral-transcript) {
+  justify-content: flex-end;
+  padding-bottom: 0;
+}
+.guest-page .ephemeral-transcript { max-height: none; flex: 1; min-height: 0; }
+.guest-intro h1, .account-form h1 {
+  text-align: center;
+  letter-spacing: -.04em;
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 550;
+  margin: 0 0 18px;
+}
+.guest-page .ephemeral-composer {
+  border-radius: 26px;
+  padding: 12px;
+  box-shadow: var(--composer-shadow);
+}
+.guest-page .ephemeral-composer textarea { resize: none; font-size: 16px; }
+.guest-page .ephemeral-send { width: 40px; height: 40px; }
+.guest-page .ephemeral-note { margin: 0; }
+.guest-page .ephemeral-note button + button { margin-left: 22px; }
+.account-back { align-self: flex-start; margin-top: 16px; }
+.account-form {
+  margin: auto;
+  width: min(100%, 380px);
+  padding: 28px 0 64px;
+  overflow-wrap: anywhere;
+}
+.account-form .auth-brand { justify-content: center; margin: 0 0 24px; }
+.account-form h1 { font-size: 30px; margin-bottom: 8px; }
+.account-form .modal-description { text-align: center; color: var(--muted); margin: 0 0 26px; }
+.account-form .primary-button, .account-form .auth-provider-button {
+  min-height: 50px;
+  border-radius: 25px;
+  width: 100%;
+}
+.account-form .form-stack input { min-height: 50px; font-size: 16px; }
+.account-form .auth-secondary button { min-height: 40px; font-size: 15px; }
+@media (max-width: 480px) {
+  .guest-page header { gap: 10px; }
+  .guest-page header span { font-size: 17px; gap: 6px; }
+  .guest-page header .primary-button { padding: 0 14px; }
+  .account-form { padding-bottom: 30px; }
+}

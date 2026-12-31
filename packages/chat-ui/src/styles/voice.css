@@ -220,3 +220,30 @@
     width: calc(100vw - 24px);
   }
 }
+
+.voice-dock .voice-indicator { border-radius: 50%; width: 48px; height: 48px; }
+.voice-bars { display: flex; height: 26px; align-items: center; gap: 3px; }
+.voice-bars i { width: 3px; height: 6px; background: currentColor; border-radius: 5px; }
+.voice-bars i:nth-child(2n) { height: 14px; }
+.voice-bars i:nth-child(3) { height: 21px; }
+.voice-indicator.listening, .voice-indicator.speaking { background: var(--text); color: var(--bg); }
+@media (prefers-reduced-motion: no-preference) {
+  .voice-indicator:is(.listening,.speaking,.thinking) i {
+    animation: speech-wave .85s ease-in-out infinite alternate;
+    transform-origin: center;
+  }
+  .voice-indicator.speaking i { animation-duration: .39s; }
+  .voice-indicator.thinking i { animation-duration: 1.3s; }
+  .voice-bars i:nth-child(2) { animation-delay: -.64s; }
+  .voice-bars i:nth-child(3) { animation-delay: -.22s; }
+  .voice-bars i:nth-child(4) { animation-delay: -.48s; }
+  .voice-bars i:nth-child(5) { animation-delay: -.31s; }
+  @keyframes speech-wave { from { transform: scaleY(.38); } to { transform: scaleY(1.28); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-indicator.speaking { animation: none; }
+}
+.speech-player { border-radius: 20px; box-shadow: 0 6px 28px #0001; }
+.speech-player-controls .icon-button:first-child { background: var(--text); color: var(--bg); border-radius: 50%; }
+.speech-player-controls .speech-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.speech-player-controls input { min-height: 34px; cursor: pointer; }

@@ -105,7 +105,7 @@ export default function LibraryToolbar({
           </Dropdown.Trigger>
           <Dropdown.Portal>
             <Dropdown.Content className="library-menu" align="end" sideOffset={8}>
-              {section !== 'folders' && (
+              {!page && section !== 'folders' && (
                 <>
                   <Dropdown.Label className="library-menu-label">Source</Dropdown.Label>
                   <Dropdown.RadioGroup
@@ -210,6 +210,17 @@ export default function LibraryToolbar({
           </Dropdown.Root>
         )}
       </div>
+      {page && section !== 'folders' && (
+        <div className="library-origins" role="group" aria-label="File source">
+          {(['all', 'generated', 'uploaded'] as const).map(origin => (
+            <button key={origin} type="button" aria-pressed={filters.origin === origin}
+              disabled={busy || uploading}
+              onClick={() => setFilters({ ...filters, search: state.query, origin })}>
+              {origin === 'all' ? 'Everything' : origin === 'generated' ? 'Created with AI' : 'Uploads'}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="library-filters">
         <nav aria-label="File categories">
           {folders && (
@@ -257,7 +268,7 @@ export default function LibraryToolbar({
         )}
       </div>
       {section !== 'folders' &&
-        (filters.origin !== 'all' || filters.starred || state.query.trim()) && (
+        (filters.origin !== 'all' || filters.starred || state.query.trim() || filters.kind !== 'all' || filters.sort !== 'newest') && (
           <div className="library-applied-filters">
             <span>
               {filters.origin === 'generated'
@@ -266,12 +277,14 @@ export default function LibraryToolbar({
                   ? 'Uploaded files'
                   : 'All sources'}
               {filters.starred ? ' in favorites' : ''}
+              {filters.kind !== 'all' && ' · ' + kinds.find(item => item.id === filters.kind)?.label}
+              {filters.sort !== 'newest' && (filters.sort === 'name' ? ' · By name' : ' · Oldest first')}
             </span>
             <button
               type="button"
               onClick={() => {
                 state.setQuery('');
-                setFilters({ ...filters, search: '', origin: 'all', starred: false });
+                setFilters({ ...filters, search: '', origin: 'all', starred: false, kind: 'all', sort: 'newest' });
               }}
             >
               Clear filters

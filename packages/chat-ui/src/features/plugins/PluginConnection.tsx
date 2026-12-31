@@ -216,8 +216,8 @@ export default function PluginConnection({
               <input
                 type="search"
                 value={query}
-                placeholder="Search app tools"
-                aria-label="Search app tools"
+                placeholder="Search plugin tools"
+                aria-label="Search plugin tools"
                 onChange={(event) => setQuery(event.target.value)}
               />
             </label>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { WorkRun } from './useWorkRun';
 import WorkApprovalsDialog from './WorkApprovalsDialog';
-import WorkProgress from './WorkProgress';
+
 import { workStatusLabel as label } from './workStatusLabel';
 
 export default function WorkRunStatus({
@@ -21,6 +21,7 @@ export default function WorkRunStatus({
   error: string;
   children?: ReactNode;
 }) {
+  const [expanded, setExpanded] = useState(!!run?.approvalPending || run?.planPhase === 'review' || run?.planPhase === 'paused');
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const summary = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -39,6 +40,7 @@ export default function WorkRunStatus({
       <details
         key={run?.planPhase + String(!!run?.approvalPending)}
         className="chat-work-disclosure"
+        onToggle={event => setExpanded(event.currentTarget.open)}
         open={
           run?.approvalPending ||
           run?.planPhase === 'review' ||
@@ -52,8 +54,13 @@ export default function WorkRunStatus({
           <span role="status">{stopping ? 'Stopping Work…' : (label(run, pending) || 'Couldn’t start Work')}</span>
         </summary>
         {detail && <p className="chat-work-status-detail">{detail}</p>}
-        {children}
-        {run && <WorkProgress key={run.id} run={run} />}
+        {expanded && children}
+        {expanded && !children && !detail && !run?.approvalPending && (
+          <p className="chat-work-status-detail">
+            {run?.state === 'completed' || run?.state === 'cancelled' ? run.title :
+              pending ? 'Sending your request…' : 'You can leave this chat and come back to the result.'}
+          </p>
+        )}
         {run?.state === 'queued' && run.approvalPending && (
           <div className="chat-work-actions">
             <button type="button" onClick={() => setApprovalsOpen(true)}>

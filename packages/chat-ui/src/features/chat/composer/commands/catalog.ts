@@ -171,7 +171,7 @@ export function commandCatalog(options: {
   if (context?.onPlugins)
     action(
       'plugins',
-      'Apps',
+      'Plugins',
       'Discover and manage workflows and connected tools',
       Puzzle,
       context.onPlugins,
@@ -183,7 +183,7 @@ export function commandCatalog(options: {
       name: plugin.slug,
       label: plugin.name,
       description: plugin.description,
-      group: 'Apps',
+      group: 'Plugins',
       icon: Puzzle,
       prefix: `@${plugin.slug} `,
       choose: () => context?.onSelectPlugin?.(plugin.id),

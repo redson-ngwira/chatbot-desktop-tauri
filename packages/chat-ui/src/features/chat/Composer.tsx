@@ -176,7 +176,7 @@ export default function Composer({
       name: plugin.slug,
       label: plugin.name,
       description: plugin.description,
-      group: 'Apps',
+      group: 'Plugins',
       icon: Puzzle,
       prefix: `@${appAlias(plugin.slug)} `,
       choose: () => commandContext?.onSelectPlugin?.(plugin.id),
@@ -196,7 +196,7 @@ export default function Composer({
       text.current.style.height = 'auto';
       text.current.style.height = `${Math.min(text.current.scrollHeight, 180)}px`;
     }
-  }, [draft]);
+  }, [draft, showingPreview]);
   useEffect(() => {
     const focus = () => text.current?.focus();
     window.addEventListener('chat:focus', focus);
@@ -371,7 +371,7 @@ export default function Composer({
             }}
             aria-label={workMode ? "Describe the task" : "Message Redchats"}
             readOnly={submittingWork}
-            placeholder={mode === 'image' ? 'Describe the image you want…' : workMode ? 'Describe the result you want…' : 'Write a message…'}
+            placeholder={mode === 'image' ? 'Describe the image you want…' : workMode ? 'Describe the result you want…' : 'Ask anything'}
             rows={1}
             maxLength={32000}
             value={draft}
@@ -380,7 +380,7 @@ export default function Composer({
               mentions.inputProps.onSelect();
             }}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || submittingWork) return;
+              if (e.nativeEvent.isComposing || e.keyCode === 229 || submittingWork) return;
               if (mentions.keyDown(e)) return;
               if (slash.keyDown(e)) return;
               if (recall(e)) return;
@@ -395,7 +395,7 @@ export default function Composer({
             }}
           />}
           <div className="composer-controls-end">
-            {!!draft.trim() && (
+            {(showingPreview || /\n|[*_`~]{2}|^# |\]\(/.test(draft)) && (
               <button
                 type="button"
                 className="icon-button"
@@ -471,9 +471,7 @@ export default function Composer({
         loading={!mentions.open && commandContext?.skillsLoading}
         error={mentions.open ? undefined : commandContext?.skillsError}
       />
-      <p className="composer-disclaimer">
-        Redchats can make mistakes. Check important information.
-      </p>
+
     </div>
   );
 }

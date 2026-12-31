@@ -13,15 +13,19 @@ export default function Auth({
   onClose,
   onSuccess,
   registration,
+  initialSignup = false,
+  beforeRedirect,
 }: {
   onClose: () => void;
   onSuccess: (user: User) => void;
   registration: boolean;
+  initialSignup?: boolean;
+  beforeRedirect?: () => void;
 }) {
   const [options, setOptions] = useState<AuthOptions>();
-  const [mode, setMode] = useState<Mode>('password');
+  const [mode, setMode] = useState<Mode>(initialSignup && registration ? 'register' : 'password');
   const [email, setEmail] = useState('');
-  const [name, setName] = useState('');
+  const [step, setStep] = useState(false);
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
   const [code, setCode] = useState('');
@@ -49,7 +53,7 @@ export default function Auth({
     api<AuthOptions>('/auth/options', { signal: controller.signal })
       .then((value) => {
         setOptions(value);
-        setMode(value.emailCode ? 'email' : 'password');
+        setMode(value.emailCode ? 'email' : initialSignup && registration ? 'register' : 'password');
       })
       .catch(() =>
         setError('Sign-in options could not be loaded. You can still use your password.'),
@@ -58,7 +62,7 @@ export default function Auth({
       controller.abort();
       request.current?.abort();
     };
-  }, []);
+  }, [initialSignup, registration]);
   useEffect(() => {
     if (mode !== 'code') return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -66,6 +70,7 @@ export default function Auth({
   }, [mode]);
   function change(next: Mode) {
     request.current?.abort();
+    setStep(false);
     setMode(next);
     setError('');
     setPassword('');
@@ -86,8 +91,17 @@ export default function Auth({
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    setBusy(true);
+    if (busy) return;
     setError('');
+    if (!step && (mode === 'register' || mode === 'password')) {
+      setStep(true);
+      return;
+    }
+    if (mode === 'register' && new TextEncoder().encode(password).length > 72) {
+      setError('Use a shorter password. The maximum is 72 bytes.');
+      return;
+    }
+    setBusy(true);
     request.current = new AbortController();
     try {
       if (mode === 'email' || mode === 'reset') {
@@ -105,7 +119,7 @@ export default function Auth({
               signal: request.current.signal,
             })
           : await api<User>(`/auth/${mode === 'register' ? 'register' : 'login'}`, {
-              ...post(mode === 'register' ? { name, email, password } : { email, password }),
+              ...post(mode === 'register' ? { name: 'New member', email, password } : { email, password }),
               signal: request.current.signal,
             });
       onSuccess(user);
@@ -142,7 +156,10 @@ export default function Auth({
         '/auth/google/start',
         { ...post({ intent: 'login', password: '' }), signal: controller.signal },
       );
-      if (!controller.signal.aborted) window.location.assign(result.url);
+      if (!controller.signal.aborted) {
+        beforeRedirect?.();
+        window.location.assign(result.url);
+      }
     } catch (error) {
       if (controller.signal.aborted) return;
       setError((error as Error).message);
@@ -191,6 +208,7 @@ export default function Auth({
       </form>
     </Modal>
   );
+  const page = !isNativeClient();
   const title =
     mode === 'code'
       ? 'Check your email'
@@ -198,28 +216,22 @@ export default function Auth({
         ? 'Reset your password'
         : mode === 'register'
           ? 'Create your account'
-          : 'Welcome to Redchats';
-  return (
-    <Modal
-      title={title}
-      onClose={() => {
-        request.current?.abort();
-        onClose();
-      }}
-      className="auth-dialog"
-    >
+          : 'Log in to Redchats';
+  const form = (
+    <>
       <div className="auth-brand">
         <BrandMark size={36} decorative />
         <span>Redchats</span>
       </div>
+      {page && <h1>{title}</h1>}
       <p className="modal-description">
         {mode === 'code'
           ? `Enter the 8-digit code sent to ${email}. It expires in 10 minutes.`
           : mode === 'reset'
             ? 'We’ll send a code to verify that this account belongs to you.'
-            : 'Continue your conversations, wherever you are.'}
+            : step ? email : mode === 'register' ? 'Save your chats and pick up on any device.' : 'Continue your conversations, wherever you are.'}
       </p>
-      {mode !== 'code' && mode !== 'reset' && options?.google && (
+      {!step && mode !== 'code' && mode !== 'reset' && options?.google && (
         <>
           <button
             type="button"
@@ -236,23 +248,11 @@ export default function Auth({
         </>
       )}
       <form className="form-stack" onSubmit={(event) => void submit(event)}>
-        {mode === 'register' && (
-          <label>
-            Name
-            <input
-              required
-              autoComplete="name"
-              maxLength={60}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              disabled={busy}
-            />
-          </label>
-        )}
-        {mode !== 'code' && (
+        {mode !== 'code' && !step && (
           <label>
             Email address
             <input
+              autoFocus
               data-autofocus
               type="email"
               required
@@ -268,6 +268,7 @@ export default function Auth({
           <label>
             Verification code
             <input
+              autoFocus
               data-autofocus
               className="verification-code"
               inputMode="numeric"
@@ -281,13 +282,13 @@ export default function Auth({
             />
           </label>
         )}
-        {(mode === 'password' ||
-          mode === 'register' ||
+        {((step && (mode === 'password' || mode === 'register')) ||
           (mode === 'code' && purpose === 'reset')) && (
           <label>
             {mode === 'password' ? 'Password' : 'New password'}
             <span className="password-field">
               <input
+                autoFocus={step}
                 required
                 type={visible ? 'text' : 'password'}
                 autoComplete={mode === 'password' ? 'current-password' : 'new-password'}
@@ -308,7 +309,7 @@ export default function Auth({
             </span>
           </label>
         )}
-        {mode === 'password' && options?.emailCode && (
+        {step && mode === 'password' && options?.emailCode && (
           <button className="text-link auth-forgot" type="button" onClick={() => change('reset')}>
             Forgot password?
           </button>
@@ -327,6 +328,8 @@ export default function Auth({
             ) : (
               'Verify and continue'
             )
+          ) : !step && (mode === 'register' || mode === 'password') ? (
+            'Continue'
           ) : mode === 'register' ? (
             'Create account'
           ) : mode === 'reset' ? (
@@ -337,7 +340,7 @@ export default function Auth({
               Continue with email
             </>
           ) : (
-            'Continue with email'
+            'Log in'
           )}
         </button>
       </form>
@@ -369,7 +372,8 @@ export default function Auth({
         </div>
       ) : (
         <div className="auth-secondary">
-          {options?.emailCode && (
+          {step && <button className="text-link" disabled={busy} onClick={() => change(mode)}>Use another email</button>}
+          {!step && options?.emailCode && (
             <button
               className="text-link"
               disabled={busy}
@@ -378,7 +382,7 @@ export default function Auth({
               {mode === 'email' ? 'Use a password instead' : 'Use an email code instead'}
             </button>
           )}
-          {registration && !options?.emailCode && (
+          {!step && registration && !options?.emailCode && (
             <button
               className="text-link"
               disabled={busy}
@@ -389,6 +393,13 @@ export default function Auth({
           )}
         </div>
       )}
-    </Modal>
+    </>
+  );
+  if (!page) return <Modal title={title} onClose={onClose} className="auth-dialog">{form}</Modal>;
+  return (
+    <main className="account-page">
+      <button className="account-back" onClick={onClose}><ArrowLeft size={18} /> Back to chat</button>
+      <section aria-label={title} className="account-form">{form}</section>
+    </main>
   );
 }

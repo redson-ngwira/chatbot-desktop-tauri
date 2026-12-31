@@ -91,7 +91,7 @@ export type SkillUse = {
 };
 export type ResponseWork = {
   outcome: string;
-  steps?: { tool: string; status: string; durationMs: number; cached?: boolean }[];
+  steps?: { tool: string; status: string; durationMs: number; cached?: boolean; code?: string; language?: string }[];
 };
 export type MessageMeta = {
   work?: ResponseWork | null;

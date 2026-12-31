@@ -14,7 +14,7 @@ import SentAttachments from '../files/SentAttachments';
 import { Briefcase, Check, Copy, RotateCcw, PenLine, GitBranch, History, ArrowRight } from 'lucide-react';
 import type { Message } from '../../shared/types';
 import ResponseActivity from './ResponseActivity';
-import ResponseWork from './ResponseWork';
+import ExecutionCode from './ExecutionCode';
 import ResponseDetails from './ResponseDetails';
 import ResponseOptions from './ResponseOptions';
 import PluginDraftCard from '../plugins/PluginDraftCard';
@@ -161,20 +161,11 @@ const MessageView = memo(function MessageView({
       {m.meta?.fallbackFrom && (
         <p className="message-route-notice">A backup model was used for this response.</p>
       )}
-      {m.status === 'streaming' && !workReply && !m.meta?.liveActivity?.length && <ResponseActivity message={m} />}
-      {!workReply && (
-        <ResponseWork
-          value={m.meta?.work ?? m.meta?.orchestration}
-          live={m.status === 'streaming' ? m.meta?.liveActivity : undefined}
-          responseStatus={m.status}
-          durationMs={m.meta?.durationMs}
-          mode={m.meta?.mode}
-        />
-      )}
+      {m.status === 'streaming' && !workReply && !m.content.trim() && <ResponseActivity message={m} />}
+      {!readOnly && <ExecutionCode key={m.id + '-' + m.versionCount} message={m} conversationId={conversationId} />}
       {webLayout && !!searchImages?.length && (
         <ImageGallery images={searchImages} layout="strip" title="Images from search" />
       )}
-      <FileCards files={otherFiles} generated />
       {rich && rich.version >= 2 ? (
         <VisualResponse
           key={`${m.id}:${m.versionCount ?? 1}:${rich.state?.revision ?? 0}`}
@@ -211,6 +202,7 @@ const MessageView = memo(function MessageView({
       {!webLayout && !!searchImages?.length && (
         <ImageGallery images={searchImages} layout="grid" title="Images from search" />
       )}
+      <FileCards files={otherFiles} generated />
       <GeneratedImages
         files={imageFiles}
         message={m}

@@ -95,3 +95,45 @@
     font-size: 12px;
   }
 }
+
+.settings-page-header h2:focus { outline: none; }
+.settings-sidebar .settings-navigation button[aria-current=page] {
+  background: var(--active);
+  color: var(--active-ink);
+  font-weight: 550;
+}
+@media (max-width: 760px) {
+  .settings-sidebar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    padding-top: max(10px, env(safe-area-inset-top));
+  }
+  .settings-sidebar .settings-search {
+    display: flex;
+    min-width: 0;
+    border-radius: 16px;
+  }
+  .settings-search input { font-size: 16px; }
+  .settings-sidebar .settings-navigation {
+    grid-column: 1 / -1;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+  }
+  .settings-navigation button { min-height: 44px; }
+  .settings-content {
+    padding: 20px 18px max(32px, env(safe-area-inset-bottom));
+    overflow-wrap: anywhere;
+  }
+  .settings-page-header { margin-bottom: 18px; }
+  .setting-row { flex-wrap: wrap; align-items: center; gap: 12px; }
+  .setting-control:has(select, input:not([type=checkbox])) {
+    max-width: 100%;
+    flex: 1 1 160px;
+  }
+  .setting-control :is(select, input:not([type=checkbox])) {
+    width: 100%;
+    max-width: 100%;
+    font-size: 16px;
+  }
+}

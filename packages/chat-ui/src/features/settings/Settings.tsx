@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { ArrowLeft, Search, LoaderCircle } from 'lucide-react';
 import type { SettingsProps } from './types';
-import SettingsNavigation, { settingsPage, settingsPages } from './components/SettingsNavigation';
+import SettingsNavigation, { matchingPages, settingsPage, settingsPages } from './components/SettingsNavigation';
 import type { SettingsPage } from './components/SettingsNavigation';
 const GeneralPage = lazy(() => import('./pages/GeneralPage'));
 const AppearancePage = lazy(() => import('./pages/AppearancePage'));
@@ -77,6 +77,11 @@ export default function Settings({
     history.replaceState(null, '', url);
     root.current?.querySelector('.settings-content')?.scrollTo(0, 0);
   }, [page]);
+  function navigate(next: SettingsPage) {
+    setPage(next);
+    setQuery('');
+    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.settings-page-header h2')?.focus());
+  }
   const signedIn = !!session.user;
   const privatePage = !['general', 'appearance'].includes(page);
   return (
@@ -99,15 +104,27 @@ export default function Settings({
             type="search"
             aria-label="Search settings"
             placeholder="Search settings"
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === 'Escape' && query) {
+                event.stopPropagation();
+                event.preventDefault();
+                setQuery('');
+              }
+              if (event.key === 'Enter') {
+                const first = matchingPages(query)[0];
+                if (first) navigate(first.id);
+              }
+            }}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <SettingsNavigation page={page} onPage={setPage} query={query} signedIn={signedIn} />
+        <SettingsNavigation page={page} onPage={navigate} query={query} signedIn={signedIn} />
       </aside>
       <div className="settings-content">
         <header className="settings-page-header">
-          <h2>{settingsPages.find((item) => item.id === page)?.label}</h2>
+          <h2 tabIndex={-1}>{settingsPages.find((item) => item.id === page)?.label}</h2>
         </header>
         <div className="settings-page-body" key={page}>
           <Suspense

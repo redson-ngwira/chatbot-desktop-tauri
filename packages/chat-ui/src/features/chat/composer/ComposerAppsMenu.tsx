@@ -26,11 +26,11 @@ export default function ComposerAppsMenu({
   const available = state.installed.filter(usablePlugin);
   return (
     <ComposerSearchMenu
-      label="Apps"
+      label="Plugins"
       icon={<Puzzle size={16} />}
       footer={
         <Dropdown.Item className="workspace-menu-item" onSelect={onManage}>
-          <Puzzle size={16} /> Manage apps
+          <Puzzle size={16} /> Manage plugins
           <ArrowUpRight size={14} className="composer-menu-check" aria-hidden />
         </Dropdown.Item>
       }
@@ -105,10 +105,10 @@ export default function ComposerAppsMenu({
             {!matches.length && (
               <div className="workspace-menu-label" role="status">
                 {state.loading
-                  ? 'Loading apps…'
+                  ? 'Loading plugins…'
                   : query
-                    ? 'No matching apps.'
-                    : 'No connected apps yet.'}
+                    ? 'No matching plugins.'
+                    : 'No connected plugins yet.'}
               </div>
             )}
             {state.error && (
@@ -119,7 +119,7 @@ export default function ComposerAppsMenu({
                   state.reload();
                 }}
               >
-                Retry loading apps
+                Retry loading plugins
               </Dropdown.Item>
             )}
             {(!workMode || available.some((app) => app.automatic)) && (
@@ -147,8 +147,8 @@ export default function ComposerAppsMenu({
                   >
                     <span className="composer-pick-name">
                       {workMode
-                        ? 'Use automatic apps for this task'
-                        : 'Allow apps for this response'}
+                        ? 'Use automatic plugins for this task'
+                        : 'Allow plugins for this response'}
                     </span>
                     <span className="composer-pick-switch" aria-hidden />
                   </Dropdown.CheckboxItem>

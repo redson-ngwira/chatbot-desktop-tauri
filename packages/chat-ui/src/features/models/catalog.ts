@@ -23,6 +23,8 @@ export function modelGroups(models: ModelInfo[], search: string) {
   for (const model of models) {
     const capabilities = [
       model.vision && 'images vision',
+      model.audio && 'audio sound',
+      model.video && 'video',
       model.pdf && 'pdf documents',
       model.tools && 'tools',
       model.webSearch && 'web search',

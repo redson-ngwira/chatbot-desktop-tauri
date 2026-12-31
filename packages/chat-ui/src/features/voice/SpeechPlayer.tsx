@@ -22,7 +22,7 @@ export default function SpeechPlayer() {
   return (
     <section className="speech-player" aria-label="Read aloud player">
       <div className="speech-player-heading">
-        <span>Read aloud{state.parts > 1 ? ` · Part ${state.part} of ${state.parts}` : ''}</span>
+        <span>{state.device ? 'Device voice' : 'Read aloud'}{!state.device && state.parts > 1 ? ` · Part ${state.part} of ${state.parts}` : ''}</span>
         <button className="icon-button" onClick={stopPlayback} aria-label="Close read aloud">
           <X size={17} />
         </button>
@@ -44,9 +44,9 @@ export default function SpeechPlayer() {
         </button>
         <button
           className="icon-button"
-          aria-label="Rewind 15 seconds"
+          aria-label={state.device ? 'Previous phrase' : 'Rewind 15 seconds'}
           disabled={!state.duration}
-          onClick={() => seekPlayback(state.position - 15)}
+          onClick={() => seekPlayback(state.position - (state.device ? 1 : 15))}
         >
           <RotateCcw size={16} />
         </button>
@@ -55,13 +55,13 @@ export default function SpeechPlayer() {
           aria-label="Reading progress in current audio part"
           min={0}
           max={state.duration || 1}
-          step={0.1}
+          step={state.device ? 1 : 0.1}
           value={Math.min(state.position, state.duration || 1)}
           disabled={!state.duration}
           onChange={(event) => seekPlayback(Number(event.target.value))}
         />
         <span className="speech-time">
-          {time(state.position)} / {time(state.duration)}
+          {state.device ? state.part + ' / ' + state.parts : time(state.position) + ' / ' + time(state.duration)}
         </span>
         <select
           aria-label="Reading speed"

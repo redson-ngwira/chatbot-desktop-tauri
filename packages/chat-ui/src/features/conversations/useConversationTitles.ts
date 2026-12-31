@@ -45,7 +45,10 @@ export function useConversationTitles(
           );
         if (!live) return;
         const byID = new Map(values.map((chat) => [chat.id, chat]));
-        setChats((previous) => previous.map((chat) => mergeTitle(chat, byID.get(chat.id))));
+        setChats(previous => {
+          const next = previous.map(chat => mergeTitle(chat, byID.get(chat.id)));
+          return next.some((item, index) => item !== previous[index]) ? next : previous;
+        });
         setCurrent((previous) =>
           previous ? mergeTitle(previous, byID.get(previous.id)) : previous,
         );

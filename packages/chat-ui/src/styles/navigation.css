@@ -450,3 +450,30 @@
   min-height: 48px;
   margin-bottom: 12px;
 }
+
+.sidebar .history-label {
+  width: 100%;
+  min-height: 36px;
+  margin: 14px 0 0;
+  border-radius: 9px;
+  color: var(--text);
+  font-weight: 540;
+}
+.sidebar .history-label:hover { background: var(--hover); }
+.history-label[aria-expanded=false] svg { transform: rotate(-90deg); }
+.sidebar .history-group-label {
+  padding: 14px 10px 4px;
+  font-size: 12px;
+  line-height: 18px;
+}
+.sidebar .history-group-label:first-child { padding-top: 4px; }
+.sidebar .history-list[hidden] { display: none; }
+.sidebar .history-row.active { background: var(--active); }
+.sidebar .history-row.active .history-chat { font-weight: 500; }
+.sidebar .history-chat { font-size: 14px; }
+@media (pointer: coarse) {
+  .sidebar :is(.history-chat, .history-more, .settings-nav, .new-chat, .history-label) {
+    min-height: 44px;
+  }
+  .sidebar .history-more { opacity: 1; min-width: 42px; }
+}

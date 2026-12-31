@@ -58,7 +58,7 @@ export default function CatalogAppDetails({
     <article className="catalog-app">
       <button className="plugin-back" onClick={managing ? () => onSettings(false) : onBack}>
         <ArrowLeft size={15} aria-hidden />
-        {managing ? manifest.name : 'All apps'}
+        {managing ? manifest.name : 'All plugins'}
       </button>
       <header className="catalog-app-header">
         <PluginIcon manifest={manifest} />
@@ -126,7 +126,7 @@ export default function CatalogAppDetails({
       )}
       {(manifest.category || manifest.websiteUrl || manifest.privacyUrl) && (
         <details className="catalog-app-info">
-          <summary>About this app</summary>
+          <summary>About this plugin</summary>
           <dl>
             {manifest.category && (
               <div>

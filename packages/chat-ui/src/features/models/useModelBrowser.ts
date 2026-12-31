@@ -3,7 +3,7 @@ import type { ModelInfo } from '../../shared/types';
 import { readModelPreferences, writeModelPreferences } from '../../shared/lib/modelPreferences';
 import { modelGroups } from './catalog';
 export type ModelScope = 'all' | 'favorites' | 'recent';
-export type Capability = 'all' | 'vision' | 'pdf' | 'tools' | 'webSearch';
+export type Capability = 'vision' | 'pdf' | 'tools' | 'webSearch' | 'audio' | 'video';
 const PAGE_SIZE = 30;
 export function useModelBrowser(models: ModelInfo[], userID?: string) {
   const [query, setQuery] = useState('');
@@ -11,7 +11,7 @@ export function useModelBrowser(models: ModelInfo[], userID?: string) {
   const [providerQuery, setProviderQuery] = useState('');
   const [providerLimit, setProviderLimit] = useState(20);
   const [scope, setScope] = useState<ModelScope>('all');
-  const [capability, setCapability] = useState<Capability>('all');
+  const [capability, setCapability] = useState<Capability[]>([]);
   const [availableOnly, setAvailableOnly] = useState(true);
   const [page, setPage] = useState(0);
   const [preferences, setPreferences] = useState(() => readModelPreferences(userID));
@@ -30,10 +30,10 @@ export function useModelBrowser(models: ModelInfo[], userID?: string) {
   useEffect(() => setProviderLimit(20), [providerQuery]);
   const providers = useMemo(
     () =>
-      modelGroups(models, '')
+      modelGroups(availableOnly ? models.filter(entry => entry.configured) : models, '')
         .map(([id, group]) => ({ id, label: group.label, count: group.models.length }))
         .sort((a, b) => a.label.localeCompare(b.label)),
-    [models],
+    [models, availableOnly],
   );
   const matchingProviders = providers.filter((item) =>
     `${item.label} ${item.id}`
@@ -47,14 +47,16 @@ export function useModelBrowser(models: ModelInfo[], userID?: string) {
         (entry) =>
           (!provider || entry.provider === provider) &&
           (!availableOnly || entry.configured) &&
-          (capability === 'all' || entry[capability]) &&
+          capability.every(key => entry[key]) &&
           (scope === 'all' ||
             preferences[scope === 'favorites' ? 'favorites' : 'recent'].includes(entry.id)),
       );
     return found.sort((a, b) =>
       scope === 'recent'
         ? preferences.recent.indexOf(a.id) - preferences.recent.indexOf(b.id)
-        : Number(b.configured) - Number(a.configured) || a.label.localeCompare(b.label),
+        : Number(b.configured) - Number(a.configured) ||
+          Number(preferences.favorites.includes(b.id)) - Number(preferences.favorites.includes(a.id)) ||
+          a.label.localeCompare(b.label),
     );
   }, [models, query, provider, availableOnly, capability, scope, preferences]);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -71,7 +73,9 @@ export function useModelBrowser(models: ModelInfo[], userID?: string) {
   function reset() {
     setQuery('');
     setProvider('');
-    setCapability('all');
+    setCapability([]);
+    setProviderQuery('');
+    setPage(0);
     setScope('all');
     setAvailableOnly(true);
   }

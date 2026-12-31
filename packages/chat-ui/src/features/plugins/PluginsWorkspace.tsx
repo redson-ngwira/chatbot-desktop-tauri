@@ -177,7 +177,7 @@ export default function PluginsWorkspace({
       }
     } catch (failure) {
       open(manifest);
-      setError(failure instanceof Error ? failure.message : 'Could not connect this app.');
+      setError(failure instanceof Error ? failure.message : 'Could not connect this plugin.');
     } finally {
       setConnecting('');
     }
@@ -211,7 +211,7 @@ export default function PluginsWorkspace({
               aria-current={view === 'discover' || view === 'installed' ? 'page' : undefined}
               onClick={() => navigate('discover')}
             >
-              Apps
+              Plugins
             </button>
             <button
               aria-current={view === 'skills' ? 'page' : undefined}
@@ -239,8 +239,8 @@ export default function PluginsWorkspace({
           )}
           {!state.supported ? (
             <section className="plugins-empty">
-              <h1>Apps</h1>
-              <p>Apps are unavailable.</p>
+              <h1>Plugins</h1>
+              <p>Plugins are unavailable.</p>
             </section>
           ) : detail?.connector?.toolkit ? (
             <CatalogAppDetails

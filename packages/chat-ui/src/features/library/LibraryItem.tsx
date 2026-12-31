@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { FileText, FileSpreadsheet, Music, Star } from 'lucide-react';
+import { FileText, FileSpreadsheet, Music, Star, Presentation, Code2, Video, Archive } from 'lucide-react';
 import LibraryFileMenu from './LibraryFileMenu';
 import { fileSize } from '../../shared/lib/fileSize';
 import LibraryThumbnail from './LibraryThumbnail';
@@ -22,6 +22,10 @@ export default function LibraryItem({
 }) {
   const kind = filePresentation(file);
   const Icon =
+    file.mime.includes('presentationml') ? Presentation :
+    file.mime.startsWith('video/') ? Video :
+    file.mime === 'application/zip' ? Archive :
+    kind.tone === 'text' ? Code2 :
     kind.tone === 'spreadsheet' ? FileSpreadsheet : kind.tone === 'audio' ? Music : FileText;
   return (
     <article className={`library-tile library-type-${kind.tone}`} role="listitem">
@@ -33,7 +37,7 @@ export default function LibraryItem({
             <span className="library-document-mark">
               <Icon size={42} strokeWidth={1.35} />
             </span>
-            <span>{kind.label}</span>
+            <span>{file.name.includes('.') ? file.name.split('.').pop()?.slice(0, 8).toUpperCase() : kind.label}</span>
           </div>
         )}
         <FileLink

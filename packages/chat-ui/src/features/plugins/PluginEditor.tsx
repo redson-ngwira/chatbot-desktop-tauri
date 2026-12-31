@@ -32,7 +32,7 @@ export default function PluginEditor({
     setDraft((p) => ({ ...p, [key]: value }));
   return (
     <Modal
-      title={existing ? 'Edit app' : 'Create an app'}
+      title={existing ? 'Edit plugin' : 'Create a plugin'}
       wide
       className="plugin-editor"
       onClose={() => {
@@ -228,7 +228,7 @@ export default function PluginEditor({
             e.target.value = '';
             if (!file) return;
             if (file.size > 96000) {
-              setError('Choose an app manifest under 96 KB.');
+              setError('Choose a plugin manifest under 96 KB.');
               return;
             }
             void file
@@ -252,12 +252,12 @@ export default function PluginEditor({
                     (typeof value.connector.endpoint !== 'string' ||
                       !['none', 'bearer', 'oauth'].includes(value.connector.auth)))
                 )
-                  throw Error('Use a version 1 app manifest with a skills array.');
+                  throw Error('Use a version 1 plugin manifest with a skills array.');
                 setDraft(value);
                 setRemote(!!value.connector);
                 setError('');
               })
-              .catch(() => setError('This file is not a valid app manifest.'));
+              .catch(() => setError('This file is not a valid plugin manifest.'));
           }}
         />
         <div className="plugin-dialog-actions">
@@ -275,7 +275,7 @@ export default function PluginEditor({
             Cancel
           </button>
           <button className="primary-button" disabled={working}>
-            {working ? 'Saving…' : existing ? 'Save changes' : 'Create app'}
+            {working ? 'Saving…' : existing ? 'Save changes' : 'Create plugin'}
           </button>
         </div>
       </form>

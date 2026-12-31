@@ -283,3 +283,36 @@
   color: var(--text);
   text-decoration: underline;
 }
+
+.app-directory .app-directory-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15px;
+  align-items: center;
+  justify-content: space-between;
+}
+.app-directory .app-directory-heading h1 { font-size: 28px; letter-spacing: -.8px; }
+.app-directory .app-directory-search {
+  border-radius: 14px;
+  flex: 1 1 280px;
+  max-width: 440px;
+  min-width: 0;
+}
+.app-directory .app-directory-search:focus-within { border-color: var(--focus); }
+.app-directory .app-directory-filter-bar { flex-wrap: wrap; gap: 10px; }
+.app-directory .app-directory-row {
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  padding: 14px;
+  background: var(--surface);
+  min-width: 0;
+}
+.app-directory .app-directory-row:focus-within,
+.app-directory .app-directory-row:hover { background: var(--sidebar); }
+.app-directory .app-directory-copy { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .app-directory .app-directory-search { flex-basis: 100%; max-width: none; }
+  .app-directory .app-directory-search input { font-size: 16px; }
+  .app-directory .app-directory-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .app-directory .app-directory-add { min-height: 42px; min-width: 42px; }
+}

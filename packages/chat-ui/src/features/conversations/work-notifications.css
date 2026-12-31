@@ -29,3 +29,16 @@
 .work-notification-link, .work-notification-read { background: transparent; color: inherit; border: 0; font: inherit; cursor: pointer; }
 .work-notification-link { display: grid; gap: 3px; text-align: left; padding: 4px 0; width: 100%; }
 .work-notification-read { font-size: 12px; text-decoration: underline; padding: 3px 0; }
+
+.task-navigation { display: flex; align-items: center; gap: 3px; }
+.task-navigation .sidebar-scheduled { flex: 1; margin: 0; font-size: 15px; }
+.task-navigation .work-notifications[open] summary { background: var(--active); }
+.task-navigation .work-notification-panel {
+  width: min(232px, calc(86vw - 20px));
+  border-radius: 16px;
+  box-shadow: 0 12px 42px #0002;
+  font-size: 14px;
+}
+.work-notification-panel small { color: var(--muted); line-height: 1.55; }
+.work-notification-link span { overflow-wrap: anywhere; }
+.work-notification-link:hover span { text-decoration: underline; }

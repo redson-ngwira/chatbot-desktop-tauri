@@ -32,7 +32,11 @@ export default function WorkNotifications({ onOpen }: { onOpen: (conversationId:
     const lifecycle = new AbortController();
     controller.current = lifecycle;
     let timer: ReturnType<typeof setTimeout>;
+    let fetching = false;
     async function refresh() {
+      if (fetching || document.hidden || lifecycle.signal.aborted) return;
+      clearTimeout(timer);
+      fetching = true;
       try {
         const next = await api<Notice[]>('/work/notifications', { signal: lifecycle.signal });
         if (!lifecycle.signal.aborted) {
@@ -43,11 +47,25 @@ export default function WorkNotifications({ onOpen }: { onOpen: (conversationId:
       } catch {
         if (!lifecycle.signal.aborted) setError(true);
       } finally {
-        if (!lifecycle.signal.aborted) timer = setTimeout(() => void refresh(), 25_000);
+        fetching = false;
+        if (!lifecycle.signal.aborted && !document.hidden) timer = setTimeout(() => void refresh(), 25_000);
       }
     }
     void refresh();
-    return () => { lifecycle.abort(); clearTimeout(timer); };
+    const outside = (event: Event) => {
+      if (surface.current?.open && !surface.current.contains(event.target as Node))
+        surface.current.open = false;
+    };
+    document.addEventListener('visibilitychange', refresh);
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      lifecycle.abort();
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
   }, []);
 
   async function markRead(notice: Notice) {
@@ -87,10 +105,11 @@ export default function WorkNotifications({ onOpen }: { onOpen: (conversationId:
             <li key={`${notice.runId}:${notice.kind}`}>
               <button type="button" className="work-notification-link" onClick={() => {
                 surface.current?.removeAttribute('open');
+                if (!notice.read && !pending) void markRead(notice);
                 onOpen(notice.conversationId, notice.runId);
               }}>
                 <span>{notice.title}</span>
-                <small>{labels[notice.kind] ?? 'Work update'} · {new Date(notice.createdAt * 1000).toLocaleString()}</small>
+                <small>{labels[notice.kind] ?? 'Work update'} · {new Date(notice.createdAt < 1e12 ? notice.createdAt * 1000 : notice.createdAt).toLocaleString()}</small>
               </button>
               {!notice.read ? <button type="button" className="work-notification-read"
                 disabled={pending != null} onClick={() => void markRead(notice)}>Mark as read</button> : null}

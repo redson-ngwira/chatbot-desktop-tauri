@@ -152,11 +152,14 @@ export default function ScheduleWorkspace({
       : schedule.nextAt || schedule.cadence === 'event'
         ? 'Active'
         : 'Completed';
+  const priority = (schedule: Schedule) => status(schedule) === 'Active' ? 0 : schedule.paused ? 1 : 2;
   const visible = schedules.filter(
     (schedule) =>
       (filter === 'All' || status(schedule) === filter) &&
-      `${schedule.title} ${schedule.content}`.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+      [schedule.title, schedule.content, schedule.zone, scheduleCadence(schedule), schedule.model]
+        .join(' ').toLowerCase().includes(query.trim().toLowerCase()),
+  ).sort((a, b) => priority(a) - priority(b) ||
+    (a.nextAt || Infinity) - (b.nextAt || Infinity) || b.lastAt - a.lastAt);
   const panelOpen = !!editing;
   const editorOpen = creating || (editOpen && !!editing);
 
@@ -191,7 +194,7 @@ export default function ScheduleWorkspace({
       <div className={`scheduled-layout ${panelOpen ? 'scheduled-with-editor' : ''}`}>
         <section aria-labelledby="scheduled-title">
           <div className="scheduled-heading">
-            <h1 id="scheduled-title">Scheduled tasks</h1>
+            <h1 id="scheduled-title">Schedules</h1>
             {session?.user && (
               <button
                 type="button"
@@ -235,7 +238,7 @@ export default function ScheduleWorkspace({
                     aria-pressed={filter === value}
                     onClick={() => setFilter(value)}
                   >
-                    {value}
+                    {value} <small>{value === 'All' ? schedules.length : schedules.filter(item => status(item) === value).length}</small>
                   </button>
                 ))}
               </div>
@@ -263,7 +266,7 @@ export default function ScheduleWorkspace({
                         <CalendarClock size={17} aria-hidden />
                         <span>
                           <strong>{schedule.title}</strong>
-                          <small>{scheduleCadence(schedule)}</small>
+                          <small>{scheduleCadence(schedule)}{schedule.cadence !== 'event' && ' · ' + schedule.zone}</small>
                         </span>
                         <span className="scheduled-next">
                           {schedule.nextAt && !schedule.paused
@@ -275,7 +278,9 @@ export default function ScheduleWorkspace({
                   ))}
                 </ul>
               ) : schedules.length ? (
-                <p className="work-muted">No matching tasks.</p>
+                <div className="schedule-no-results">No matching tasks.{' '}
+                  <button className="text-link" onClick={() => { setQuery(''); setFilter('All'); }}>Clear filters</button>
+                </div>
               ) : (
                 <section className="scheduled-empty">
                   <CalendarClock size={22} aria-hidden />

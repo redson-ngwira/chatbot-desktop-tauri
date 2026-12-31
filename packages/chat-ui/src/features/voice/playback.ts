@@ -1,7 +1,9 @@
+import { deviceSpeech, phrases, utterance } from './device';
 import { closeActiveVoice } from './session';
 import { speechURL, spokenText } from '../../shared/lib/media';
 
 export type PlaybackState = {
+  device?: boolean;
   id: string;
   status: 'idle' | 'loading' | 'playing' | 'paused' | 'ended';
   position: number;
@@ -23,6 +25,7 @@ const empty: PlaybackState = {
 };
 let state = empty;
 const listeners = new Set<() => void>();
+let line: SpeechSynthesisUtterance | undefined;
 let audio: HTMLAudioElement | undefined;
 let abort: AbortController | undefined;
 let objectURL = '';
@@ -64,6 +67,12 @@ export function splitSpeech(text: string) {
   return result;
 }
 function clearAudio() {
+  if (line) {
+    line.onend = null;
+    line.onerror = null;
+    line = undefined;
+    speechSynthesis.cancel();
+  }
   abort?.abort();
   abort = undefined;
   if (audio) {
@@ -98,9 +107,10 @@ export async function readResponse(id: string, text: string) {
   const focus = sequence;
   await closingVoice;
   if (focus !== sequence) return;
-  chunks = splitSpeech(text);
+  const device = deviceSpeech();
+  chunks = device ? phrases(text) : splitSpeech(text);
   index = 0;
-  update({ id, parts: chunks.length, part: 1 });
+  update({ id, device, parts: chunks.length, part: 1 });
   if (!chunks.length) {
     update({ status: 'ended', error: 'There is no readable text in this response.' });
     return;
@@ -110,6 +120,23 @@ export async function readResponse(id: string, text: string) {
 async function playPart() {
   const token = ++sequence;
   clearAudio();
+  if (state.device) {
+    const current = line = utterance(chunks[index], state.rate);
+    update({ status: 'playing', part: index + 1, position: index, duration: chunks.length, error: '' });
+    current.onend = () => {
+      if (sequence !== token) return;
+      line = undefined;
+      if (index + 1 < chunks.length) { index++; void playPart(); }
+      else update({ status: 'ended', position: chunks.length });
+    };
+    current.onerror = () => {
+      if (sequence !== token) return;
+      line = undefined;
+      update({ status: 'paused', error: 'Check your device speech settings and try again.' });
+    };
+    speechSynthesis.speak(current);
+    return;
+  }
   abort = new AbortController();
   update({ status: 'loading', position: 0, duration: 0, part: index + 1, error: '' });
   try {
@@ -152,6 +179,7 @@ async function playPart() {
   }
 }
 export function pausePlayback() {
+  if (line) { ++sequence; clearAudio(); }
   audio?.pause();
   if (state.id) update({ status: 'paused' });
 }
@@ -170,6 +198,12 @@ export async function resumePlayback() {
   }
 }
 export function seekPlayback(seconds: number) {
+  if (state.device && chunks.length) {
+    index = Math.max(0, Math.min(chunks.length - 1, Math.floor(seconds)));
+    if (state.status === 'playing') void playPart();
+    else update({ part: index + 1, position: index, status: 'paused' });
+    return;
+  }
   if (audio && state.duration) {
     audio.currentTime = Math.max(0, Math.min(seconds, state.duration));
     update({ position: audio.currentTime });
@@ -179,4 +213,5 @@ export function setPlaybackRate(rate: number) {
   if (![0.75, 1, 1.25, 1.5, 2].includes(rate)) return;
   if (audio) audio.playbackRate = rate;
   update({ rate });
+  if (state.device && line) void playPart();
 }

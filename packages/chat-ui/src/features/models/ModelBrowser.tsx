@@ -6,7 +6,8 @@ import { useModelBrowser, type Capability } from './useModelBrowser';
 import ModelProviderRail from './ModelProviderRail';
 import ModelOption from './ModelOption';
 const filters: [Capability, string][] = [
-  ['all', 'Any capability'],
+  ['audio', 'Audio'],
+  ['video', 'Video'],
   ['vision', 'Images'],
   ['pdf', 'PDFs'],
   ['tools', 'Tools'],
@@ -63,14 +64,11 @@ export default function ModelBrowser({
   }, [refresh]);
   return (
     <Modal
-      title="Choose your model"
+      title="Choose a model"
       onClose={onClose}
       className="model-browser-dialog"
       backdropClassName="model-browser-backdrop"
     >
-      <p className="model-browser-intro">
-        Choose how you think things through. Your choice carries into new chats.
-      </p>
       <div className="model-browser-layout">
         <ModelProviderRail browser={browser} />
         <section className="model-browser-main" aria-label="Models">
@@ -82,7 +80,16 @@ export default function ModelBrowser({
                   ? true
                   : undefined
               }
-              placeholder="Find a model"
+              placeholder="Search models or providers"
+              onKeyDown={event => {
+                if (event.nativeEvent.isComposing || disabled || event.key !== 'Enter') return;
+                const match = browser.filtered.find(entry => entry.configured);
+                if (match) {
+                  event.preventDefault();
+                  onChange(match.id);
+                  onClose();
+                }
+              }}
               aria-label="Search models"
               value={browser.query}
               onChange={(e) => browser.setQuery(e.target.value)}
@@ -101,24 +108,23 @@ export default function ModelBrowser({
             )}
           </div>
           <div className="model-browser-filters">
-            <label>
-              <span className="sr-only">Capability</span>
-              <select
-                value={browser.capability}
-                onChange={(e) => browser.setCapability(e.target.value as Capability)}
-              >
-                {filters.map(([id, label]) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="model-capability-strip" role="group" aria-label="Required capabilities">
+              {filters.map(([key, label]) => (
+                <button key={key} type="button" aria-pressed={browser.capability.includes(key)}
+                  onClick={() => browser.setCapability(previous => previous.includes(key)
+                    ? previous.filter(item => item !== key) : [...previous, key])}>
+                  {label}
+                </button>
+              ))}
+            </div>
             <label>
               <input
                 type="checkbox"
                 checked={browser.availableOnly}
-                onChange={(e) => browser.setAvailableOnly(e.target.checked)}
+                onChange={(e) => {
+                  browser.setAvailableOnly(e.target.checked);
+                  browser.setProvider('');
+                }}
               />
               Available only
             </label>
@@ -144,6 +150,9 @@ export default function ModelBrowser({
               {browser.filtered.length} {browser.filtered.length === 1 ? 'model' : 'models'}
               {browser.provider &&
                 ` from ${browser.providers.find((p) => p.id === browser.provider)?.label || browser.provider}`}
+              {(browser.query || browser.provider || browser.capability.length > 0 || !browser.availableOnly) && (
+                <button type="button" className="model-clear" onClick={browser.reset}>Clear filters</button>
+              )}
             </p>
             <ul className="model-browser-options">
               {browser.visible.map((entry) => (
@@ -181,7 +190,7 @@ export default function ModelBrowser({
               </div>
             )}
           </div>
-          <footer className="model-browser-footer">
+          {browser.pages > 1 && <footer className="model-browser-footer">
             <span>
               Page {browser.page + 1} of {browser.pages}
             </span>
@@ -205,15 +214,15 @@ export default function ModelBrowser({
                 <ChevronRight size={18} />
               </button>
             </div>
-          </footer>
+          </footer>}
         </section>
       </div>
       <footer className="model-browser-bottom">
-        <span>Favorites and recent choices stay in this browser.</span>
+        <span>Star a model to keep it at the top.</span>
         {onRefresh && (
           <button type="button" disabled={refreshing} onClick={() => void refresh()}>
             <RefreshCw size={14} className={refreshing ? 'spin' : ''} />
-            {refreshing ? 'Refreshing…' : 'Refresh catalogue'}
+            {refreshing ? 'Refreshing…' : 'Refresh models'}
           </button>
         )}
       </footer>

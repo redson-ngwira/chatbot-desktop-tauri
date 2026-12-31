@@ -28,7 +28,7 @@ export default function CatalogAppSettings({
       await action();
       onChanged();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Could not update this app.');
+      setError(failure instanceof Error ? failure.message : 'Could not update this plugin.');
     } finally {
       setWorking(false);
     }
@@ -84,7 +84,7 @@ export default function CatalogAppSettings({
               })
             }
           >
-            {working ? 'Removing…' : 'Remove app'}
+            {working ? 'Removing…' : 'Remove plugin'}
           </button>
         </div>
       ) : (
@@ -93,7 +93,7 @@ export default function CatalogAppSettings({
           disabled={disabled}
           onClick={() => setConfirmRemoval(true)}
         >
-          Remove app
+          Remove plugin
         </button>
       )}
       {error && (

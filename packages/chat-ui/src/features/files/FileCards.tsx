@@ -162,7 +162,7 @@ function FileCard({
               {description}
             </>
           )}
-          {file.id && (
+          {file.id && (!generated || image || playable) && (
             <DownloadLink
               className="icon-button"
               href={url}
@@ -185,6 +185,12 @@ function FileCard({
             </a>
           )}
         </div>
+        {generated && !image && !playable && file.id && (
+          <DownloadLink className="deliverable-download" href={url} download={file.name}
+            aria-label={`Download ${file.name}`}>
+            <Download size={16} aria-hidden /> Download {label}
+          </DownloadLink>
+        )}
         {!image && !playable && !documentId && file.content && (
           <FileTextPreview name={file.name} content={file.content} />
         )}

@@ -42,10 +42,13 @@ export default function ModelOption({
           </p>
           <span className="model-option-capabilities">
             {model.vision && <span>Images</span>}
+            {model.audio && <span>Audio</span>}
+            {model.video && <span>Video</span>}
             {model.pdf && <span>PDF</span>}
             {model.tools && <span>Tools</span>}
             {model.webSearch && <span>Web search</span>}
             {!!model.contextWindow && <span>{tokenCount(model.contextWindow)} context</span>}
+            {!!model.maxOutputTokens && <span>{tokenCount(model.maxOutputTokens)} output</span>}
           </span>
         </span>
       </button>

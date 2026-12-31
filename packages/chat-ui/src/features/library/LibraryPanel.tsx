@@ -119,6 +119,9 @@ export default function LibraryPanel({
               'Library'
             )}
           </h1>
+          {state.stats && !state.filters.folderId && (
+            <small className="library-total">{state.stats.count} {state.stats.count === 1 ? 'file' : 'files'} · {fileSize(state.stats.bytes)}</small>
+          )}
         </header>
       )}
       <LibraryToolbar

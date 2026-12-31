@@ -322,3 +322,92 @@
   font-size: 12px;
   margin-bottom: 10px;
 }
+
+.reply-pulse {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+}
+.conversation-placeholder {
+  width: min(100%, var(--chat-column));
+  height: 100px;
+  background:
+    linear-gradient(var(--user) 0 0) top right / 36% 28px no-repeat,
+    linear-gradient(var(--hover) 0 0) left 56px / 82% 11px no-repeat,
+    linear-gradient(var(--hover) 0 0) left 80px / 55% 11px no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reply-pulse, .conversation-placeholder { animation: reply-wait 1.3s ease-in-out infinite; }
+  @keyframes reply-wait { 50% { opacity: .38; } }
+}
+
+.file-cards.generated-files {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 520px;
+  gap: 10px;
+  margin: 14px 0 8px;
+}
+.generated-files .file-card {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  background: var(--sidebar);
+  border: 0;
+  border-radius: 17px;
+  overflow: hidden;
+}
+.generated-files .file-card-preview { text-align: start; min-width: 0; }
+.generated-files .file-card-preview strong { overflow-wrap: anywhere; }
+.generated-files .deliverable-download {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 2px 10px 10px;
+  padding: 10px 16px;
+  min-height: 42px;
+  border-radius: 22px;
+  color: var(--bg);
+  background: var(--text);
+  text-decoration: none;
+  font-weight: 550;
+  font-size: 14px;
+}
+.generated-files .deliverable-download:hover { opacity: .86; }
+.chat-work-status .chat-work-disclosure > summary {
+  min-height: 34px;
+  width: fit-content;
+  font-size: 14px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.chat-work-status .chat-work-disclosure > summary:hover { color: var(--text); }
+
+.execution-code { margin: 0 0 10px; min-width: 0; }
+.execution-code > summary {
+  display: inline-flex;
+  cursor: pointer;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  color: var(--muted);
+  font-size: 14px;
+  list-style: none;
+}
+.execution-code > summary:hover { color: var(--text); }
+.execution-code > summary::-webkit-details-marker { display: none; }
+.execution-code[open] > summary svg { transform: rotate(90deg); }
+.execution-source {
+  max-height: min(56dvh, 540px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-radius: 14px;
+  background: var(--code);
+}
+.execution-source > :is(pre,p,button) { margin: 12px; }
+.execution-source > pre { font-size: 13px; white-space: pre-wrap; }

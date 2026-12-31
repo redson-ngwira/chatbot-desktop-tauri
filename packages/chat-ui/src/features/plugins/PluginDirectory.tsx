@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Search, X } from 'lucide-react';
 import PluginIcon from './PluginIcon';
 import PluginDirectoryRows from './PluginDirectoryRows';
@@ -37,13 +37,18 @@ export default function PluginDirectory({
     new Set(collection.map(({ category }) => category).filter(Boolean)),
   ).sort();
   const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const entries = collection.filter(
-    (entry) =>
-      (!filter.category || entry.category === filter.category) &&
-      terms.every((term) =>
-        `${entry.name} ${entry.description} ${entry.category}`.toLocaleLowerCase().includes(term),
-      ),
-  );
+  const toolIndex = useMemo(() => new Map(state.installed.map(plugin => [
+    plugin.manifest.slug,
+    (plugin.connection?.tools ?? []).filter(tool => tool.enabled)
+      .map(tool => tool.name.replace(/_/g, ' ') + ' ' + tool.description).join(' ').toLocaleLowerCase(),
+  ] as const)), [state.installed]);
+  const entries = collection.filter(entry => {
+    if (filter.category && entry.category !== filter.category) return false;
+    if (!terms.length) return true;
+    const text = [entry.name, entry.slug, entry.description, entry.category, entry.publisher,
+      toolIndex.get(entry.slug)].join(' ').toLocaleLowerCase();
+    return terms.every(term => text.includes(term));
+  });
   const browse = publicView && !terms.length && !filter.category;
   const popular = browse && state.catalogProvider === 'composio' ? entries.slice(0, 8) : [];
   const rest = entries.slice(popular.length, filter.limit);
@@ -67,13 +72,13 @@ export default function PluginDirectory({
   return (
     <div className="app-directory">
       <header className="app-directory-heading">
-        <h1>Apps</h1>
+        <h1>Plugins</h1>
         <label className="app-directory-search">
           <Search size={16} aria-hidden />
           <input
             type="search"
-            placeholder="Search apps"
-            aria-label="Search apps"
+            placeholder="Search plugins or tools"
+            aria-label="Search plugins or tools"
             value={query}
             onChange={(e) => {
               setFilter((current) => ({ ...current, limit: PAGE_SIZE }));
@@ -82,7 +87,7 @@ export default function PluginDirectory({
             maxLength={200}
           />
           {query && (
-            <button type="button" aria-label="Clear app search" onClick={() => {
+            <button type="button" aria-label="Clear plugin search" onClick={() => {
               setFilter((current) => ({ ...current, limit: PAGE_SIZE }));
               onQuery('');
             }}>
@@ -119,12 +124,12 @@ export default function PluginDirectory({
         </section>
       )}
       <div className="app-directory-filter-bar">
-        <nav className="app-directory-collections" aria-label="App collection">
+        <nav className="app-directory-collections" aria-label="Plugin collection">
           <button type="button" aria-pressed={publicView} onClick={() => selectView('discover')}>
             Browse
           </button>
           <button type="button" aria-pressed={!publicView} onClick={() => selectView('installed')}>
-            Your apps
+            Your plugins ({state.installed.length})
           </button>
         </nav>
         {categories.length > 1 && (
@@ -154,10 +159,10 @@ export default function PluginDirectory({
           </button>
         </p>
       )}
-      {state.loading && !collection.length && <p role="status">Loading apps…</p>}
+      {state.loading && !collection.length && <p role="status">Loading plugins…</p>}
       {!!popular.length && (
         <PluginDirectoryRows
-          title="Popular"
+          title="Explore"
           entries={popular}
           state={state}
           onOpen={onOpen}
@@ -170,7 +175,7 @@ export default function PluginDirectory({
           title={
             terms.length
               ? 'Search results'
-              : filter.category || (publicView ? 'Browse apps' : 'Your apps')
+              : filter.category || (publicView ? 'Browse plugins' : 'Your plugins')
           }
           entries={rest}
           state={state}
@@ -182,13 +187,24 @@ export default function PluginDirectory({
       {!entries.length && !state.loading && !(publicView && state.catalogError) && (
         <p className="app-directory-result-count" role="status">
           {query || filter.category
-            ? 'No matching apps.'
+            ? 'No matching plugins.'
             : publicView
-              ? 'No apps are available.'
-              : 'No connected apps yet.'}
+              ? 'No plugins are available.'
+              : 'No connected plugins yet.'}
         </p>
       )}
-      {hasMore && <div ref={more} style={{ height: 1 }} aria-hidden="true" />}
+      {!entries.length && !state.loading && (query || filter.category) && (
+        <button className="app-directory-section-link" type="button" onClick={() => {
+          onQuery('');
+          setFilter({ category: '', limit: PAGE_SIZE });
+        }}>Clear search and filters</button>
+      )}
+      {hasMore && <div ref={more}>
+        <button type="button" className="app-directory-section-link"
+          onClick={() => setFilter(old => ({ ...old, limit: old.limit + PAGE_SIZE }))}>
+          Show more plugins
+        </button>
+      </div>}
     </div>
   );
 }

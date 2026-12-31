@@ -83,6 +83,12 @@ export function useChat({
   const busyRef = useRef(false);
   const currentRef = useRef<Conversation | null>(null);
   const loadSequence = useRef(0);
+  const loading = useRef<{id: string; controller: AbortController; result: Promise<Chat>} | null>(null);
+  useEffect(() => () => {
+    ++loadSequence.current;
+    loading.current?.controller.abort();
+    loading.current = null;
+  }, [session?.user?.id]);
   currentRef.current = current;
   const openChat = useCallback(
     async (id: string, onLoaded?: (chat: Chat) => void) => {
@@ -92,7 +98,12 @@ export function useChat({
       setStreamError('');
       onNavigate();
       try {
-        const chat = await workspace.conversation(id);
+        if (loading.current?.id !== id) {
+          loading.current?.controller.abort();
+          const controller = new AbortController();
+          loading.current = { id, controller, result: workspace.conversation(id, controller.signal) };
+        }
+        const chat = await loading.current.result;
         if (sequence !== loadSequence.current) return;
         // A visit is an explicit mutation, never a side effect of a GraphQL read.
         void workspace.recordOpened(id).catch(() => {
@@ -116,9 +127,13 @@ export function useChat({
         onFollow();
         onLoaded?.(chat);
       } catch (e) {
-        notify((e as Error).message);
+        if (sequence === loadSequence.current && (e as Error).name !== 'AbortError')
+          notify((e as Error).message);
       } finally {
-        if (sequence === loadSequence.current) setLoadingChat(false);
+        if (sequence === loadSequence.current) {
+          loading.current = null;
+          setLoadingChat(false);
+        }
       }
     },
     [notify, setModel, onNavigate, onFollow, onProject, onSkills, onPluginSelection],
@@ -126,6 +141,8 @@ export function useChat({
   const newChat = useCallback(() => {
     if (busyRef.current) return;
     ++loadSequence.current;
+    loading.current?.controller.abort();
+    loading.current = null;
     setLoadingChat(false);
     setCurrent(null);
     onProject('');
@@ -218,13 +235,23 @@ export function useChat({
     const pendingID = `pending-${crypto.randomUUID()}`;
     const pendingIDs = new Set([pendingID + '-user', pendingID + '-assistant']);
     let accumulated = '';
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let frame: number | undefined;
+    const cancelFrame = () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      frame = undefined;
+    };
     const flush = () => {
-      timer = undefined;
-      if (assistantId)
-        setMessages((list) =>
-          list.map((m) => (m.id === assistantId ? { ...m, content: accumulated } : m)),
-        );
+      frame = undefined;
+      if (!assistantId || completed) return;
+      const content = accumulated;
+      const id = assistantId;
+      setMessages(list => {
+        const index = list.findIndex(message => message.id === id);
+        if (index < 0 || list[index].content === content) return list;
+        const next = list.slice();
+        next[index] = { ...list[index], content };
+        return next;
+      });
     };
     try {
       if (!retry) {
@@ -360,20 +387,24 @@ export function useChat({
             searchProvider?: string;
             toolName?: string;
             toolStatus?: string;
+            code?: string;
+            language?: string;
           };
           setMessages((list) =>
             list.map((m) =>
               m.id === assistantId ? { ...m, meta: {
                 ...m.meta,
                 ...activity,
-                liveActivity: recordToolActivity(m.meta?.liveActivity, activity.toolName, activity.toolStatus),
+                liveActivity: recordToolActivity(m.meta?.liveActivity, activity.toolName, activity.toolStatus, activity),
               } } : m,
             ),
           );
         }
         if (event === 'delta') {
+          const first = !accumulated;
           accumulated += (payload as { text: string }).text;
-          if (!timer) timer = setTimeout(flush, 40);
+          if (first) flush();
+          else if (frame === undefined) frame = requestAnimationFrame(flush);
         }
         if (event === 'error') {
           const failure = payload as { error: string; code?: string };
@@ -381,8 +412,7 @@ export function useChat({
           if (failure.code === 'context_limit') setTrimmed(true);
         }
         if (event === 'done') {
-          clearTimeout(timer);
-          timer = undefined;
+          cancelFrame();
           const message = payload as Message;
           completed = message;
           setMessages((list) => list.map((m) => (m.id === message.id ? message : m)));
@@ -399,7 +429,7 @@ export function useChat({
     } catch (e) {
       if (!assistantId)
         setMessages((list) => list.filter((message) => !pendingIDs.has(message.id)));
-      clearTimeout(timer);
+      cancelFrame();
       flush();
       const error = e as Error;
       if (error.name === 'AbortError') {
@@ -418,7 +448,7 @@ export function useChat({
         if (e instanceof APIError && e.status === 401) void onSessionExpired();
       }
     } finally {
-      clearTimeout(timer);
+      cancelFrame();
       stream.current = null;
       busyRef.current = false;
       setBusy(false);

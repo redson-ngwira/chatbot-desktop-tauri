@@ -145,7 +145,7 @@ export default function RunPlan({
         <p className="work-muted">Preparing a plan for review.</p>
       )}
       {plan?.summary && <p>{plan.summary}</p>}
-      {!!plan?.steps?.length && (
+      {!!plan?.steps?.length && (run.planPhase === 'review' || run.planPhase === 'paused' || run.state === 'failed' || run.state === 'interrupted') && (
         <ol className="work-plan-steps">
           {plan.steps.map((step, index) => (
             <li key={index}>

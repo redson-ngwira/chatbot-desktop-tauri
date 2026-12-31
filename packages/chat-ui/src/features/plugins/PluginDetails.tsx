@@ -67,7 +67,7 @@ export default function PluginDetails({
           }}
         >
           <ArrowLeft size={16} />
-          All apps
+          All plugins
         </button>
         <div className="plugin-detail-heading">
           <PluginIcon manifest={detail} />
@@ -160,7 +160,7 @@ export default function PluginDetails({
                       )
                     }
                   />
-                  Enable app
+                  Enable plugin
                 </label>
                 <label className="plugin-check">
                   <input
@@ -193,7 +193,7 @@ export default function PluginDetails({
                     disabled={working || busy}
                     onClick={() => setEditing(true)}
                   >
-                    Edit app
+                    Edit plugin
                   </button>
                 )}
                 {!detail.connector?.toolkit && (
@@ -212,7 +212,7 @@ export default function PluginDetails({
                   onClick={() => setRemoving(true)}
                 >
                   <Trash2 size={15} />
-                  Remove app
+                  Remove plugin
                 </button>
               </>
             ) : detail.connector?.toolkit ? (
@@ -241,7 +241,7 @@ export default function PluginDetails({
       )}
       {removing && installed && (
         <Modal
-          title="Remove app?"
+          title="Remove plugin?"
           onClose={() => {
             if (!working) setRemoving(false);
           }}
@@ -269,7 +269,7 @@ export default function PluginDetails({
                 })
               }
             >
-              {working ? 'Removing…' : 'Remove app'}
+              {working ? 'Removing…' : 'Remove plugin'}
             </button>
           </div>
         </Modal>

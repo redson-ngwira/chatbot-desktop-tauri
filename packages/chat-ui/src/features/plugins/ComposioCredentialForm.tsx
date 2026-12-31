@@ -47,7 +47,7 @@ export default function ComposioCredentialForm({
       </div>
     );
   if (!fields) return <p role="status">Loading credential fields…</p>;
-  if (!fields.length) return <p role="status">Credential setup is unavailable for this app.</p>;
+  if (!fields.length) return <p role="status">Credential setup is unavailable for this plugin.</p>;
 
   return (
     <form

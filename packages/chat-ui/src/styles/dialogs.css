@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   background: #00000066;
-  backdrop-filter: blur(5px);
+  backdrop-filter: none;
   z-index: 70;
   display: flex;
   justify-content: center;
@@ -33,8 +33,8 @@
 }
 .modal h2 {
   font-family: inherit;
-  font-size: 29px;
-  font-weight: 400;
+  font-size: 21px;
+  font-weight: 600;
   letter-spacing: -0.3px;
 }
 .modal-description {
@@ -365,3 +365,20 @@
 .memory-reference {
   margin-top: 10px;
 }
+
+:is(.workspace-menu,.library-menu) {
+  padding: 5px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 8px 26px #0002;
+  max-width: calc(100vw - 20px);
+  max-height: min(70dvh, var(--radix-dropdown-menu-content-available-height, 70dvh));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+:is(.workspace-menu,.library-menu) [role^=menuitem] { min-height: 36px; border-radius: 9px; }
+@media (pointer: coarse) {
+  :is(.workspace-menu,.library-menu) [role^=menuitem] { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .modal { animation: none; } }

@@ -27,7 +27,7 @@ const runPath = (id: string) => `/conversations/${encodeURIComponent(id)}/work`;
 export function useWorkRun(
   conversationId: string,
   owner: string,
-  onSaved: (chat: Chat) => void,
+  onSaved: (chat: Chat) => boolean,
   linkedRun = '',
 ) {
   const enabled = !!owner;
@@ -57,6 +57,7 @@ export function useWorkRun(
     let timer: ReturnType<typeof setTimeout>;
     let loaded = '';
     let checking = false;
+    let failures = 0;
     setError('');
     async function check() {
       if (signal.aborted || checking || document.visibilityState === 'hidden') return;
@@ -85,7 +86,7 @@ export function useWorkRun(
             ? 'That Work task is no longer available in this conversation.'
             : '',
         );
-        const complete = !active(next);
+        const complete = !active(next) && !active(selected);
         if (
           next?.planPhase === 'review' ||
           next?.planPhase === 'paused' ||
@@ -100,18 +101,19 @@ export function useWorkRun(
         if (stamp && loaded !== stamp) {
           const chat = await workspace.conversation(conversationId, signal);
           if (signal.aborted || version !== generation.current) return;
-          saved.current(chat);
-          loaded = stamp;
+          if (saved.current(chat)) loaded = stamp;
         }
-        again = !!update;
-        if (complete) delay = 15000;
+        failures = 0;
+        // Terminal runs only need a retry when the chat was busy during delivery.
+        again = !!update && (!complete || loaded !== stamp);
+        if (complete) delay = 2500;
       } catch (err) {
         if (err instanceof APIError && err.status === 404) {
           again = false;
           if (!signal.aborted) setCheckedConversation(conversationId);
           return;
         }
-        delay = 5000;
+        delay = Math.min(30000, 2000 * 2 ** failures++);
         if (!signal.aborted && version === generation.current)
           setError('Couldn’t refresh Work status. Retrying…');
       } finally {
@@ -125,11 +127,13 @@ export function useWorkRun(
       clearTimeout(timer);
       void check();
     };
+    window.addEventListener('online', onVisibility);
     document.addEventListener('visibilitychange', onVisibility);
     void check();
     return () => {
       controller.abort();
       clearTimeout(timer);
+      window.removeEventListener('online', onVisibility);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [conversationId, enabled, linkedRun, refresh]);

@@ -10,6 +10,7 @@ import PluginActions from '../features/plugins/PluginActions';
 import '../features/plugins/plugins.css';
 import '../features/chat/work-side-chat.css';
 import { useWorkspaceRoute } from './navigation/useWorkspaceRoute';
+import { deviceSpeech, deviceVoice } from '../features/voice/device';
 import SpeechPlayer from '../features/voice/SpeechPlayer';
 import { stopPlayback } from '../features/voice/playback';
 import { closeActiveVoice } from '../features/voice/session';
@@ -63,13 +64,13 @@ import ModelPicker from './ModelPicker';
 import { usePreferredModel } from '../features/models/usePreferredModel';
 import { useBrowserSearchDraft } from './navigation/useBrowserSearchDraft';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, LoaderCircle, X } from 'lucide-react';
+import { ArrowDown, X } from 'lucide-react';
 import { api, post, modelLabel } from '../shared/lib/api';
 import { libraryAPI } from '../shared/graphql/library';
 import { isCreationMode, type Message, type Session, type User, type CreationMode } from '../shared/types';
 import Composer from '../features/chat/Composer';
 import { usePresentationFollowUp } from '../features/chat/presentation/usePresentationFollowUp';
-import WorkspaceStartup from './WorkspaceStartup';
+import GuestEntry from '../features/auth/GuestEntry';
 
 const ScheduleWorkspace = lazy(() => import('../features/schedules/ScheduleWorkspace'));
 const PluginsWorkspace = lazy(() => import('../features/plugins/PluginsWorkspace'));
@@ -273,6 +274,18 @@ function App({
   }, [draft, files]);
   useBrowserSearchDraft(setDraft);
   useEffect(() => {
+    if (desktop || !accountSession) return;
+    try {
+      const value = sessionStorage.getItem('redchats:oauth-draft');
+      if (!value) return;
+      sessionStorage.removeItem('redchats:oauth-draft');
+      const saved = JSON.parse(value) as { text: string; time: number };
+      if (Date.now() - saved.time < 600000 && typeof saved.text === 'string') {
+        setDraft((previous) => previous || saved.text);
+      }
+    } catch { /* Private browsing can disable session storage. */ }
+  }, [accountSession, desktop, setDraft]);
+  useEffect(() => {
     if (!session?.user || location.pathname !== '/' || !linkedRun) return;
     const controller = new AbortController();
     void api<{ conversationId: string }>(`/work/runs/${encodeURIComponent(linkedRun)}`, {
@@ -416,16 +429,18 @@ function App({
     current?.id ?? '',
     session?.user?.id ?? '',
     (chat) => {
-      if (busy || currentID.current !== chat.conversation.id) return;
+      if (busy || loadingChat || currentID.current !== chat.conversation.id) return false;
       setCurrent(chat.conversation);
       setMessages(chat.messages);
-      void refreshChats();
+      setChats(previous => previous.map(item =>
+        item.id === chat.conversation.id ? chat.conversation : item));
+      return true;
     },
     activeLinkedRun,
   );
   const recovery = work.submission.recovery;
-  const draftSignature = (text: string, attachments: { id: string }[]) =>
-    JSON.stringify([current?.id ?? '', text, attachments.map(file => file.id)]);
+  const draftSignature = (text: string, attachments: import("../shared/types").Attachment[]) =>
+    JSON.stringify([current?.id ?? '', text, attachments.map(file => file.id ?? [file.name, file.mime, file.size, file.content])]);
   const displayRun = work.displayRun;
   const workMode = current ? !!(displayRun || work.run) : workDraft;
   const workProject = current ? current.projectId ?? '' : projectID;
@@ -844,8 +859,9 @@ function App({
     return () => clearTimeout(timer);
   }, [toast]);
   useEffect(() => {
-    if (!route.active && !route.pluginsActive && route.schedules === null && stick.current)
-      bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
+    if (route.active || route.pluginsActive || route.schedules !== null || !stick.current) return;
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [messages, busy, route.active, route.pluginsActive, route.schedules]);
   useEffect(() => {
     if (!visible) return;
@@ -982,7 +998,7 @@ function App({
       onPlugins,
       onSelectPlugin: (id: string) => {
         if (!composerCanUseTools) {
-          notify('Select a model with tool support to use this app.');
+          notify('Select a model with tool support to use this plugin.');
           return false;
         }
         if (plugins.selected.includes(id)) {
@@ -1089,7 +1105,7 @@ function App({
     setMode,
     canImage: !!session?.capabilities?.imageGeneration,
     canTranscribe: voiceOptions.dictation,
-    canVoice: cloudAvailable && !workMode && !workBusy && (voiceOptions.realtime || voiceOptions.standard),
+    canVoice: cloudAvailable && !workMode && !workBusy && (voiceOptions.realtime || voiceOptions.standard || deviceVoice()),
     onVoice: () => {
       if (!session?.user) {
         onAuth();
@@ -1222,7 +1238,24 @@ function App({
         />
       </>
     );
-  if (!session) return <WorkspaceStartup error={bootError} retry={() => void boot()} />;
+  if (!session || (!desktop && !session.user && visible && !route.pluginsActive && !route.schedules)) {
+    return (
+      <GuestEntry
+        ready={!!session && cloudAvailable}
+        registration={!!session?.registration}
+        draft={draft}
+        setDraft={setDraft}
+        auth={dialog === 'auth'}
+        setAuth={(open) => setDialog(open ? 'auth' : null)}
+        onSuccess={(user) => {
+          onUser(user);
+          setDialog(null);
+        }}
+        error={bootError}
+        retry={() => void boot()}
+      />
+    );
+  }
 
   const chatWork =
     visible && (work.pending || displayRun || ((workMode || activeLinkedRun) && work.error))
@@ -1380,15 +1413,15 @@ function App({
             ref={scroller}
             onScroll={() => {
               const el = scroller.current!;
-              const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+              const near = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
               stick.current = near;
               setAway(!near);
             }}
           >
             {loadingChat ? (
               <div className="loading-chat" role="status">
-                <LoaderCircle size={24} className="spin" />
-                <span>Opening your conversation…</span>
+                <span className="sr-only">Loading conversation</span>
+                <div className="conversation-placeholder" aria-hidden />
               </div>
             ) : empty ? (
               <Welcome
@@ -1434,7 +1467,7 @@ function App({
                     ? contextHandoff.start
                     : undefined
                 }
-                canSpeak={!!session?.capabilities?.speech}
+                canSpeak={!!session?.capabilities?.speech || deviceSpeech()}
                 highlightedID={
                   findOpen
                     ? matches[Math.min(findIndex, matches.length - 1)]?.id
@@ -1614,7 +1647,7 @@ function App({
             </Suspense>
           ) : (
             <main className="plugins-empty">
-              <h1>Apps</h1>
+              <h1>Plugins</h1>
               <p>Sign in to install workflows and connect your tools.</p>
               <button className="primary-button" onClick={onAuth}>
                 Sign in

@@ -16,13 +16,13 @@ export default function SelectedPlugins({
   const selected = state.paused ? [] : state.installed.filter((p) => state.selected.includes(p.id));
   if (!selected.length && !onRemoveAutomatic) return null;
   return (
-    <div className="plugin-composer-controls" role="group" aria-label="Apps for this message">
+    <div className="plugin-composer-controls" role="group" aria-label="Plugins for this message">
       {onRemoveAutomatic && (
         <span className="plugin-selected-chip">
-          Automatic apps
+          Automatic plugins
           <button
             type="button"
-            aria-label="Turn off automatic apps for this task"
+            aria-label="Turn off automatic plugins for this task"
             disabled={busy}
             onClick={onRemoveAutomatic}
           >

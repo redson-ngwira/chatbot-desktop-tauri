@@ -23,6 +23,25 @@ export type { SettingsPage } from '../types';
 export function settingsPage(value: string | null): SettingsPage {
   return settingsPages.some((page) => page.id === value) ? (value as SettingsPage) : 'general';
 }
+const topics: Record<SettingsPage, string> = {
+  general: 'default model response language send enter keyboard preferences',
+  appearance: 'theme light dark system text size font',
+  personalization: 'memory custom instructions preferences',
+  files: 'uploads attachments documents library',
+  security: 'password sessions devices verification email',
+  archived: 'archive restore conversations history',
+  data: 'export privacy download delete',
+  account: 'profile display name email agent usage',
+};
+
+export function matchingPages(query: string) {
+  const words = query.trim().toLowerCase().split(/\s+/);
+  return settingsPages.filter(({ id, label }) => {
+    const terms = label.toLowerCase() + ' ' + topics[id];
+    return words.every(word => terms.includes(word));
+  });
+}
+
 export default function SettingsNavigation({
   page,
   onPage,
@@ -34,9 +53,7 @@ export default function SettingsNavigation({
   query: string;
   signedIn: boolean;
 }) {
-  const visible = settingsPages.filter((item) =>
-    item.label.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  const visible = matchingPages(query);
   return (
     <nav className="settings-navigation" aria-label="Settings pages">
       {visible.map(({ id, label, icon: Icon }) => (

@@ -77,7 +77,7 @@ export function ActionList({ conversationId, runId, busy, onUse, onChange }: Opt
       const receipt = await decide({ conversationId, runId }, item, choice);
       if (!active.current) return;
       setItems(previous => previous?.map(row => row.id === item.id ? receipt : row));
-      if (runId) setNotice(receipt.status === 'complete' ? 'The app confirmed the action.' :
+      if (runId) setNotice(receipt.status === 'complete' ? 'The plugin confirmed the action.' :
         receipt.status === 'rejected' ? 'Action declined.' : 'Check the connected account before continuing.');
     } catch {
       if (!active.current) return;

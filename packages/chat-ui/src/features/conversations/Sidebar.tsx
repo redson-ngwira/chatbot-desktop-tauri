@@ -1,15 +1,14 @@
 import BrandMark from '../../shared/brand/BrandMark';
 import NavigationGlyph from '../../shared/brand/NavigationGlyph';
-import { Fragment } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { historyGroups } from './historyGroups';
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
 import WorkNotifications from './WorkNotifications';
 import ConversationActionItems from './ConversationActionItems';
 import {
-  Images,
   CalendarClock,
   ArrowUpRight,
-  MessageSquare,
+  ChevronDown,
   MoreHorizontal,
   PanelLeftClose,
   Pin,
@@ -97,6 +96,8 @@ export default function Sidebar({
   onRename,
   onDelete,
 }: Props) {
+  const [expanded, setExpanded] = useState(true);
+  const history = useMemo(() => historyGroups(chats), [chats]);
   return (
     <aside
       className={`sidebar ${sidebar ? 'sidebar-open' : ''}`}
@@ -109,9 +110,6 @@ export default function Sidebar({
           <span>Redchats</span>
         </button>
         <div className="sidebar-header-actions">
-          {session?.user && cloudAvailable && onOpenWorkRun ? (
-            <WorkNotifications key={session.user.id} onOpen={onOpenWorkRun} />
-          ) : null}
           <button
             className="icon-button"
             onClick={onSearch}
@@ -143,6 +141,7 @@ export default function Sidebar({
         <span>New chat</span>
       </button>
       {session?.user && (
+        <div className="task-navigation">
         <button
           className="sidebar-scheduled"
           type="button"
@@ -150,22 +149,18 @@ export default function Sidebar({
           onClick={onSchedules}
         >
           <CalendarClock size={18} strokeWidth={1.7} />
-          <span>Scheduled tasks</span>
+          <span>Schedules</span>
         </button>
+          {session?.user && cloudAvailable && onOpenWorkRun ? (
+            <WorkNotifications key={session.user.id} onOpen={onOpenWorkRun} />
+          ) : null}
+        </div>
       )}
       {session?.user && (
         <nav className="library-nav" aria-label="Your workspace">
           <button
             className="settings-nav"
-            aria-current={libraryActive === 'images' ? 'page' : undefined}
-            onClick={() => onLibrary('images')}
-          >
-            <Images size={18} strokeWidth={1.7} />
-            <span>Images</span>
-          </button>
-          <button
-            className="settings-nav"
-            aria-current={libraryActive === 'all' ? 'page' : undefined}
+            aria-current={libraryActive ? 'page' : undefined}
             onClick={() => onLibrary()}
           >
             <NavigationGlyph name="library" size={18} />
@@ -177,7 +172,7 @@ export default function Sidebar({
             aria-current={pluginsActive ? 'page' : undefined}
           >
             <NavigationGlyph name="plugins" size={18} />
-            <span>Apps</span>
+            <span>Plugins</span>
           </button>
         </nav>
       )}
@@ -185,16 +180,18 @@ export default function Sidebar({
         {session?.user && (
           <ProjectsSidebar state={projects} onOpen={onProjects} onCreate={onCreateProject} />
         )}
-        <div className="history-label">
-          <span>Recents</span>
-        </div>
-        <nav className="history-list" aria-label="Saved conversations">
-          {chats.length ? (
-            historyGroups(chats).map(({ chat, heading }) => (
+        {history.length > 0 && (
+          <button type="button" className="history-label" aria-expanded={expanded}
+            onClick={() => setExpanded(value => !value)}>
+            Chats <ChevronDown size={14} aria-hidden />
+          </button>
+        )}
+        <nav className="history-list" hidden={!expanded} aria-label="Saved conversations">
+          {expanded && history.map(({ chat, heading }) => (
               <Fragment key={chat.id}>
-                {heading === 'Pinned' && <div className="history-group-label">Pinned</div>}
+                {heading && <div className="history-group-label">{heading}</div>}
                 <div
-                  className={`history-row ${!libraryActive && !pluginsActive && current?.id === chat.id ? 'active' : ''}`}
+                  className={`history-row ${!libraryActive && !pluginsActive && !schedulesActive && current?.id === chat.id ? 'active' : ''}`}
                   key={chat.id}
                 >
                   <button
@@ -203,7 +200,7 @@ export default function Sidebar({
                     disabled={busy}
                     title={chat.title}
                     aria-current={
-                      !libraryActive && !pluginsActive && current?.id === chat.id
+                      !libraryActive && !pluginsActive && !schedulesActive && current?.id === chat.id
                         ? 'page'
                         : undefined
                     }
@@ -252,14 +249,7 @@ export default function Sidebar({
                   </Dropdown.Root>
                 </div>
               </Fragment>
-            ))
-          ) : (
-            <div className="history-empty">
-              <MessageSquare size={22} />
-              <p>No conversations yet</p>
-              <span>Your chats will appear here.</span>
-            </div>
-          )}
+            ))}
           {hasMore && (
             <button className="load-older" disabled={loadingMore} onClick={() => void loadMore()}>
               {loadingMore ? 'Loading…' : 'Load older conversations'}

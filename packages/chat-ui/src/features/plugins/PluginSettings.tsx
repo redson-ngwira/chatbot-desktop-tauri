@@ -32,8 +32,8 @@ export default function PluginSettings({
         <Search size={17} />
         <input
           type="search"
-          aria-label="Search connected apps"
-          placeholder="Search connected apps"
+          aria-label="Search connected plugins"
+          placeholder="Search connected plugins"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
