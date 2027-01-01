@@ -34,25 +34,27 @@ export default function EphemeralChat({ mode, model, initialDraft = '', canSend 
   const [fallbackModel, setFallbackModel] = useState('');
   const [modelError, setModelError] = useState('');
   const activeModel = model || fallbackModel;
-  const ready = canSend && (mode === 'guest' || !!activeModel);
+
   const [busy, setBusy] = useState(false);
-  const [limit, setLimit] = useState(0);
+  const [remaining, setRemaining] = useState<number | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [locked, setLocked] = useState(false);
+  const ready = canSend && (mode === 'guest' ? !unavailable && !!remaining : !!activeModel);
+  const field = useRef<HTMLTextAreaElement>(null);
   const request = useRef<AbortController | null>(null);
   const tail = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (mode !== 'guest') return;
     setUnavailable(false);
+    setRemaining(null);
     const controller = new AbortController();
     void clientFetch('/api/chat/ephemeral', { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error();
-        const options = (await response.json()) as { guest: boolean; guestLimit: number };
+        const options = (await response.json()) as { guest: boolean; guestLimit: number; guestRemaining?: number };
         if (!controller.signal.aborted) {
-          setLimit(options.guest ? options.guestLimit : 0);
+          setRemaining(options.guest ? options.guestRemaining ?? options.guestLimit : null);
           setUnavailable(!options.guest);
         }
       })
@@ -85,7 +87,10 @@ export default function EphemeralChat({ mode, model, initialDraft = '', canSend 
     if (turns.length || pending) tail.current?.scrollIntoView({ block: 'nearest' });
   }, [turns, pending]);
 
-  const exhausted = locked || (limit > 0 && turns.length / 2 >= limit);
+  useEffect(() => {
+    if (!draft && field.current) field.current.style.height = 'auto';
+  }, [draft]);
+  const exhausted = remaining === 0;
   async function send(event: FormEvent) {
     event.preventDefault();
     if (!ready) return;
@@ -99,6 +104,7 @@ export default function EphemeralChat({ mode, model, initialDraft = '', canSend 
     request.current = controller;
     setBusy(true);
     setPending(input);
+    setDraft('');
     setError('');
     const history = [...turns.slice(-10), { role: 'user', content: input } satisfies Turn];
     while (
@@ -107,6 +113,7 @@ export default function EphemeralChat({ mode, model, initialDraft = '', canSend 
     ) {
       history.splice(0, 2);
     }
+    let completed = false;
     try {
       const response = await clientFetch('/api/chat/ephemeral', {
         method: 'POST',
@@ -114,11 +121,11 @@ export default function EphemeralChat({ mode, model, initialDraft = '', canSend 
         signal: controller.signal,
         body: JSON.stringify({ mode, model: activeModel, messages: history }),
       });
-      const reply = (await response.json()) as { content?: string; error?: string; code?: string };
+      const reply = (await response.json()) as { content?: string; error?: string; code?: string; guestRemaining?: number };
       if (!response.ok || !reply.content) {
         if (mode === 'guest' && response.status === 429 &&
             (reply.code === 'guest_limit' || reply.error === 'Sign in to keep chatting.')) {
-          setLocked(true);
+          setRemaining(0);
           return;
         }
         if (mode === 'guest' && (response.status === 401 || response.status === 503)) {
@@ -129,12 +136,13 @@ export default function EphemeralChat({ mode, model, initialDraft = '', canSend 
       }
       const content = reply.content;
       if (!controller.signal.aborted) {
+        completed = true;
         setTurns((previous) => [
           ...previous,
           { role: 'user', content: input },
           { role: 'assistant', content },
         ]);
-        setDraft('');
+        if (mode === 'guest') setRemaining(reply.guestRemaining ?? Math.max(0, (remaining ?? 1) - 1));
         setUnavailable(false);
       }
     } catch (failure) {
@@ -142,6 +150,7 @@ export default function EphemeralChat({ mode, model, initialDraft = '', canSend 
         setError(failure instanceof Error ? failure.message : 'The reply could not be completed.');
     } finally {
       if (request.current === controller) {
+        if (!completed) setDraft(input);
         request.current = null;
         setBusy(false);
         setPending('');
@@ -194,9 +203,13 @@ export default function EphemeralChat({ mode, model, initialDraft = '', canSend 
         </div>
       )}
       <SpeechPlayer />
+      {mode === 'guest' && remaining === null && !unavailable && canSend &&
+        <p className="ephemeral-note" role="status">Connecting…</p>}
       {(error || (!activeModel && modelError)) && (
         <p role="alert" className="ephemeral-note">
-          {error || modelError}
+          {error || modelError}{' '}
+          {error && ready && draft.trim() && !busy && new TextEncoder().encode(draft.trim()).length <= 6000 &&
+            <button className="text-link" type="button" onClick={() => field.current?.form?.requestSubmit()}>Try again</button>}
         </p>
       )}
       {mode === 'guest' && exhausted ? (
@@ -210,6 +223,7 @@ export default function EphemeralChat({ mode, model, initialDraft = '', canSend 
       ) : (
         <form onSubmit={(event) => void send(event)} className="ephemeral-composer">
           <textarea
+            ref={field}
             aria-label="Your message"
             placeholder="Ask anything"
             rows={1}
@@ -220,7 +234,7 @@ export default function EphemeralChat({ mode, model, initialDraft = '', canSend 
             }}
             value={draft}
             disabled={busy}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => { setDraft(event.target.value); setError(''); }}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
@@ -250,9 +264,9 @@ export default function EphemeralChat({ mode, model, initialDraft = '', canSend 
           <button type="button" className="text-link" onClick={() => setAttempt(n => n + 1)}>Retry</button>
         </p>
       )}
-      {mode === 'guest' && !exhausted && !unavailable && limit > 0 && (
+      {mode === 'guest' && !exhausted && !unavailable && remaining !== null && (
         <p className="ephemeral-note" aria-live="polite">
-          {limit - turns.length / 2} guest {limit - turns.length / 2 === 1 ? 'reply' : 'replies'} left · This chat stays on this page.
+          {remaining} guest {remaining === 1 ? 'reply' : 'replies'} left · Guest chats aren’t saved.
         </p>
       )}
     </section>
